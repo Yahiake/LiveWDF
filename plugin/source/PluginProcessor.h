@@ -836,6 +836,7 @@ private:
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
     bool usesOutputEffects() const noexcept;
+    void buildOutputEffects();
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
     bool reopenDevice_ = false;

@@ -40,8 +40,9 @@ public:
     /// with the plate-only law.
     Engine(const Circuit& circuit, double fs, bool gridCurrent = true)
         : EngineStep(circuit, fs, gridCurrent), gridCurrent_(gridCurrent) {
-        if (!rebuildLinear() && !(embedOpAmpOutputResistance() && rebuildLinear()) &&
-            !(keepFloatingNodes() && rebuildLinear()))
+        // A floating group's last pivot cancels to zero or to rounding depending on the rate, so its nodes decide, not the pivot.
+        const auto builds = [this] { return floatingNodes(net_.elems, N_, &net_.rp).empty() && rebuildLinear(); };
+        if (!builds() && !(embedOpAmpOutputResistance() && builds()) && !(keepFloatingNodes() && rebuildLinear()))
             throw std::runtime_error("rootTransfer failed (singular linear network)");
         detectSwitchLatches();
         allocateBuffers();

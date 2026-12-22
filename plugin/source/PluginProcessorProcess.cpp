@@ -2031,6 +2031,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // notifications are sent by the control thread.
     if (isNonRealtime()) {
         outputEffects_.reclaim();
+        buildOutputEffects();
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, true);
         applyCabinetShape();
         applyPendingCircuitOptions();

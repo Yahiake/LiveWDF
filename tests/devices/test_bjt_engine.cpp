@@ -1,4 +1,5 @@
 #include <catch2.hpp>
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -491,6 +492,27 @@ TEST_CASE("A long-tailed pair on a transistor tail finds its DC operating point"
     // ngspice-47 .op of the exported deck
     CHECK(nodes[static_cast<size_t>(e.nodeIndex("tail"))] == Approx(-1.10394).margin(1e-3));
     CHECK(nodes[static_cast<size_t>(e.nodeIndex("ca"))] == Approx(0.95212).margin(1e-2));
+}
+
+TEST_CASE("Emitters tied to the circuit only by transistor pins are anchored at every rate", "[bjt][engine]") {
+    using namespace wdf;
+    const auto& npn = findBjtByName("2N3904")->model;
+    Circuit c;
+    c.addSrc("vcc", "0", 12.0);
+    c.addSrc("in", "0", 5.0);
+    c.addSrc("bias", "0", 1.0);
+    for (const std::string side : {"x", "y"}) {
+        c.addBjt("vcc", "in", side, npn);
+        c.addRes(side, "tail", 30.0);
+        c.addInd(side, "tail", 22e-6);
+    }
+    c.addBjt("tail", "bias", "e", npn);
+    c.addRes("e", "0", 1000.0);
+
+    for (const double rate : {48000.0, 176400.0, 192000.0}) {
+        const Engine e(c, rate);
+        CHECK(std::ranges::max(e.rootImpedance()) < 1e10);
+    }
 }
 
 TEST_CASE("floating-emitter BJT DC Jacobian differentiates the root residual",
