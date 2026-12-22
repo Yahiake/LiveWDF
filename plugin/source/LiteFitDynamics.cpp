@@ -243,14 +243,16 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     if (!supply.contains(net) && std::ranges::find(reached, net) == reached.end())
                         reached.push_back(net);
         }
-    bool valve = false;  // a tube's grid on the control, or resistors and an input transformer away
-    std::vector<std::string> near{controlNet};
+    bool valve = false;  // a tube's grid on the control, or resistors, switches, buffers and an input transformer away
+    std::vector<std::string> near;
+    if (const auto element = std::ranges::find(parts, elementPin.first, &wdf::SchematicComponent::id); element == parts.end() || element->type == "triode" || element->type == "pentode")
+        near.push_back(controlNet);
     for (size_t at = 0; at < near.size(); ++at)
         for (const auto& p : parts) {
             if (sidechain(p) || std::ranges::none_of(p.pins, [&](const auto& pin) { return pin.second == near[at]; }))
                 continue;
             valve |= (p.type == "triode" || p.type == "pentode") && p.pins.at("grid") == near[at];
-            if (p.type == "res" || p.type == "pot" || p.type == "varres" || p.type.starts_with("transformer"))
+            if (p.type == "res" || p.type == "pot" || p.type == "varres" || p.type == "vcvs" || p.type == "switch_res" || p.type.starts_with("transformer"))
                 for (const auto& [_, net] : p.pins)
                     if (!supply.contains(net) && std::ranges::find(near, net) == near.end())
                         near.push_back(net);
