@@ -494,17 +494,24 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 (axis((from + to) / 2) < a ? from : to) = (from + to) / 2;
             volts.push_back(photocells.empty() ? a : (from + to) / 2);
         }
-        // the output and the sense, each stepped along the rail in a few renders
+        // the output and the sense, each stepped along the rail in a few renders; where the element's pin trails the rail behind a slow
+        // capacitor, the rail overshoots so that the pin itself is at the step's volts
+        constexpr int hold = 128;
+        const double keep = std::exp(-hold / (rate * std::exp(base[gb::memory]))), lag = trails ? base[gb::share] : 0;
         const std::array<Doc, 2> cuts{cutAt(d, rest), probeAt(cutAt(d, rest), sense)};
         const size_t chunks = (volts.size() + together) / together;  // each opens at rest
         const auto x = repeated(together + 1);
         std::vector<std::vector<float>> y(2 * chunks);
         std::vector<RenderJob> jobs;
         for (size_t i = 0; i < y.size(); ++i) {
-            std::vector<double> rail{rest};
+            std::vector<double> rail(dwell / hold, rest);
+            double slow = rest;
             for (size_t k = i / 2 * together; k < std::min(volts.size(), (i / 2 + 1) * together); ++k)
-                rail.push_back(volts[k]);
-            y[i].resize(rail.size() * dwell);
+                for (int h = 0; h < dwell / hold; ++h) {
+                    rail.push_back((volts[k] - lag * slow) / (1 - lag));
+                    slow = rail.back() + keep * (slow - rail.back());
+                }
+            y[i].resize(rail.size() * hold);
             jobs.push_back({&cuts[i % 2], {}, x.data(), y[i].data(), nullptr, static_cast<int>(y[i].size()), {}, rail});
         }
         std::ranges::stable_sort(jobs, {}, &RenderJob::document);
@@ -1059,9 +1066,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         Vec losses(tries.size());
         const auto ceilings = [&](gb::Values p, double volts) { return p[gb::clipUp] = p[gb::clipDown] = p[gb::gridVolts] = volts, p; };
         parallel(threads, tries.size(), &cancel, [&](size_t, size_t i) { return losses[i] = lossOf(tries[i].first, ceilings(base, tries[i].second)), true; });
-        const auto start = static_cast<size_t>(std::ranges::min_element(losses) - losses.begin());
         double least = .8 * linear;
-        if (losses[start] < linear)
+        constexpr size_t ceilingsTried = 24;  // per place and knee; a grid's shift changes which knee is best, so each gets its own fit
+        for (size_t block = 0; block < tries.size(); block += ceilingsTried) {
+            const auto group = losses.begin() + static_cast<std::ptrdiff_t>(block);
+            const auto start = static_cast<size_t>(std::min_element(group, group + ceilingsTried) - losses.begin());
+            if (losses[start] >= linear)
+                continue;
             for (const int grid : {0, -1, 1}) {
                 auto p = ceilings(base, tries[start].second);
                 p[gb::gridCharge] = std::log(.005), p[gb::gridRelease] = std::log(.03);
@@ -1086,6 +1097,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 if (loss < (grid ? .9 : 1) * least)
                     least = loss, clipOrder = form.order, clipFirst = form.before, clipGrid = grid, base = with(v);
             }
+        }
         const auto under = [](double loss, size_t takes) { return std::to_string(10 * std::log10(loss / static_cast<double>(takes) + 1e-20)); };
         log("dynamics: output stage, the difference under Full's output " + under(linear, tops.size()) + " dB unclipped, " +
             (clipOrder ? under(least, tops.size()) + " dB clipping " + (clipFirst ? "before" : "behind") + " the make-up, knee " + std::to_string(clipOrder) + ", ceilings " +
