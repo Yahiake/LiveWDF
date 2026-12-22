@@ -11,7 +11,7 @@ constexpr int kQuietSamples = 4096; // released voices quieter than this long st
 }
 
 VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
-    : cv(s.doc, src, fs), set(index), out(s.out), late(!s.engine) {
+    : cv(s.doc, src, fs), set(index), out(s.out) {
     if (!s.liteJson.empty()) {
         liteVoice = std::make_unique<voicelite::Voice>();
         liteVoice->load(s.liteJson, fs);
@@ -345,7 +345,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             float lo = voice.held, hi = voice.held;
             for (size_t s = 0; s < n; ++s) {
                 float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
-                if (const bool late = static_cast<int>(s) >= done; std::exchange(voice.late, late) != late)
+                const int from = voice.idle ? 0 : static_cast<int>(s) < done ? 1 : 2;
+                if (const int was = std::exchange(voice.from, from); was != from && was != 0 && from != 0)
                     voice.ease = voice.held - x;
                 x += voice.ease;
                 voice.ease = std::abs(voice.ease) > 1e-9f ? voice.ease * easeDecay_ : 0.f;

@@ -837,7 +837,7 @@ bool checkPolyphony(const juce::File& voice) {
             block.clear();
             unit.processBlock(block, midi);
             const auto& port = *std::ranges::find(unit.midiCv_.ports(), wdf::MidiCv::Kind::voices, &wdf::MidiCv::Port::kind);
-            if (late)
+            if (b >= 110) // past the fade to the Lite
                 sums.insert(sums.end(), port.buffer.begin(), port.buffer.begin() + 128);
         }
         return sums;
