@@ -462,9 +462,9 @@ struct OutputEffects::Prepared {
         fadeRemaining = offline ? 0 : std::max(1, delaySamples(sampleRate, 30.0f));
     }
 
-    void beginCabinetSwap(Cabinet* next, bool offline) noexcept {
+    void beginCabinetSwap(Cabinet* next) noexcept {
         oldCabinet = std::exchange(cabinet, std::unique_ptr<Cabinet>(next));
-        cabinetFade = offline ? 0 : std::max(1, delaySamples(sampleRate, 50.0f));
+        cabinetFade = std::max(1, delaySamples(sampleRate, 50.0f));
     }
 
     void fadeFrom(Block old, Block now, int& remaining, float ms) const noexcept {
@@ -953,7 +953,7 @@ void OutputEffects::process(Block block, const Settings& settings, bool offline,
     if ((parts & cabinetPart) && !active_->oldCabinet && pending_.load(std::memory_order_acquire) == nullptr
         && retiredCabinet_.load(std::memory_order_acquire) == nullptr) {
         if (auto* next = pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel))
-            active_->beginCabinetSwap(next, offline);
+            active_->beginCabinetSwap(next);
     }
     if ((parts & reverbPart) && !active_->fading && active_->fadeRemaining == 0 && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
         if (auto* room = pendingRoom_.exchange(nullptr, std::memory_order_acq_rel)) {
