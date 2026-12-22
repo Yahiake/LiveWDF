@@ -120,7 +120,7 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 
 /// A dynamics device's Lite, one of two forms.
 ///
-/// Sidechain (the shipped Lites): Light keeps the audio path and the gain element exact and drops the heavy sidechain
+/// Sidechain: Light keeps the audio path and the gain element exact and drops the heavy sidechain
 /// circuit; this drives the rail left on the gain element's control pin from the sense pin's voltage one sample earlier:
 /// high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a soft diode drop, an attack/release peak
 /// detector and a monotone piecewise-linear map to control volts.

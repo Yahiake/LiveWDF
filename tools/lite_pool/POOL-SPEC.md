@@ -35,13 +35,6 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
    its extremes"; the earlier generators used a list of knob names instead, which also caught EQ band gains.)
 10. Switches stay at the positions the document ships with. The Lite is for those positions; a moved switch plays Full.
 
-## Dynamics: level-step and burst rows (proposed 2026-12-21, waiting for the owner's decision)
-11a. A dynamics pool also gets measurement rows (`levelSteps`/`toneBurst` in `plugin/source/LiteFitCore.cpp`): a 1 kHz sine held at
-   -60 to 0 dBFS peak in 6 dB steps of a quarter second, and bursts of one second at -30, -18 and -6 dBFS out of -50 dBFS, each
-   after the usual lead-in. They are rendered at the default, at each knob at 0 and 1 alone (a level knob at .1) and at each other
-   switch throw. The fit takes its static curve from the steps and its attack and release from the bursts before the pool's
-   pieces (Eichas 2016, Thompson 2026); one burst level per setting is held out.
-
 ## The render
 11. The document is the one on `origin/main` (`git show`), never a working tree.
 12. Preview path: every render passes `--live-preview`. Never Accurate.

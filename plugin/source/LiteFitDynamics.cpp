@@ -47,12 +47,13 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
     return x;
 }
 
-// the harmonics of a 1 kHz tone, by the DFT over whole cycles
-template <class T> double harmonicDb(const T* y, int n, int harmonic) {
-    std::complex<double> sum;
-    for (int i = 0; i < n; ++i)
-        sum += static_cast<double>(y[i]) * std::polar(1., -2 * std::numbers::pi * 1000. * harmonic * i / rate);
-    return 20 * std::log10(std::abs(sum) * 2 / n + 1e-12);
+// a 1 kHz sine held at one level in dBFS after another
+std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> samplesDb) {
+    std::vector<float> x;
+    for (const auto [samples, db] : samplesDb)
+        for (int i = 0; i < samples; ++i)
+            x.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * 1000 * static_cast<double>(x.size()) / 48000)));
+    return x;
 }
 
 // a 1 kHz tone's level under a Hann window, which the thump of a knob or a rail that moved before it does not reach
@@ -423,7 +424,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // Full's sense and control on the steps, a burst and pool pieces
     report("measuring the detector", .1);
     std::vector<float> signal(pool.input.begin(), pool.input.begin() + std::min<std::ptrdiff_t>(6 * pool.length, std::ssize(pool.input)));
-    for (const auto& x : {levelSteps(), toneBurst(-6)})
+    for (const auto& x : {heldTone({{leadIn + 12000, -60.}, {12000, -54.}, {12000, -48.}, {12000, -42.}, {12000, -36.}, {12000, -30.}, {12000, -24.}, {12000, -18.},
+                                    {12000, -12.}, {12000, -6.}, {12000, 0.}}),
+                          heldTone({{leadIn + 24000, -50.}, {48000, -6.}, {96000, -50.}})})
         signal.insert(signal.end(), x.begin(), x.end());
     for (auto& v : signal)
         v *= static_cast<float>(drive);
