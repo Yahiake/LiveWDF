@@ -321,6 +321,7 @@ struct LiveWDFDocument {
             std::vector<std::string> parts;  // the voice's parts; rails, grounds and labels go to both sides
         };
         std::vector<Voices> voices;
+        bool fullReady = true;         // false: the drawn circuit does not play yet, so only its Lite may load
     };
     std::optional<Instrument> instrument;
 
