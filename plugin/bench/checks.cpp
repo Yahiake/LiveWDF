@@ -1698,6 +1698,17 @@ int diagSwitchClick(int, char** argv) {
         std::printf("%s %s to %s: largest step %.5f, without the switch %.5f\n", input.toRawUTF8(), id.toRawUTF8(), at == toFull ? "Full" : "Lite",
                     step(switched, from, to), step(plain, from, to));
     }
+    const juce::File audition(juce::SystemStats::getEnvironmentVariable("DIAG_CLICK_OUT", {}));
+    if (audition != juce::File()) {
+        juce::AudioBuffer<float> audio(1, static_cast<int>(switched.size()));
+        std::copy(switched.begin(), switched.end(), audio.getWritePointer(0));
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::OutputStream> stream = audition.createOutputStream();
+        auto writer = format.createWriterFor(stream, juce::AudioFormatWriterOptions{}
+            .withSampleRate(kSampleRate).withNumChannels(1).withBitsPerSample(24));
+        if (!writer || !writer->writeFromAudioSampleBuffer(audio, 0, audio.getNumSamples()))
+            return 3;
+    }
     std::printf("audio-call allocations: switching %lld, plain %lld; plays before Full, before Lite, at end: switching %s, plain %s\n", switchAllocs,
                 plainAllocs, switchLite.c_str(), plainLite.c_str());
     return 0;
