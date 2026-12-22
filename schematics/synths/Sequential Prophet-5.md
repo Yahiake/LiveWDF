@@ -68,7 +68,8 @@ R356 of the FILT MSUM (SD334, drawn into U433 from -15 V). Middle C is 2 V of ke
 The tune biases put note 60 on 261.6 Hz at the knobs' centre. TRI REF is 5 V (SD431).
 The 2N4250 emitter resistors of SD333 (33K mixer, 5.1K FILT ENV AMT, 3K PMOD ENV, 5.6K PMOD OSC B) feed all five voices, so
 each voice is drawn with five times the value. R4569 39K and the other voices at the summer load each voice; the volume VCA after
-the summer is not drawn, and the 4 V full scale is chosen for a five-note chord.
+the summer is not drawn, and the 4 V full scale is chosen for a five-note chord. RJACK 1K stands at the output for the
+same reason: the summed voices need a part between them and the jack.
 
 Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
 CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: shared LFO,
