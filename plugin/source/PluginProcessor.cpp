@@ -1434,11 +1434,14 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // A choice by hand, or another mode, wins at once: only Auto waits out the window. What is to play next waits until it
     // plays as asked, as an EQ Lite does until it is derived.
     const bool onAuto = switchWaits();
-    if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto && !switchHandOver_)
-        sideLeft_.store(0, std::memory_order_relaxed);
     if (const int state = sideState_.load(std::memory_order_relaxed);
         ((state == 1 || state == 7) && warming()) || (state == 4 && copy_ && copy_->warming()))
-        sideLeft_.store(std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)), std::memory_order_relaxed);
+        sideLeft_.store(state == 1 || (state == 4 && sideFull_) ? std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)) : kSideHeld,
+                        std::memory_order_relaxed);
+    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_)
+        sideLeft_.store(0, std::memory_order_relaxed);
+    else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
+        sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
     if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !handOver) {
@@ -1463,7 +1466,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             sideFull_ = copy_ && profileChanged && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
-            sideLeft_.store(static_cast<int>((copy_ && copy_->warming() ? kOverloadWindow : switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
+            sideLeft_.store(copy_ && copy_->warming() && !sideFull_ ? kSideHeld : static_cast<int>((switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
                             std::memory_order_relaxed);
             sideState_.store(4, std::memory_order_release);
         }
@@ -1495,7 +1498,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         }
         currentFile_ = circuitFile;
         if (reloadUnderCopy)
-            sideLeft_.store(static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
+            sideLeft_.store(warming() ? kSideHeld : static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.

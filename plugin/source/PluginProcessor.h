@@ -799,6 +799,7 @@ private:
     std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
     juce::AudioBuffer<float> sideIn_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
+    static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
         return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
             || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
