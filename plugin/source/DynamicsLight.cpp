@@ -222,7 +222,7 @@ void DynamicsLight::update() noexcept {
         }
         detector_.set(parameters, direction_, rate_);
         preGain_ = std::pow(10., parameters[preDb] / 20.), makeup_ = std::pow(10., parameters[makeupDb] / 20.);
-        outputClip_.set(std::exp(parameters[clip]), parameters[clipBias], std::max(clipOrder_, 1));
+        outputClip_ = {std::exp(parameters[clipUp]), std::exp(parameters[clipDown]), clipOrder_};
         dirty_ = false;
         return;
     }

@@ -18,10 +18,10 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, clip, clipBias, count };
+             coupling, memory, share, rest, clipUp, clipDown, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
-                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip", "clip_bias"};
+                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip_up", "log_clip_down"};
 using Values = std::array<double, count>;
 
 /// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
@@ -42,24 +42,21 @@ struct Clip {
     double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
 };
 
-/// An output stage's clip, linear up to a knee as sharp as its order: u over the 2^order-th root of 1 + u^(2^order).
+/// An output stage's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
+/// 1 + (x / ceiling)^(2^order).
 struct OutputClip {
-    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
+    double up = 1e9, down = 1e9;
     int order = 1;
-    double bend(double u) const noexcept {
+    double operator()(double x) const noexcept {
+        const double u = x / (x > 0. ? up : down);
         double root = u * u;
         for (int i = 1; i < order; ++i)
             root *= root;
         root += 1.;
         for (int i = 0; i < order; ++i)
             root = std::sqrt(root);
-        return u / root;
+        return x / root;
     }
-    void set(double top, double shift, int knee) noexcept {
-        ceiling = top, bias = shift, order = knee, offset = bend(shift);
-        norm = shift == 0. ? 1. : std::pow(shift / offset, (1 << knee) + 1);
-    }
-    double operator()(double x) const noexcept { return ceiling * (bend(x / ceiling + bias) - offset) * norm; }
 };
 
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the

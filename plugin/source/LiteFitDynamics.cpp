@@ -923,8 +923,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t l = 0; l < steps.size(); ++l)
                 full.push_back(colour(take.data() + l * static_cast<size_t>(rate / 5) + rate / 10));
         const auto off = [&](const Vec& p, bool before, int knee, Vec& r) {
-            gb::OutputClip clip;
-            clip.set(knee ? std::exp(p[0]) : 1e9, knee ? p[1] : 0, std::max(knee, 1));
+            const auto clip = knee ? gb::OutputClip{std::exp(p[0]), std::exp(p[1]), knee} : gb::OutputClip{};
             std::array<double, 48> wave;
             for (size_t t = 0; t < tops.size(); ++t) {
                 double softest = 0;
@@ -949,15 +948,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double least = .8 * open1;
         for (const auto& [before, knee] : {std::pair{false, 1}, {false, 2}, {false, 3}, {true, 1}, {true, 2}, {true, 3}})
             for (double over = -12; over <= 36; over += 6)
-                for (const double bias : {-.3, .3}) {
+                for (const double lopsided : {-.4, .4}) {
                     double loss = 0;
-                    const auto p = leastSquares([&](const Vec& v, Vec& r) { off(v, before, knee, r); }, {(soft1 + over) / 20 * std::numbers::ln10, bias}, {-20, -2}, {20, 2}, 30, 1, cancel, &loss);
+                    const auto p = leastSquares([&](const Vec& v, Vec& r) { off(v, before, knee, r); }, {(soft1 + over) / 20 * std::numbers::ln10 + lopsided, (soft1 + over) / 20 * std::numbers::ln10 - lopsided}, {-20, -20}, {20, 20}, 30, 1, cancel, &loss);
                     if (loss < least)
-                        least = loss, clipOrder = knee, clipFirst = before, base[gb::clip] = p[0], base[gb::clipBias] = p[1];
+                        least = loss, clipOrder = knee, clipFirst = before, base[gb::clipUp] = p[0], base[gb::clipDown] = p[1];
                 }
         if (clipOrder) {
             Vec left;
-            off({base[gb::clip], base[gb::clipBias]}, clipFirst, clipOrder, left);
+            off({base[gb::clipUp], base[gb::clipDown]}, clipFirst, clipOrder, left);
             std::string misses;
             for (size_t i = 0; i < full.size(); ++i)
                 for (size_t k = 0; k < 3; ++k)
@@ -1003,7 +1002,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     s << R"(], "parameters": {)";
     bool comma = false;
     for (size_t p = 0; p < gb::count; ++p) {
-        if (p == gb::clip && !clipOrder)
+        if (p == gb::clipUp && !clipOrder)
             break;
         s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << base[p];
         for (const bool law : {true, false}) {
