@@ -477,8 +477,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 continue;
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
-                if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
+                if (quiet < -90 || std::abs(loudly - quiet - 20) > .5) {
+                    log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", " + std::to_string(quiet) + " dB and " + std::to_string(loudly - quiet) + " dB up for 20 more");
                     continue;
+                }
                 const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
                 const double inFull = whole.empty() ? -200 : toneDb(whole[0].data() + dwell / 2, dwell / 2);
                 std::abs(inFull - quiet) < .2 ? follows.push_back(some[i]) : log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", the cut moves it " + std::to_string(quiet - inFull) + " dB");
