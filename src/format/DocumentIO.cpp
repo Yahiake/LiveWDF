@@ -860,8 +860,9 @@ bool LiveWDFDocument::makeVoiceDocuments(LiveWDFDocument& shared, std::vector<Li
     return fromJson(sharedDrawing.toJson(), shared, error);
 }
 
-void LiveWDFDocument::keepHeardParts() {
-    std::set<std::string> heard{outputNet()}, supply{groundNode};
+void LiveWDFDocument::keepHeardParts(std::set<std::string> heard) {
+    std::set<std::string> supply{groundNode};
+    heard.insert(outputNet());
     for (const auto& part : components)
         if (part.type == "rail")
             for (const auto& [pin, net] : part.pins)

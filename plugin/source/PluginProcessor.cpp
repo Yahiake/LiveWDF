@@ -2460,8 +2460,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                             voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, set, static_cast<float>(rest)});
         }
         // Lites bring their own noise, so with nothing else playing a drum machine's shared generator goes unheard.
-        if (std::ranges::none_of(sets, [](const auto& set) { return set.engine != nullptr; }))
-            sharedDoc.keepHeardParts();
+        if (std::ranges::none_of(sets, [](const auto& set) { return set.engine != nullptr; })) {
+            std::set<std::string> read;
+            for (const auto& set : sets)
+                if (set.liteJson.find("midi.shared") != std::string::npos)
+                    read.insert(set.spec.in.begin(), set.spec.in.end());
+            sharedDoc.keepHeardParts(std::move(read));
+        }
     }
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
