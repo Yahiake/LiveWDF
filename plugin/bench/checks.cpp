@@ -2220,6 +2220,49 @@ static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) 
     return true;
 }
 
+static bool checkAccurateSolveBound(const juce::File& amp) {
+    using livewdf::LiveWDFPluginProcessor;
+    const auto settle = [](LiveWDFPluginProcessor& rig) {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 2500; ++i) {
+            livewdf::LikeApp::tick(rig);
+            if (rig.getAPVTS().getParameter("full_ready")->getValue() > .5f)
+                return true;
+            block.clear();
+            rig.processBlock(block, midi);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    };
+    LiveWDFPluginProcessor built(false), restored(false);
+    built.prepareToPlay(48000., 128);
+    auto& slot = built.slot(livewdf::chain::ampSlot);
+    if (!slot.loadCircuitFromFile(amp))
+        return false;
+    slot.setBlockLite(false, 1), slot.setBlockLite(true, 1);
+    if (!settle(built))
+        return false;
+    juce::MemoryBlock state;
+    built.getStateInformation(state);
+    restored.prepareToPlay(48000., 128);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    if (!settle(restored))
+        return false;
+    restored.setNonRealtime(true);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto start = std::chrono::steady_clock::now();
+    for (int offset = 0; offset < 48000; offset += 128) {
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, std::sin(2.0 * juce::MathConstants<double>::pi * 65.4 * (offset + i) / 48000.));
+        restored.processBlock(block, midi);
+    }
+    std::printf("accurate render %.1fx real-time\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    return true;
+}
+
 /// A session saved on a card since merged or renamed opens the new card at the position its old file stood for, or
 /// with `toggle` (an old switch that was on) at the position that toggle picked.
 static bool checkMergedSession(const juce::File& merged, const juce::String& old, const juce::String& group, int position,
@@ -3001,6 +3044,7 @@ const BenchCommand commands[] = {
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
     {"--check-auto-full", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
+    {"--check-accurate-solve-bound", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkAccurateSolveBound(f)); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
