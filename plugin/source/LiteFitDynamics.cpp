@@ -678,7 +678,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto bound = [&](gb::Param p, double from, double to) { lowest[p] = from, highest[p] = to; };
     bound(gb::driveDb, -80, 100), bound(gb::lowCutHz, std::log(.2), std::log(500.)), bound(gb::shelfLow, -30, 30), bound(gb::shelfHigh, -30, 30);
     bound(gb::shelfHz, std::log(50.), std::log(18000.)), bound(gb::shelfQ, std::log(.1), std::log(5.)), bound(gb::ceiling, std::log(.02), std::log(1e4)), bound(gb::bias, -2, 2);
-    bound(gb::blockHz, std::log(.2), std::log(500.)), bound(gb::highCutHz, std::log(1000.), std::log(23000.)), bound(gb::drop, -5, 20), bound(gb::softness, std::log(.01), std::log(1.));
+    bound(gb::blockHz, std::log(.2), std::log(500.)), bound(gb::highCutHz, std::log(1000.), std::log(23000.)), bound(gb::drop, -5, 200), bound(gb::softness, std::log(.01), std::log(5.));
     bound(gb::attack, std::log(1e-7), std::log(5.)), bound(gb::release, std::log(1e-4), std::log(20.)), bound(gb::coupling, 0, 5);
     bound(gb::average, std::log(1e-6), std::log(1.)), bound(gb::slope, -12, 6);
     // `free` of p's values on `use` rows, each row's own offsets kept
@@ -821,7 +821,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::vector<gb::Values> starts;
         for (const auto& from : {base, shaped})
             for (double gain = logarithmic ? -3 : -12; gain <= (logarithmic ? 3 : 24); gain += logarithmic ? 3 : 6)
-                for (const double attack : logarithmic ? std::vector{1e-6, 1e-3, 1e-2, .1} : std::vector{1e-6, 3e-3})
+                for (const double attack : logarithmic ? std::vector{1e-6, 1e-3, 1e-2, .1} : std::vector{1e-6, 3e-3, .1, 1.})
                     for (const double release : logarithmic ? std::vector{1e-4, .05, .3, 1.} : std::vector{1e-3, .05, .3, 1.}) {
                         auto p = from;
                         p[gb::attack] = std::log(attack), p[gb::release] = std::log(release);
@@ -829,7 +829,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                             for (const double average : {1e-6, 3e-3, .03})
                                 p[gb::driveDb] = gain - thresholdDb - levelAt(p, 1000), p[gb::average] = std::log(average), starts.push_back(p);
                         else
-                            for (const double drop : {.4, 1.5})
+                            for (const double drop : attack < .1 ? std::array{.4, 1.5} : std::array{10., 40.})  // a transistor's current into the capacitor hardly minds its volts
                                 for (const double top : {.5, 4.})
                                     for (const double bias : {-.6, .6}) {
                                         p[gb::driveDb] = 20 * std::log10((reach + drop) / loud) + gain - levelAt(p, 1000), p[gb::drop] = drop;
