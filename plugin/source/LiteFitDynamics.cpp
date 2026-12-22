@@ -882,21 +882,14 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             const auto at = known[i] ? *known[i] : std::array{std::lerp((*known[from])[0], (*known[to])[0], t), std::lerp((*known[from])[1], (*known[to])[1], t)};
             cell.attenuation.push_back(at[0]), cell.sense.push_back(at[1]);
         }
-        const auto hold = [&](size_t i, size_t nearer) {  // past 40 dB Preview's tolerance is as loud as the tone: the share stays
-            if (cell.attenuation[i] > 100 && cell.attenuation[i] >= cell.attenuation[nearer])
-                cell.sense[i] = cell.sense[nearer];
-        };
-        for (size_t i = 1; i < points; ++i)
-            hold(i, i - 1);
-        for (size_t i = points - 1; i-- > 0;)
-            hold(i, i + 1);
-        if (valve) {  // both grids that far past rest shut the pair; the audio takes one up as it takes the other down
-            const auto open = static_cast<size_t>(std::ranges::min_element(cell.attenuation) - cell.attenuation.begin());
-            for (size_t i = open; i < points && direction < 0; ++i)
+        const auto open = static_cast<size_t>(std::ranges::min_element(cell.attenuation) - cell.attenuation.begin());
+        for (size_t i = open + 1; i < points; ++i)  // past 40 dB Preview's tolerance is as loud as the tone: the share stays
+            cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i - 1] : cell.sense[i];
+        for (size_t i = open; i-- > 0;)
+            cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i + 1] : cell.sense[i];
+        for (size_t i = 0; valve && i < points; ++i)  // both grids that far past rest shut the pair; the audio takes one up as it takes the other down
+            if (direction < 0 ? i > open : i < open)
                 cell.attenuation[i] = cell.attenuation[open], cell.sense[i] = cell.sense[open];
-            for (size_t i = 0; i < open && direction > 0; ++i)
-                cell.attenuation[i] = cell.attenuation[open], cell.sense[i] = cell.sense[open];
-        }
         cell.integrate();
         cells.push_back(std::move(cell));
         rows[r].cell = cells.size() - 1;
