@@ -761,9 +761,20 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (compactLayout) {
         setSize(380, 550);
     } else {
-        setSize(1080, 900);
+        constexpr int minHeight = 820;
+        int height = 900;
+        const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        if (processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone && screen != nullptr) {
+            // The app's title bar, muted-input bar and borders. A screen too low for the smallest layout shows it scaled down.
+            constexpr int around = 64;
+            const float scale = juce::jmin(1.0f, screen->userBounds.getHeight() / static_cast<float>(minHeight + around));
+            height = juce::jlimit(minHeight, height, static_cast<int>(screen->userBounds.getHeight()) - around);
+            if (scale < 1.0f)
+                juce::Desktop::getInstance().setGlobalScaleFactor(juce::Desktop::getInstance().getGlobalScaleFactor() * scale);
+        }
+        setSize(1080, height);
         setResizable(true, true);
-        setResizeLimits(1000, 820, 1800, 1500);
+        setResizeLimits(1000, minHeight, 1800, 1500);
     }
 
     // 10. Start UI update timer at 30 Hz

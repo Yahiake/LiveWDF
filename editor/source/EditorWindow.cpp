@@ -23,7 +23,10 @@ EditorWindow::EditorWindow()
     setContentOwned(&content_, false);
     setResizable(true, true);
     setResizeLimits(900, 600, 5000, 4000);
-    centreWithSize(1360, 860);
+    const auto frame = getPeer()->getFrameSizeIfPresent();
+    const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt();
+    const auto area = frame ? frame->subtractedFrom(screen) : screen.withTrimmedTop(getTitleBarHeight());
+    setBounds(area.withSizeKeepingCentre(1360, 860).constrainedWithin(area));
     setVisible(true);
 }
 
