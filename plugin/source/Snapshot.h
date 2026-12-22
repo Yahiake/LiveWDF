@@ -23,7 +23,6 @@ public:
             words_[i].store(words[i], std::memory_order_relaxed);
         version_.store(version + 2, std::memory_order_release);
     }
-    /// The version copied, 0 before the first.
     std::uint32_t read(T& value) const noexcept {
         for (Words words;;) {
             const auto version = version_.load(std::memory_order_acquire);
