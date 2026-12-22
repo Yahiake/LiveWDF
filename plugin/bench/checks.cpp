@@ -473,32 +473,39 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
-// A dynamics Lite reduces gain as Full does: a 1 kHz tone at -40 then at `loud` dBFS, after `settings` (name=position,
-// a switch's throw or a pot's travel), reduces within 2 dB of Full, which reduces by more than 3 dB.
+// The device at `settings` (name=position, a switch's throw or a pot's travel) with its Full or its Lite playing
+bool openDynamics(LiveWDFPluginProcessor& device, const juce::File& file, const juce::String& settings, bool lite) {
+    device.timedFallback_ = false;
+    device.forcedFallback_ = [](int) { return false; };
+    device.getAPVTS().getParameter("lite_dynamics")->setValueNotifyingHost(lite ? 1.f : 0.f);
+    device.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (!device.loadCircuitFromFile(file))
+        return false;
+    const auto switches = device.getSwitchGroups();
+    const auto pots = device.getPotGroups();
+    for (const auto& setting : juce::StringArray::fromTokens(settings, ",", "")) {
+        const auto name = setting.upToFirstOccurrenceOf("=", false, false).toStdString();
+        const auto value = setting.fromFirstOccurrenceOf("=", false, false).getFloatValue();
+        if (const auto sw = std::ranges::find(switches, name, &wdf::LiveControlGroup::name); sw != switches.end())
+            device.setSwitchGroupPosition(static_cast<int>(sw - switches.begin()), static_cast<int>(value));
+        else if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
+            device.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(pot - pots.begin())))->setValueNotifyingHost(value);
+    }
+    device.applyPendingCircuitOptions();
+    return waitForBenchmarkPlan(device, block, midi, true) && device.litePlaying() == lite;
+}
+
+// A dynamics Lite reduces gain as Full does: a 1 kHz tone at -40 then at `loud` dBFS, after `settings`, reduces within 2 dB of Full,
+// which reduces by more than 3 dB.
 bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings) {
     const auto reduction = [&](bool lite) {
         LiveWDFPluginProcessor device(false);
-        device.timedFallback_ = false;
-        device.forcedFallback_ = [](int) { return false; };
-        device.getAPVTS().getParameter("lite_dynamics")->setValueNotifyingHost(lite ? 1.f : 0.f);
-        device.prepareToPlay(kSampleRate, 128);
+        if (!openDynamics(device, file, settings, lite))
+            return 0.;
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        if (!device.loadCircuitFromFile(file))
-            return 0.;
-        const auto switches = device.getSwitchGroups();
-        const auto pots = device.getPotGroups();
-        for (const auto& setting : juce::StringArray::fromTokens(settings, ",", "")) {
-            const auto name = setting.upToFirstOccurrenceOf("=", false, false).toStdString();
-            const auto value = setting.fromFirstOccurrenceOf("=", false, false).getFloatValue();
-            if (const auto sw = std::ranges::find(switches, name, &wdf::LiveControlGroup::name); sw != switches.end())
-                device.setSwitchGroupPosition(static_cast<int>(sw - switches.begin()), static_cast<int>(value));
-            else if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
-                device.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(pot - pots.begin())))->setValueNotifyingHost(value);
-        }
-        device.applyPendingCircuitOptions();
-        if (!waitForBenchmarkPlan(device, block, midi, true) || device.litePlaying() != lite)
-            return 0.;
         long long sample = 0;
         const auto play = [&](double dbfs) {
             double power = 0.;
@@ -518,6 +525,42 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
     const double full = reduction(false), lite = reduction(true);
     std::printf("%s at %+.0f dBFS: Full reduces %.2f dB, Lite %.2f dB\n", settings.toRawUTF8(), loud, full, lite);
     return full > 3. && std::abs(lite - full) < 2.;
+}
+
+// A fitted dynamics Lite follows Full's gain on programme its fit never heard: 10 ms levels within 20 dB of the loudest, 1 dB rms.
+bool checkDynamicsLiteProgramme(const juce::File& file, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(2, 3000 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, true))
+        return false;
+    const auto levels = [&](bool lite) {
+        LiveWDFPluginProcessor device(false);
+        std::vector<double> db;
+        if (!openDynamics(device, file, {}, lite))
+            return db;
+        juce::AudioBuffer<float> audio(clip);
+        juce::MidiBuffer midi;
+        for (int at = 0; at < audio.getNumSamples(); at += 128) {
+            juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), 2, at, 128);
+            device.processBlock(block, midi);
+        }
+        for (int at = 0; at < audio.getNumSamples(); at += 512)
+            db.push_back(juce::Decibels::gainToDecibels(static_cast<double>(audio.getRMSLevel(0, at, 512)), -120.));
+        return db;
+    };
+    const auto full = levels(false), lite = levels(true);
+    if (full.empty() || lite.size() != full.size())
+        return false;
+    double sum = 0.;
+    int frames = 0;
+    for (size_t i = 0; i < full.size(); ++i)
+        if (full[i] > *std::ranges::max_element(full) - 20.)
+            sum += (lite[i] - full[i]) * (lite[i] - full[i]), ++frames;
+    const double off = std::sqrt(sum / frames);
+    std::printf("Lite %.2f dB rms off Full's level over %d frames\n", off, frames);
+    return off < 1.;
 }
 
 // A note-off in a block that misses the engine lock still closes the gate: the next block plays it.
@@ -3380,6 +3423,7 @@ const BenchCommand commands[] = {
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
+    {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-dynamics-lite", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkDynamicsLite(f, std::stod(a[3]), n == 5 ? a[4] : "")); }},
 };
 

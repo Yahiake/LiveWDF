@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -459,8 +460,11 @@ public:
         DirectTransfer direct;
         const bool shared = !eng.ownDcStartOnly_;
         const std::uint64_t key = topologyKey(eng);
+        std::uint64_t valued = key;  // the topology with its sources' values: Prepare Lite's cuts differ only in a held rail
+        for (const auto& source : eng.circuit_.src)
+            valued = (valued ^ std::bit_cast<std::uint64_t>(source.dc)) * 1099511628211ull;
         DcStart start = shared ? DcStart{} : eng.ownDcStart_;
-        const bool found = shared ? findDcStart(key, static_cast<size_t>(eng.K_), start)
+        const bool found = shared ? findDcStart(key, valued, static_cast<size_t>(eng.K_), start)
                                   : start.rootV.size() == static_cast<size_t>(eng.K_);
         if (!found && !shared)
             return false;  // a recovery reuses the load's answer, so a load that found none does not search again
@@ -476,7 +480,7 @@ public:
                 return false;
             start.rootV = rootV;
             if (shared && eng.circuit_.unit == 0)  // a unit seeds from the drawn device's start and keeps none, so rerolls never grow the cache
-                keepDcStart(key, start);
+                keepDcStart(key, valued, start);
             std::vector<double> warmNode, warmRoot;
             if (fromStart(warmNode, warmRoot))
                 node = std::move(warmNode), rootV = std::move(warmRoot);

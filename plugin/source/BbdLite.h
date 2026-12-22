@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DynamicsLight.h"
+#include "SuperSimplePowerAmp.h"
 #include "devices/BucketBrigade.h"
 
 #include <atomic>
