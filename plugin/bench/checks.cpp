@@ -1972,7 +1972,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
     eq.timedFallback_ = false;
-    for (const char* id : {"lite_eqs", "chain_input", "match_output"})
+    for (const char* id : {"lite_eqs", "chain_input"})
         set(id, 0.f);
     eq.prepareToPlay(kSampleRate, 128);
     livewdf::EqCurve curve{};
@@ -2013,7 +2013,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         for (int i = 0; i < 128; ++i)
             out[static_cast<size_t>(at + i)] = block.getSample(0, i);
     }
-    const double scale = 20. * std::log10(wdf::LiveWDFDocument::kChainVoltsPerFullScale / eq.getCurrentDocument().inputVoltsPerFullScale());
+    const double scale = 20. * std::log10(eq.getCircuitOutputFullScaleVolts() / eq.getCurrentDocument().inputVoltsPerFullScale());
     double worst = 0.;
     std::printf("hz,curve_db,played_db\n");
     for (int i = 0; i < livewdf::EqCurve::points; ++i) {
