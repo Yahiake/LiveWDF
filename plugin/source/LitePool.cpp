@@ -525,11 +525,11 @@ bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
-    return prepareLite(document, section, threads, cancel, progress, false, {});
+    return prepareLite(document, section, threads, cancel, progress, false, {}, 1);
 }
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log) {
+                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log, int starts) {
     const wdf::engine::IsolatedDcStarts repeatable;
     const auto began = std::chrono::steady_clock::now();
     const auto report = [&](const std::string& stage, double fraction) {
@@ -652,7 +652,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
             pool.priors.push_back(file.loadFileAsString().toStdString());
     rendered.pool.category = shape;
     return fit(kind->second, std::move(rendered.pool), threads, cancel,
-               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
+               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log, starts);
 }
 
 }

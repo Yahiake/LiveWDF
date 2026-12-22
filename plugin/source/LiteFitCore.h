@@ -46,8 +46,8 @@ Vec casesLoss(int threads, const std::atomic<bool>& cancel, size_t points, size_
 Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>& points)>& losses, double step);
 
 // multi-start with validation selection (MATLAB's MultiStart): the loss has many minima and the last bits decide which one a search
-// ends in, so one fit per thread, at most eight, runs side by side from starts apart and the lowest Result::loss stays
-Result bestStart(int threads, const std::function<void(const std::string&)>& log,
+// ends in, so fits from starts apart run side by side and the lowest Result::loss stays
+Result bestStart(int starts, int threads, const std::function<void(const std::string&)>& log,
                  const std::function<Result(std::uint32_t start, bool holdOut, int threads)>& fitFrom);
 
 // torch's randperm on its CPU generator

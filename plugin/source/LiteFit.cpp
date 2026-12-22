@@ -2133,10 +2133,10 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
 #elif defined(LIVEWDF_LITE_LANES) && (defined(LIVEWDF_HAS_AVX2_KERNELS) || defined(__aarch64__))
 #define LITEFIT_HAS_LANES
 Result fitLanes(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
+               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine, int starts);
 #endif
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
+           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine, int starts) {
     directRun = true;
 #if defined(LITEFIT_HAS_LANES)
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -2144,7 +2144,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
 #else
     if (directFit())
 #endif
-        return fitLanes(kind, std::move(pool), threads, cancel, progress, logLine);
+        return fitLanes(kind, std::move(pool), threads, cancel, progress, logLine, starts);
 #endif
     // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
     // switches it holds still; amp pools come in the generator's order
@@ -2173,7 +2173,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             positions.push_back(column(j, i));
     pool.knobs = std::move(knobs);
     pool.positions = std::move(positions);
-    return bestStart(threads, logLine, [&](std::uint32_t start, bool holdOut, int each) {
+    return bestStart(starts, threads, logLine, [&](std::uint32_t start, bool holdOut, int each) {
         return fitFrom(start, holdOut, kind, pool, each, cancel, start ? nullptr : progress, start ? nullptr : logLine);
     });
 }

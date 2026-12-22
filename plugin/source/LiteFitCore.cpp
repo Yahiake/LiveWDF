@@ -317,10 +317,9 @@ Vec leastSquares(const std::function<void(const Vec&, Vec&)>& residuals, Vec x, 
     return x;
 }
 
-Result bestStart(int threads, const std::function<void(const std::string&)>& log, const std::function<Result(std::uint32_t, bool, int)>& fitFrom) {
-    const int starts = std::clamp(threads, 1, 8);
+Result bestStart(int starts, int threads, const std::function<void(const std::string&)>& log, const std::function<Result(std::uint32_t, bool, int)>& fitFrom) {
     std::vector<Result> fits(static_cast<size_t>(starts));
-    parallel(starts, fits.size(), nullptr, [&](size_t, size_t i) {
+    parallel(std::min(starts, threads), fits.size(), nullptr, [&](size_t, size_t i) {
         fits[i] = fitFrom(static_cast<std::uint32_t>(i), starts > 1, threads / starts);
         return true;
     });

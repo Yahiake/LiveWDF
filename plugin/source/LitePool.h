@@ -91,8 +91,8 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
                         bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& log);
 
-// prepareLite for the bench: callTimers as above, and the fit's log
+// prepareLite for the bench: callTimers as above, the fit's log and its starts
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log);
+                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log, int starts);
 
 }

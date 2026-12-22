@@ -259,7 +259,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
 }
 
 int prepare(const juce::File& file, int argc, char** argv) {
-    int threads = 1, pieces = 1600;
+    int threads = 1, starts = 1, pieces = 1600;
     std::string only;  // --prepare-lite: this section alone
     auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
     std::string command = argv[0];
@@ -268,6 +268,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
     for (int i = 4; i < argc; ++i) {
         const std::string flag(argv[i]);
         if (flag == "--threads" && i + 1 < argc) threads = std::max(1, std::stoi(argv[++i]));
+        else if (flag == "--starts" && i + 1 < argc) starts = std::max(1, std::stoi(argv[++i]));
         else if (flag == "--pieces" && i + 1 < argc) pieces = std::stoi(argv[++i]);
         else if (flag == "--signal" && i + 1 < argc) signal = juce::File(argv[++i]);
         else if (flag == "--section" && i + 1 < argc) only = argv[++i];
@@ -289,7 +290,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
     for (const auto& section : sections) {
         const std::atomic<bool> cancel{false};
         const auto result = livewdf::litefit::prepareLite(doc, section, threads, cancel, {}, true,
-                                                          [](const std::string& line) { std::printf("%s\n", line.c_str()); });
+                                                          [](const std::string& line) { std::printf("%s\n", line.c_str()); }, starts);
         const auto target = sections.size() == 1 ? out : out.getSiblingFile(out.getFileNameWithoutExtension() + "-" + section.id + out.getFileExtension());
         std::printf("section %s (%s): %s%s, held-out mel %.2f %%\n", section.id.c_str(), section.type.c_str(),
                     result.outcome == livewdf::litefit::Result::Outcome::ok ? "fitted to " : "not fitted: ",

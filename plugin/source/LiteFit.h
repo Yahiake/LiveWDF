@@ -77,9 +77,10 @@ struct Setting {
 };
 Setting setting(Kind kind, std::string_view category = {});
 
-// The fitted profile. Empty profile when cancelled.
+// The fitted profile. Empty profile when cancelled. Each start past the first costs about another fit, so an in-app fit takes one;
+// a number of its own, not the threads', because it changes which Lite comes out.
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log = {});
+           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log = {}, int starts = 1);
 
 // Idle scheduling for the calling thread: Linux and Android SCHED_IDLE, Windows idle priority, macOS and iOS background QoS.
 void lowerThreadPriority();
