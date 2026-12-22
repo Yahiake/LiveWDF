@@ -554,7 +554,9 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
             continue;
         }
         if (drawn->type == "eq" || drawn->type == "dynamics") {
-            if (std::ranges::none_of(components, [&](const SchematicComponent& part) {
+            // A fitted EQ Lite stands for the whole sheet, a bypass switch outside its bands included.
+            const bool wholeSheet = drawn->type == "eq" && !(drawn->modelFile.empty() && drawn->modelInline.empty());
+            if (!wholeSheet && std::ranges::none_of(components, [&](const SchematicComponent& part) {
                     const auto member = part.properties.find("section");
                     return member != part.properties.end() && member->second == drawn->id;
                 }))

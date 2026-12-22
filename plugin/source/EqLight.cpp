@@ -109,9 +109,9 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
                 nn -= 2;
                 continue;
             }
-            if (its == 30)
+            if (its == 300)  // 30 falls short on the Massive Passive's repeated poles
                 return {};
-            if (its == 10 || its == 20) {
+            if (its > 0 && its % 10 == 0) {
                 t += x;
                 for (int i = 0; i <= nn; ++i) a(i, i) -= x;
                 const double s = std::abs(a(nn, nn - 1)) + std::abs(a(nn - 1, nn - 2));
