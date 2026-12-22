@@ -168,7 +168,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return best ? Pin{std::get<1>(*best), std::get<2>(*best)} : Pin{};
     };
     const Pin controlPin = pinOn(controlNet, true);
-    // the sense: from the section's sense ports through its kept parts, never across the control, a supply or the input
+    // where the sense may be: from the section's sense ports through its kept parts, then through any, never across the control, a supply or the input
     std::set<std::string> supply{doc.groundNode, doc.inputNet()};
     for (const auto& p : parts)
         if (p.type == "rail")
@@ -178,18 +178,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto& port : section.ports)
         if (port.role == "sense" && std::ranges::find(order, netOf(port.part, port.pin)) == order.end())
             order.push_back(netOf(port.part, port.pin));
-    for (size_t at = 0; at < order.size() && order.size() < 8; ++at)
-        for (const auto& p : parts)
-            if (member(p) && !removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == order[at]; }))
-                for (const auto& [_, net] : p.pins)
-                    if (net != controlNet && !supply.contains(net) && std::ranges::find(order, net) == order.end() && order.size() < 8)
-                        order.push_back(net);
+    for (const bool beyond : {false, true})
+        for (size_t at = 0; at < order.size() && order.size() < 40; ++at)
+            for (const auto& p : parts)
+                if ((beyond || member(p)) && !removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == order[at]; }))
+                    for (const auto& [_, net] : p.pins)
+                        if (net != controlNet && !supply.contains(net) && std::ranges::find(order, net) == order.end())
+                            order.push_back(net);
     Pin sense;
-    for (const auto& net : order)
-        if (sense.first.empty())
-            sense = pinOn(net, false);
-    if (controlPin.first.empty() || sense.first.empty())
-        return fail("the sidechain's control or sense has no kept part");
+    if (controlPin.first.empty())
+        return fail("the sidechain's control has no kept part");
     const auto cutAt = [&](const Doc& from, double volts) {
         Doc light;
         std::string error;
@@ -384,6 +382,26 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (y.empty())
             return fail("the control did not render");
         restVolts = y[0][0];
+        // the sense: the first of those nets where the cut leaves the audio as loud as in Full and ten times louder for ten times the input
+        // (a log amplifier's or a rectifier's output is no sense)
+        const auto ten = tones({{.03, 1000.}}, dwell);
+        for (size_t at = 0; at < order.size() && sense.first.empty(); ++at) {
+            const auto pin = pinOn(order[at], false);
+            if (pin.first.empty())
+                continue;
+            const Doc whole = probeAt(doc, pin), cut = probeAt(openCut(doc), pin);
+            std::array<std::vector<float>, 3> heard;
+            heard.fill(std::vector<float>(dwell));
+            if (!renderJobs({{&whole, {}, soft.data(), heard[0].data()}, {&cut, {}, soft.data(), heard[1].data()}, {&cut, {}, ten.data(), heard[2].data()}}, {}, dwell, threads, callTimers, cancel))
+                continue;
+            std::array<double, 3> db{};
+            for (size_t i = 0; i < 3; ++i)
+                db[i] = toneDb(heard[i].data() + dwell / 2, dwell / 2);
+            if (db[1] > -90 && std::abs(db[0] - db[1]) < .2 && std::abs(db[2] - db[1] - 20) < .5)
+                sense = pin;
+        }
+        if (sense.first.empty())
+            return fail("no net of the sidechain follows the audio");
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
             return fail("the open cut did not render");
@@ -424,7 +442,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             };
             if (!turns(0) && !turns(1)) {
                 candidates.push_back(q);
-                for (const double to : {0., .5, 1.})
+                for (const double to : {0., drawn[q] / 2, (1 + drawn[q]) / 2, 1.})
                     scan.push_back(turned(q, to));
             }
         }
@@ -433,9 +451,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             return fail("the control did not render");
         for (size_t k = 0; k < candidates.size(); ++k) {
             const auto drawnAt = [&](size_t i) { return static_cast<double>(y[0][i]); };
-            if (std::max({apart(heard[3 * k], drawnAt), apart(heard[3 * k + 1], drawnAt), apart(heard[3 * k + 2], drawnAt)}) > .05 * swing) {
-                positions.push_back(scan[apart(heard[3 * k], atRest(heard[3 * k])) > .02 * swing ? 3 * k : 3 * k + 1]);  // a silenced control says nothing
-                positions.push_back(scan[3 * k + 2]);
+            const auto silent = [&](size_t i) { return apart(heard[i], atRest(heard[i])) < .02 * swing; };  // says nothing: halfway there instead
+            if (std::max({apart(heard[4 * k], drawnAt), apart(heard[4 * k + 1], drawnAt), apart(heard[4 * k + 2], drawnAt), apart(heard[4 * k + 3], drawnAt)}) > .05 * swing) {
+                positions.push_back(scan[4 * k + (silent(4 * k) ? 1 : 0)]);
+                positions.push_back(scan[4 * k + (silent(4 * k + 3) ? 2 : 3)]);
                 moved.push_back(candidates[k]);
             }
         }
@@ -713,17 +732,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         constexpr int tone = rate * 3 / 25;
         constexpr std::array<double, 14> pitches{40, 60, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 14000};
         std::vector<float> sweep;
-        for (const double hz : pitches)
-            for (const float v : tones({{.2 * drive, hz}}, tone))
-                sweep.push_back(v);
         for (double db = -42; db <= 2; db += 4)
             for (const float v : tones({{std::pow(10., db / 20) * drive, 1000.}}, tone))
+                sweep.push_back(v);
+        const size_t levels = sweep.size();
+        sweep.resize(levels + 2 * rate);  // the control lets go of the loudest level before the pitches
+        for (const double hz : pitches)
+            for (const float v : tones({{.2 * drive, hz}}, tone))
                 sweep.push_back(v);
         const auto heard = rendered({drawn}, sweep, atSense), moves = rendered({drawn}, sweep, atControl);
         if (heard.empty() || moves.empty())
             return fail("the sweep did not render");
-        std::vector<std::pair<double, double>> read;  // the sense's level, dB, and the control's top
-        for (size_t from = 0; from < sweep.size(); from += tone) {
+        std::vector<std::pair<double, double>> read;  // the sense's level, dB, and the control's top: the pitches, then the levels
+        for (size_t t = 0; t < pitches.size() + levels / tone; ++t) {
+            const size_t from = t < pitches.size() ? levels + 2 * rate + t * tone : (t - pitches.size()) * tone;
             double mean = 0, power = 0, top = 0;
             for (size_t i = from + tone / 2; i < from + tone; ++i)
                 mean += static_cast<double>(heard[0][i]) / (tone / 2);
@@ -762,6 +784,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 perDb = slope, thresholdDb = -offset / slope;
         }
         logarithmic = kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
+        std::string curve;
+        for (size_t k = pitches.size(); k < read.size(); ++k)
+            curve += " " + std::to_string(read[k].second) + "@" + std::to_string(read[k].first).substr(0, 5);
+        log("dynamics: the control over the sense's level, V at dB:" + curve);
         log("dynamics: a " + std::string(logarithmic ? "logarithmic detector" : "rectifier") + ", the control " + std::to_string(kindMiss[0]) + " of its top off a line on the sense's volts and " +
             std::to_string(kindMiss[1]) + " on its dB, " + std::to_string(perDb) + " V per dB over " + std::to_string(thresholdDb) + " dB");
         if (logarithmic) {
