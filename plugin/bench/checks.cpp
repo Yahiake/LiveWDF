@@ -1805,8 +1805,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     auto play = [&, midi = juce::MidiBuffer()](float lite, int moveAt) mutable {
         livewdf::LiveWDFPluginProcessor eq;
         const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
-        eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
-        set("accurate_export", 0.f), set("solve_quality", 1.f);
+        eq.timedFallback_ = false, set("lite_eqs", lite), set("oversampling", 0.f), set("solve_quality", 1.f);
         eq.prepareToPlay(kSampleRate, 128);
         eq.loadCircuitFromFile(eqFile);
         set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);
@@ -1814,6 +1813,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         for (int at = 0; at < 1500; ++at) {
             if (at == moveAt) set("pot_3", 0.f);
             for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
+            livewdf::LikeApp::tick(eq);
             eq.processBlock(block, midi);
         }
         return std::pair{eq.lastError().empty(), juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128))};

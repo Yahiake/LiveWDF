@@ -164,7 +164,8 @@ bool checkStereoLink(const juce::File& file) {
     constexpr int block = 128, n = 576 * block, hit = n / 3;
     const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
         livewdf::LiveWDFPluginProcessor unit;
-        unit.setNonRealtime(true);
+        unit.timedFallback_ = false;
+        unit.setNonRealtime(std::string_view(settings.front().first) != "lite_dynamics" || settings.front().second == 0.f);
         for (const auto& [id, value] : settings) {
             auto* parameter = unit.getAPVTS().getParameter(id);
             parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
