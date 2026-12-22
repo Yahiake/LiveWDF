@@ -71,25 +71,19 @@ Hit measure(const float* from, int length) {
     hit.peak = level(noteOn, length), hit.attack = level(noteOn, noteOn + rate / 200);
     std::vector<std::array<double, 3>> cycles;  // middle, frequency and level between every other zero crossing
     std::vector<double> crossings;
-    // a crossing counts once the far side is reached: at the lowest level the samples' rounding crosses zero by itself
-    double zero = noteOn;
-    bool low = false;
-    for (int n = noteOn + 1; n < length; ++n) {
-        const double before = x[static_cast<size_t>(n - 1)], now = x[static_cast<size_t>(n)];
-        if ((before < 0) != (now < 0))
-            zero = n - 1 + before / (before - now);
-        if ((now < 0) == low || std::abs(now) < .003 * hit.peak)
-            continue;
-        low = !low, crossings.push_back(zero);
-        if (const auto k = crossings.size(); k > 2)
-            cycles.push_back({crossings[k - 2], rate / (crossings[k - 1] - crossings[k - 3]), level(static_cast<int>(crossings[k - 3]), n)});
-    }
+    // followed until 46 dB under the peak: what Full's solver leaves behind the ringing is not the drum
+    for (int n = noteOn + 1; n < length && (cycles.empty() || cycles.back()[2] > .005 * hit.peak); ++n)
+        if (const double before = x[static_cast<size_t>(n - 1)], now = x[static_cast<size_t>(n)]; (before < 0) != (now < 0)) {
+            crossings.push_back(n - 1 + before / (before - now));
+            if (const auto k = crossings.size(); k > 2)
+                cycles.push_back({crossings[k - 2], rate / (crossings[k - 1] - crossings[k - 3]), level(static_cast<int>(crossings[k - 3]), n)});
+        }
     double settled = 0, count = 0;
     for (const auto& [at, hz, top] : cycles)
         if (top < .1 * hit.peak && top > .005 * hit.peak)
             settled += hz, ++count;
     hit.hz = settled / std::max(count, 1.);
-    for (size_t k = 1; k < cycles.size() && cycles[k][2] > .005 * hit.peak; ++k) {
+    for (size_t k = 1; k < cycles.size(); ++k) {
         const auto &a = cycles[k - 1], &b = cycles[k];
         if (a[1] > 1.03 * hit.hz && b[1] <= 1.03 * hit.hz)
             hit.sweep = (a[0] + (b[0] - a[0]) * (a[1] - 1.03 * hit.hz) / (a[1] - b[1]) - noteOn) / rate;
