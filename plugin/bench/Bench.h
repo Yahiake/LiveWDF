@@ -78,7 +78,9 @@ struct LikeApp {
     static auto liteState(const LiveWDFPluginProcessor& processor) {
         return std::tuple{processor.liteWhole_, processor.attemptedLiteAlone_, processor.liteAlone_, processor.liteSwitched(),
             processor.attemptedPowerAmpProfile_, processor.liteRequested(processor.liteSwitch_),
-            processor.attemptedPreampLite_, processor.preampLiteChoice(), processor.liteWhole_ && processor.liteByChoice()};
+            processor.attemptedPreampLite_, processor.preampLiteChoice(), processor.liteWhole_ && processor.liteByChoice(),
+            processor.sideState_.load(), processor.sideLeft_.load(), processor.sideFull_, static_cast<bool>(processor.copy_),
+            processor.copy_ && processor.copy_->settling(false), processor.copy_ && processor.copy_->settling(true)};
     }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();

@@ -1982,8 +1982,9 @@ bool checkSlotQuality(const juce::File& eq) {
     const bool compiling = !ready();
     if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying()) {
         const auto& unit = p.slot(6);
-        const auto [whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow] = LikeApp::liteState(unit);
-        std::fprintf(stderr, "slot state: compiling %d ready %d eq lite %d overdrive lite %d engine %d choice %ld whole/attempted/alone %d/%d/%d switched %d terms %d/%d %d/%d %d level %.6f\n", compiling, ready(), unit.litePlaying(), p.slot(1).litePlaying(), static_cast<bool>(unit.leftEngine_), unit.blockLite(false), whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow, liteLevel);
+        const auto [whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow,
+                    side, left, sideFull, copy, settlingLite, settlingFull] = LikeApp::liteState(unit);
+        std::fprintf(stderr, "slot state: compiling %d ready %d eq lite %d overdrive lite %d engine %d choice %ld whole/attempted/alone %d/%d/%d switched %d terms %d/%d %d/%d %d side %d left %d full %d copy %d settling %d/%d level %.6f\n", compiling, ready(), unit.litePlaying(), p.slot(1).litePlaying(), static_cast<bool>(unit.leftEngine_), unit.blockLite(false), whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow, side, left, sideFull, copy, settlingLite, settlingFull, liteLevel);
         return false;
     }
     std::printf("slot sound: Lite %.6f Full %.6f\n", liteLevel, level());
@@ -2049,8 +2050,9 @@ bool checkSwitchParameters(const juce::File& drive) {
     const double moved = level();
     if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(moved / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
         || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20") {
-        const auto [whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow] = LikeApp::liteState(unit);
-        std::fprintf(stderr, "switch state: at %d/%zu lite %d level %.6f/%.6f throw %d generation %llu/%llu choice %ld whole/attempted/alone %d/%d/%d switched %d terms %d/%d %d/%d %d unused %.3f text %s\n", at, groups.size(), unit.litePlaying(), drawn, moved, unit.getSwitchGroupPosition(at), static_cast<unsigned long long>(generation), static_cast<unsigned long long>(LikeApp::generation(unit)), unit.blockLite(false), whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow, unused->getValue(), sensitivity->getCurrentValueAsText().toRawUTF8());
+        const auto [whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow,
+                    side, left, sideFull, copy, settlingLite, settlingFull] = LikeApp::liteState(unit);
+        std::fprintf(stderr, "switch state: at %d/%zu lite %d level %.6f/%.6f throw %d generation %llu/%llu choice %ld whole/attempted/alone %d/%d/%d switched %d terms %d/%d %d/%d %d side %d left %d full %d copy %d settling %d/%d unused %.3f text %s\n", at, groups.size(), unit.litePlaying(), drawn, moved, unit.getSwitchGroupPosition(at), static_cast<unsigned long long>(generation), static_cast<unsigned long long>(LikeApp::generation(unit)), unit.blockLite(false), whole, attempted, alone, switched, profileWas, profileNow, preampWas, preampNow, aloneNow, side, left, sideFull, copy, settlingLite, settlingFull, unused->getValue(), sensitivity->getCurrentValueAsText().toRawUTF8());
         return false;
     }
     unit.setSwitchGroupPosition(at, 1);
