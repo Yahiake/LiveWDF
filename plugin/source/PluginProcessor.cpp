@@ -3801,8 +3801,10 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
         }
         if (parameter.moved.exchange(false) && !newDevice && i < count && parameter.get() != getSwitchGroupPosition(i))
             setSwitchGroupPosition(i, parameter.get());
-        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at && !parameter.moved)
+        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at && !parameter.moved) {
             parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(at)));
+            parameter.moved = parameter.get() != at; // the echo is no host move, which would undo the editor's next one
+        }
     }
 }
 
