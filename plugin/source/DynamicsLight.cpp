@@ -303,6 +303,9 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         const double driven = clipFirst_ ? makeup_ * outputStage_(out) : outputStage_(makeup_ * out);
         samples[n] = static_cast<float>(post_.process(low_.process(driven)));
     }
+    // A bad host sample would stay in the filters and mute the device for good.
+    if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
+        reset();
 }
 
 // The state a biquad holds after a constant input forever.

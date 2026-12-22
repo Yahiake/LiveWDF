@@ -894,7 +894,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (; i < places.size() && owner[i] == q; ++i) {
             const bool turns = std::ranges::find(moved, q) == moved.end();  // a knob of the detector's turns no level
             const double f = c.fraction(places[i][q]), before = turns ? openSensed[i] - openSensed[0] : 0;
-            preOffset[i] = before, makeupDb[i] = turns ? std::max(openOut[i] - openOut[0] - before, -60.) : 0;
+            preOffset[i] = before, makeupDb[i] = turns ? std::max(openOut[i] - openOut[0] - before, -80.) : 0;
             offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i]), offset[2].emplace_back(f, rests[i] - rests[0]);
         }
         for (size_t part = 0; part < 3; ++part) {
@@ -996,8 +996,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         log("dynamics: the path to the sense " + std::to_string(before) + " dB rms off, from there to the output " + std::to_string(after));
     }
 
-    // the output stage, before or behind the make-up knobs: the open cut's own waveform on a tone's steps and the loudest pool piece, places the
-    // drawn knobs and places the top of each knob that raises the level into it
+    // the output stage, before or behind the make-up knobs: Full's waveform on a tone's steps and the loudest pool piece, from what its gain
+    // element hands on. The open cut would overdrive the stage as no reduced signal does, and the knee it asks for distorts at every level.
     bool clipFirst = false;
     int clipOrder = 0, clipGrid = 0;
     {
@@ -1011,14 +1011,34 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t i = 1; i < static_cast<size_t>(pool.pieces()); ++i)
             loudest = power(i) > power(loudest) ? i : loudest;
         x.insert(x.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(loudest * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((loudest + 1) * piece));
-        std::vector<std::vector<double>> tops{drawn};
-        std::vector<std::array<double, 2>> gains{{1, 1}};  // in front of the element, behind it
-        for (size_t i = 1; i < places.size(); ++i)
-            if (std::max(preOffset[i], makeupDb[i]) > .5 && !controls[owner[i]].throws && places[i][owner[i]] == 1)
-                tops.push_back(places[i]), gains.push_back({std::pow(10., preOffset[i] / 20), std::pow(10., makeupDb[i] / 20)});
-        const auto y = rendered(tops, x, openCut);
-        if (y.empty())
+        // the drawn knobs, the top of each knob that raises the level, all of those together, and the bottom of the detector's
+        std::vector<std::vector<double>> tops{drawn, drawn};
+        Vec makeups{1, 1};
+        for (size_t i = 1; i < places.size(); ++i) {
+            const size_t q = owner[i];
+            if (controls[q].throws)
+                continue;
+            if (places[i][q] == 1 && std::max(preOffset[i], makeupDb[i]) > .5) {
+                tops.push_back(places[i]), makeups.push_back(std::pow(10., makeupDb[i] / 20));
+                tops[1][q] = 1, makeups[1] *= makeups.back();
+            } else if (places[i][q] == 0 && std::ranges::find(moved, q) != moved.end()) {
+                tops.push_back(places[i]), makeups.push_back(1);
+            }
+        }
+        const auto y = rendered(tops, x, [](const Doc& d) { return d; }), sensed = rendered(tops, x, atSense), volts = rendered(tops, x, atControl);
+        if (y.empty() || sensed.empty() || volts.empty())
             return fail("the output stage did not render");
+        std::vector<Vec> fronts(tops.size());
+        const double mix = -std::expm1(-1 / (rate * std::exp(base[gb::memory])));
+        for (size_t t = 0; t < tops.size(); ++t) {
+            auto lit = photocells;
+            double slow = volts[t][0];
+            for (size_t i = 0; i < x.size(); ++i) {
+                slow += mix * (volts[t][i] - slow);
+                const double pin = volts[t][i] + base[gb::share] * (slow - volts[t][i]);
+                fronts[t].push_back((sensed[t][i] - sensed[t][0]) / cells[0].at(lit.empty() ? pin : gb::light(lit, pin)).second);
+            }
+        }
         const auto through = [](const std::array<double, 5>& weights, Vec& v) {
             const auto c = gb::analog(weights, rate);
             double z1 = 0, z2 = 0;
@@ -1027,20 +1047,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 sample = c[0] * in + z1, z1 = c[1] * in - c[3] * sample + z2, z2 = c[2] * in - c[4] * sample;
             }
         };
-        Vec front(x.begin(), x.end());
-        through(pre, front);
         struct Shape {
             bool before;
             int order, grid;
         };
         const auto off = [&](const Shape& form, const gb::Values& p, Vec& residual) {
-            Vec wave(front.size());
+            Vec wave(x.size());
             for (size_t t = 0; t < tops.size(); ++t) {
                 gb::OutputStage stage;
                 stage.set(p, form.order, form.grid, rate);
-                const auto [in, out] = gains[t];
                 for (size_t i = 0; i < wave.size(); ++i)
-                    wave[i] = form.before ? out * stage(in * front[i]) : stage(in * out * front[i]);
+                    wave[i] = form.before ? makeups[t] * stage(fronts[t][i]) : stage(makeups[t] * fronts[t][i]);
                 through(rumble, wave), through(post, wave);
                 const double scale = 1 / std::sqrt(meanSquare(y[t].data(), static_cast<int>(y[t].size())) * static_cast<double>(wave.size() / stride) + 1e-20);
                 for (size_t i = 0; i < wave.size(); i += stride)
@@ -1055,8 +1072,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const double linear = lossOf({false, 0, 0}, base);
         double peak = 0;
         for (size_t t = 0; t < tops.size(); ++t)
-            for (const double v : front)
-                peak = std::max(peak, std::abs(v) * gains[t][0] * gains[t][1]);
+            for (const double v : fronts[t])
+                peak = std::max(peak, std::abs(v) * makeups[t]);
         // the place and the knee with one ceiling for both sides, then all of the stage's values without a grid and with one on either side
         std::vector<std::pair<Shape, double>> tries;
         for (const bool before : {false, true})
