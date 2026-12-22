@@ -162,7 +162,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (const auto& p : parts) {
             const auto& names = editor::partPins(p);
             for (size_t i = 0; i < names.size(); ++i)
-                if (!removed(p) && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
+                if (std::ranges::find(gone, p.id) == gone.end() && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
                     p.type != "out" && p.type != "scope")
                     if (const std::tuple candidate{gainFirst && !gain.contains(p.type), p.id, static_cast<int>(i)}; !best || candidate < *best)
                         best = candidate;
@@ -316,6 +316,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (!renderJobs(jobs, ids, static_cast<int>(x.size()), threads, callTimers, cancel) ||
             !std::ranges::all_of(out, [](const auto& y) { return std::ranges::all_of(y, [](float v) { return std::isfinite(v); }); }))
             out.clear();
+        return out;
+    };
+    // `x` through each of the documents as drawn, silence where one does not render
+    const auto throughEach = [&](const std::vector<Doc>& docs, const std::vector<float>& x) {
+        std::vector<std::vector<float>> out(docs.size(), std::vector<float>(x.size()));
+        std::vector<RenderJob> jobs;
+        for (size_t i = 0; i < docs.size(); ++i)
+            jobs.push_back({&docs[i], {}, x.data(), out[i].data()});
+        if (!renderJobs(jobs, {}, static_cast<int>(x.size()), threads, callTimers, cancel))  // one that does not render fails them all
+            for (size_t i = 0; i < docs.size(); ++i)
+                if (!renderJobs({jobs[i]}, {}, static_cast<int>(x.size()), 1, callTimers, cancel))
+                    std::ranges::fill(out[i], 0.f);
         return out;
     };
     // a soft tone's level at each position through the document `of` makes; one render steps through the positions of a throw
@@ -485,25 +497,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const auto batch = static_cast<size_t>(std::max(threads, 1));
         for (size_t from = 0; from < nets.size() && follows.size() < 8; from += batch) {
             const std::span some(nets.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, nets.size() - from));
-            std::vector<Doc> cuts;
+            std::vector<Doc> cuts, full;
             for (const auto& pin : some)
-                cuts.push_back(probeAt(openCut(doc), pin));
-            std::vector<std::vector<float>> heard(some.size(), std::vector<float>(louder.size()));
-            std::vector<RenderJob> jobs;
-            for (size_t i = 0; i < some.size(); ++i)
-                jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
-            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))  // one probe that does not render fails them all
-                for (size_t i = 0; i < some.size(); ++i)
-                    if (!renderJobs({jobs[i]}, {}, static_cast<int>(louder.size()), 1, callTimers, cancel))
-                        std::ranges::fill(heard[i], 0.f), log("dynamics: a probe at " + some[i].first + "." + std::to_string(some[i].second) + " does not render");
+                cuts.push_back(probeAt(openCut(doc), pin)), full.push_back(probeAt(doc, pin));
+            const auto heard = throughEach(cuts, louder), whole = throughEach(full, soft);
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5) {
                     log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", " + std::to_string(quiet) + " dB and " + std::to_string(loudly - quiet) + " dB up for 20 more");
                     continue;
                 }
-                const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
-                const double inFull = whole.empty() ? -200 : toneDb(whole[0].data() + dwell / 2, dwell / 2);
+                const double inFull = toneDb(whole[i].data() + dwell / 2, dwell / 2);
                 std::abs(inFull - quiet) < .2 ? follows.push_back(some[i]) : log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", the cut moves it " + std::to_string(quiet - inFull) + " dB");
             }
         }
@@ -524,22 +528,35 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         };
         // and where a knob that leaves Full's control alone (a level behind the loop) does not turn it
         auto outside = drawn;
-        for (size_t q = 0; q < knobs; ++q) {
-            const auto end = turned(q, drawn[q] < .75 ? 1 : 0);
-            if (const auto held = rendered({end}, tail, atControl); !held.empty() && apart(held[0], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
-                outside[q] = end[q];
-        }
+        std::vector<std::vector<double>> farEnds;
+        for (size_t q = 0; q < knobs; ++q)
+            farEnds.push_back(turned(q, drawn[q] < .75 ? 1 : 0));
+        const auto held = rendered(farEnds, tail, atControl);
+        for (size_t q = 0; q < held.size(); ++q)
+            if (apart(held[q], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
+                outside[q] = farEnds[q][q];
         sense = follows[0];
         const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{};
+        std::vector<Doc> turnedOut;  // each net with those knobs as drawn, then turned
+        for (const auto& pin : follows)
+            for (const auto* position : {&drawn, &outside}) {
+                auto d = doc;
+                for (size_t q = 0; q < knobs; ++q)
+                    for (auto& p : d.components)
+                        if (std::ranges::find(members[q], p.id) != members[q].end())
+                            p.values["pos"] = (*position)[q];
+                turnedOut.push_back(probeAt(d, pin));
+            }
+        const auto levels = outside != drawn ? throughEach(turnedOut, tail) : std::vector<std::vector<float>>{};
         double least = INFINITY;
-        for (const auto& pin : follows) {
+        for (size_t f = 0; f < follows.size(); ++f) {
+            const auto& pin = follows[f];
             double moves = 0;
             if (const auto seen = out.empty() ? Vec{} : heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); }); !seen.empty())
                 for (size_t i = 2; i < seen.size(); ++i)
                     moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
-            if (outside != drawn)
-                if (const auto ends = rendered({drawn, outside}, tail, [&](const Doc& d) { return probeAt(d, pin); }); ends.size() == 2)
-                    moves += 10 * std::abs(toneDb(ends[1].data() + rate / 8, rate / 8) - toneDb(ends[0].data() + rate / 8, rate / 8));
+            if (!levels.empty())
+                moves += 10 * std::abs(toneDb(levels[2 * f + 1].data() + rate / 8, rate / 8) - toneDb(levels[2 * f].data() + rate / 8, rate / 8));
             if (moves < least - .1)
                 least = moves, sense = pin;
         }
