@@ -1270,6 +1270,11 @@ bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce
     return status == NamStatus::playing;
 }
 
+void LiveWDFPluginProcessor::dropCurves() {
+    eqCircuit_.store(false, std::memory_order_relaxed);
+    eqCurve_.drop();
+}
+
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
     const auto engineLock = lockEngines();
@@ -1277,6 +1282,7 @@ void LiveWDFPluginProcessor::clearCircuit() {
     hasCircuit_.store(false, std::memory_order_release);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
     nam_.reset();
+    dropCurves();
     currentDoc_ = {};
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
@@ -2307,6 +2313,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             noiseGate_.prepare(sampleRate_);
             leftEngine_.reset();
             rightEngine_.reset();
+            dropCurves();
             liteWhole_ = false;
             lfoEngine_.reset();
             lfoRight_.reset();
@@ -2903,6 +2910,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
         lineLevel_.store(isLineLevel(playbackDoc), std::memory_order_relaxed);
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        dropCurves();
         eqCircuit_.store(juce::String(playbackDoc.category).containsIgnoreCase("eq"), std::memory_order_relaxed);
         const auto title = juce::String(playbackDoc.name).toLowerCase();
         gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
@@ -3950,37 +3958,21 @@ void LiveWDFPluginProcessor::measureStaticGain() {
         });
 }
 
-std::uint32_t LiveWDFPluginProcessor::eqCurve(EqCurve& curve) noexcept {
-    eqCurveAsked_.store(true, std::memory_order_relaxed);
-    EqCurve latest;
-    const auto version = showsEqCurve() ? eqCurve_.read(latest) : 0;
-    if (version == 0 || latest.hz[0] <= 0.f)
-        return 0;
-    curve = latest;
-    return version;
-}
-
 void LiveWDFPluginProcessor::measureEqCurve() {
-    if (eqCurveJob_.valid()) {
-        if (eqCurveJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        eqCurve_.publish(eqCurveJob_.get());
-    }
-    if (!eqCurveAsked_.exchange(false, std::memory_order_relaxed) || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
+    if (!eqCurve_.due() || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
         return;
     const bool warped = warpCorrected_ && *apvts_.getRawParameterValue("card_oversampling") < .5f;
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
-    if (key == eqCurveKey_)
+    if (!eqCurve_.moved(std::move(key)))
         return;
-    eqCurveKey_ = std::move(key);
-    eqCurveJob_ = std::async(std::launch::async,
+    eqCurve_.start(
         [circuit = settledControlCircuit_, rate = eqRate_, sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-         output = outNodeIndex_, pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped] {
+         output = outNodeIndex_, pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped](const std::atomic<bool>& cancelled) {
             std::string error;
-            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error) : nullptr;
-            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get()).value_or(EqCurve{});
+            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error, &cancelled) : nullptr;
+            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get(), cancelled);
         });
 }
 

@@ -2,10 +2,6 @@
 
 #include <complex>
 
-#include <pluginterfaces/base/ibstream.h>
-#include <pluginterfaces/base/ipluginbase.h>
-#include <pluginterfaces/vst/ivstcomponent.h>
-
 
 namespace livewdf {
 
@@ -1954,16 +1950,24 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
-static livewdf::EqCurve askForCurve(livewdf::LiveWDFPluginProcessor& eq, std::uint32_t after = 0) {
-    livewdf::EqCurve curve{};
-    for (int i = 0; i < 600 && eq.eqCurve(curve) <= after; ++i) {
-        livewdf::LikeApp::tick(eq);
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    return curve;
+template <class Interface>
+static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const Steinberg::TUID iid) {
+    void* found = nullptr;
+    device.getVST3ClientExtensions()->queryIAudioProcessor(iid, &found);
+    return static_cast<Interface*>(found);
 }
 
-// The drawn curve is what Preview Full plays at the knobs' positions (`knobs`: a knob and its 0..1, or a switch and its throw), by a -40 dBFS sweep.
+// The counter of the first curve past `after`, asked for as a display does; 0 when none comes.
+static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0) {
+    std::uint32_t counter = 0;
+    for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {
+        livewdf::LikeApp::tick(device);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return counter > after ? counter : 0;
+}
+
+// A host's EQ curve is what Preview Full plays, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
 static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
@@ -1974,8 +1978,9 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::EqCurve curve{};
     if (!eq.loadCircuitFromFile(eqFile))
         return false;
-    askForCurve(eq);
-    const auto before = eq.eqCurve(curve);
+    auto* host = hostInterface<livewdf::IEqCurve>(eq, livewdf::IEqCurve_iid);
+    const auto ask = [&] { return host->eqCurve(curve); };
+    const auto before = askForCurve(eq, ask);
     for (int i = 0; i + 1 < count; i += 2) {
         const auto named = [&](const auto& group) { return group.name == knobs[i]; };
         const auto pots = eq.getPotGroups();
@@ -1987,7 +1992,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         else
             return false;
     }
-    curve = askForCurve(eq, count > 0 ? before : 0);
+    if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
+        return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     if (!livewdf::waitForBenchmarkPlan(eq, block, midi, true))
@@ -2021,67 +2027,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         worst = std::max(worst, std::abs(played - curve.db[i]));
     }
     std::printf("worst difference %.3f dB\n", worst);
-    return worst <= .2;
-}
-
-// A host reads the same curve through queryInterface on the built plugin, given a session with this EQ in it.
-static bool checkHostEqCurve(const juce::File& eqFile, const juce::String& vst3) {
-    using namespace Steinberg;
-    livewdf::LiveWDFPluginProcessor eq;
-    eq.prepareToPlay(kSampleRate, 128);
-    if (!eq.loadCircuitFromFile(eqFile))
-        return false;
-    const auto expected = askForCurve(eq);
-    struct State final : IBStream {
-        juce::MemoryBlock data;
-        size_t at = 0;
-        tresult PLUGIN_API queryInterface(const TUID, void** obj) override { return *obj = nullptr, kNoInterface; }
-        uint32 PLUGIN_API addRef() override { return 1; }
-        uint32 PLUGIN_API release() override { return 1; }
-        tresult PLUGIN_API read(void* to, int32 bytes, int32* done) override {
-            const auto n = std::min(static_cast<size_t>(bytes), data.getSize() - at);
-            data.copyTo(to, static_cast<int>(at), n);
-            at += n;
-            if (done) *done = static_cast<int32>(n);
-            return kResultOk;
-        }
-        tresult PLUGIN_API write(void*, int32, int32*) override { return kNotImplemented; }
-        tresult PLUGIN_API seek(int64 to, int32 mode, int64* now) override {
-            at = static_cast<size_t>(to + (mode == kIBSeekSet ? 0 : static_cast<int64>(mode == kIBSeekCur ? at : data.getSize())));
-            return now ? *now = static_cast<int64>(at), kResultOk : kResultOk;
-        }
-        tresult PLUGIN_API tell(int64* now) override { return *now = static_cast<int64>(at), kResultOk; }
-    } state;
-    eq.getStateInformation(state.data);
-
-    juce::DynamicLibrary library(vst3);
-    const auto enter = reinterpret_cast<bool (*)(void*)>(library.getFunction("ModuleEntry"));
-    const auto factoryOf = reinterpret_cast<IPluginFactory* (*)()>(library.getFunction("GetPluginFactory"));
-    if (!enter || !factoryOf || !enter(library.getNativeHandle()))
-        return false;
-    auto* factory = factoryOf();
-    PClassInfo info;
-    Vst::IComponent* component = nullptr;
-    for (int32 i = 0; component == nullptr && i < factory->countClasses(); ++i)
-        if (factory->getClassInfo(i, &info) == kResultOk && std::string_view(info.category) == "Audio Module Class")
-            factory->createInstance(info.cid, Vst::IComponent_iid, reinterpret_cast<void**>(&component));
-    livewdf::IEqCurve* host = nullptr;
-    if (component == nullptr || component->initialize(nullptr) != kResultOk || component->setState(&state) != kResultOk
-        || component->queryInterface(livewdf::IEqCurve_iid, reinterpret_cast<void**>(&host)) != kResultOk)
-        return false;
-    livewdf::EqCurve curve{};
-    uint32 version = 0;
-    for (int i = 0; i < 1000 && version == 0; ++i) {
-        version = host->eqCurve(curve);
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    float worst = 0.f;
-    for (int i = 0; i < livewdf::EqCurve::points; ++i)
-        worst = std::max(worst, std::abs(curve.db[i] - expected.db[i]));
-    std::printf("%s: counter %u, then %u; worst difference from the processor's own curve %.4f dB\n", info.name, version, host->eqCurve(curve), worst);
-    component->terminate();
-    component->release();
-    return version > 0 && worst < .01f;
+    eq.clearCircuit();
+    return worst <= .2 && ask() == 0;
 }
 
 static bool checkEqLiteFailedMove(const juce::File& eqFile) {
@@ -3686,7 +3633,6 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
-    {"--check-host-eq-curve", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkHostEqCurve(f, a[3])); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},

@@ -10,6 +10,7 @@
 namespace livewdf {
 
 /// Gain (volts out over volts in) and phase at log-spaced frequencies from 20 Hz to 20 kHz, one curve for both channels.
+/// The phase is in degrees, wrapped, and without the plugin's latency.
 struct EqCurve {
     static constexpr int points = 256;
     float hz[points], db[points], degrees[points];

@@ -381,7 +381,7 @@ struct Linear {
 std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqLight::Moves& pots,
                                 const EqLight::Moves& varRes, const EqLight::Moves& resistors,
                                 const std::vector<double>& sources, size_t input, size_t outputIndex,
-                                double& outputDc, std::string& error) {
+                                double& outputDc, std::string& error, const std::atomic<bool>* cancelled = nullptr) {
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
@@ -404,6 +404,8 @@ std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqL
     std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
+            if (cancelled && *cancelled)
+                return std::nullopt;
             double out = 0.;
             // A near-shorted pot leg can put the tolerance under the solver's residual floor, and a rejected step
             // holds an earlier sample, so that probe solves again looser.
@@ -584,12 +586,12 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
 std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                         const Moves& varRes, const Moves& resistors,
                                                         const std::vector<double>& sources, size_t input, int output,
-                                                        std::string& error) try {
+                                                        std::string& error, const std::atomic<bool>* cancelled) try {
     const int over = std::max(2, static_cast<int>(std::lround(192000. / rate)));
     wdf::Engine base(circuit, rate), probe(circuit, rate), fineBase(circuit, rate * over), fineProbe(circuit, rate * over);
     double outputDc = 0.;
-    const auto coarse = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
-    const auto fine = coarse ? linearise(fineBase, fineProbe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error)
+    const auto coarse = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, cancelled);
+    const auto fine = coarse ? linearise(fineBase, fineProbe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, cancelled)
                              : std::nullopt;
     if (!fine)
         return nullptr;
@@ -657,11 +659,11 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
 
 std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                       const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                                      const Model* warp) try {
+                                      const Model* warp, const std::atomic<bool>& cancelled) try {
     wdf::Engine base(circuit, rate), probe(circuit, rate);
     double outputDc = 0.;
     std::string error;
-    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
+    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, &cancelled);
     if (!linear)
         return std::nullopt;
     std::array<float, 256> impulse{1.f};
