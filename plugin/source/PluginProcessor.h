@@ -336,7 +336,6 @@ public:
     /// network" says the solver gave up and not why; this says which part is
     /// joined to nothing, which is a thing the user can go and fix.
     const std::string& lastError() const noexcept { return lastError_; }
-    double eqGyratorRatio() const noexcept { return eqGyratorRatio_.load(std::memory_order_relaxed); }
 
     /// Re-read the file the circuit came from and rebuild the engine from it.
     ///
@@ -1255,9 +1254,7 @@ private:
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
     double eqRate_ = 0.;
-    std::vector<std::string> eqSeries_;
     std::vector<double> eqDerivedKey_;
-    std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
 

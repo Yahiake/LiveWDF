@@ -2315,7 +2315,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq" && !preampLight;
-    auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     // A dynamics or modulation Lite stands in for some parts only: switches among them must sit at the fitted throws.
@@ -2742,7 +2741,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqLight_ = eqLight && acSources.empty();
         warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
-        eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
@@ -3495,11 +3493,6 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
                 return gate != comp.properties.end() && (gate->second == member.id || gate->second == "!" + member.id)
                     && (comp.properties.contains("enabledAt") || (previous == 1) != (position == 1));
             }));
-    if (changed && eqLight_) {
-        auto series = EqLight::seriesOpAmps(currentDoc_);
-        const auto lock = lockEngines(); // an export derives from it on its own thread
-        eqSeries_ = std::move(series);
-    }
     const bool picked = changed && storeLiteFitted(currentDoc_);
     const auto sections = currentDoc_.sections();
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
@@ -3728,7 +3721,6 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         }
         eqLeft_.offer(*result.model);
         eqRight_.offer(*right.model);
-        eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
     };
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
         take(eqJob_.get());
@@ -3741,11 +3733,11 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     eqDerivedKey_ = std::move(key);
     auto job = [circuit = settledControlCircuit_, rightCircuit = settledRightCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
+                output = outNodeIndex_, eq = eqLight_, warp = warpCorrected_] {
         const auto derive = [&](const wdf::Circuit& unit) {
             EqDerivation result;
             if (eq)
-                result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+                result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, result.error);
             if (warp)
                 result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
             return result;

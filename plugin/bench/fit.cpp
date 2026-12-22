@@ -174,8 +174,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",
                      processor.profileFallbacks(), aborts, rejects, recoveries, helperCuts, liteChain);
     }
-    if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
-        std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
+    if (!processor.lastError().empty())
+        std::fprintf(stderr, "%s\n", processor.lastError().c_str());
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 

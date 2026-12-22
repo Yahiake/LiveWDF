@@ -12,31 +12,34 @@
 
 namespace wdf {
 struct Circuit;
-struct LiveWDFDocument;
 } // namespace wdf
 
 namespace livewdf {
 
-/// An op-amp EQ's Light. Its biquad layers are derived, not fitted: the engine's own step is linearised around
-/// the operating point (op-amps by their linear-region law, transistors at their bias), and every op-amp on all
-/// paths from input to output closes a layer with that op-amp's rail clamp. A knob move derives again off the
-/// audio thread, and the new layers fade in.
+/// An op-amp EQ's Light. It is derived, not fitted: the engine's own step is linearised around the operating point
+/// (op-amps by their linear-region law, transistors at their bias), and every op-amp keeps its slew rate and rails.
+/// A knob move derives again off the audio thread, and the new step fades in.
 class EqLight {
 public:
     using Moves = std::vector<std::pair<int, double>>;
     struct Model {
-        SuperSimplePowerAmp layers;
+        SuperSimplePowerAmp layers;  // warpCorrection's
         double inputDc = 0., outputDc = 0.;
         int fadeSamples = 1;
-        /// Above 1 an op-amp off the series path (a gyrator) rails before the series ones, which Light cannot follow.
-        double gyratorRatio = 0.;
+        struct Limit {
+            size_t pole;
+            double low, high, slew, held;
+            std::vector<double> pushes;
+        };
+        /// The step's Jacobian by columns: the states and then the input, each down the states and then the output.
+        std::vector<double> columns, state, next;
+        std::vector<Limit> limits;
+        double step(double volts) noexcept;
     };
 
-    /// The op-amps every path from the input to the output crosses, in signal order.
-    static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
-                                       int output, const std::vector<std::string>& series, std::string& error);
+                                       int output, std::string& error);
     /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
     static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                  const Moves& varRes, const Moves& resistors,
