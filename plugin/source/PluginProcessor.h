@@ -827,6 +827,7 @@ private:
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
+    bool coverMoved_ = false;
     // Set while the chain's audio thread plays this unit's stand-in and blend: the unit then only solves, writes its
     // misses here and publishes its Lite's input and output scales and its output gain.
     float* standInFlags_ = nullptr;

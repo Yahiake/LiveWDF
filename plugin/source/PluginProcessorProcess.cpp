@@ -881,6 +881,9 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
     std::array<float, 2> handedOver{};
     for (int c = 0; jump && c < lanes; ++c)
         handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
+    if (std::exchange(coverMoved_, false))
+        for (int c = 0; c < lanes; ++c)
+            standInOffset_[c] += fallbackPhase_ * (lastLite_[c] - lites[c][0]);
     const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
     for (int i = 0; i < numSamples; ++i) {
         if (jump && i == firstFlag)
@@ -917,10 +920,11 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
 }
 
-// On Full a new throw's Lite takes over unheard: it only plays while the exact circuit is late. The thread that plays the cover calls it.
+// On Full a new throw's Lite takes over at once; heard, it eases in from the outgoing one. The thread that plays the cover calls it.
 void LiveWDFPluginProcessor::takeThrowCover() noexcept {
     if (int ready = 1; throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
         preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_), preampAdapt_.swap(throwAdapt_);
+        coverMoved_ = fallbackPhase_ > 0.f;
         throwState_.store(0, std::memory_order_release);
     }
 }
