@@ -428,7 +428,6 @@ public:
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
     bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
     std::uint32_t eqCurve(EqCurve& curve) noexcept { return showsEqCurve() ? eqCurve_.read(curve) : 0; }
-    /// A compressor's settled output over its input, where its Lite is a whole one.
     bool showsCompressorCurve() const noexcept { return compressorCircuit_.load(std::memory_order_relaxed); }
     std::uint32_t compressorCurve(CompressorCurve& curve) noexcept { return showsCompressorCurve() ? compressorCurve_.read(curve) : 0; }
     /// The first playing compressor's gain reduction and the level it hears, from any thread.

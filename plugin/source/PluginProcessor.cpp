@@ -4002,7 +4002,6 @@ void LiveWDFPluginProcessor::measureEqCurve() {
         });
 }
 
-// From the device's whole Lite, whichever of it and Full plays.
 void LiveWDFPluginProcessor::measureCompressorCurve() {
     if (!compressorCurve_.due() || !showsCompressorCurve())
         return;
