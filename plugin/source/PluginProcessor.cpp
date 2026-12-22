@@ -3433,19 +3433,19 @@ void LiveWDFPluginProcessor::setSwitchGroupB(int index, bool throwB) {
 
 void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    const auto lock = lockEngines();
 
     if (index < 0 || index >= static_cast<int>(switchGroupsInCircuit_.size())
         || index >= static_cast<int>(switchGroupStates_.size()))
         return;
 
     // The editor reads the throws through `controlMutex_`; the audio thread
-    // reads them under the engine lock, which we already hold. Lock order is
-    // engine -> control everywhere, so the two cannot deadlock.
+    // reads them under the engine lock. Lock order is engine -> control
+    // everywhere, so the two cannot deadlock.
     position = std::clamp(position, 0, getSwitchGroupThrowCount(index) - 1);
     const int previous = switchGroupStates_[static_cast<size_t>(index)];
     const bool changed = previous != position;
     {
+        const auto lock = lockEngines();
         std::lock_guard<std::mutex> controlLock(controlMutex_);
         switchGroupStates_[static_cast<size_t>(index)] = position;
     }
@@ -3487,6 +3487,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         reload = reload || (fittedThrow && (playing || litePlaying() || (!sections.empty() && sections.front().type == "modulation"))) || picked;
 
     // A fitted Lite move takes the existing warm replacement path.
+    // The engines are locked for the writes alone: a hold past a block silences it.
+    auto lock = lockEngines();
     if (reload) {
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     } else if (lfoEngine_ || !midiCv_.ports().empty() || contactGlides_.empty() || !playedSincePrepare_.load(std::memory_order_relaxed)) {
@@ -3496,6 +3498,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
                 contact.from = contact.to = std::log(contact.ohms = move->second);
     } else
         glideContacts();
+    lock.unlock();
     // A slot's quality hand-over copy plays the same device, so it moves with it.
     if (copy_)
         copy_->setSwitchGroupPosition(index, position);
