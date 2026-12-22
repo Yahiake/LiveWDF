@@ -58,6 +58,8 @@ public:
     /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
     void setKnob(const std::string& label, double position) noexcept;
     void reset() noexcept;
+    /// The volts at `out` last played, its rest level after a load or reset.
+    double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
     void process(const float* const* midi, double* out, int samples) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.

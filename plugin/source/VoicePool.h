@@ -30,6 +30,7 @@ public:
         std::string liteJson;               // the fitted Lite JSON: a set without an engine, and what covers a full voice's late samples
         int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
+        float rest = 0.f; // volts at its output with no note, which an idle voice holds
     };
 
     /// `sets` from LiveWDFDocument::makeVoiceDocuments, each with its built engine; `shared` is the shared document's
@@ -43,6 +44,8 @@ public:
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
+    /// Off the audio thread, after a load's setControls: the engines take the controls and get ready for live moves, which allocates.
+    void settle();
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. The voices' engines
@@ -123,6 +126,7 @@ private:
         std::atomic<long long> aborted{0};
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs);
         void cover(int samples) noexcept;
+        void turn() noexcept;
         void run() noexcept;
     };
     struct Job {
@@ -141,6 +145,7 @@ private:
 
     void strike(int note, int velocity, int offset, const std::uint8_t* bytes, int size) noexcept;
     Voice& pick(size_t set) noexcept;
+    void takeControls(Voice& voice) noexcept;
 
     std::vector<Set> sets_;
     std::vector<std::unique_ptr<Voice>> voices_;
