@@ -89,9 +89,12 @@ bool checkPowerAmp(const juce::File& file) {
             : section == LiveWDFPluginProcessor::AmpSection::both ? fullDevices
             : section == LiveWDFPluginProcessor::AmpSection::preamp ? preampDevices : powerAmpDevices;
         const auto& circuit = processor.settledControlCircuit_;
+        const bool outputMatches = processor.leftEngine_
+            ? processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_
+            : processor.liteAlone_;
         if (devicesMatch(activeDevices(circuit), expectedDevices) &&
             processor.outNodeIndex_ >= 0 &&
-            processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_ &&
+            outputMatches &&
             processor.getCircuitOutputFullScaleVolts() == (profiled ? doc : expected).outputFullScaleVolts() &&
             processor.inputVoltsPerFullScale_.load() == expected.inputVoltsPerFullScale())
             return true;
@@ -1903,39 +1906,55 @@ bool checkFullReady(const juce::File& device) {
     p.prepareToPlay(kSampleRate, 128);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    const auto ready = [&] {
-        p.timerCallback();
-        return p.getAPVTS().getParameter("full_ready")->getValue() > .5f;
+    const auto ready = [](LiveWDFPluginProcessor& processor) {
+        return processor.getAPVTS().getParameter("full_ready")->getValue() > .5f;
     };
-    const auto settles = [&] {
+    const auto settles = [&](LiveWDFPluginProcessor& processor) {
+        auto nextTick = std::chrono::steady_clock::now();
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
-            if (ready())
+            if (std::chrono::steady_clock::now() >= nextTick) {
+                processor.timerCallback();
+                nextTick += std::chrono::milliseconds(100);
+            }
+            if (ready(processor))
                 return true;
             block.clear();
-            p.processBlock(block, midi);
+            processor.processBlock(block, midi);
         }
         return false;
     };
     const auto lite = [&](float choice) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             setParameter(p, id, choice);
-        return p.loadCircuitFromFile(device);
+        const bool loaded = p.loadCircuitFromFile(device);
+        p.timerCallback();
+        return loaded;
     };
-    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready())
+    p.timerCallback();
+    if (!ready(p) || !lite(0.f) || ready(p) || !settles(p) || !lite(2.f) || !ready(p))
         return false;
-    for (int b = 0; b < 200; ++b, ready())
+    for (int b = 0; b < 200; ++b) {
+        if (b % 37 == 0)
+            p.timerCallback();
         block.clear(), p.processBlock(block, midi);
-    if (p.leftEngine_ || !lite(0.f) || ready() || !settles())
+    }
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    LiveWDFPluginProcessor restored(false);
+    restored.prepareToPlay(kSampleRate, 128);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    if (!settles(restored) || restored.leftEngine_ || !ready(restored) || !lite(0.f) || ready(p) || !settles(p))
         return false;
     std::promise<void> gate;
     p.loadAsync([opened = gate.get_future().share()] {
         opened.wait();
         return true;
     });
-    const bool midLoad = ready();
+    p.timerCallback();
+    const bool midLoad = ready(p);
     gate.set_value();
-    return !midLoad && settles();
+    return !midLoad && settles(p);
 }
 
 // A host's eq_quality is the EQ slot's own block choice: Full there plays that slot Full, full_ready 0 until its plan is in,
@@ -1946,13 +1965,15 @@ bool checkSlotQuality(const juce::File& eq) {
     setParameter(p, "lite_eqs", 2.f);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    const auto ready = [&] {
-        LikeApp::tick(p);
-        return p.getAPVTS().getParameter("full_ready")->getValue() > .5f;
-    };
+    const auto ready = [&] { return p.getAPVTS().getParameter("full_ready")->getValue() > .5f; };
     const auto settles = [&] {
+        auto nextTick = std::chrono::steady_clock::now();
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
+            if (std::chrono::steady_clock::now() >= nextTick) {
+                LikeApp::tick(p);
+                nextTick += std::chrono::milliseconds(100);
+            }
             if (ready())
                 return true;
             block.clear();
@@ -1962,10 +1983,26 @@ bool checkSlotQuality(const juce::File& eq) {
     };
     if (!p.slot(1).loadCircuitFromFile(eq) || !p.slot(6).loadCircuitFromFile(eq) || !settles() || !p.slot(6).litePlaying())
         return false;
+    const auto level = [&] {
+        double sum = 0.;
+        for (int b = 0; b < 400; ++b) {
+            if (b % 37 == 0)
+                LikeApp::tick(p);
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
+            p.processBlock(block, midi);
+            sum += b >= 300 ? block.getRMSLevel(0, 0, 128) : 0.f;
+        }
+        return sum;
+    };
+    const double liteLevel = level();
     setParameter(p, "eq_quality", 1.f);
+    LikeApp::tick(p);
     const bool compiling = !ready();
     if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying())
         return false;
+    const double fullLevel = level();
+    std::printf("slot sound: Lite %.6f Full %.6f\n", liteLevel, fullLevel);
     juce::MemoryBlock saved;
     p.getStateInformation(saved);
     LiveWDFPluginProcessor restored(false);
@@ -1977,7 +2014,8 @@ bool checkSlotQuality(const juce::File& eq) {
     for (const auto& slot : chain::circuitSlots)
         if (auto* quality = p.getAPVTS().getParameter(juce::String(slot.id) + "_quality"))
             names.insert(quality->getName(64));
-    return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
+    return names.size() == 10 && std::abs(std::log(fullLevel / liteLevel)) > .05 && restored.slot(6).blockLite(false) == 0
+        && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
@@ -1994,7 +2032,7 @@ bool checkSwitchParameters(const juce::File& drive) {
     amp.getStateInformation(ampState);
     restoredAmp.setStateInformation(ampState.getData(), static_cast<int>(ampState.getSize()));
     for (int k = 0; k < 3; ++k)
-        LikeApp::tick(restoredAmp);
+        LikeApp::tick(restoredAmp), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (restoredAmp.getSwitchGroupPosition(0) != 1 || !(restoredAmp.liteFitted() & 4) || !restoredAmp.litePlaying())
         return false;
     p.prepareToPlay(kSampleRate, 128);
@@ -2012,7 +2050,7 @@ bool checkSwitchParameters(const juce::File& drive) {
         juce::MidiBuffer midi;
         double sum = 0.;
         for (int b = 0; b < 400; ++b) {
-            if (b % 10 == 0)
+            if (b % 37 == 0)
                 LikeApp::tick(p);
             for (int i = 0; i < 128; ++i)
                 block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
@@ -2037,14 +2075,14 @@ bool checkSwitchParameters(const juce::File& drive) {
     // A move the timer has not played yet belongs to the state a recall replaces.
     sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
     p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    for (int k = 0; k < 50; ++k)
-        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    for (int k = 0; k < 5; ++k)
+        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (p.slot(1).getSwitchGroupPosition(at) != 1 || sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
         return false;
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
-    for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
-        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    for (int k = 0; k < 50 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
+        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
 }
 
