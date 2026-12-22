@@ -145,7 +145,7 @@ bool DynamicsLight::load(const std::string& json, double) {
     if (whole.isObject()) {
         next.whole_ = true;
         next.direction_ = number(whole["direction"], 1.);
-        next.kind_ = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, whole["detector"].asString("rectifier")) - std::begin(greybox::kinds)), next.dry_ = number(whole["dry"], 0.);
+        next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
         next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
@@ -157,25 +157,32 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.bypass_ = next.switchKnobIndex(bypass["switch"].asString(""), bypass["throws"].asInt(0));
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
-        if (next.kind_ > greybox::Kind::coupled)
-            return false;
-        for (size_t p = 0; p < greybox::count; ++p) {
-            const auto& entry = whole["parameters"][greybox::names[p]];
-            next.base_[p] = number(entry["base"], 0.);
-            for (size_t c = 0; c < next.controls.size(); ++c) {
-                Curve curve{p, c, {}, {}};
-                for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
-                    curve.values.push_back(number(v, 0.));
-                const auto& law = entry["laws"][next.controls[c].name].arrVal;
-                if (law.size() == 3)
-                    curve.law = {number(law[0], 0.), number(law[1], 1.), number(law[2], 0.)};
-                else if (curve.values.empty())
-                    continue;
-                else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
-                    return false;
-                next.curves_.push_back(std::move(curve));
+        const auto read = [&](const wdf::json::Value& from, Sidechain& side) {
+            side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
+            if (side.kind > greybox::Kind::coupled)
+                return false;
+            for (size_t p = 0; p < greybox::count; ++p) {
+                const auto& entry = from["parameters"][greybox::names[p]];
+                side.base[p] = number(entry["base"], 0.);
+                for (size_t c = 0; c < next.controls.size(); ++c) {
+                    Curve curve{p, c, {}, {}};
+                    for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
+                        curve.values.push_back(number(v, 0.));
+                    const auto& law = entry["laws"][next.controls[c].name].arrVal;
+                    if (law.size() == 3)
+                        curve.law = {number(law[0], 0.), number(law[1], 1.), number(law[2], 0.)};
+                    else if (curve.values.empty())
+                        continue;
+                    else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
+                        return false;
+                    side.curves.push_back(std::move(curve));
+                }
             }
-        }
+            return true;
+        };
+        next.twoSidechains_ = whole["second"].isObject();
+        if (!read(whole, next.first_) || (next.twoSidechains_ && !read(whole["second"], next.second_)))
+            return false;
         for (const auto& cell : whole["photocells"].arrVal) {
             auto& photo = next.photocells_.emplace_back();
             photo.part.brightOhms = number(cell["bright_ohms"], 4000.), photo.part.referenceVolts = number(cell["reference_v"], 1.);
@@ -254,16 +261,26 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
     whole_ ? reset() : update();
 }
 
+greybox::Values DynamicsLight::valuesOf(const Sidechain& side) const noexcept {
+    auto values = side.base;
+    for (const auto& curve : side.curves) {
+        const auto& control = controls[curve.control];
+        values[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
+                                                        : curveAt(curve.values, control, control.position);
+    }
+    return values;
+}
+
 void DynamicsLight::update() noexcept {
     if (whole_) {
         using namespace greybox;
-        parameters = base_;
-        for (const auto& curve : curves_) {
-            const auto& control = controls[curve.control];
-            parameters[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
-                                                                : curveAt(curve.values, control, control.position);
+        parameters = valuesOf(first_);
+        detector_.set(parameters, direction_, first_.kind, rate_);
+        if (twoSidechains_) {
+            auto second = valuesOf(second_);
+            second[rest] = parameters[rest];
+            secondDetector_.set(second, direction_, second_.kind, rate_);
         }
-        detector_.set(parameters, direction_, kind_, rate_);
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
         outputStage_.set(parameters, clipOrder_, grid_, rate_);
@@ -284,7 +301,7 @@ void DynamicsLight::reset() noexcept {
     pre_.z1 = pre_.z2 = low_.z1 = low_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
-    detector_ = {}, outputStage_.reset(), preGain_ = 0.;
+    detector_ = secondDetector_ = {}, outputStage_.reset(), preGain_ = 0.;
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -338,6 +355,10 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         const double heard = pre_.process(samples[n]), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
         const double out = in / attenuation;
         control_ = detector_(out * senseShare);
+        if (twoSidechains_) {
+            const double other = secondDetector_(out * senseShare);
+            control_ = direction_ > 0. ? std::max(control_, other) : std::min(control_, other);
+        }
         if (!photocells_.empty())
             control_ = greybox::light(photocells_, control_);
         const double driven = (clipFirst_ ? makeup_ * outputStage_(out) : outputStage_(makeup_ * out)) + dryGain_ * samples[n];

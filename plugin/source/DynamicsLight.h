@@ -140,6 +140,7 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 /// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element and its input's clip, the element at its control one
 /// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element (one in
 /// front of it is a sense share that undoes the attenuation). A mix knob adds the dry input; a bypass throw plays it alone.
+/// A second sidechain (the 33609's limiter) hears the same net, and the element follows whichever of the two asks for more.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -187,6 +188,12 @@ public:
     /// A curve's value at a control's position: evenly spaced points over a knob's track fraction, one per throw for a switch.
     static double curveAt(const std::vector<double>& values, const Control& control, double position) noexcept;
 
+    struct Sidechain {
+        greybox::Kind kind = greybox::Kind::rectifier;
+        greybox::Values base{};
+        std::vector<Curve> curves;
+    };
+
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
@@ -212,11 +219,12 @@ private:
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     bool settled_ = false;
 
-    greybox::Values base_{};
-    std::vector<Curve> curves_;
+    Sidechain first_, second_;
+    bool twoSidechains_ = false;
+    greybox::Values valuesOf(const Sidechain& side) const noexcept;
     std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, lowShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
     Biquad pre_, low_, post_;
-    greybox::Detector detector_;
+    greybox::Detector detector_, secondDetector_;
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
     int cellSwitch_ = -1;
@@ -225,7 +233,6 @@ private:
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
     bool inputClipFirst_ = false;
-    greybox::Kind kind_ = greybox::Kind::rectifier;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0.;
