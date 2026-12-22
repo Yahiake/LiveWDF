@@ -19,6 +19,17 @@
       "RECV"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "release": {"id": "RECV", "values": [null, null, null, null, null, null, null, null, null, null, null]},
+        "makeup": "OUTLEV",
+        "drive": "GAIN"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

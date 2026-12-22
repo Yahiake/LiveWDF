@@ -60,7 +60,7 @@ public:
     /// The knob and switch members the voices play, by panel group; the moves reach each voice at its next block.
     void unmap() noexcept {
         for (auto& set : controls_)
-            set.knobs.clear(), set.switches.clear(), set.liteKnobs.clear(), set.pots.clear(), set.varRes.clear(),
+            set.knobs.clear(), set.switches.clear(), set.liteKnobs.clear(), set.liteSwitches.clear(), set.pots.clear(), set.varRes.clear(),
                 set.resistors.clear(), set.liteMoves.clear();
         for (auto& voice : voices_)
             voice->pots.clear(), voice->varRes.clear(), voice->resistors.clear(), voice->liteMoves.clear();
@@ -68,6 +68,8 @@ public:
     void mapControl(int group, const std::string& id, bool varRes);
     void mapLiteControl(int group, const std::string& label);
     void mapSwitch(int group, const std::vector<std::string>& resistors);
+    /// A switch the Lites read as a knob: its throws evenly from 0 to 1. After every mapLiteControl.
+    void mapLiteSwitch(int group, const std::string& label, int throws);
     void setControls(const auto& position, const auto& throwOf, bool switches) noexcept {
         for (auto& set : controls_) {
             for (size_t i = 0; i < set.liteKnobs.size(); ++i)
@@ -77,6 +79,8 @@ public:
                 (varRes ? set.varRes[variable++] : set.pots[pot++]).second = position(group);
             if (!switches)
                 continue;
+            for (size_t i = 0; i < set.liteSwitches.size(); ++i)
+                set.liteMoves[set.liteKnobs.size() + i].second = double(throwOf(set.liteSwitches[i].first)) / set.liteSwitches[i].second;
             size_t resistor = 0;
             for (const auto& [group, resistors] : set.switches)
                 for (size_t r = 0; r < resistors.size(); ++r)
@@ -138,6 +142,7 @@ private:
     struct Controls {
         std::vector<std::tuple<int, int, bool>> knobs;
         std::vector<std::pair<int, std::string>> liteKnobs; // group, label (lite mode)
+        std::vector<std::pair<int, int>> liteSwitches;      // group, last throw; their moves follow the knobs'
         std::vector<std::pair<int, std::vector<int>>> switches;
         Moves pots, varRes, resistors;
         LiteMoves liteMoves;

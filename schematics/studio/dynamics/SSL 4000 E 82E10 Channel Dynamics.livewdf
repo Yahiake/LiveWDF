@@ -6699,6 +6699,26 @@
    "Expand Fast Attack"
   ]
  },
+ "roles": {
+  "dynamics": [
+   {
+    "source": "panel",
+    "kind": "compressor",
+    "threshold": "THR_A",
+    "ratio": "RAT_A",
+    "attack": {"id": "SW_CATT", "values": [null, null]},
+    "release": "CREL"
+   },
+   {
+    "source": "panel",
+    "kind": "expander",
+    "threshold": "ETHR",
+    "attack": {"id": "SW_EATT", "values": [null, null]},
+    "release": "EREL",
+    "range": "RANGE"
+   }
+  ]
+ },
  "name": "SSL 4000 E 82E10 Channel Dynamics",
  "outputNode": "out",
  "oversampling": 2,

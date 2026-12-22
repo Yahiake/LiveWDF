@@ -23,6 +23,20 @@
    "Bypass"
   ]
  },
+ "roles": {
+  "dynamics": [
+   {
+    "source": "panel",
+    "kind": "compressor",
+    "threshold": {"id": "VR_THRESH", "points": [[0, -40], [1, 20]]},
+    "ratio": {"id": "VR_RATIO", "points": [[0, 1], [0.5, 6], [1, 25]]},
+    "attack": {"id": "TIMING_ATTACK", "points": [[0, 0.2], [0.5, 6], [1, 200]]},
+    "release": {"id": "TIMING_RELEASE", "points": [[0, 50], [0.5, 500], [1, 5000]]},
+    "makeup": {"id": "VR_GAIN", "points": [[0, -15], [0.5, 0], [1, 15]]},
+    "in": {"id": "SW_BYP", "values": [1, 0]}
+   }
+  ]
+ },
  "tolerances": {
   "cap": "5% gauss3",
   "pot": "20% unif",
