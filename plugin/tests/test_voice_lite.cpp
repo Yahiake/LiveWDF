@@ -57,7 +57,7 @@ bool drumRings(const char* path) {
         std::vector<float> trigger(48000), loud(48000);
         for (size_t n = 480; n < 576; ++n)
             trigger[n] = 5.f, loud[n] = 5.f * static_cast<float>(accent);
-        const float* midi[7] = {nullptr, nullptr, trigger.data(), nullptr, nullptr, nullptr, loud.data()};
+        const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, nullptr, trigger.data(), nullptr, nullptr, nullptr, loud.data()};
         std::vector<double> out(48000);
         voice.process(midi, out.data(), 48000);
         const auto top = [&](size_t from, size_t to) {
@@ -90,7 +90,7 @@ int main(int, char** argv) {
     std::array<float, 16> gate{};
     for (size_t i = 4; i < gate.size(); ++i)
         gate[i] = 5.f;
-    const float* midi[6] = {nullptr, gate.data(), nullptr, nullptr, nullptr, nullptr};
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, gate.data()};
     std::array<double, 16> out{};
     voice.process(midi, out.data(), 16);
     for (size_t n = 0; n < out.size(); ++n) {

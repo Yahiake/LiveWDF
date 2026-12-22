@@ -166,6 +166,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     for (const auto& p : parts)
         if (sidechain(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == controlNet; }))
             gone.push_back(p.id);
+    const auto removed = [&](const auto& p) { return std::ranges::find(gone, p.id) != gone.end(); };
     // a kept part's pin on the net, the gain element's first
     const auto pinOn = [&](const std::string& net, bool gainFirst) {
         static const std::set<std::string> gain{"photores", "vca", "that2180", "dbx200", "ca3080", "jfet", "mosfet", "triode", "pentode"};
@@ -173,7 +174,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         for (const auto& p : parts) {
             const auto& names = editor::partPins(p);
             for (size_t i = 0; i < names.size(); ++i)
-                if (!sidechain(p) && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
+                if (!sidechain(p) && !removed(p) && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
                     p.type != "out" && p.type != "scope")
                     if (const std::tuple candidate{gainFirst && !gain.contains(p.type), p.id, static_cast<int>(i)}; !best || candidate < *best)
                         best = candidate;
@@ -198,6 +199,19 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     for (const auto& [_, net] : p.pins)
                         if (net != controlNet && !supply.contains(net) && std::ranges::find(order, net) == order.end())
                             order.push_back(net);
+    // what the cut leaves hanging on nothing would make the circuit singular, so it goes too
+    auto tied = supply;
+    tied.insert(controlNet);
+    for (size_t before = 0; before != tied.size();) {
+        before = tied.size();
+        for (const auto& p : parts)
+            if (!removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return tied.contains(pin.second); }))
+                for (const auto& [_, net] : p.pins)
+                    tied.insert(net);
+    }
+    for (const auto& p : parts)
+        if (member(p) && !removed(p) && std::ranges::none_of(p.pins, [&](const auto& pin) { return tied.contains(pin.second); }))
+            gone.push_back(p.id);
     Pin sense;
     if (controlPin.first.empty())
         return fail("the sidechain's control has no kept part");
@@ -320,6 +334,18 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         if (!renderJobs(jobs, ids, static_cast<int>(x.size()), threads, callTimers, cancel) ||
             !std::ranges::all_of(out, [](const auto& y) { return std::ranges::all_of(y, [](float v) { return std::isfinite(v); }); }))
             out.clear();
+        return out;
+    };
+    // `x` through each of the documents as drawn, silence where one does not render
+    const auto throughEach = [&](const std::vector<Doc>& docs, const std::vector<float>& x) {
+        std::vector<std::vector<float>> out(docs.size(), std::vector<float>(x.size()));
+        std::vector<RenderJob> jobs;
+        for (size_t i = 0; i < docs.size(); ++i)
+            jobs.push_back({&docs[i], {}, x.data(), out[i].data()});
+        if (!renderJobs(jobs, {}, static_cast<int>(x.size()), threads, callTimers, cancel))  // one that does not render fails them all
+            for (size_t i = 0; i < docs.size(); ++i)
+                if (!renderJobs({jobs[i]}, {}, static_cast<int>(x.size()), 1, callTimers, cancel))
+                    std::ranges::fill(out[i], 0.f);
         return out;
     };
     // a soft tone's level at each position through the document `of` makes; one render steps through the positions of a throw
@@ -447,6 +473,12 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             return fail("the control did not render");
         const auto farthest = [&] { return static_cast<double>(*std::ranges::max_element(y[0], {}, [&](float v) { return std::abs(v - y[0][0]); })); };
         restVolts = y[0][0];
+        if (rendered({drawn}, soft, openCut).empty()) {
+            std::string without;
+            for (const auto& id : gone)
+                without += " " + id;
+            return fail("the circuit does not play with " + controlPin.first + "." + std::to_string(controlPin.second) + " held and without" + without);
+        }
         const auto passes = [&](double volts) {
             const auto out = rendered({drawn}, soft, [&](const Doc& d) { return cutAt(d, volts); });
             return out.empty() ? 0 : toneDb(out[0].data() + dwell / 2, dwell / 2);
@@ -484,23 +516,17 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         const auto batch = static_cast<size_t>(std::max(threads, 1));
         for (size_t from = 0; from < nets.size() && follows.size() < 8; from += batch) {
             const std::span some(nets.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, nets.size() - from));
-            std::vector<Doc> cuts;
+            std::vector<Doc> cuts, full;
             for (const auto& pin : some)
-                cuts.push_back(probeAt(openCut(doc), pin));
-            std::vector<std::vector<float>> heard(some.size(), std::vector<float>(louder.size()));
-            std::vector<RenderJob> jobs;
-            for (size_t i = 0; i < some.size(); ++i)
-                jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
-            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
-                continue;
+                cuts.push_back(probeAt(openCut(doc), pin)), full.push_back(probeAt(doc, pin));
+            const auto heard = throughEach(cuts, louder), whole = throughEach(full, soft);
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5) {
                     log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", " + std::to_string(quiet) + " dB and " + std::to_string(loudly - quiet) + " dB up for 20 more");
                     continue;
                 }
-                const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
-                const double inFull = whole.empty() ? -200 : toneDb(whole[0].data() + dwell / 2, dwell / 2);
+                const double inFull = toneDb(whole[i].data() + dwell / 2, dwell / 2);
                 quietAt[some[i]] = quiet, std::abs(inFull - quiet) < .2 ? follows.push_back(some[i]) : log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", the cut moves it " + std::to_string(quiet - inFull) + " dB");
             }
         }
@@ -521,28 +547,40 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         };
         // and where a knob that leaves Full's control alone (a level behind the loop) does not turn it
         auto outside = drawn;
-        for (size_t q = 0; q < knobs; ++q) {
-            const auto end = turned(q, drawn[q] < .75 ? 1 : 0);
-            if (const auto held = rendered({end}, tail, atControl); !held.empty() && apart(held[0], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
-                outside[q] = end[q];
-        }
+        std::vector<std::vector<double>> farEnds;
+        for (size_t q = 0; q < knobs; ++q)
+            farEnds.push_back(turned(q, drawn[q] < .75 ? 1 : 0));
+        const auto held = rendered(farEnds, tail, atControl);
+        for (size_t q = 0; q < held.size(); ++q)
+            if (apart(held[q], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
+                outside[q] = farEnds[q][q];
         sense = follows[0];
         const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{};
+        std::vector<Doc> turnedOut;  // each net with those knobs as drawn, then turned
+        for (const auto& pin : follows)
+            for (const auto* position : {&drawn, &outside}) {
+                auto d = doc;
+                for (size_t q = 0; q < knobs; ++q)
+                    for (auto& p : d.components)
+                        if (std::ranges::find(members[q], p.id) != members[q].end())
+                            p.values["pos"] = (*position)[q];
+                turnedOut.push_back(probeAt(d, pin));
+            }
+        const auto levels = throughEach(turnedOut, tail);
         double least = INFINITY;
         auto loudOut = rendered({drawn}, tail, [](const Doc& d) { return d; });
         for (auto& quiet : rendered({drawn}, soft, openCut))
             loudOut.push_back(std::move(quiet));
-        for (const auto& pin : follows) {
+        for (size_t f = 0; f < follows.size(); ++f) {
+            const auto& pin = follows[f];
             double moves = 0;
             if (const auto seen = out.empty() ? Vec{} : heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); }); !seen.empty())
                 for (size_t i = 2; i < seen.size(); ++i)
                     moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
-            if (const auto ends = rendered({drawn, outside}, tail, [&](const Doc& d) { return probeAt(d, pin); }); ends.size() == 2) {
-                const auto loud = [&](const std::vector<float>& at) { return toneDb(at.data() + rate / 8, rate / 8); };
-                moves += 10 * std::abs(loud(ends[1]) - loud(ends[0]));
-                if (loudOut.size() == 2)  // nor does an amplifier of the sidechain clip in front of it
-                    moves += 10 * std::max(0., std::abs(loud(ends[0]) - quietAt[pin] - loud(loudOut[0]) + toneDb(loudOut[1].data() + dwell / 2, dwell / 2)) - .2);
-            }
+            const auto loud = [&](size_t i) { return toneDb(levels[i].data() + rate / 8, rate / 8); };
+            moves += 10 * std::abs(loud(2 * f + 1) - loud(2 * f));
+            if (loudOut.size() == 2)  // nor does an amplifier of the sidechain clip in front of it
+                moves += 10 * std::max(0., std::abs(loud(2 * f) - quietAt[pin] - toneDb(loudOut[0].data() + rate / 8, rate / 8) + toneDb(loudOut[1].data() + dwell / 2, dwell / 2)) - .2);
             log("dynamics: a sense at " + pin.first + "." + std::to_string(pin.second) + ", " + std::to_string(moves) + " dB apart from the output");
             if (moves < least - .1)
                 least = moves, sense = pin;
@@ -1198,7 +1236,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             if (rms(p, rows[0]) < .7 * rms(base, rows[0]))
                 base = p, shape = two, slowBeside = true;
         }
-        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
+        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7 && std::ranges::any_of(parts, [&](const auto& p) { return sidechain(p) && p.type == "bjt"; })) {  // no rectifier: transistors pumping the capacitor may be
             const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
             kind = gb::Kind::pump;
@@ -1339,7 +1377,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
         if (rows[r].span == 0)
             continue;
-        const double enough = 1.3 * rms(base, rows[0]) + .05;
+        const double enough = std::max(1.3 * rms(base, rows[0]) + .05, .3);
         auto p = base;
         for (size_t before = knobRows; before < r; ++before) {  // the same circuit as an earlier throw, or close to it
             auto same = base;
@@ -1454,7 +1492,9 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     Vec preOffset(places.size()), makeupDb(places.size()), dryDb(places.size());
     double dry = 0;  // the dry input's sign
     if (blend) {  // its level over the mix knob's travel, and over the other controls' with the mix knob at its dry end
-        const auto dryest = static_cast<size_t>(std::ranges::max_element(dryPart, {}, [](const auto& d) { return std::abs(d); }) - dryPart.begin());
+        size_t dryest = 0;
+        for (size_t i = 0; i < places.size(); ++i)
+            dryest = owner[i] == *blend && std::abs(dryPart[i]) > std::abs(dryPart[dryest]) ? i : dryest;
         auto dryPlaces = places;
         for (auto& place : dryPlaces)
             place[*blend] = places[dryest][*blend];

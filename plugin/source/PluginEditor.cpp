@@ -544,7 +544,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addChildComponent(tooHeavy_);
     solveQualityAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "solve_quality", solveQualityCombo_);
 
-    // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
+    // 4b. Mono / stereo. Off (mono) is the default but for studio devices; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
     // engine as well, at roughly twice the CPU.
     stereoBtn_.setClickingTogglesState(true);

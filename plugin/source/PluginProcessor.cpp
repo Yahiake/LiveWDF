@@ -174,6 +174,13 @@ struct SwitchThrow final : juce::AudioParameterInt {
     mutable juce::SpinLock lock;
 };
 
+// Knows whether the user, the host or a restored session has set it, so a device load only sets it while none has.
+struct StereoCircuits final : juce::AudioParameterBool {
+    StereoCircuits() : AudioParameterBool({"stereo", 1}, "Stereo circuits", false) {}
+    void valueChanged(bool) override { chosen = true; }
+    std::atomic<bool> chosen{false};
+};
+
 }  // namespace
 
 namespace liteFallback {
@@ -248,8 +255,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                                                   "2x (Halfband IIR)", "4x (Halfband IIR)"}, 0);
     addBool("grid_current", 1, "Grid Current", true);
     // Mono is the default because one engine is half the work of two and most
-    // guitar/amp chains are mono until the very end.
-    addBool("stereo", 1, "Stereo circuits", false);
+    // guitar/amp chains are mono until the very end; defaultStereo() turns it on for studio devices.
+    params.push_back(std::make_unique<StereoCircuits>());
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
@@ -2236,8 +2243,27 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
+// Until it is chosen, a stereo bus plays stereo circuits when every loaded device is line level.
+void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
+    auto& rig = host_ ? *host_ : *this;
+    auto& stereo = *dynamic_cast<StereoCircuits*>(rig.apvts_.getParameter("stereo"));
+    if (phoneSettings || stereo.chosen)
+        return;
+    bool line = rig.getMainBusNumOutputChannels() > 1 && isLineLevel(doc);
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (i == chain::ampSlot || rig.slots_[static_cast<size_t>(i)])
+            if (auto& unit = rig.slot(i); &unit != this && unit.hasCircuit())
+                line = line && unit.lineLevel_.load(std::memory_order_relaxed);
+    if (stereo.get() != line) {
+        stereo.setValueNotifyingHost(line ? 1.f : 0.f);
+        stereo.chosen = false;
+    }
+    rig.syncSlotSettings();
+}
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
+    defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
     if (cabinetFollowsSuggestion_)
@@ -3042,6 +3068,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position)
                         names.push_back(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position)));
                     voices_->mapSwitch(static_cast<int>(i), names);
+                    voices_->mapLiteSwitch(static_cast<int>(i), switchGroupsInCircuit_[i].name, wdf::switchResThrowCount(*comp));
                 }
                 switchTargets_.push_back({i, std::move(resistors)});
                 if (std::ranges::any_of(lfo, [](int index) { return index >= 0; }))
@@ -4052,6 +4079,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 state.appendChild(juce::ValueTree{"PARAM", {{"id", id}, {"value", value}}}, nullptr);
         };
         restoreMissing("preview_pad", 0.0f);
+        restoreMissing("stereo", 0.0f);
         state.removeChild(state.getChildWithProperty("id", "full_ready"), nullptr);
         // States from before the per-kind switches carry one power_amp_profile switch for every kind.
         const auto profile = state.getChildWithProperty("id", "power_amp_profile");
@@ -4104,6 +4132,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
+        dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen = true;
         // A host move not yet played belongs to the state being replaced, and the restored documents carry the throws.
         for (auto* parameter : getParameters())
             if (auto* own = dynamic_cast<SwitchThrow*>(parameter))
@@ -4273,7 +4302,11 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.setAttribute("trim_fixed", true);
     juce::MemoryBlock block;
     copyXmlToBinary(state, block);
+    // The switch is the player's, not the preset's.
+    auto& stereoChosen = dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen;
+    const bool chosen = stereoChosen;
     setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+    stereoChosen = chosen;
 
     for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
         const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(i)].id);

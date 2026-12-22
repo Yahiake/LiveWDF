@@ -444,6 +444,7 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
     }
     auto held = [&](int n) { return std::ranges::any_of(g.partsOn[n], [&](int j) { return parts[j].type == "cap" && g.links[j].size() == 1; }); };
     std::map<int, std::vector<int>> rectifiersOf;
+    std::set<int> onAudio;  // the controls whose gain element the audio passes, not a multiplier inside a sidechain
     for (int r = 0; r < count; ++r) {
         if (!isRectifier(parts[r]) || biasOf.contains(r) || g.links[r].empty() || g.timeVarying[r])
             continue;
@@ -464,10 +465,13 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
                         for (int m = n; m >= 0 && control < 0; m = previous[m])
                             if (held(m) || std::ranges::any_of(g.partsOn[m], [&](int j) { return parts[j].type == "switch_res" && std::ranges::any_of(g.links[j], held); }))
                                 control = m;
+                        if (control >= 0 && (core[i] || p.type == "photores"))
+                            onAudio.insert(control);
                         if (control >= 0 && std::ranges::find(rectifiersOf[control], r) == rectifiersOf[control].end())
                             rectifiersOf[control].push_back(r);
                     }
-                    forward = forward || (isActive(p.type) && !isGainElement(p.type) && isInput(pin));
+                    // a multiplier the audio does not pass is one more stage of the sidechain
+                    forward = forward || (p.type == "vca" && !core[i] ? pin != "out" : isActive(p.type) && !isGainElement(p.type) && isInput(pin));
                 }
                 if (forward)
                     for (const auto& [pin, m] : g.pins[i])
@@ -475,7 +479,9 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
                             previous[m] = q.front(), q.push(m);
             }
     }
-    for (const auto& [control, rectifiers] : rectifiersOf) {
+    std::vector<std::pair<int, std::vector<int>>> controls(rectifiersOf.begin(), rectifiersOf.end());
+    std::ranges::stable_partition(controls, [&](const auto& c) { return onAudio.contains(c.first); });
+    for (const auto& [control, rectifiers] : controls) {
         // Grow each rectifier's branch a net at a time, never into the audio core, while the audio
         // still runs from jack to jack without it (with the control net held); a diode left touching
         // the audio is a clipper. The sidechain is the union, and each growth keeps the audio running
