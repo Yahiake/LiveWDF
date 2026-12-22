@@ -2158,8 +2158,8 @@ static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak
     return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
 }
 
-// A switch moved in a playing rig slot is heard on Full and on Lite alike: the slot plays as one loaded at the new throw does,
-// takes the move back, and still follows a later Lite or Full choice.
+// A switch moved in a playing rig slot is heard on Full and on Lite alike: taken back while its copy is heard it returns, moved
+// again it plays as one loaded at the new throw does, and it still follows a later Lite or Full choice.
 bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot) {
     long long sample = 0;
     const auto tick = [&](LiveWDFPluginProcessor& p) {
@@ -2203,14 +2203,17 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
     const int from = unit.getSwitchGroupPosition(index);
     const double before = level(p), wanted = level(fresh);
     unit.setSwitchGroupPosition(index, to);
-    const double moved = level(p);
+    for (int t = 0; t < 500 && (t == 0 || unit.sideState_ == 4 || unit.sideState_ == 5); ++t) // until its copy is heard
+        tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(2));
     unit.setSwitchGroupPosition(index, from);
     const double back = level(p);
-    unit.setBlockLite(false, 2 - lite);
+    unit.setSwitchGroupPosition(index, to);
+    const double moved = level(p);
+    unit.setSwitchGroupPosition(index, from), unit.setBlockLite(false, 2 - lite);
     for (int t = 0; t < 60; ++t)
         tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    std::printf("%s %d to %d on %s: %.2f dB, moved %.2f (loaded there %.2f), back %.2f, then plays %s\n", name.toRawUTF8(), from, to,
-                lite == 2 ? "Lite" : "Full", before, moved, wanted, back, unit.litePlaying() ? "Lite" : "Full");
+    std::printf("%s %d to %d on %s: %.2f dB, taken back %.2f, moved %.2f (loaded there %.2f), then plays %s\n", name.toRawUTF8(), from, to,
+                lite == 2 ? "Lite" : "Full", before, back, moved, wanted, unit.litePlaying() ? "Lite" : "Full");
     return std::abs(wanted - before) > .5 && std::abs(moved - wanted) < .2 && std::abs(back - before) < .2 && unit.litePlaying() == (lite == 0);
 }
 
