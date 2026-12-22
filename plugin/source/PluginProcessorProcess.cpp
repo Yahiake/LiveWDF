@@ -1963,7 +1963,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         });
     if (dynamicsWhole_)
         playInTime([&](auto& part) {
-            lightLeft_->sidechain()->processWhole(part.getWritePointer(0), part.getNumSamples());
+            auto* linked = route.linked && wantStereo ? lightRight_->sidechain() : nullptr;
+            lightLeft_->sidechain()->processWhole(part.getWritePointer(0), part.getNumSamples(), linked, linked ? part.getWritePointer(1) : nullptr);
+            if (linked)
+                return;
             if (wantStereo)
                 lightRight_->sidechain()->processWhole(part.getWritePointer(1), part.getNumSamples());
             else if (part.getNumChannels() > 1)
