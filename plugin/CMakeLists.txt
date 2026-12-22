@@ -151,6 +151,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         gui/Tuner.h
     )
     if(NOT MSVC)
+        # fused multiply-adds follow the compiler's inlining: an unrelated edit moved the fit's last bits, and its Lite to another shape
+        set_source_files_properties(source/LiteFitLanes.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
         target_sources(${plugin} PRIVATE source/LiteFitLanes.cpp)
         target_compile_definitions(${plugin} PRIVATE LIVEWDF_LITE_LANES $<$<BOOL:${livewdf_avx2_kernels}>:LIVEWDF_BUILD_AVX2>)
     endif()
@@ -199,6 +201,13 @@ if(LIVEWDF_BUILD_TESTS)
     target_compile_definitions(livewdf_block_worker_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_block_worker_test PRIVATE livewdf_options juce::juce_audio_basics)
     add_test(NAME livewdf_block_worker COMMAND livewdf_block_worker_test)
+
+    if(WIN32)
+        foreach(target LiveWDF_Rig_Standalone LiveWDF_Rig_VST3)
+            add_test(NAME livewdf_windows_imports_${target} COMMAND ${CMAKE_COMMAND} "-DBINARY=$<TARGET_FILE:${target}>"
+                -P "${CMAKE_SOURCE_DIR}/tests/windows_imports.cmake")
+        endforeach()
+    endif()
 
     if(TARGET livewdf_nam)
         add_executable(livewdf_nam_player_test tests/test_nam_player.cpp)
@@ -413,6 +422,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-slot-quality)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Triple Rectifier.livewdf" --check-lite-fitted-switch)
+    add_test(NAME livewdf_lite_every_throw COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw)
     add_test(NAME livewdf_modulation_lite_no_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_bbd_lite_handover COMMAND LiveWDF_PluginBench
