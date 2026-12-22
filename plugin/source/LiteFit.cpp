@@ -1751,8 +1751,12 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
         const Setting& set = plan;
         // the direct fit trains on the whole rendered list, best pieces first (bestPieces): Adam and the polarity draw from it
         std::vector<int> kept, held;
-        for (int i = 0; i < P; i++)  // held out: every eighth row past the L-BFGS pieces, so ordinary, corner and edge rows alike
-            (holdOut && i >= plan.pieces && i % 8 == 0 ? held : kept).push_back(i);
+        for (int i = 0; i < P; i++) {  // held out: every eighth row past the L-BFGS pieces, but no corner's only row, which alone pins it
+            const auto row = std::span(pool.positions).subspan(static_cast<size_t>(i * nk), static_cast<size_t>(nk));
+            const bool corner = std::ranges::all_of(row, [](float v) { return v == 0 || v == 1; }) &&
+                                (i == 0 || !std::ranges::equal(row, std::span(pool.positions).subspan(static_cast<size_t>((i - 1) * nk), static_cast<size_t>(nk))));
+            (holdOut && i >= plan.pieces && i % 8 == 0 && !corner ? held : kept).push_back(i);
+        }
         const int K = static_cast<int>(kept.size());
         log("flatten: kept " + std::to_string(K) + " of " + std::to_string(P));
         Kernel kernel(threads, &cancel, r);
