@@ -1612,7 +1612,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         for (size_t i = 1; i < static_cast<size_t>(pool.pieces()); ++i)
             loudest = power(i) > power(loudest) ? i : loudest;
         x.insert(x.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(loudest * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((loudest + 1) * piece));
-        // the drawn knobs, the top of each knob that raises the level, all of those together, and the bottom of the detector's
+        // the drawn knobs, the top of each knob that raises the level, all of those together, the bottom of the detector's
         std::vector<std::vector<double>> tops{drawn, drawn};
         Vec makeups{1, 1}, pres{1, 1};
         for (size_t i = 1; i < places.size(); ++i) {
@@ -1625,6 +1625,10 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             } else if (places[i][q] == 0 && std::ranges::find(moved, q) != moved.end()) {
                 tops.push_back(places[i]), makeups.push_back(1), pres.push_back(1);
             }
+        }
+        if (const auto off = std::ranges::find(rows, 0., &Row::span); off != rows.end()) {  // the sidechain switched off
+            const auto i = static_cast<size_t>(std::ranges::find(places, off->position) - places.begin());
+            tops.push_back(places[i]), makeups.push_back(std::pow(10., makeupDb[i] / 20)), pres.push_back(std::pow(10., preOffset[i] / 20));
         }
         for (size_t m = 0; m < moved.size(); ++m) {  // where the element takes least, so the output is loudest
             const size_t q = moved[m], r = depth(1 + 2 * m) < depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m;
