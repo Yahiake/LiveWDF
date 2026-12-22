@@ -1189,7 +1189,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += second, starts.back()[gb::release] += release, starts.back()[gb::lowCutHz] += cut;
                     }
         auto p = base;
-        const auto misses = [&](const gb::Values& v) { return rms(v, rows[r]) > 1.2 * rms(base, rows[0]) + .05; };
+        const auto misses = [&](const gb::Values& v) { return rms(v, rows[r]) > std::max(1.2 * rms(base, rows[0]) + .05, .3); };
         if (misses(p))
             for (auto& tried : bestOf(starts, r, 2)) {
                 tried = fitted(fitted(tried, timing, {r}, false, 8), timing, {r}, true, 10);
