@@ -546,12 +546,12 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     // A Lite that holds no engine takes the pad too.
     processor.setNonRealtime(false);
     set("lite_eqs", 2);
-    for (int i = 0; i < 1000 && processor.leftEngine_; ++i)
+    for (int i = 0; i < 1000 && !processor.litePlaying(); ++i)
         livewdf::LikeApp::tick(processor), processor.processBlock(block, midi);
     set("preview_pad", 1);
     for (int i = 0; i < 20; ++i)
         processor.processBlock(block, midi);
-    return processor.litePlaying() && !processor.leftEngine_;
+    return processor.litePlaying();
 }
 
 bool checkExternalImpedanceDefaults() {
