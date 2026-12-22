@@ -546,6 +546,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             log("dynamics: a sense at " + pin.first + "." + std::to_string(pin.second) + ", " + std::to_string(moves) + " dB apart from the output");
             if (moves < least - .1)
                 least = moves, sense = pin;
+            if (least < .05 * static_cast<double>(out.size()))  // each throw's levels within the renders' own spread
+                break;
         }
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
