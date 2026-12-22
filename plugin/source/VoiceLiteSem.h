@@ -11,8 +11,8 @@
 namespace livewdf::voicelite {
 
 namespace sem {
-/// ENV | EXT | LFO; nothing is patched into EXT.
-inline double source(double position, double env, double lfo) noexcept { return position < .5 ? env : position > 1.5 ? lfo : 0.; }
+/// ENV | EXT | LFO at 0, 0.5 and 1; nothing is patched into EXT.
+inline double source(double position, double env, double lfo) noexcept { return position < .25 ? env : position > .75 ? lfo : 0.; }
 
 /// A panel pot with its centre tap grounded, `half` ohms a side: amps per volt into a virtual ground.
 struct CentreTap {

@@ -17366,7 +17366,7 @@
   },
   "profileSections": [
     {
-      "id": "voice",
+      "id": "a_out",
       "type": "voice",
       "model": {
         "file": "oberheim-sem-lite.json"
