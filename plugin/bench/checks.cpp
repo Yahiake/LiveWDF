@@ -2018,7 +2018,7 @@ bool checkLiteEveryThrow(const juce::File& device) {
             for (int i = 0; i < 128; ++i)
                 product += static_cast<double>(drawn.getSample(0, i)) * moved.getSample(0, i);
             if (p.leftEngine_ || !p.litePlaying() || (groups[static_cast<size_t>(g)].name == "Phase" && (product > 0.) != (at == from))) {
-                std::fprintf(stderr, "%s throw %d plays no Lite of its own\n", groups[static_cast<size_t>(g)].name.c_str(), at);
+                std::fprintf(stderr, "%s: %s throw %d plays no Lite of its own\n", device.getFileName().toRawUTF8(), groups[static_cast<size_t>(g)].name.c_str(), at);
                 return false;
             }
         }
@@ -3450,7 +3450,9 @@ const BenchCommand commands[] = {
     }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
-    {"--check-lite-every-throw", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteEveryThrow(f)); }},
+    {"--check-lite-every-throw", true, 3, 99, [](const juce::File& f, int n, char** a) {
+        return ok(livewdf::checkLiteEveryThrow(f) && std::all_of(a + 3, a + n, [](const char* more) { return livewdf::checkLiteEveryThrow(juce::File(more)); }));
+    }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
