@@ -1402,7 +1402,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
         applyPendingCircuitOptions();
     measureStaticGain();
-    if (!isNonRealtime())
+    // While it is heard, a slot waiting for its copy keeps its old throw.
+    if (!isNonRealtime() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
         deriveEqLight(waitsForTails());
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
