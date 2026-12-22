@@ -56,11 +56,11 @@ std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> sample
     return x;
 }
 
-// a 1 kHz tone's level under a Hann window, which the thump of a knob or a rail that moved before it does not reach
-std::complex<double> toneAt(const float* y, int n) {
+// a tone's level under a Hann window, which the thump of a knob or a rail that moved before it does not reach
+std::complex<double> toneAt(const float* y, int n, double hz = 1000) {
     std::complex<double> sum;
     for (int i = 0; i < n; ++i)
-        sum += static_cast<double>(y[i]) * (1 - std::cos(2 * std::numbers::pi * i / n)) * std::polar(1., -2 * std::numbers::pi * 1000. * i / rate);
+        sum += static_cast<double>(y[i]) * (1 - std::cos(2 * std::numbers::pi * i / n)) * std::polar(1., -2 * std::numbers::pi * hz * i / rate);
     return sum * std::complex(0., 2. / n);
 }
 double decibels(std::complex<double> level) { return 20 * std::log10(std::abs(level) + 1e-12); }
@@ -375,6 +375,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::optional<size_t> blend;  // the knob that mixes the dry input in
     std::vector<std::vector<double>> positions{drawn};
     std::vector<size_t> moved;  // the knob of each pair of rows after the first
+    const auto apart = [&](const std::vector<float>& a, const auto& b) {
+        double worst = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+            worst = std::max(worst, std::abs(static_cast<double>(a[i]) - b(i)));
+        return worst;
+    };
     {
         auto tail = tones({{drive * .7, 1000.}}, rate / 4);
         tail.resize(tail.size() * 2);
@@ -385,7 +391,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         // the sense: the first of those nets where the cut leaves the audio as loud as in Full and ten times louder for ten times the input
         // (a log amplifier's or a rectifier's output is no sense)
         const auto ten = tones({{.03, 1000.}}, dwell);
-        for (size_t at = 0; at < order.size() && sense.first.empty(); ++at) {
+        std::vector<Pin> follows;
+        for (size_t at = 0; at < order.size() && follows.size() < 6; ++at) {
             const auto pin = pinOn(order[at], false);
             if (pin.first.empty())
                 continue;
@@ -398,19 +405,38 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t i = 0; i < 3; ++i)
                 db[i] = toneDb(heard[i].data() + dwell / 2, dwell / 2);
             if (db[1] > -90 && std::abs(db[0] - db[1]) < .2 && std::abs(db[2] - db[1] - 20) < .5)
-                sense = pin;
+                follows.push_back(pin);
         }
-        if (sense.first.empty())
+        if (follows.empty())
             return fail("no net of the sidechain follows the audio");
+        // of those the first in front of the sidechain's own switches: where no throw moves the output against it, at 40 Hz or 1 kHz
+        std::vector<std::vector<double>> thrownAt;
+        for (size_t i = 0; i < places.size(); ++i)
+            if (i == 0 || controls[owner[i]].throws)
+                thrownAt.push_back(places[i]);
+        const auto two = tones({{.003, 1000.}, {.003, 40.}}, dwell);
+        const auto heardAt = [&](const std::function<Doc(const Doc&)>& of) {
+            Vec db;
+            for (const auto& out : rendered(thrownAt, two, of))
+                for (const double hz : {40., 1000.})
+                    db.push_back(decibels(toneAt(out.data() + dwell / 2, dwell / 2, hz)));
+            return db;
+        };
+        sense = follows[0];
+        if (const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{}; !out.empty()) {
+            double least = INFINITY;
+            for (const auto& pin : follows) {
+                const auto seen = heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); });
+                double moves = 0;
+                for (size_t i = 2; i < seen.size(); ++i)
+                    moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
+                if (!seen.empty() && moves < least - .1)
+                    least = moves, sense = pin;
+            }
+        }
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
             return fail("the open cut did not render");
-        const auto apart = [&](const std::vector<float>& a, const auto& b) {
-            double worst = 0;
-            for (size_t i = 0; i < a.size(); ++i)
-                worst = std::max(worst, std::abs(static_cast<double>(a[i]) - b(i)));
-            return worst;
-        };
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
@@ -479,7 +505,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     gb::Values base{};
     double direction = 1, low = INFINITY, high = -INFINITY, swing = 0;
     {
-        auto senses = rendered(positions, signal, atSense), volts = rendered(positions, signal, atControl);
+        // a sense in front of the element is the same whatever the control does, so one render has every setting that leaves its level alone
+        auto senses = rendered({drawn}, signal, atSense);
+        const auto open = rendered({drawn}, signal, [&](const Doc& d) { return probeAt(openCut(d), sense); });
+        bool ahead = !senses.empty() && !open.empty() && apart(senses[0], [&](size_t i) { return static_cast<double>(open[0][i]); }) < 1e-3 * apart(open[0], [](size_t) { return 0.; });
+        for (size_t i = 0; i < places.size(); ++i)
+            ahead = ahead && (std::ranges::find(positions, places[i]) == positions.end() || std::abs(decibels(openSensed[i] / openSensed[0])) < .01);
+        if (ahead)
+            senses.resize(positions.size(), senses[0]);
+        else
+            senses = rendered(positions, signal, atSense);
+        auto volts = rendered(positions, signal, atControl);
         if (senses.empty() || volts.empty())
             return fail("the sense or the control did not render");
         for (size_t r = 0; r < positions.size(); ++r) {
@@ -1000,6 +1036,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::array<std::vector<std::pair<double, double>>, 4> offset;  // before the element, behind it, the rest volts, the dry input
         for (; i < places.size() && owner[i] == q; ++i) {
             const bool turns = std::ranges::find(moved, q) == moved.end();  // a knob of the detector's turns no level
+            if (c.name == bypassSwitch && std::lround(places[i][q] * (c.throws - 1)) == bypassThrow) {
+                for (auto& o : offset)
+                    o.emplace_back(places[i][q], 0);
+                continue;
+            }
             const double f = c.fraction(places[i][q]), before = turns ? decibels(openSensed[i] / openSensed[0]) : 0;
             preOffset[i] = before, makeupDb[i] = turns ? std::max(decibels(openOut[i] / openOut[0]) - before, -80.) : 0;
             offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i]), offset[2].emplace_back(f, rests[i] - rests[0]), offset[3].emplace_back(f, blend ? dryDb[i] - dryDb[0] : 0);
