@@ -657,21 +657,6 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
     return unit == chain::cabUnit ? settings.cabinet : unit == chain::reverbUnit && settings.reverbLevel > 0.0f;
 }
 
-// Whether both channels hold one signal at a place: a mono amp folds its input and copies its output across, and every
-// unit since keeps the two alike. Unsure counts as no.
-bool LiveWDFPluginProcessor::lanesEqualAt(int place) const noexcept {
-    const auto mono = [](const LiveWDFPluginProcessor& unit) {
-        const auto dsp = unit.dsp_.load(std::memory_order_relaxed);
-        return unit.apvts_.getRawParameterValue("stereo")->load(std::memory_order_relaxed) <= 0.5f && unit.linkOut_ < 0
-            && (dsp == Dsp::none || dsp == Dsp::nam);
-    };
-    if (place <= ampAt_ || !mono(*this) || (slots_[chain::ampSlot] && !mono(*slots_[chain::ampSlot])))
-        return false;
-    return std::all_of(order_.begin() + ampAt_ + 1, order_.begin() + place, [&](int unit) {
-        return unit == chain::loopEnd || (unit < chain::cabUnit && (!slots_[static_cast<size_t>(unit)] || mono(*slots_[static_cast<size_t>(unit)])));
-    });
-}
-
 // Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp. A cable at
 // the amp's loop or power jacks needs its cut as much as a device in its loop does.
 // A cable into Power Amp In plays the power section at the Power amp position's own level, not the split amp's.
@@ -1114,7 +1099,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         }
         if (unit == chain::cabUnit || unit == chain::reverbUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
-                                   1 << (unit - chain::cabUnit), unit == chain::cabUnit && lanesEqualAt(i));
+                                   1 << (unit - chain::cabUnit));
         // A bypassed echo plays silent, so it comes back without its old repeats.
         else if (circuit && (slotPlaying(unit) || circuit->echoDevice())) {
             const auto begin = std::chrono::steady_clock::now();

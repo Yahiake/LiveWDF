@@ -26,8 +26,7 @@ public:
 
     void prepare(const juce::dsp::ProcessSpec&, float reverbSize);
     /// Builds the cab and echo at their first use, and the reverb at its own, so a device that never plays them holds no
-    /// impulses and no loader threads. Off the audio thread; the audio thread takes them at its next block and fades the
-    /// reverb in.
+    /// impulses and no loader threads. Off the audio thread; the audio thread takes them at its next block.
     void use(bool reverb = false);
     bool reverbThread = true; // off, the reverb's tail renders on the calling thread
     void release();
@@ -62,8 +61,7 @@ public:
     /// The rig plays each part at its own place in the chain, possibly on several threads at once; the cab and reverb
     /// parts are 1 << (unit - cabUnit), and the Delay slot's echo devices play the echo part.
     enum Part { cabinetPart = 1, reverbPart = 2, echoPart = 4, allParts = 7 };
-    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts,
-                 bool lanesEqual = false) noexcept; // lanesEqual: both channels hold the same signal
+    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
     void clear(int parts) noexcept;
     /// Before the parts play on their own: takes a new prepared set, once per block.
     void takePending() noexcept;

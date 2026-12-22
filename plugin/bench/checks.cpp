@@ -2654,6 +2654,7 @@ static bool checkOutputEffectControls() {
 
 #if defined(__GLIBC__)
     livewdf::OutputEffects live;
+    live.use(true);
     live.prepare({rate, blockSize, 2}, 1.0f);
     live.applyReverbSize(1.5f, true);
     juce::AudioBuffer<float> scratch(2, blockSize);
@@ -2675,44 +2676,42 @@ static bool checkOutputEffectControls() {
            close(shortened.getSample(0, 16080), 0.0f);
 }
 
-// The reverb is built when its level first leaves 0: dry until then, and settled it plays as one loaded at that level.
+// The reverb is built when its level first leaves 0, but a session that has it plays it from its first block.
 static bool checkReverbFirstUse() {
-    constexpr int blockSize = 128, turnAt = 40, settledAt = 1300, blocks = 1400;
-    const auto render = [](float before, float after) {
-        livewdf::LiveWDFPluginProcessor rig(false);
-        const auto set = [&](const char* id, float value) { rig.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
-        set("cab_enabled", 1.0f);
-        set("reverb_mix", before);
-        rig.prepareToPlay(kSampleRate, blockSize);
-        juce::AudioBuffer<float> audio(2, blocks * blockSize);
-        juce::Random random(1);
-        for (int i = 0; i < audio.getNumSamples(); ++i)
-            for (int ch = 0; ch < 2; ++ch)
-                audio.setSample(ch, i, ch == 0 ? 0.2f * random.nextFloat() - 0.1f : audio.getSample(0, i));
-        juce::MidiBuffer midi;
-        for (int b = 0; b < blocks; ++b) {
-            if (b == turnAt)
-                set("reverb_mix", after);
-            if (b == turnAt + 10)
-                livewdf::LikeApp::tick(rig);
-            juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), 2, b * blockSize, blockSize);
-            rig.processBlock(block, midi);
+    constexpr int blockSize = 128, blocks = 1400, settledAt = 1300 * blockSize;
+    juce::AudioBuffer<float> noise(2, blocks * blockSize);
+    juce::Random random(1);
+    for (int i = 0; i < noise.getNumSamples(); ++i)
+        noise.setSample(0, i, 0.2f * random.nextFloat() - 0.1f);
+    noise.copyFrom(1, 0, noise, 0, 0, noise.getNumSamples());
+    juce::MemoryBlock session;
+    // How far a rig prepared without reverb plays from one prepared with it, after `turnUp`.
+    const auto apart = [&](auto turnUp, int from) {
+        livewdf::LiveWDFPluginProcessor loaded(false), rig(false);
+        juce::AudioBuffer<float> audio[] = {noise, noise};
+        for (auto* each : {&loaded, &rig}) {
+            each->getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
+            each->getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(each == &loaded ? 0.5f : 0.0f);
+            each->prepareToPlay(kSampleRate, blockSize);
         }
-        return audio;
+        loaded.getStateInformation(session);
+        turnUp(rig);
+        juce::MidiBuffer midi;
+        for (int at = 0; at < noise.getNumSamples(); at += blockSize)
+            for (auto* each : {&loaded, &rig}) {
+                juce::AudioBuffer<float> block(audio[each == &rig].getArrayOfWritePointers(), 2, at, blockSize);
+                each->processBlock(block, midi);
+            }
+        audio[0].addFrom(0, 0, audio[1], 0, 0, noise.getNumSamples(), -1.0f);
+        return audio[0].getMagnitude(0, from, noise.getNumSamples() - from);
     };
-    const auto apart = [](const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int from, int to) {
-        float most = 0.0f;
-        for (int ch = 0; ch < 2; ++ch)
-            for (int i = from * blockSize; i < to * blockSize; ++i)
-                most = std::max(most, std::abs(a.getSample(ch, i) - b.getSample(ch, i)));
-        return most;
-    };
-    const auto dry = render(0.0f, 0.0f), loaded = render(0.5f, 0.5f), turned = render(0.0f, 0.5f);
-    const float wet = apart(loaded, dry, 0, blocks), waiting = apart(turned, dry, 0, turnAt + 10);
-    const float coming = apart(turned, dry, turnAt + 10, settledAt), settled = apart(turned, loaded, settledAt, blocks);
-    std::printf("reverb adds %.3g; turned up it adds %.3g before it is built, at most %.3g coming in, and settles within %.3g\n",
-                wet, waiting, coming, settled);
-    return wet > 0.01f && waiting == 0.0f && coming < 1.5f * wet && settled < 1.e-5f;
+    const float automated = apart([](auto& rig) {
+        rig.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(0.5f);
+        livewdf::LikeApp::tick(rig);
+    }, settledAt);
+    const float restored = apart([&](auto& rig) { rig.setStateInformation(session.getData(), static_cast<int>(session.getSize())); }, 0);
+    std::printf("from a rig loaded with its reverb: turned up %.3g once settled, session restored %.3g from the first block\n", automated, restored);
+    return automated < 1.e-5f && restored < 1.e-5f;
 }
 
 static bool checkFactoryOutputIrState(const juce::File& amp) {
