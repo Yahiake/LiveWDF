@@ -84,7 +84,6 @@ void save(bool enabled);
 }
 
 class LiveWDFPluginProcessor;
-/// What a VST3 host reads through IEqCurve.
 std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
@@ -427,7 +426,6 @@ public:
     /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
     bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
-    /// An EQ's response at its current knobs, computed off the audio thread while it is asked for; 0 while there is none.
     bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
     std::uint32_t eqCurve(EqCurve& curve) noexcept { return showsEqCurve() ? eqCurve_.read(curve) : 0; }
     /// A compressor's settled output over its input, where its Lite is a whole one.

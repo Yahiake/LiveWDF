@@ -1957,7 +1957,6 @@ static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const S
     return static_cast<Interface*>(found);
 }
 
-// The counter of the first curve past `after`, asked for as a display does; 0 when none comes.
 static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0) {
     std::uint32_t counter = 0;
     for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {

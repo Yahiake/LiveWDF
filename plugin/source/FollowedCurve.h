@@ -63,7 +63,6 @@ class FollowedCurve {
 public:
     ~FollowedCurve() { drop(); }
 
-    /// The curve's version, 0 while there is none.
     std::uint32_t read(Curve& curve) noexcept {
         asked_.store(true, std::memory_order_relaxed);
         Shown shown;
@@ -102,7 +101,6 @@ public:
             job->done.store(true, std::memory_order_release);
         });
     }
-    /// The device is gone or another: no curve until a host asks again and it is computed.
     void drop() {
         const std::lock_guard lock(mutex_);
         if (job_)
