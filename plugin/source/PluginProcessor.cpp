@@ -122,6 +122,13 @@ bool isDynamicsCategory(const std::string& category) {
     return name.contains("dynamics") || name.contains("compress") || name.contains("suppress");
 }
 
+// Guitar pedals in the same categories take the -20 dBu instrument reference, .87 V, and a circuit stating none takes 1 V.
+bool isLineLevel(const wdf::LiveWDFDocument& doc) {
+    static constexpr std::string_view studio[] = {"Dynamics", "EQ", "Studio EQ", "Enhancement", "Preamp"};
+    const double volts = doc.inputVoltsPerFullScale();
+    return std::ranges::find(studio, doc.category) != std::end(studio) && (volts < .87 || volts > 1.);
+}
+
 // -60 dBFS, far below a compressor's threshold.
 constexpr double kStaticGainTestLevel = 1e-3;
 // -18 dBFS: a gate's reference is its open gain, above its threshold.
@@ -1053,7 +1060,11 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     outputEffects_.takePending();
     // Only the first playing circuit takes the input from outside and only the last one sends to outside; between
     // them every circuit hands its output volts straight to the next. The loop plays inside the amp, so neither end.
+    // Line-level devices from the input on meet at their own references, so each reads as it does alone; from the first
+    // pedal or guitar amp on, volts pass.
     int first = -1, last = -1;
+    bool lineRun = true;
+    LiveWDFPluginProcessor* line = nullptr;
     trimBeforeAmp_ = false;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
@@ -1061,7 +1072,20 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             continue;
         trimBeforeAmp_ |= i < ampAt_;
         // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
-        if (unit < chain::cabUnit && !(i > ampAt_ && i < loopEndAt_) && slot(unit).dsp_.load(std::memory_order_relaxed) == Dsp::none) {
+        if (unit >= chain::cabUnit)
+            continue;
+        auto& circuit = slot(unit);
+        if (circuit.dsp_.load(std::memory_order_relaxed) != Dsp::none) {
+            lineRun = lineRun && unit != chain::ampSlot;
+            continue;
+        }
+        lineRun = lineRun && circuit.lineLevel_.load(std::memory_order_relaxed);
+        circuit.lineIn_ = lineRun && line;
+        circuit.lineOut_ = circuit.lineIn_ && i > ampAt_ && unitPlaying(chain::ampSlot);
+        if (circuit.lineIn_)
+            line->lineOut_ = true;
+        line = &circuit;
+        if (lineRun || !(i > ampAt_ && i < loopEndAt_)) {
             first = first < 0 ? i : first;
             last = i;
         }
@@ -1074,7 +1098,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
             // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and hands back the
             // same scale, so a unity pedal changes nothing.
-            unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
+            unit.afterAmp_ = i != chain::ampSlot && !unit.lineIn_ && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
             unit.afterAmpVolts_ = pedalVoltsPerFullScale;
         }
     // A capture hears the volts the circuit in front of it sends, or the input's when none plays in front.
@@ -2193,7 +2217,7 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->handoverCopy_ = true;
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
-    copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
+    copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->lineIn_ = lineIn_, copy->lineOut_ = lineOut_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
     // The slot's timer ticks its copy, so both follow the same ticks wherever the timers run.
     copy->stopTimer();
@@ -2836,6 +2860,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         previewPadGain_.setCurrentAndTargetValue(compiledPreviewRequested() && pad->getValue() > 0.5f
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
+        lineLevel_.store(isLineLevel(playbackDoc), std::memory_order_relaxed);
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
         const auto title = juce::String(playbackDoc.name).toLowerCase();
         gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
