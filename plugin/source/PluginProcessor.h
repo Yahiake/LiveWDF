@@ -425,6 +425,9 @@ public:
 
     bool compiledPreviewRequested() const;
     bool liteAllowed() const { return !isNonRealtime() && compiledPreviewRequested(); }
+    /// The device has only a Lite so far and Full is asked of it: live its Lite plays on, an export is silent.
+    bool fullRefused() const { return liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
+    static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
 
@@ -491,6 +494,7 @@ private:
     friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
     friend bool checkThrowCover(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
+    friend bool checkLiteOnlySheet(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
@@ -723,6 +727,7 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    std::atomic<bool> liteOnlySheet_{false}; // its instrument's fullReady is false
     // The Lites play the whole device. Chosen by hand they hold no Full engine; what needs one reloads the device.
     bool liteWhole_ = false;
     bool liteByChoice() const { return liteAllowed() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2); }
