@@ -468,6 +468,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
+    friend bool checkStereoDefault(const juce::File& device);
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
@@ -651,6 +652,7 @@ private:
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
+    void defaultStereo(const wdf::LiveWDFDocument& doc);
 
     struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
@@ -929,6 +931,7 @@ private:
     /// copies by this one.
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
+    bool laterKnobsSaved_ = false; // the session being restored has the knobs past the first 16
     std::shared_ptr<const std::string> cacheDocument_;
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
