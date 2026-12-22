@@ -766,7 +766,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
         if (processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone && screen != nullptr) {
             // The app's title bar, muted-input bar and borders. A screen too low for the smallest layout shows it scaled down.
-            constexpr int around = 64;
+            constexpr int around = 70;
             const float scale = juce::jmin(1.0f, screen->userBounds.getHeight() / static_cast<float>(minHeight + around));
             height = juce::jlimit(minHeight, height, static_cast<int>(screen->userBounds.getHeight()) - around);
             if (scale < 1.0f)
