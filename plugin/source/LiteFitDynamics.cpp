@@ -332,7 +332,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         };
         const double swing = apart(0, y[0][0], nullptr);
         for (size_t q = 0; q < knobs; ++q)
-            if (std::max({apart(1 + 3 * q, 0, &y[0]), apart(2 + 3 * q, 0, &y[0]), apart(3 + 3 * q, 0, &y[0])}) > .02 * swing) {
+            if (std::max({apart(1 + 3 * q, 0, &y[0]), apart(2 + 3 * q, 0, &y[0]), apart(3 + 3 * q, 0, &y[0])}) > .05 * swing) {
                 positions.push_back(at[apart(1 + 3 * q, y[1 + 3 * q][0], nullptr) > .02 * swing ? 1 + 3 * q : 2 + 3 * q]);  // a silenced control says nothing
                 positions.push_back(at[3 + 3 * q]);
                 moved.push_back(q);
@@ -346,10 +346,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
 
     // Full's sense and control on the steps, a burst and pool pieces
     report("measuring the detector", .1);
-    auto signal = levelSteps();
-    for (const float v : toneBurst(-6))
-        signal.push_back(v);
-    signal.insert(signal.end(), pool.input.begin(), pool.input.begin() + std::min<std::ptrdiff_t>(6 * pool.length, std::ssize(pool.input)));
+    std::vector<float> signal(pool.input.begin(), pool.input.begin() + std::min<std::ptrdiff_t>(6 * pool.length, std::ssize(pool.input)));
+    for (const auto& x : {levelSteps(), toneBurst(-6)})
+        signal.insert(signal.end(), x.begin(), x.end());
     for (auto& v : signal)
         v *= static_cast<float>(drive);
     std::vector<Row> rows;
@@ -472,10 +471,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::to_string(cells.size()) + " tables");
 
     // what the gain element made of a control: the control in units of its swing (a photocell's light), and the gain in dB
-    const auto measured = [&](const Row& row, auto&& next, Vec* seen, Vec* gain) {
+    const auto measured = [&](const Row& row, size_t samples, auto&& next, Vec* seen, Vec* gain) {
         auto lit = photocells;
         const auto& cell = cells[row.cell];
-        for (size_t i = 0; i < row.sense.size(); ++i) {
+        for (size_t i = 0; i < samples; ++i) {
             const double volts = next(i);
             double at = volts;
             if (!lit.empty() && gain) {
@@ -495,24 +494,24 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double slow = row.control[0];
         const double mix = -std::expm1(-1 / (rate * std::exp(base[gb::memory])));
         Vec seen, gain;
-        measured(row, [&](size_t i) { return slow += mix * (row.control[i] - slow), row.control[i] + base[gb::share] * (slow - row.control[i]); }, &seen, &gain);
+        measured(row, signal.size(), [&](size_t i) { return slow += mix * (row.control[i] - slow), row.control[i] + base[gb::share] * (slow - row.control[i]); }, &seen, &gain);
         row.seen.assign(seen.begin(), seen.end()), row.gain.assign(gain.begin(), gain.end());
     }
-    const auto miss = [&](const gb::Values& p, const Row& row, bool inGain, Vec& out) {
+    const auto miss = [&](const gb::Values& p, const Row& row, bool inGain, Vec& out, size_t samples) {
         gb::Detector detector;
         auto v = p;
         v[gb::rest] = row.rest;
         detector.set(v, direction, rate);
         Vec played;
         played.reserve(row.seen.size());
-        measured(row, [&](size_t i) { return detector(row.sense[i]); }, inGain ? nullptr : &played, inGain ? &played : nullptr);
+        measured(row, samples, [&](size_t i) { return detector(row.sense[i]); }, inGain ? nullptr : &played, inGain ? &played : nullptr);
         const auto& target = inGain ? row.gain : row.seen;
         for (size_t i = 0; i < played.size(); ++i)
             out.push_back(played[i] - target[i]);
     };
-    const auto rms = [&](const gb::Values& p, const Row& row, bool inGain = true) {
+    const auto rms = [&](const gb::Values& p, const Row& row, bool inGain = true, size_t shorter = 1) {
         Vec r;
-        miss(p, row, inGain, r);
+        miss(p, row, inGain, r, signal.size() / shorter);
         const double e = std::sqrt(std::inner_product(r.begin(), r.end(), r.begin(), 0.) / static_cast<double>(r.size()));
         return std::isfinite(e) ? e : 1e30;
     };
@@ -539,17 +538,21 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         };
         x = leastSquares([&](const Vec& at, Vec& out) {
             for (const size_t r : use)
-                miss(with(at, r), rows[r], inGain, out);
+                miss(with(at, r), rows[r], inGain, out, signal.size());
         }, x, from, to, iterations, threads, cancel);
         for (size_t i = 0; i < free.size(); ++i)
             p[free[i]] = x[i];
         return p;
     };
-    // the best of `starts` by the control's miss
-    const auto bestStart = [&](const std::vector<gb::Values>& starts, size_t r) {
-        Vec loss(starts.size());
-        parallel(threads, starts.size(), &cancel, [&](size_t, size_t i) { return loss[i] = rms(starts[i], rows[r], false), true; });
-        return starts[static_cast<size_t>(std::ranges::min_element(loss) - loss.begin())];
+    // the best `keep` of `starts` by the control's miss over the row's first half
+    const auto bestOf = [&](const std::vector<gb::Values>& starts, size_t r, size_t keep) {
+        std::vector<std::pair<double, size_t>> loss(starts.size());
+        parallel(threads, starts.size(), &cancel, [&](size_t, size_t i) { return loss[i] = {rms(starts[i], rows[r], false, 2), i}, true; });
+        std::ranges::sort(loss);
+        std::vector<gb::Values> best;
+        for (size_t i = 0; i < std::min(keep, loss.size()); ++i)
+            best.push_back(starts[loss[i].second]);
+        return best;
     };
 
     report("fitting the detector", .6);
@@ -563,20 +566,43 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         loud = std::max<double>(loud, std::abs(v));
     const double reach = photocells.empty() ? swing : std::max(swing, high);
     base[gb::lowCutHz] = std::log(5.), base[gb::blockHz] = std::log(5.), base[gb::shelfLow] = base[gb::shelfHigh] = 1, base[gb::shelfHz] = std::log(4000.);
-    base[gb::shelfQ] = std::log(.7), base[gb::ceiling] = std::log(4 * (reach + 1)), base[gb::bias] = .05, base[gb::highCutHz] = std::log(15000.), base[gb::softness] = std::log(.045);
+    base[gb::shelfQ] = std::log(.7), base[gb::highCutHz] = std::log(15000.), base[gb::softness] = std::log(.045);
     {
-        std::vector<gb::Values> starts;
+        // timing and level first, then the amplifier's response, which has a valley per shape, on a grid around the best three
+        std::vector<gb::Values> starts, shapes;
         for (double gain = -6; gain <= 36; gain += 6)
             for (const double drop : {.4, 1.5})
-                for (const double attack : {1e-6, 3e-3, 3e-2})
-                    for (const double release : {1e-3, .05, .3, 1.}) {
-                        auto p = base;
-                        p[gb::driveDb] = 20 * std::log10((reach + drop) / loud) + gain, p[gb::drop] = drop, p[gb::attack] = std::log(attack), p[gb::release] = std::log(release);
-                        starts.push_back(p);
-                    }
-        base = bestStart(starts, 0);
-        base = fitted(base, timing, {0}, false, 10);
-        base = fitted(base, shape, {0}, false, 25);
+                for (const double attack : {1e-6, 3e-3})
+                    for (const double release : {1e-3, .05, .3, 1.})
+                        for (const double top : {.5, 4.}) {
+                            auto p = base;
+                            p[gb::driveDb] = 20 * std::log10((reach + drop) / loud) + gain, p[gb::drop] = drop, p[gb::attack] = std::log(attack);
+                            p[gb::release] = std::log(release), p[gb::ceiling] = std::log(top * (reach + drop));
+                            starts.push_back(p);
+                        }
+        const auto atKilohertz = [&](const gb::Values& p) {
+            const auto c = gb::analog({p[gb::shelfLow], 1., p[gb::shelfHigh], std::exp(p[gb::shelfHz]), std::exp(p[gb::shelfQ])}, rate);
+            const auto z = std::polar(1., -2 * std::numbers::pi * 1000 / rate);
+            return 20 * std::log10(std::abs((c[0] + c[1] * z + c[2] * z * z) / (1. + c[3] * z + c[4] * z * z)));
+        };
+        for (auto p : bestOf(starts, 0, 3)) {
+            shapes.push_back(p = fitted(p, timing, {0}, false, 6));
+            for (const double hz : {150., 500., 1500., 5000.})
+                for (const double q : {.15, .5})
+                    for (const double lows : {.3, 1., 3.})
+                        for (const double highs : {.3, 1., 3.})
+                            for (const double gain : {-3., 0., 3.})
+                                for (const double bias : {-.6, .6}) {
+                                    auto w = p;
+                                    w[gb::shelfHz] = std::log(hz), w[gb::shelfQ] = std::log(q), w[gb::shelfLow] = lows, w[gb::shelfHigh] = highs, w[gb::bias] = bias;
+                                    w[gb::driveDb] += gain + atKilohertz(p) - atKilohertz(w);
+                                    shapes.push_back(w);
+                                }
+        }
+        shapes = bestOf(shapes, 0, 4);
+        for (auto& p : shapes)
+            p = fitted(p, shape, {0}, false, 12);
+        base = bestOf(shapes, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 25);
     }
     log("dynamics: detector at the defaults " + std::to_string(rms(base, rows[0])) + " dB rms of gain; drive " + std::to_string(base[gb::driveDb]) + " dB, drop " +
@@ -594,7 +620,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             starts.back()[p] = std::clamp(from[p] + by * (p == gb::driveDb ? 6 : p == gb::drop ? .3 : 1.), lowest[p], highest[p]);
         }
         const auto keep = std::exchange(offsets[r], gb::Values{});
-        auto p = fitted(bestStart(starts, r), free, {r}, false, 8);
+        auto p = fitted(bestOf(starts, r, 1)[0], free, {r}, false, 8);
         p = fitted(p, free, {r}, true, 12);
         offsets[r] = keep;
         return p;
@@ -608,7 +634,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             std::vector<gb::Param> free;
             double error = std::max(rms(base, rows[at]), rms(base, rows[at + 1]));
             const double before = error;
-            while (free.size() < 3) {
+            while (free.size() < 3 && error > 1.5 * rms(base, rows[0]) + .1) {
                 std::optional<std::pair<gb::Param, std::array<gb::Values, 2>>> best;
                 double least = error;
                 for (const auto p : timing) {
@@ -619,6 +645,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     const std::array<gb::Values, 2> tried{refit(now[0], with, at), refit(now[1], with, at + 1)};
                     if (const double e = std::max(rms(tried[0], rows[at]), rms(tried[1], rows[at + 1])); e < least)
                         least = e, best = {p, tried};
+                    if (least < 1.5 * rms(base, rows[0]) + .1)
+                        break;
                 }
                 if (!best || least > .7 * error || error - least < .05)
                     break;
@@ -643,7 +671,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<size_t> together(knobRows);
     std::iota(together.begin(), together.end(), size_t{0});
     if (knobRows > 1) {
-        base = fitted(base, shape, together, true, 8);
+        base = fitted(base, shape, together, true, 6);
         for (auto& o : offsets)
             o = {};
         lawsOf("again, ");
@@ -658,7 +686,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     starts.push_back(base);
                     starts.back()[gb::driveDb] += gain, starts.back()[gb::drop] += drop, starts.back()[gb::release] += release;
                 }
-        auto p = fitted(bestStart(starts, r), timing, {r}, false, 12);
+        auto p = fitted(bestOf(starts, r, 1)[0], timing, {r}, false, 12);
         p = fitted(p, timing, {r}, true, 15);
         for (const auto f : timing)
             offsets[r][f] = p[f] - base[f];
@@ -689,7 +717,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto rests = rendered(at, std::vector<float>(256), atControl);
     if (openOut.empty() || openSensed.empty() || rests.empty())
         return fail("the open cut did not render");
-    const auto level = [&](const std::vector<float>& y) { return std::max(harmonicDb(y.data() + rate / 10, rate / 10, 1), -140.); };
+    const auto level = [&](const std::vector<float>& y) { return harmonicDb(y.data() + rate / 10, rate / 10, 1); };
     Vec makeupDb(at.size());
     for (size_t i = 1; i < at.size();) {
         const size_t q = owner[i];
@@ -697,7 +725,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::array<std::vector<std::pair<double, double>>, 3> offset;  // before the element, behind it, the rest volts
         for (; i < at.size() && owner[i] == q; ++i) {
             const double f = c.fraction(at[i][q]), before = level(openSensed[i]) - level(openSensed[0]);
-            makeupDb[i] = level(openOut[i]) - level(openOut[0]) - before;
+            makeupDb[i] = std::max(level(openOut[i]) - level(openOut[0]) - before, -60.);
             offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i]), offset[2].emplace_back(f, rests[i][0] - rests[0][0]);
         }
         for (size_t part = 0; part < 3; ++part) {
@@ -711,8 +739,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     curve.values.push_back(o);
             else
                 curve.law = knobLaw(offset[part], c.fraction(c.defaultPosition), &off);
-            log("dynamics: " + c.name + " moves " + nameOf(parameter) + " " + std::to_string(offset[part].front().second) + " to " + std::to_string(offset[part].back().second) +
-                ", its law " + std::to_string(off) + " off");
+            std::string measuredAt;
+            for (const auto& [f, o] : offset[part])
+                measuredAt += " " + std::to_string(o) + "@" + std::to_string(f).substr(0, 5);
+            log("dynamics: " + c.name + " moves " + nameOf(parameter) + measuredAt + ", its law " + std::to_string(off) + " off");
             curves.push_back(std::move(curve));
         }
     }
@@ -720,7 +750,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the paths in front of and behind the open element: a biquad each on third octaves, 25 Hz to 16 kHz, of noise
     std::array<double, 5> pre{}, post{};
     {
-        const int length = rate;
+        const int length = 2 * rate;
         std::vector<float> noise(static_cast<size_t>(length));
         std::uint32_t seed = 1;
         for (auto& v : noise)
@@ -738,7 +768,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (const double hz : bands) {
                 double in = 1e-30, power = 1e-30;
                 std::complex<double> cross;
-                for (int from = 0; from + size <= length; from += size / 2)
+                for (int from = rate; from + size <= length; from += size / 2)
                     for (int bin = static_cast<int>(hz / std::pow(2., 1. / 6) * size / rate) + 1; bin <= static_cast<int>(hz * std::pow(2., 1. / 6) * size / rate); ++bin) {
                         std::complex<double> sx, sy;
                         for (int i = 0; i < size; ++i) {
@@ -832,6 +862,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     if (loss < least)
                         least = loss, clipped = true, clipFirst = before, base[gb::clip] = p[0], base[gb::clipBias] = p[1];
                 }
+        if (clipped) {
+            Vec left;
+            off({base[gb::clip], base[gb::clipBias]}, clipFirst, true, left);
+            std::string misses;
+            for (size_t i = 0; i < full.size(); ++i)
+                for (size_t k = 0; k < 3; ++k)
+                    misses += " " + std::to_string(k ? full[i][k] : full[i][0] - full[i / levels.size() * levels.size()][0]).substr(0, 6) + (k ? ":" : "=") + std::to_string(left[3 * i + k] / (k ? .3 : 2)).substr(0, 5);
+            log("dynamics: output stage, each level's gain, second and third harmonic and their misses:" + misses);
+        }
         log("dynamics: output stage " + std::to_string(std::sqrt(open1 / static_cast<double>(plain.size()))) + " dB off unclipped, " +
             std::to_string(std::sqrt(least / static_cast<double>(plain.size()))) + (clipped ? clipFirst ? " clipping before the make-up" : " clipping behind the make-up" : ", left linear"));
     }

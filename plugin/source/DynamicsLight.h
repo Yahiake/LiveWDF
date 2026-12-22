@@ -164,7 +164,7 @@ private:
     int cellSwitch_ = -1;
     greybox::Clip outputClip_;
     bool whole_ = false, clipped_ = false, clipFirst_ = false, dirty_ = true;
-    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0.;
+    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0., clippedIn_ = 0., blocked_ = 0., blockKeep_ = 1.;
     void update() noexcept;
 };
 

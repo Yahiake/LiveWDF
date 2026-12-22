@@ -239,7 +239,7 @@ void DynamicsLight::reset() noexcept {
     pre_.z1 = pre_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
-    detector_ = {};
+    detector_ = {}, clippedIn_ = blocked_ = 0., blockKeep_ = std::exp(-2. * std::numbers::pi * 2. / rate_);
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -291,7 +291,11 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         control_ = detector_(out * senseShare);
         for (auto& photo : photocells_)
             photo(control_);
-        const double driven = clipped_ ? clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(makeup_ * out) : makeup_ * out;
+        double driven = makeup_ * out;
+        if (clipped_) {  // the output coupling capacitor takes the bias a lopsided clip makes
+            const double level = clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(driven);
+            driven = blocked_ = blockKeep_ * (blocked_ + level - clippedIn_), clippedIn_ = level;
+        }
         samples[n] = static_cast<float>(post_.process(driven));
     }
 }
