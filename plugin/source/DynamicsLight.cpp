@@ -68,7 +68,8 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     clip_.set(std::exp(p[ceiling]), p[bias]);
     drive_ = std::pow(10., p[driveDb] / 20.), drop_ = p[drop], softness_ = std::exp(p[softness]);
-    attack_ = 1. / (1. + rate * std::exp(p[attack])), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
+    load_ = kind == Kind::coupled ? std::exp(p[load]) : 0., span_ = std::exp(p[span]);
+    attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
     average_ = -std::expm1(-1. / (rate * std::exp(p[average]))), slope_ = std::exp(p[slope]), kind_ = kind;
 }
@@ -79,9 +80,16 @@ double greybox::Detector::operator()(double sense) noexcept {
     z1_ = b1_ * cut_ - a1_ * shelf + z2_, z2_ = b2_ * cut_ - a2_ * shelf;
     lag_ += high_ * (drive_ * shelf - lag_);
     const double clipped = clip_(lag_);
+    const double step = clipped - y1_, held = hold_ * volts_ + couple_ * (memory_ - volts_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
-    const double held = hold_ * volts_ + couple_ * (memory_ - volts_);
-    if (kind_ == Kind::pump) {
+    const auto charge = [&](double level, double into) { return attack_ * softness_ * wdf::detail::omega4((level - drop_ - into) / softness_); };
+    if (kind_ == Kind::coupled) {
+        coupled_ = block_ * (coupled_ - step), volts_ = held;
+        for (double* side : {&out_, &coupled_}) {
+            const double passed = charge(*side, volts_);
+            volts_ += passed, *side -= load_ * passed;
+        }
+    } else if (kind_ == Kind::pump) {
         const double before = std::exchange(coupled_, std::clamp(coupled_, out_ - drop_, out_ + drop_));
         volts_ = held + slope_ * std::abs(coupled_ - before);
     } else {
@@ -90,10 +98,10 @@ double greybox::Detector::operator()(double sense) noexcept {
             power_ += average_ * (out_ * out_ - power_);
             level = slope_ * .5 * std::log(power_ + 1e-20);
         }
-        volts_ = held + attack_ * softness_ * wdf::detail::omega4((level - drop_ - held) / softness_);
+        volts_ = held + charge(level, held);
     }
     memory_ += slow_ * (volts_ - memory_);
-    return rest_ + sign_ * (volts_ + share_ * (memory_ - volts_));
+    return rest_ + sign_ * span_ * (volts_ + share_ * (memory_ - volts_));
 }
 
 void greybox::Photocell::prepare(double rate) noexcept {
@@ -149,7 +157,7 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.bypass_ = next.switchKnobIndex(bypass["switch"].asString(""), bypass["throws"].asInt(0));
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
-        if (next.kind_ > greybox::Kind::pump)
+        if (next.kind_ > greybox::Kind::coupled)
             return false;
         for (size_t p = 0; p < greybox::count; ++p) {
             const auto& entry = whole["parameters"][greybox::names[p]];
