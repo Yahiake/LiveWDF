@@ -24,11 +24,15 @@ inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", 
                                              "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip", "clip_bias"};
 using Values = std::array<double, count>;
 
-/// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over the same at the
-/// default; a divider and a capacitor's charging resistor both follow it. An `end` under -1 is a pot wired the other way.
+/// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
+/// takes, all over the same at the default; a divider and a capacitor's charging resistor both follow it. An `end` under -1 is a
+/// pot wired the other way.
 struct KnobLaw {
-    double scale = 0., end = 1.;
-    double at(double fraction, double atDefault) const noexcept { return scale * std::log(std::max((fraction + end) / (atDefault + end), 1e-9)); }
+    double scale = 0., end = 1., load = 0.;
+    double at(double fraction, double atDefault) const noexcept {
+        const double loaded = (1. + load * atDefault * (1. - atDefault)) / (1. + load * fraction * (1. - fraction));
+        return scale * std::log(std::max((fraction + end) / (atDefault + end) * loaded, 1e-9));
+    }
 };
 
 /// tanh with a ceiling and a bias, unit gain at zero.
@@ -36,6 +40,26 @@ struct Clip {
     double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
     void set(double top, double shift) noexcept { ceiling = top, bias = shift, offset = std::tanh(shift), norm = 1. / (1. - offset * offset); }
     double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
+};
+
+/// An output stage's clip, linear up to a knee as sharp as its order: u over the 2^order-th root of 1 + u^(2^order).
+struct OutputClip {
+    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
+    int order = 1;
+    double bend(double u) const noexcept {
+        double root = u * u;
+        for (int i = 1; i < order; ++i)
+            root *= root;
+        root += 1.;
+        for (int i = 0; i < order; ++i)
+            root = std::sqrt(root);
+        return u / root;
+    }
+    void set(double top, double shift, int knee) noexcept {
+        ceiling = top, bias = shift, order = knee, offset = bend(shift);
+        norm = shift == 0. ? 1. : std::pow(shift / offset, (1 << knee) + 1);
+    }
+    double operator()(double x) const noexcept { return ceiling * (bend(x / ceiling + bias) - offset) * norm; }
 };
 
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
@@ -162,8 +186,9 @@ private:
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
     int cellSwitch_ = -1;
-    greybox::Clip outputClip_;
-    bool whole_ = false, clipped_ = false, clipFirst_ = false, dirty_ = true;
+    greybox::OutputClip outputClip_;
+    int clipOrder_ = 0;
+    bool whole_ = false, clipFirst_ = false, dirty_ = true;
     double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0., clippedIn_ = 0., blocked_ = 0., blockKeep_ = 1.;
     void update() noexcept;
 };

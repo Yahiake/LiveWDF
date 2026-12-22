@@ -111,7 +111,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.whole_ = true;
         next.direction_ = number(whole["direction"], 1.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false);
-        next.clipped_ = whole["parameters"]["log_clip"].isObject();
+        next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
                                      static_cast<float>(number(control["default"], 0.)), control["taper"].asString("Linear"),
@@ -124,8 +124,8 @@ bool DynamicsLight::load(const std::string& json, double) {
                 for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
                     curve.values.push_back(number(v, 0.));
                 const auto& law = entry["laws"][next.controls[c].name].arrVal;
-                if (law.size() == 2)
-                    curve.law = {number(law[0], 0.), number(law[1], 1.)};
+                if (law.size() == 3)
+                    curve.law = {number(law[0], 0.), number(law[1], 1.), number(law[2], 0.)};
                 else if (curve.values.empty())
                     continue;
                 else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
@@ -222,7 +222,7 @@ void DynamicsLight::update() noexcept {
         }
         detector_.set(parameters, direction_, rate_);
         preGain_ = std::pow(10., parameters[preDb] / 20.), makeup_ = std::pow(10., parameters[makeupDb] / 20.);
-        outputClip_.set(std::exp(parameters[clip]), parameters[clipBias]);
+        outputClip_.set(std::exp(parameters[clip]), parameters[clipBias], std::max(clipOrder_, 1));
         dirty_ = false;
         return;
     }
@@ -292,7 +292,7 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         for (auto& photo : photocells_)
             photo(control_);
         double driven = makeup_ * out;
-        if (clipped_) {  // the output coupling capacitor takes the bias a lopsided clip makes
+        if (clipOrder_) {  // the output coupling capacitor takes the bias a lopsided clip makes
             const double level = clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(driven);
             driven = blocked_ = blockKeep_ * (blocked_ + level - clippedIn_), clippedIn_ = level;
         }
