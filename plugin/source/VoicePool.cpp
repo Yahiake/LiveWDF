@@ -75,7 +75,8 @@ void VoicePool::Voice::run() noexcept {
 }
 
 VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs)
-    : sets_(std::move(sets)), controls_(sets_.size()), lite_(std::ranges::none_of(sets_, [](const Set& set) { return set.engine != nullptr; })) {
+    : sets_(std::move(sets)), controls_(sets_.size()), lite_(std::ranges::none_of(sets_, [](const Set& set) { return set.engine != nullptr; })),
+      easeDecay_(static_cast<float>(std::exp(-4. / (.005 * fs)))) {
     for (size_t k = 0; k < sets_.size(); ++k) {
         auto& set = sets_[k];
         first_.push_back(static_cast<int>(voices_.size()));
@@ -343,7 +344,12 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             const int done = ran ? voice.done.load(std::memory_order_acquire) : 0;
             float lo = voice.held, hi = voice.held;
             for (size_t s = 0; s < n; ++s) {
-                const float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
+                float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
+                const int from = voice.idle ? 0 : static_cast<int>(s) < done ? 1 : 2;
+                if (const int was = std::exchange(voice.from, from); was != from && was != 0 && from != 0)
+                    voice.ease = voice.held - x;
+                x += voice.ease;
+                voice.ease = std::abs(voice.ease) > 1e-9f ? voice.ease * easeDecay_ : 0.f;
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
