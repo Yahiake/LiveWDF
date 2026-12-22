@@ -4,6 +4,7 @@
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
+#include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
@@ -18,6 +19,12 @@ std::map<std::string, Factory>& registry() {
         {"ladder4", [] { return std::make_unique<Ladder4>(); }},
         {"adsr", [] { return std::make_unique<Adsr>(); }},
         {"vca", [] { return std::make_unique<Vca>(); }},
+        {"cem3340", [] { return std::make_unique<Cem3340>(); }},
+        {"cem3310", [] { return std::make_unique<Cem3310>(); }},
+        {"cem3320", [] { return std::make_unique<Cem3320>(); }},
+        {"prophet-mixer", [] { return std::make_unique<ProphetMixer>(); }},
+        {"prophet-mod", [] { return std::make_unique<ProphetMod>(); }},
+        {"prophet-vca", [] { return std::make_unique<ProphetVca>(); }},
         {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
         {"contour", [] { return std::make_unique<Contour>(); }},
         {"glide-hold", [] { return std::make_unique<Glide>(); }},
