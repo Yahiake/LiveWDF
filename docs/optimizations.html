@@ -548,7 +548,7 @@
         <li>Circuits and rig presets load on a worker; only installing the result touches the message thread. A newer request replaces one still waiting.</li>
         <li>Four quick rigs are built whole beside the chain ahead of time, so a switch never builds anything on the audio thread. The new rig fades in after a short muted warm-up, so a cold circuit does not thump; the old rig's echo and reverb keep ringing while its input fades out.</li>
         <li>The new rig shows the moment its block is pressed, with a stand-in until it has loaded.</li>
-        <li>Calibration silences the audio while it measures and fades it back in.</li>
+        <li>Calibration silences the audio while it measures and fades it back in, so in a plugin host it waits until the editor is on screen.</li>
       </ul>
     </section>
 

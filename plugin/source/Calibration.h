@@ -22,6 +22,8 @@ public:
     static int threads() noexcept;
     static bool running() noexcept { return running_.load(std::memory_order_relaxed); }
 
+    /// Loads the stored result; false when there is none.
+    static bool load();
     /// Loads the stored result, or measures when there is none or when asked to again.
     static void start(bool again = false);
 

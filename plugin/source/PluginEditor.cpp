@@ -689,7 +689,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
         chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
-        Calibration::start();
+        processor_.startCalibration(false);
         // Hidden until some device is flagged unfinished.
         addChildComponent(experimentalBtn_);
         experimentalBtn_.setVisible(!chain::experimentalDevices.empty());
@@ -2136,6 +2136,8 @@ void LiveWDFPluginEditor::filesDropped(const juce::StringArray& files, int x, in
 // Timer Callback (Periodic UI Refresh)
 // -----------------------------------------------------------------------------
 void LiveWDFPluginEditor::timerCallback() {
+    if (chain::rig && !wasShown_ && (wasShown_ = isShowing()))
+        processor_.startCalibration(true);
     if (!keyboard_.enabled())
         keyboard_.releaseAll();
     if (processor_.loading())
