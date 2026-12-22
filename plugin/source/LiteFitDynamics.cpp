@@ -1150,13 +1150,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         starts.push_back(base);
                         starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += second, starts.back()[gb::release] += release, starts.back()[gb::lowCutHz] += cut;
                     }
-        starts = bestOf(starts, r, 2);
-        for (auto& p : starts) {
-            p = fitted(fitted(p, timing, {r}, false, 8), timing, {r}, true, 10);
-            if (rms(p, rows[r]) > 1.2 * rms(base, rows[0]) + .05)  // a throw may move the filter, the rectifier's knee and the second capacitor too
-                p = fitted(p, extended, {r}, true, 20);
-        }
-        const auto p = rms(starts[0], rows[r]) < rms(starts[1], rows[r]) ? starts[0] : starts[1];
+        auto p = base;
+        const auto misses = [&](const gb::Values& v) { return rms(v, rows[r]) > 1.2 * rms(base, rows[0]) + .05; };
+        if (misses(p))
+            for (auto& tried : bestOf(starts, r, 2)) {
+                tried = fitted(fitted(tried, timing, {r}, false, 8), timing, {r}, true, 10);
+                if (misses(tried))  // a throw may move the filter, the rectifier's knee and the second capacitor too
+                    tried = fitted(tried, extended, {r}, true, 20);
+                p = rms(tried, rows[r]) < rms(p, rows[r]) ? tried : p;
+                if (!misses(p))
+                    break;
+            }
         for (const auto f : extended)
             offsets[r][f] = p[f] - base[f];
     }
