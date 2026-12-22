@@ -100,3 +100,11 @@ neve-1073-mic-preamp-eh10023-lo-mic-gain-11.json
 neve-1073-mic-preamp-eh10023-lo-mic-gain-12.json
 neve-1073-mic-preamp-eh10023-lo-mic-gain-13.json
 neve-1073-mic-preamp-eh10023-mic-gain-14.json
+musitronics-mu-tron-iii-range-0-mode-1-drive-0.json
+musitronics-mu-tron-iii-range-0-mode-1-drive-1.json
+musitronics-mu-tron-iii-range-0-mode-2-drive-0.json
+musitronics-mu-tron-iii-range-0-mode-2-drive-1.json
+musitronics-mu-tron-iii-range-1-mode-1-drive-1.json
+musitronics-mu-tron-iii-range-1-mode-2-drive-0.json
+musitronics-mu-tron-iii-range-1-mode-2-drive-1.json
+neve-1073-mic-preamp-eh10023-mic-gain-6.json
