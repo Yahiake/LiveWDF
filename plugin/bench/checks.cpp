@@ -1981,7 +1981,8 @@ bool checkSlotQuality(const juce::File& eq) {
     LikeApp::tick(p);
     const bool compiling = !ready();
     if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying()) {
-        std::fprintf(stderr, "slot state: compiling %d ready %d eq lite %d overdrive lite %d engine %d level %.6f\n", compiling, ready(), p.slot(6).litePlaying(), p.slot(1).litePlaying(), static_cast<bool>(p.slot(6).leftEngine_), liteLevel);
+        const auto& unit = p.slot(6);
+        std::fprintf(stderr, "slot state: compiling %d ready %d eq lite %d overdrive lite %d engine %d choice %ld whole/attempted/alone %d/%d/%d switched %d level %.6f\n", compiling, ready(), unit.litePlaying(), p.slot(1).litePlaying(), static_cast<bool>(unit.leftEngine_), unit.blockLite(false), unit.liteWhole_, unit.attemptedLiteAlone_, unit.liteAlone_, unit.liteSwitched(), liteLevel);
         return false;
     }
     std::printf("slot sound: Lite %.6f Full %.6f\n", liteLevel, level());
@@ -2047,7 +2048,7 @@ bool checkSwitchParameters(const juce::File& drive) {
     const double moved = level();
     if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(moved / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
         || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20") {
-        std::fprintf(stderr, "switch state: at %d/%zu lite %d level %.6f/%.6f throw %d generation %llu/%llu unused %.3f text %s\n", at, groups.size(), unit.litePlaying(), drawn, moved, unit.getSwitchGroupPosition(at), static_cast<unsigned long long>(generation), static_cast<unsigned long long>(LikeApp::generation(unit)), unused->getValue(), sensitivity->getCurrentValueAsText().toRawUTF8());
+        std::fprintf(stderr, "switch state: at %d/%zu lite %d level %.6f/%.6f throw %d generation %llu/%llu choice %ld whole/attempted/alone %d/%d/%d switched %d unused %.3f text %s\n", at, groups.size(), unit.litePlaying(), drawn, moved, unit.getSwitchGroupPosition(at), static_cast<unsigned long long>(generation), static_cast<unsigned long long>(LikeApp::generation(unit)), unit.blockLite(false), unit.liteWhole_, unit.attemptedLiteAlone_, unit.liteAlone_, unit.liteSwitched(), unused->getValue(), sensitivity->getCurrentValueAsText().toRawUTF8());
         return false;
     }
     unit.setSwitchGroupPosition(at, 1);
