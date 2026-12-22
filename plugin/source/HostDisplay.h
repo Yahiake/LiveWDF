@@ -2,11 +2,11 @@
 
 #include <pluginterfaces/base/funknown.h>
 
-/// The response curve of an EQ at its current knobs, for a VST3 host in the same process. Copy this header, then ask the
-/// plugin's IComponent or IEditController for IEqCurve_iid with queryInterface and call eqCurve() from any thread but the
-/// audio thread, as often as the display repaints: the curve follows only while it is asked for. It returns 0 and leaves
-/// `curve` alone while there is none (no EQ loaded, or not computed yet), else a counter: skip the redraw while it is the
-/// one of the last call. The pointer lives as long as the plugin instance.
+/// The curves of the loaded device at its current knobs, for a VST3 host in the same process. Copy this header, then ask
+/// the plugin's IComponent or IEditController for IEqCurve_iid or ICompressorCurve_iid with queryInterface and call it from
+/// any thread but the audio thread, as often as the display repaints: a curve follows only while it is asked for. A call
+/// returns 0 and leaves `curve` alone while there is none (no such device loaded, or not computed yet), else a counter:
+/// skip the redraw while it is the one of the last call. The pointers live as long as the plugin instance.
 namespace livewdf {
 
 /// Gain (volts out over volts in) and phase at log-spaced frequencies from 20 Hz to 20 kHz, one curve for both channels.
@@ -19,5 +19,18 @@ struct IEqCurve : Steinberg::FUnknown {
     virtual Steinberg::uint32 PLUGIN_API eqCurve(EqCurve& curve) = 0;
 };
 DECLARE_CLASS_IID(IEqCurve, 0xEE2D35A3, 0xD5B04E42, 0x890FB8BD, 0x59401F67)
+
+/// The settled output of a 1 kHz sine at each input level. Both are dBFS of a sine's peak at the plugin's input, so no gain
+/// is the diagonal; the read-only parameters "envelope" and "gain-reduction" move along it. The times are the detector's own
+/// at the current knobs, fastest and slowest stage, 1 - 1/e; a feedback compressor's gain settles sooner than its detector.
+struct CompressorCurve {
+    static constexpr int points = 64;
+    float inDb[points], outDb[points], attackMs[2], releaseMs[2];
+};
+
+struct ICompressorCurve : Steinberg::FUnknown {
+    virtual Steinberg::uint32 PLUGIN_API compressorCurve(CompressorCurve& curve) = 0;
+};
+DECLARE_CLASS_IID(ICompressorCurve, 0x675605D6, 0x0E904BC0, 0x90A3395E, 0x8842F524)
 
 } // namespace livewdf

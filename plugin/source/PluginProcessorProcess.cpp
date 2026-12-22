@@ -1535,6 +1535,19 @@ struct LiveWDFPluginProcessor::ChunkRun {
     }
 };
 
+void LiveWDFPluginProcessor::publishMeters() noexcept {
+    float reduction = 0.f, level = -60.f;
+    for (const int unit : chain::unpack(chainOrder_.load(std::memory_order_relaxed)))
+        if (unit == chain::ampSlot || (chain::rig && unit < chain::cabUnit))
+            if (const auto& device = slot(unit); device.hasCircuit() && device.showsGainReduction()) {
+                reduction = device.getGainReductionDb(), level = device.inputLevelDb_.load(std::memory_order_relaxed);
+                break;
+            }
+    for (const auto& [meter, db] : {std::pair{gainReductionMeter_, reduction}, std::pair{envelopeMeter_, level}})
+        if (const float value = meter->convertTo0to1(db); std::abs(value - meter->getValue()) > 1e-3f)
+            meter->setValueNotifyingHost(value);
+}
+
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
@@ -1633,6 +1646,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (processor == nullptr)
                 return;
             processor->publishRightLoads();
+            processor->publishMeters();
             if (circuits)
                 processor->publishLoads((std::chrono::steady_clock::now() - begin).count());
         }

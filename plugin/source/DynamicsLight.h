@@ -2,6 +2,7 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "HostDisplay.h"
 #include "spice/Circuit.h"
 
 #include <array>
@@ -162,6 +163,8 @@ public:
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
     void processWhole(float* samples, int frames) noexcept;
+    /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
+    CompressorCurve curve(double input, double output);
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 

@@ -459,6 +459,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-gain-reduction)
     add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
+    add_test(NAME livewdf_compressor_curve COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-compressor-curve 1)
     add_test(NAME livewdf_dynamics_lite_ratio_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf" --check-dynamics-lite -12 "Ratio=4,Input=0.6")
     add_test(NAME livewdf_next_lite COMMAND LiveWDF_PluginBench

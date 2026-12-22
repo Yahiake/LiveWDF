@@ -429,7 +429,10 @@ public:
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
     /// An EQ's response at its current knobs, computed off the audio thread while it is asked for; 0 while there is none.
     bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
-    std::uint32_t eqCurve(EqCurve& curve) noexcept;
+    std::uint32_t eqCurve(EqCurve& curve) noexcept { return showsEqCurve() ? eqCurve_.read(curve) : 0; }
+    /// A compressor's settled output over its input, where its Lite is a whole one.
+    bool showsCompressorCurve() const noexcept { return compressorCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t compressorCurve(CompressorCurve& curve) noexcept { return showsCompressorCurve() ? compressorCurve_.read(curve) : 0; }
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
@@ -1247,7 +1250,9 @@ private:
     std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0};
     bool gate_ = false;
-    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
+    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
+    void publishMeters() noexcept;
+    juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
@@ -1256,15 +1261,16 @@ private:
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
     void measureEqCurve();
+    void measureCompressorCurve();
     void followSwitchParameters();
     void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    std::atomic<bool> eqCircuit_{false}, eqCurveAsked_{false};
-    std::vector<double> eqCurveKey_;
-    std::future<EqCurve> eqCurveJob_;
-    Snapshot<EqCurve> eqCurve_;
+    std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
+    FollowedCurve<EqCurve> eqCurve_;
+    FollowedCurve<CompressorCurve> compressorCurve_;
+    DynamicsLight compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
