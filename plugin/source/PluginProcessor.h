@@ -590,6 +590,8 @@ private:
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
+    bool lineIn_ = false, lineOut_ = false; // the neighbour on that side meets this device at line level
+    std::atomic<bool> lineLevel_{false};
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
@@ -927,6 +929,7 @@ private:
     /// copies by this one.
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
+    bool laterKnobsSaved_ = false; // the session being restored has the knobs past the first 16
     std::shared_ptr<const std::string> cacheDocument_;
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
