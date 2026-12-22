@@ -26428,6 +26428,7 @@
     "switches": []
   },
   "instrument": {
+    "fullReady": false,
     "priority": "last",
     "retrigger": true,
     "voices": [
