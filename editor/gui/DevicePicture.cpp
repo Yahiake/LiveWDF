@@ -150,7 +150,7 @@ void knob(Ctx& c, const var& k) {
     dropShadow(c, Rect(2 * r, 2 * r).withCentre(centre));
     disc(c, centre, r, body);
     if (kind != std::end(kinds))
-        disc(c, centre, r * kind->capR, Colour(kind->cap));
+        disc(c, centre, r * kind->capR, colour(k["cap"], Colour(kind->cap)));
     const auto ink = colour(k["pointer"], body.getPerceivedBrightness() > 0.5f ? Colour(0xFF202020) : Colours::white);
     stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), r * 0.16f, ink);
 }
@@ -302,6 +302,12 @@ void wedge(Ctx& c, const var& it) {
     c.g.fillPath(p.createPathWithRoundedCorners(radius * 0.06f));
 }
 
+/** The colour of button `i` of `n`: `colours` splits the row into equal groups. */
+Colour buttonColour(const var& it, int i, int n) {
+    const auto& groups = it["colours"];
+    return colour(groups.isArray() ? groups[i * groups.size() / n] : it["colour"], Colour(0xFF151515));
+}
+
 /** A keyboard from MIDI note `low` to `high`, both white. */
 void keys(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
@@ -330,14 +336,14 @@ void keys(Ctx& c, const var& it) {
     }
 }
 
-/** A row of `n` step buttons, each with its lamp; `colours` splits the row into equal groups. */
+/** A row of `n` step buttons, each with its lamp. */
 void steps(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
     const int n = it["n"];
     const float w = r.getWidth() / static_cast<float>(n);
     for (int i = 0; i < n; ++i) {
         const auto b = Rect(r.getX() + w * static_cast<float>(i), r.getY(), w, r.getHeight()).reduced(w * 0.1f, 0.0f);
-        c.g.setGradientFill(lit(colour(it["colours"][i * it["colours"].size() / n], Colour(0xFFE6E0CB)), b));
+        c.g.setGradientFill(lit(buttonColour(it, i, n), b));
         c.g.fillRoundedRectangle(b, w * 0.08f);
         lamp(c, {b.getCentreX(), b.getY() + w * 0.25f}, w * 0.16f, Colour(0xFFFF2A1C), false);
     }
@@ -348,12 +354,13 @@ void wheel(Ctx& c, const var& it) {
     const auto slot = c.box(it["rect"]), rim = slot.reduced(slot.getWidth() * 0.14f);
     c.g.setColour(Colour(0xFF050505));
     c.g.fillRoundedRectangle(slot, slot.getWidth() * 0.15f);
+    const auto tyre = colour(it["colour"], Colour(0xFF5A5A5A));
     ColourGradient round(Colour(0xFF161616), rim.getCentreX(), rim.getY(), Colour(0xFF161616), rim.getCentreX(), rim.getBottom(), false);
-    round.addColour(0.45, colour(it["colour"], Colour(0xFF5A5A5A)));
+    round.addColour(0.45, tyre);
     c.g.setGradientFill(round);
     c.g.fillRect(rim);
     const float y = rim.getCentreY() - rim.getHeight() * 0.4f * num(it, "v", 0.0f);
-    stroke(c, {rim.getX(), y}, {rim.getRight(), y}, rim.getWidth() * 0.12f, Colour(0xFFD8D8D8));
+    stroke(c, {rim.getX(), y}, {rim.getRight(), y}, rim.getWidth() * 0.12f, tyre.contrasting(0.7f));
 }
 
 /** Panel lettering, left out where it would be too small to read. */
@@ -416,7 +423,7 @@ void item(Ctx& c, const var& it) {
         const float pitch = row.getWidth() / static_cast<float>(n);
         for (int i = 0; i < n; ++i) {
             const auto r = row.withWidth(n > 1 ? pitch * 0.94f : pitch).translated(pitch * static_cast<float>(i), 0.0f);
-            c.g.setGradientFill(lit(colour(it["colour"], Colour(0xFF151515)), r));
+            c.g.setGradientFill(lit(buttonColour(it, i, n), r));
             c.g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
         }
         if (it.hasProperty("on")) {
