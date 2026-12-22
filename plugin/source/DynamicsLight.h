@@ -18,11 +18,11 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
+             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
                                              "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
-                                             "dry_db", "log_input_up", "log_input_down", "log_clip_up", "log_clip_down",
+                                             "dry_db", "log_input_up", "log_input_down", "log_hold_s", "log_clip_up", "log_clip_down",
                                              "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
 using Values = std::array<double, count>;
 
@@ -89,15 +89,17 @@ private:
 /// A logarithmic one (an RMS cell, a log amplifier) has `slope` volts per neper of the level its power averages to for the rectifier.
 /// A pump (transistors behind small coupling capacitors, as in the Dyna Comp) adds `slope` volts per volt those capacitors follow the
 /// audio, which leaves them alone within `drop` either way; how full the capacitor is does not matter to it.
-enum class Kind { rectifier, logarithmic, pump };
-inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump"};
+/// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
+enum class Kind { rectifier, logarithmic, pump, gate };
+inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "gate"};
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate) noexcept;
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., top_ = 0.;
+    int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
     double x1_ = 0., cut_ = 0., z1_ = 0., z2_ = 0., lag_ = 0., y1_ = 0., out_ = 0., volts_ = 0., memory_ = 0.;
