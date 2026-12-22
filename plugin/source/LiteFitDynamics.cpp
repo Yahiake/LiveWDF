@@ -121,9 +121,10 @@ std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& h
     return lawDb;
 }
 
-Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
-                           const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
-                           const std::function<void(const std::string&)>& say) {
+/// The Lite with the controls in `parked` left at their positions, as if they were not there.
+static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, const std::map<std::string, double>& parked, int threads, bool callTimers,
+                          const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                          const std::function<void(const std::string&)>& say) {
     Result result;
     const auto began = std::chrono::steady_clock::now();
     const auto log = [&](const std::string& line) {
@@ -138,6 +139,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto& found : document.detectedSections())
         if (found.type == "dynamics" && !found.parts.empty() && (section.parts.empty() || section.ports.empty()))
             section = found;
+    for (const auto& groups : {wdf::potControlGroups(doc), wdf::switchControlGroups(doc)})
+        for (const auto& group : groups)
+            if (parked.contains(group.name))
+                for (const auto& m : group.members) {
+                    auto& p = *std::ranges::find(doc.components, m.id, &wdf::SchematicComponent::id);
+                    p.type == "switch_res" ? void(p.properties["select"] = std::to_string(std::lround(parked.at(group.name)))) : void(p.values["pos"] = parked.at(group.name));
+                }
     const auto control = std::ranges::find(section.ports, std::string("control"), &wdf::ProfileSection::Port::role);
     if (section.parts.empty() || control == section.ports.end())
         return fail("the circuit has no sidechain the product can cut");
@@ -256,6 +264,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<std::string> ids;
     std::vector<double> drawn;
     for (const auto& group : wdf::potControlGroups(doc)) {
+        if (parked.contains(group.name))
+            continue;
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const double position = first.values.contains("pos") ? first.values.at("pos") : .5;
         controls.push_back({group.name, 0, position, static_cast<float>(position), first.properties.contains("taper") ? first.properties.at("taper") : "Linear",
@@ -266,6 +276,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     const size_t knobs = controls.size();
     for (const auto& group : wdf::switchControlGroups(doc)) {
+        if (parked.contains(group.name))
+            continue;
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const int throws = wdf::switchResThrowCount(first);
         const double position = static_cast<double>(wdf::switchResPosition(first)) / (throws - 1);
@@ -1741,6 +1753,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     result.outcome = Result::Outcome::ok;
     report("done", 1);
     return result;
+}
+
+Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
+                           const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                           const std::function<void(const std::string&)>& say) {
+    if (given.halves.size() != 2)
+        return fitDynamics(document, given, pool, {}, threads, callTimers, cancel, report, say);
+    auto first = fitDynamics(document, given, pool, given.halves[0], threads, callTimers, cancel, [&](const std::string& what, double done) { report(what, done / 2); }, say);
+    if (first.outcome != Result::Outcome::ok)
+        return first;
+    auto second = fitDynamics(document, given, pool, given.halves[1], threads, callTimers, cancel, [&](const std::string& what, double done) { report(what, .5 + done / 2); }, say);
+    if (second.outcome == Result::Outcome::ok)
+        second.profileJson = first.profileJson.substr(0, first.profileJson.rfind('}')) + R"(, "beside": )" + second.profileJson + "}";
+    return second;
 }
 
 }  // namespace livewdf::litefit

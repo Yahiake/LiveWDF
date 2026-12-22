@@ -61,6 +61,12 @@ std::string LiveWDFDocument::toJson() const {
                     entry["fingerprint"] = section.fingerprint;
                 for (const auto& [name, position] : section.when)
                     entry["when"][name] = position;
+                for (const auto& half : section.halves) {
+                    json::Value parked;
+                    for (const auto& [name, position] : half)
+                        parked[name] = position;
+                    entry["halves"].arrVal.push_back(std::move(parked));
+                }
                 if (const auto& trem = section.tremolo; !trem.sw.empty()) {
                     entry["tremolo"]["switch"] = trem.sw;
                     entry["tremolo"]["gain"] = trem.gain;
@@ -413,6 +419,9 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.fingerprint = entry["fingerprint"].asString();
             for (const auto& [name, position] : entry["when"].objVal)
                 section.when[name] = position.asInt();
+            for (const auto& half : entry["halves"].arrVal)
+                for (auto& parked = section.halves.emplace_back(); const auto& [name, position] : half.objVal)
+                    parked[name] = position.asDouble();
             const auto& trem = entry["tremolo"];
             section.tremolo = {trem["switch"].asString(), trem["gain"].asString(), trem["bias"].asString(), {}};
             for (const auto& part : trem["parts"].arrVal)

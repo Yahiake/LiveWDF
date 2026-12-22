@@ -255,6 +255,7 @@ struct ProfileSection {
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
     std::map<std::string, int> when{};  // switch label -> throw the model was fitted at, -1 any; none: the drawn throws
+    std::vector<std::map<std::string, double>> halves{};  // two detectors on one gain element: the controls parked, by position, while each is fitted
     // A tremolo the Lite plays beside it, fitted with it off: the parts `sw` gates plus `parts` run exactly, and `gain` (an
     // LDR shunting a pot's wiper, or part:pin at a grid biased from the rail `bias`) sets the gain at the cut.
     struct Tremolo {

@@ -1,6 +1,5 @@
 #include "DynamicsLight.h"
 
-#include "format/Json.h"
 #include "devices/WrightOmega.h"
 
 #include <algorithm>
@@ -140,7 +139,11 @@ std::pair<double, double> greybox::Cell::at(double control) const noexcept {
 bool DynamicsLight::load(const std::string& json, double) {
     wdf::json::Value root;
     std::string error;
-    if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
+    return wdf::json::Value::parse(json, root, error) && load(root);
+}
+
+bool DynamicsLight::load(const wdf::json::Value& root) {
+    if (root["format"].asString("") != "livewdf-dynamics-light")
         return false;
     DynamicsLight next;
     const auto& whole = root["whole"];
@@ -202,6 +205,14 @@ bool DynamicsLight::load(const std::string& json, double) {
         for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.lowShape_, "low"}, {&next.postShape_, "post"}})
             for (size_t i = 0; i < 5; ++i)
                 (*shape)[i] = number(whole[name].arrVal.size() == 5 ? whole[name].arrVal[i] : wdf::json::Value{}, (*shape)[i]);
+        if (root["beside"].isObject()) {
+            auto& other = next.beside_.emplace_back();
+            if (!other.load(root["beside"]) || !other.whole_)
+                return false;
+            for (const auto& control : other.controls)
+                if (std::ranges::find(next.controls, control.name, &Control::name) == next.controls.end())
+                    next.controls.push_back(control);
+        }
         *this = std::move(next);
         return true;
     }
@@ -248,6 +259,8 @@ bool DynamicsLight::load(const std::string& json, double) {
 
 void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
+    for (auto& other : beside_)
+        other.prepare(sampleRate);
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0., rate_);
     for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&lowShape_, &low_}, {&postShape_, &post_}}) {
         const auto c = greybox::analog(*shape, rate_);
@@ -290,6 +303,8 @@ void DynamicsLight::reset() noexcept {
     if (!whole_)
         return;
     detector_ = {}, outputStage_.reset(), preGain_ = 0.;
+    for (auto& other : beside_)
+        other.reset();
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -320,6 +335,9 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
         auto& control = controls[static_cast<size_t>(index)];
         dirty_ = dirty_ || control.position != position;
         control.position = position;
+        for (auto& other : beside_)
+            if (const auto same = std::ranges::find(other.controls, control.name, &Control::name); same != other.controls.end())
+                other.setKnob(static_cast<int>(same - other.controls.begin()), position);
         return;
     }
     laws_[static_cast<size_t>(index)].position = position;
@@ -335,6 +353,8 @@ void DynamicsLight::begin() noexcept {
         update();
     if (preGain_ <= 0. && !bypassed())
         preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
+    for (auto& other : beside_)
+        other.begin();
     glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
     cell_ = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
 }
@@ -347,6 +367,13 @@ float DynamicsLight::play(float x) noexcept {
     control_ = detector_(out * senseShare) + restGlide_;
     if (!photocells_.empty())
         control_ = greybox::light(photocells_, control_);
+    for (auto& other : beside_) {
+        other.play(x);
+        const double silent = other.parameters[greybox::rest], open = other.kind_ == greybox::Kind::gate ? silent + other.direction_ * std::exp(other.parameters[greybox::ceiling]) : silent;
+        const double mine = parameters[greybox::rest] + restGlide_, deeper = other.control_ - open;
+        control_ = mine + direction_ * std::max(direction_ * (control_ - mine), direction_ * deeper);
+        other.control_ = control_;
+    }
     const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
     const double shaped = post_.process(low_.process(driven));
     return static_cast<float>(toned_ ? tone_(shaped) : shaped);

@@ -2,6 +2,7 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "format/Json.h"
 #include "spice/Circuit.h"
 
 #include <array>
@@ -165,6 +166,7 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
+    bool load(const wdf::json::Value& root);
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     double process(double input) noexcept { return follow(rectify(input)); }
@@ -254,6 +256,7 @@ private:
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
+    std::vector<DynamicsLight> beside_;  // a second detector on the element (an expander's): the one that attenuates more drives it
     size_t cell_ = 0;
     double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
