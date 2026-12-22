@@ -363,11 +363,15 @@ void wheel(Ctx& c, const var& it) {
     stroke(c, {rim.getX(), y}, {rim.getRight(), y}, rim.getWidth() * 0.12f, tyre.contrasting(0.7f));
 }
 
-/** Panel lettering, left out where it would be too small to read. */
+/** Panel lettering, left out where it would be too small to read; `fill` breaks the frame it sits on. */
 void text(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
     if (r.getHeight() < 6.0f * c.px)
         return;
+    if (it.hasProperty("fill")) {
+        c.g.setColour(colour(it["fill"], c.body));
+        c.g.fillRect(r);
+    }
     c.g.setFont(Fonts::semiBold(r.getHeight()));
     c.g.setColour(colour(it["colour"], Colours::white));
     c.g.drawText(it["s"].toString(), r, juce::Justification::centred, false);
