@@ -61,7 +61,7 @@ inline constexpr Option compressors[] = {
     {"SSL-G-Comp-500", 1400},
     {"Neve-33609J", 1256, 0, 618},
     {"Gates-Sta-Level-M5167", 1662},
-    {"EMI-RS124", 748, 0, 47},
+    {"EMI-RS124", 748, 0, 740},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
     {"MXR Dyna Comp CA3080", 1337, 0, 1422},
     {"Fairchild-660", 2050, 0, 657},
