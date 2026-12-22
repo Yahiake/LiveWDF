@@ -85,12 +85,20 @@ double greybox::Detector::operator()(double sense) noexcept {
 }
 
 void greybox::Photocell::prepare(double rate) noexcept {
-    attack = -std::expm1(-1. / (rate * part.attackSeconds)), release = -std::expm1(-1. / (rate * part.releaseSeconds)), conductance = dark;
+    attack = -std::expm1(-1. / (rate * part.attackSeconds)), release = -std::expm1(-1. / (rate * part.releaseSeconds)), span = 1. / part.brightOhms - dark,
+    conductance = dark;
 }
 
-double greybox::Photocell::operator()(double volts) noexcept {
-    const double lit = volts > 0. ? part.targetConductance(volts, 1. / dark) : dark;
-    return conductance += (lit > conductance ? attack : release) * (lit - conductance);
+double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
+    double sum = 0., lit = 0.;
+    for (size_t i = 0; i < cells.size(); ++i) {
+        auto& cell = cells[i];
+        if (i == 0 || cell.part.gamma != cells[i - 1].part.gamma || cell.part.referenceVolts != cells[i - 1].part.referenceVolts)
+            lit = volts > 0. ? cell.part.illumination(volts) : 0.;
+        const double target = cell.dark + cell.span * lit;
+        sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
+    }
+    return sum;
 }
 
 std::pair<double, double> greybox::Cell::at(double control) const noexcept {
@@ -243,7 +251,7 @@ void DynamicsLight::reset() noexcept {
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
-    control_ = parameters[greybox::rest];
+    control_ = photocells_.empty() ? parameters[greybox::rest] : greybox::light(photocells_, 0.);
 }
 
 int DynamicsLight::knobIndex(const std::string& name) const noexcept {
@@ -280,17 +288,11 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         update();
     const auto& cell = cells_[cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)))];
     for (int n = 0; n < frames; ++n) {
-        double at = control_;
-        if (!photocells_.empty()) {
-            at = 0.;
-            for (const auto& photo : photocells_)
-                at += photo.conductance;
-        }
-        const auto [attenuation, senseShare] = cell.at(at);
+        const auto [attenuation, senseShare] = cell.at(control_);
         const double out = preGain_ * pre_.process(samples[n]) / attenuation;
         control_ = detector_(out * senseShare);
-        for (auto& photo : photocells_)
-            photo(control_);
+        if (!photocells_.empty())
+            control_ = greybox::light(photocells_, control_);
         double driven = makeup_ * out;
         if (clipOrder_) {  // the output coupling capacitor takes the bias a lopsided clip makes
             const double level = clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(driven);

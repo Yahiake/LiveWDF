@@ -508,11 +508,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t i = 0; i < samples; ++i) {
             const double volts = next(i);
             double at = volts;
-            if (!lit.empty() && gain) {
-                at = 0;
-                for (auto& photo : lit)
-                    at += photo(volts);
-            }
+            if (!lit.empty() && gain)
+                at = gb::light(lit, volts);
             if (i % stride)
                 continue;
             if (seen)

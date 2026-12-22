@@ -77,10 +77,11 @@ private:
 /// A photocell lit by the control volts: its conductance follows the light with its own attack and release (Circuit.h).
 struct Photocell {
     wdf::PhotoresistorControl part;
-    double dark = 1e-7, attack = 1., release = 1., conductance = 1e-7;
+    double dark = 1e-7, span = 0., attack = 1., release = 1., conductance = 1e-7;
     void prepare(double rate) noexcept;
-    double operator()(double volts) noexcept;
 };
+/// Lights every cell with the control volts and returns their summed conductance; cells of one kind share the light's power law.
+double light(std::vector<Photocell>& cells, double volts) noexcept;
 
 /// The gain element: attenuation of the output and the sense's level over the output's, evenly spaced over its control (volts, or
 /// the photocells' conductance), both 1 at rest. A shunt element's attenuation is linear between the points.
