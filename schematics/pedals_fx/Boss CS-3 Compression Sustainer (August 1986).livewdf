@@ -1393,6 +1393,18 @@
       "Sustain"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "attack": "VR3",
+        "makeup": "VR1",
+        "drive": "VR4",
+        "in": {"id": "Effect", "values": [1, 0]}
+      }
+    ]
+  },
   "name": "Boss CS-3 Compression Sustainer (August 1986)",
   "outputNode": "out",
   "tolerances": {

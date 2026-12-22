@@ -147,10 +147,16 @@ void knob(Ctx& c, const var& k) {
     const auto* kind = std::find_if(std::begin(kinds), std::end(kinds), [&](const Kind& x) { return style == x.name; });
     const auto body = colour(k["colour"], style == "alu" ? Colour(0xFFCDD1D4) : Colour(0xFF1C1C1C));
 
+    // The printed scale, 0 to 10, while the knob has its true size.
+    if (k.hasProperty("ticks") && r <= d / 2)
+        for (int i = 0; i <= 10; ++i) {
+            const float to = juce::degreesToRadians(-135.0f + 27.0f * static_cast<float>(i));
+            stroke(c, polar(centre, r * 1.15f, to), polar(centre, r * 1.32f, to), 0.4f, colour(k["ticks"], Colours::white));
+        }
     dropShadow(c, Rect(2 * r, 2 * r).withCentre(centre));
     disc(c, centre, r, body);
     if (kind != std::end(kinds))
-        disc(c, centre, r * kind->capR, Colour(kind->cap));
+        disc(c, centre, r * kind->capR, colour(k["cap"], Colour(kind->cap)));
     const auto ink = colour(k["pointer"], body.getPerceivedBrightness() > 0.5f ? Colour(0xFF202020) : Colours::white);
     stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), r * 0.16f, ink);
 }
@@ -302,6 +308,81 @@ void wedge(Ctx& c, const var& it) {
     c.g.fillPath(p.createPathWithRoundedCorners(radius * 0.06f));
 }
 
+/** The colour of button `i` of `n`: `colours` splits the row into equal groups. */
+Colour buttonColour(const var& it, int i, int n) {
+    const auto& groups = it["colours"];
+    return colour(groups.isArray() ? groups[i * groups.size() / n] : it["colour"], Colour(0xFF151515));
+}
+
+/** A keyboard from MIDI note `low` to `high`, both white. */
+void keys(Ctx& c, const var& it) {
+    const auto r = c.box(it["rect"]);
+    const int low = it["low"], high = it["high"];
+    const auto black = [](int note) { return ((0b010101001010 >> (note % 12)) & 1) != 0; };
+    int whites = 0;
+    for (int note = low; note <= high; ++note)
+        whites += !black(note);
+    const float w = r.getWidth() / static_cast<float>(whites);
+    c.g.setGradientFill(lit(Colour(0xFFEFECE2), r));
+    c.g.fillRect(r);
+    float x = r.getX();
+    for (int note = low; note <= high; ++note) {
+        if (black(note)) {
+            const Rect key(x - w * 0.3f, r.getY(), w * 0.6f, r.getHeight() * 0.62f);
+            c.g.setGradientFill(lit(Colour(0xFF1C1C1C), key));
+            c.g.fillRect(key);
+            continue;
+        }
+        const float top = note > low && black(note - 1) ? r.getHeight() * 0.62f : 0.0f;
+        if (note > low) {
+            c.g.setColour(Colours::black.withAlpha(0.45f));
+            c.g.fillRect(Rect(x - c.px * 0.4f, r.getY() + top, c.px * 0.8f, r.getHeight() - top));
+        }
+        x += w;
+    }
+}
+
+/** A row of `n` step buttons, each with its lamp. */
+void steps(Ctx& c, const var& it) {
+    const auto r = c.box(it["rect"]);
+    const int n = it["n"];
+    const float w = r.getWidth() / static_cast<float>(n);
+    for (int i = 0; i < n; ++i) {
+        const auto b = Rect(r.getX() + w * static_cast<float>(i), r.getY(), w, r.getHeight()).reduced(w * 0.1f, 0.0f);
+        c.g.setGradientFill(lit(buttonColour(it, i, n), b));
+        c.g.fillRoundedRectangle(b, w * 0.08f);
+        lamp(c, {b.getCentreX(), b.getY() + w * 0.25f}, w * 0.16f, Colour(0xFFFF2A1C), false);
+    }
+}
+
+/** A pitch or modulation wheel seen edge-on in its slot. */
+void wheel(Ctx& c, const var& it) {
+    const auto slot = c.box(it["rect"]), rim = slot.reduced(slot.getWidth() * 0.14f);
+    c.g.setColour(Colour(0xFF050505));
+    c.g.fillRoundedRectangle(slot, slot.getWidth() * 0.15f);
+    const auto tyre = colour(it["colour"], Colour(0xFF5A5A5A));
+    ColourGradient round(Colour(0xFF161616), rim.getCentreX(), rim.getY(), Colour(0xFF161616), rim.getCentreX(), rim.getBottom(), false);
+    round.addColour(0.45, tyre);
+    c.g.setGradientFill(round);
+    c.g.fillRect(rim);
+    const float y = rim.getCentreY() - rim.getHeight() * 0.4f * num(it, "v", 0.0f);
+    stroke(c, {rim.getX(), y}, {rim.getRight(), y}, rim.getWidth() * 0.12f, tyre.contrasting(0.7f));
+}
+
+/** Panel lettering, left out where it would be too small to read; `fill` breaks the frame it sits on. */
+void text(Ctx& c, const var& it) {
+    const auto r = c.box(it["rect"]);
+    if (r.getHeight() < 6.0f * c.px)
+        return;
+    if (it.hasProperty("fill")) {
+        c.g.setColour(colour(it["fill"], c.body));
+        c.g.fillRect(r);
+    }
+    c.g.setFont(Fonts::semiBold(r.getHeight()));
+    c.g.setColour(colour(it["colour"], Colours::white));
+    c.g.drawText(it["s"].toString(), r, juce::Justification::centred, false);
+}
+
 void item(Ctx& c, const var& it) {
     const auto type = it["t"].toString();
     if (type == "knob")
@@ -316,6 +397,14 @@ void item(Ctx& c, const var& it) {
         vu(c, c.box(it["rect"]), it);
     else if (type == "wedge")
         wedge(c, it);
+    else if (type == "keys")
+        keys(c, it);
+    else if (type == "steps")
+        steps(c, it);
+    else if (type == "wheel")
+        wheel(c, it);
+    else if (type == "text")
+        text(c, it);
     else if (type == "cone") {
         // A speaker seen through the grille cloth: just a shade darker.
         const auto at = c.at(it["at"]);
@@ -339,9 +428,21 @@ void item(Ctx& c, const var& it) {
         disc(c, at, d * 0.4f, Colour(0xFF9A9EA2));
         stroke(c, at, at.translated(0.0f, it["down"] ? d * 0.6f : -d * 0.6f), d * 0.24f, Colour(0xFFDDE0E3));
     } else if (type == "button" || type == "rocker") {
-        const auto r = c.box(it["rect"]);
-        c.g.setGradientFill(lit(colour(it["colour"], Colour(0xFF151515)), r));
-        c.g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
+        const auto row = c.box(it["rect"]);
+        const int n = static_cast<int>(num(it, "n", 1.0f));
+        const float pitch = row.getWidth() / static_cast<float>(n);
+        for (int i = 0; i < n; ++i) {
+            const auto r = row.withWidth(n > 1 ? pitch * 0.94f : pitch).translated(pitch * static_cast<float>(i), 0.0f);
+            c.g.setGradientFill(lit(buttonColour(it, i, n), r));
+            c.g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
+        }
+        if (it.hasProperty("on")) {
+            // The half pressed in lies in the shade: the right or upper one when on.
+            const bool across = row.getWidth() > row.getHeight(), on = it["on"];
+            c.g.setColour(Colours::black.withAlpha(0.35f));
+            c.g.fillRect(across ? row.withWidth(row.getWidth() / 2).translated(on ? row.getWidth() / 2 : 0.0f, 0.0f)
+                                : row.withHeight(row.getHeight() / 2).translated(0.0f, on ? 0.0f : row.getHeight() / 2));
+        }
     } else if (type == "lines") {
         const auto r = c.box(it["rect"]);
         const int n = static_cast<int>(num(it, "n", 5.0f));
@@ -368,7 +469,7 @@ Pt sizeOf(const juce::String& form, const var& look) {
 }
 
 bool isAmp(const juce::String& form) { return form.startsWith("combo") || form == "head"; }
-bool isPedal(const juce::String& form) { return !isAmp(form) && form != "rack" && form != "module500" && form != "strip" && form != "wah"; }
+bool isPedal(const juce::String& form) { return !isAmp(form) && form != "rack" && form != "module500" && form != "strip" && form != "synth" && form != "wah"; }
 
 /** A wah or volume pedal from the side: base, and the treadle tilted up at the toe. */
 struct Wah {
@@ -474,6 +575,9 @@ void render(Graphics& g, Rect area, const var& look) {
                 if (&a != &b && a["at"].isArray() && b["at"].isArray() && a["t"] != "led" && b["t"] != "led")
                     least = std::min(least, 0.9f * Pt(size.x * static_cast<float>(a["at"][0]), size.y * static_cast<float>(a["at"][1]))
                                                        .getDistanceFrom({size.x * static_cast<float>(b["at"][0]), size.y * static_cast<float>(b["at"][1])}));
+    // A synth's knobs have their true size once there is room to read the lettering between them.
+    if (form == "synth" && k > 1.2f)
+        least = 0.0f;
     Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, least, colour(look["body"], Colour(0xFF888888))};
     enclosure(c, form, size, depth, handle);
     if (const auto* items = look["items"].getArray())
