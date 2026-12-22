@@ -616,6 +616,9 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
+    // An export drops the Lite beside a switch still under way.
+    if (int state = sideState_.load(std::memory_order_relaxed); nonRealtime && state != 0 && state != 3)
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     for (auto& slot : slots_)
         if (slot)
             slot->setNonRealtime(nonRealtime);
@@ -767,13 +770,14 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 
 // The block choices are the Preview configuration: Lite plays the Lite in Preview, which the phone always plays, and Auto
 // too unless planAutoFull gave the block Full; Accurate plays every block Full and only borrows its Lite for a late block.
+// An offline render plays every block Full.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
     const auto& block = host_ && slotIndex_ == chain::ampSlot ? *host_ : *this;
-    const bool autoFull = own && !isNonRealtime() && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
-    return choice >= 1 + int(autoFull) && compiledPreviewRequested();
+    const bool autoFull = own && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
+    return choice >= 1 + int(autoFull) && liteAllowed();
 }
 
 // A split amp's power section plays as its amp's block.
@@ -817,7 +821,7 @@ void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
 
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
 int LiveWDFPluginProcessor::preampLiteChoice() const {
-    const bool chosen = blockLite(true) == 2 && compiledPreviewRequested();
+    const bool chosen = blockLite(true) == 2 && liteAllowed();
     return liteSwitch_ != liteSwitches[1] ? 0 : chosen ? 2 : liteRequested(liteSwitches[0]);
 }
 
@@ -1472,7 +1476,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         }
     }
     const int side = sideState_.load(std::memory_order_relaxed);
-    const bool sideWaits = handOver && side != 0 && side != 1 && side != 6;
+    const bool sideWaits = handOver && !isNonRealtime() && side != 0 && side != 1 && side != 6;
     const bool reloadUnderCopy = side == 6 && copy_;
     if (!sideWaits && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
@@ -4293,7 +4297,9 @@ bool LiveWDFPluginProcessor::settling() const {
 bool LiveWDFPluginProcessor::liteSwitched() const {
     return (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_
             && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
-        || attemptedPreampLite_ != preampLiteChoice();
+        || attemptedPreampLite_ != preampLiteChoice()
+        // Live, a modulation Lite fades out over a warm-up; an export loads Full settled instead.
+        || (isNonRealtime() && (modulationLanes_[0].mix > 0. || modulationLanes_[1].mix > 0.));
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
