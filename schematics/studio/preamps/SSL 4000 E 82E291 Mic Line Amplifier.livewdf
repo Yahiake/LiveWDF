@@ -4129,6 +4129,7 @@
    "id": "PH_17",
    "properties": {
     "label": "Phase",
+    "liteGain": "1|-1",
     "select": "0",
     "steps": "Normal|Reverse",
     "stepsNote": "T82291.71.4 panel DPDT between pin 23 and pins 16/17: Normal sends the signal to pin 17 (IC8 +) and grounds pin 16; Reverse swaps them",
@@ -4187,6 +4188,7 @@
    "id": "PH_16",
    "properties": {
     "label": "Phase",
+    "liteGain": "1|1",
     "select": "0",
     "steps": "Normal|Reverse",
     "stepsNote": "T82291.71.4 panel DPDT between pin 23 and pins 16/17: Normal sends the signal to pin 17 (IC8 +) and grounds pin 16; Reverse swaps them",

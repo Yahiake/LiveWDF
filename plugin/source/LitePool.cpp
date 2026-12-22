@@ -464,6 +464,8 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             result.pool.positions.push_back(static_cast<float>(row[j]));
     result.pool.length = length;
     result.pool.input = std::move(x);
+    for (auto& v : y)
+        v /= static_cast<float>(doc.liteGain());
     result.pool.target = std::move(y);
     result.pool.fullScaleVolts = section == Section::device ? 0 : doc.outputFullScaleVolts();
     return true;
@@ -580,7 +582,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     result.outcome = Result::Outcome::failed;
     wdf::LiveWDFDocument doc = document;
     for (auto& part : doc.components)  // the switch throws the section is fitted at
-        if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
+        if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end() && throwAt->second >= 0)
             part.properties["select"] = std::to_string(throwAt->second);
 
     if (kind->second == Kind::delay)
