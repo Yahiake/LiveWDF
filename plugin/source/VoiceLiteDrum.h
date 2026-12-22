@@ -4,9 +4,9 @@
 // Physically-Informed, Circuit-Bendable, Digital Model of the Roland TR-808 Bass Drum Circuit"): `strike`, the trigger
 // pulse at the accent's height through its shaper; `sweep`, the switch that raises the pitch for a few milliseconds and
 // kicks the resonator when it lets go; `bridged-t`, its ringing op-amp; `tone-level`, the output's low-pass and pot;
-// `resonator`, the other
-// voices' bridged-T; `hit-env`, a capacitor the pulse charges; `noise-gate`, the transistor that chops noise with it; `two-pole`, a
-// filter of two resistors and two capacitors; `sum-amp`, the summing op-amp with the level pot in its feedback.
+// `resonator`, the other voices' bridged-T; `hit-env`, a capacitor the pulse charges; `noise-gate`, the transistor that
+// chops noise with it; `two-pole`, a filter of two resistors and two capacitors; `sum-amp`, the summing op-amp with the
+// level pot in its feedback.
 
 #include "VoiceLite.h"
 #include "devices/WrightOmega.h"
@@ -281,7 +281,7 @@ public:
     void reset(const double*, const double*, double* out) noexcept override { h1_ = h2_ = comm_ = y_ = error_ = out[0] = out[1] = 0.; }
 
     // Both capacitors by the trapezoid as in the circuit's engine. The op-amp's finite bandwidth costs its output the slope
-    // over 2 pi gbw, which decides whether the claves' feedback rings on or grows; at its rail it no longer drives its input.
+    // over 2 pi gbw; at its rail it no longer drives its input.
     void step(const double* in, const double* knob, double* out) noexcept override {
         if (tuning_.ohms > 0. && tuning_.moved(knob[0])) {
             const double upper = tuning_.upper();
