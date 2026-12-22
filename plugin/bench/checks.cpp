@@ -1945,6 +1945,52 @@ bool checkFullReady(const juce::File& device) {
     return !midLoad && settles();
 }
 
+// Offline with Accurate export off every block plays Full at the Preview solve, whatever its choice, and its Lite again live.
+bool checkOfflineFull(const std::vector<juce::File>& devices) {
+    const auto play = [](const juce::File& device, float choice, bool offline, bool& back) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        setParameter(p, "accurate_export", 0.f), setParameter(p, "export_4x", 0.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(p, id, choice);
+        p.prepareToPlay(kSampleRate, 128);
+        std::vector<float> out;
+        if (!p.loadCircuitFromFile(device))
+            return out;
+        p.setNonRealtime(offline);
+        p.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int at = 0; at < 200 * 128; at += 128) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(at + i)));
+            p.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        p.setNonRealtime(false);
+        LikeApp::tick(p);
+        back = p.litePlaying() == (choice > 0.f);
+        return out;
+    };
+    bool passed = true;
+    for (const auto& device : devices) {
+        std::array<bool, 4> back{};
+        const auto full = play(device, 0.f, true, back[0]), automatic = play(device, 1.f, true, back[1]), lite = play(device, 2.f, true, back[2]);
+        const auto live = play(device, 2.f, false, back[3]);
+        const auto db = [&](const std::vector<float>& x) {
+            double power = 1e-30, difference = 0.;
+            for (size_t i = 0; i < full.size() && x.size() == full.size(); ++i)
+                power += full[i] * full[i], difference += (x[i] - full[i]) * (x[i] - full[i]);
+            return x.size() == full.size() && power > 1e-3 ? 10. * std::log10(difference / power + 1e-30) : 0.;
+        };
+        std::printf("%s against Full offline: Auto %.1f dB, Lite %.1f dB, Lite live %.1f dB; live again %d %d %d\n", device.getFileName().toRawUTF8(),
+                    db(automatic), db(lite), db(live), back[0], back[1], back[2]);
+        passed &= db(automatic) < -120. && db(lite) < -120. && db(live) > -60. && back[0] && back[1] && back[2];
+    }
+    return passed;
+}
+
 // A host's eq_quality is the EQ slot's own block choice: Full there plays that slot Full, full_ready 0 until its plan is in,
 // while the same EQ in slot 1 stays on its kind's Lite; a state with the choice only in the slot's own state brings it back.
 bool checkSlotQuality(const juce::File& eq) {
@@ -3034,6 +3080,12 @@ const BenchCommand commands[] = {
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
+    {"--check-offline-full", true, 3, 5, [](const juce::File& f, int n, char** a) {
+        std::vector<juce::File> devices{f};
+        for (int i = 3; i < n; ++i)
+            devices.emplace_back(a[i]);
+        return ok(livewdf::checkOfflineFull(devices));
+    }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
