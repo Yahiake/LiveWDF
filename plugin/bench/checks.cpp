@@ -1942,13 +1942,15 @@ bool checkSlotQuality(const juce::File& eq) {
     setParameter(p, "lite_eqs", 2.f);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    const auto ready = [&] {
-        LikeApp::tick(p);
-        return p.getAPVTS().getParameter("full_ready")->getValue() > .5f;
-    };
+    const auto ready = [&] { return p.getAPVTS().getParameter("full_ready")->getValue() > .5f; };
     const auto settles = [&] {
+        auto nextTick = std::chrono::steady_clock::now();
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
+            if (std::chrono::steady_clock::now() >= nextTick) {
+                LikeApp::tick(p);
+                nextTick += std::chrono::milliseconds(100);
+            }
             if (ready())
                 return true;
             block.clear();
@@ -1958,10 +1960,27 @@ bool checkSlotQuality(const juce::File& eq) {
     };
     if (!p.slot(1).loadCircuitFromFile(eq) || !p.slot(6).loadCircuitFromFile(eq) || !settles() || !p.slot(6).litePlaying())
         return false;
+    const auto level = [&] {
+        double sum = 0.;
+        for (int b = 0; b < 400; ++b) {
+            if (b % 37 == 0)
+                LikeApp::tick(p);
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
+            p.processBlock(block, midi);
+            sum += b >= 300 ? block.getRMSLevel(0, 0, 128) : 0.f;
+        }
+        return sum;
+    };
+    const double liteLevel = level();
     setParameter(p, "eq_quality", 1.f);
+    LikeApp::tick(p);
     const bool compiling = !ready();
-    if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying())
+    if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying()) {
+        std::fprintf(stderr, "slot state: compiling %d ready %d eq lite %d overdrive lite %d engine %d level %.6f\n", compiling, ready(), p.slot(6).litePlaying(), p.slot(1).litePlaying(), static_cast<bool>(p.slot(6).leftEngine_), liteLevel);
         return false;
+    }
+    std::printf("slot sound: Lite %.6f Full %.6f\n", liteLevel, level());
     juce::MemoryBlock saved;
     p.getStateInformation(saved);
     LiveWDFPluginProcessor restored(false);
@@ -1990,7 +2009,7 @@ bool checkSwitchParameters(const juce::File& drive) {
     amp.getStateInformation(ampState);
     restoredAmp.setStateInformation(ampState.getData(), static_cast<int>(ampState.getSize()));
     for (int k = 0; k < 3; ++k)
-        LikeApp::tick(restoredAmp);
+        LikeApp::tick(restoredAmp), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (restoredAmp.getSwitchGroupPosition(0) != 1 || !(restoredAmp.liteFitted() & 4) || !restoredAmp.litePlaying())
         return false;
     p.prepareToPlay(kSampleRate, 128);
@@ -2008,7 +2027,7 @@ bool checkSwitchParameters(const juce::File& drive) {
         juce::MidiBuffer midi;
         double sum = 0.;
         for (int b = 0; b < 400; ++b) {
-            if (b % 10 == 0)
+            if (b % 37 == 0)
                 LikeApp::tick(p);
             for (int i = 0; i < 128; ++i)
                 block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
@@ -2021,9 +2040,12 @@ bool checkSwitchParameters(const juce::File& drive) {
     const auto generation = LikeApp::generation(unit);
     sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
     unused->setValueNotifyingHost(unused->convertTo0to1(3.f));
-    if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(level() / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
-        || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20")
+    const double moved = level();
+    if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(moved / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
+        || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20") {
+        std::fprintf(stderr, "switch state: at %d/%zu lite %d level %.6f/%.6f throw %d generation %llu/%llu unused %.3f text %s\n", at, groups.size(), unit.litePlaying(), drawn, moved, unit.getSwitchGroupPosition(at), static_cast<unsigned long long>(generation), static_cast<unsigned long long>(LikeApp::generation(unit)), unused->getValue(), sensitivity->getCurrentValueAsText().toRawUTF8());
         return false;
+    }
     unit.setSwitchGroupPosition(at, 1);
     LikeApp::tick(p);
     if (sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
@@ -2033,14 +2055,14 @@ bool checkSwitchParameters(const juce::File& drive) {
     // A move the timer has not played yet belongs to the state a recall replaces.
     sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
     p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    for (int k = 0; k < 50; ++k)
-        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    for (int k = 0; k < 5; ++k)
+        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (p.slot(1).getSwitchGroupPosition(at) != 1 || sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
         return false;
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
-    for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
-        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    for (int k = 0; k < 50 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
+        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
 }
 
