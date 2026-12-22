@@ -674,7 +674,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     std::vector<float> signal(pool.input.begin(), pool.input.begin() + std::min<std::ptrdiff_t>(6 * pool.length, std::ssize(pool.input)));
     for (const auto& x : {heldTone({{leadIn + 12000, -60.}, {12000, -54.}, {12000, -48.}, {12000, -42.}, {12000, -36.}, {12000, -30.}, {12000, -24.}, {12000, -18.},
                                     {12000, -12.}, {12000, -6.}, {12000, 0.}}, pitch),
-                          heldTone({{leadIn + 24000, -50.}, {48000, -6.}, {96000, -50.}}, pitch)})
+                          heldTone({{leadIn + 24000, -50.}, {48000, -6.}, {96000, -50.}, {48000, 6.}, {96000, -50.}}, pitch)})
         signal.insert(signal.end(), x.begin(), x.end());
     for (auto& v : signal)
         v *= static_cast<float>(drive);
@@ -1633,7 +1633,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     double gridSwing = 0;  // of a valve, volts per unit in front of it
     {
         std::vector<float> x;
-        for (const double db : {-24, -12, -6, 0})
+        for (const double db : {-24, -12, -6, 0, 6})
             for (const float v : tones({{std::pow(10., db / 20), 1000.}}, rate / 5))
                 x.push_back(v);
         size_t loudest = 0;
