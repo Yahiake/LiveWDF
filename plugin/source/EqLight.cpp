@@ -136,6 +136,29 @@ bool settles(std::vector<double> a, size_t n) {
     return true;
 }
 
+// The states that carry the input to the output, and after them the input and output's own row. Entries under the
+// central differences' error join nothing.
+std::vector<size_t> coupled(const Linear& linear) {
+    const size_t m = linear.n + 1;
+    const auto reach = [&](bool forward) {
+        std::vector<bool> seen(m);
+        std::vector<size_t> found{linear.n};
+        for (size_t k = 0; k < found.size(); ++k)
+            for (size_t i = 0; i < linear.n; ++i)
+                if (!seen[i] && std::abs(linear.jacobian[forward ? i * m + found[k] : found[k] * m + i]) > 1e-9) {
+                    seen[i] = true;
+                    found.push_back(i);
+                }
+        return seen;
+    };
+    const auto driven = reach(true), heard = reach(false);
+    std::vector<size_t> kept;
+    for (size_t i = 0; i < linear.n; ++i)
+        if (driven[i] && heard[i]) kept.push_back(i);
+    kept.push_back(linear.n);
+    return kept;
+}
+
 std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
@@ -147,8 +170,12 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), model->outputDc, error);
     if (!linear)
         return nullptr;
-    const size_t n = linear->n, m = n + 1;
-    if (!settles(linear->a, n)) {
+    const auto kept = coupled(*linear);
+    const size_t m = kept.size(), n = m - 1;
+    const auto entry = [&](size_t row, size_t column) { return linear->jacobian[kept[row] * (linear->n + 1) + kept[column]]; };
+    std::vector<double> a;
+    for (size_t i = 0; i < n * n; ++i) a.push_back(entry(i / n, i % n));
+    if (!settles(std::move(a), n)) {
         error = "the circuit does not settle around its operating point";
         return nullptr;
     }
@@ -158,25 +185,28 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         model->panels.push_back({static_cast<int>(first), 0, static_cast<int>(m), first * m});
         for (size_t column = 0; column < m; ++column)
             for (size_t row = first; row < first + width; ++row)
-                model->values.push_back(row < m ? -linear->jacobian[row * m + column] : 0.);  // the kernel subtracts
+                model->values.push_back(row < m ? -entry(row, column) : 0.);  // the kernel subtracts
     }
     model->order.resize(m);
     std::iota(model->order.begin(), model->order.end(), 0);
     model->state.resize(rows);
     model->next.resize(rows);
     model->input = n;
-    for (size_t index = 0, first = n - static_cast<size_t>(base.opAmpCount()); first + index < n; ++index) {
+    const size_t first = linear->n - static_cast<size_t>(base.opAmpCount());
+    for (size_t pole = 0; pole < n; ++pole) {
+        if (kept[pole] < first)
+            continue;
+        const size_t index = kept[pole] - first;
         const auto& amp = base.opAmpModel(index);
         const double bias = base.opAmpPole(index);
-        const size_t pole = first + index;
-        const double own = linear->jacobian[pole * m + pole];
+        const double own = entry(pole, pole);
         if (!(std::abs(own) > 0.)) {
             error = "an op-amp's pole does not follow itself";
             return nullptr;
         }
         auto& limit = model->limits.emplace_back(Model::Limit{pole, amp.railLow() - bias, amp.railHigh() - bias,
                                                               wdf::OpAmpEngineLaw::maxDv(amp, rate), 0., std::vector<double>(rows)});
-        for (size_t row = 0; row < m; ++row) limit.pushes[row] = linear->jacobian[row * m + pole] / own;
+        for (size_t row = 0; row < m; ++row) limit.pushes[row] = entry(row, pole) / own;
     }
     return model;
 } catch (const std::exception& e) {
