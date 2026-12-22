@@ -174,6 +174,13 @@ struct SwitchThrow final : juce::AudioParameterInt {
     mutable juce::SpinLock lock;
 };
 
+// Knows whether the user, the host or a restored session has set it, so a device load only sets it while none has.
+struct StereoCircuits final : juce::AudioParameterBool {
+    StereoCircuits() : AudioParameterBool({"stereo", 1}, "Stereo circuits", false) {}
+    void valueChanged(bool) override { chosen = true; }
+    std::atomic<bool> chosen{false};
+};
+
 }  // namespace
 
 namespace liteFallback {
@@ -219,6 +226,8 @@ void save(bool enabled) {
 // ==============================================================================
 // Parameter Layout
 // ==============================================================================
+static constexpr int potsBeforeTwentyFour = 16;
+
 juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
     const auto addFloat = [&](const juce::String& id, int version, const juce::String& name, float min, float max, float step,
@@ -246,12 +255,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                                                   "2x (Halfband IIR)", "4x (Halfband IIR)"}, 0);
     addBool("grid_current", 1, "Grid Current", true);
     // Mono is the default because one engine is half the work of two and most
-    // guitar/amp chains are mono until the very end.
-    addBool("stereo", 1, "Stereo circuits", false);
+    // guitar/amp chains are mono until the very end; defaultStereo() turns it on for studio devices.
+    params.push_back(std::make_unique<StereoCircuits>());
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions.
-    for (int i = 0; i < kMaxPotKnobs; ++i)
+    // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
+    // past the first 16 come last (below).
+    for (int i = 0; i < potsBeforeTwentyFour; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
         params.push_back(std::make_unique<SwitchThrow>("switch_" + juce::String(i), "Switch " + juce::String(i + 1)));
@@ -298,7 +308,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
         params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
-        for (int i = 0; i < kMaxPotKnobs; ++i)
+        for (int i = 0; i < potsBeforeTwentyFour; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
             params.push_back(std::make_unique<SwitchThrow>(id + "_switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
@@ -310,10 +320,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
             juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. Last,
-    // as hosts may save automation by index.
+    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. New
+    // parameters go after it, as hosts may save automation by index.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
+    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+        addFloat("pot_" + juce::String(i), 8, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
+        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+            continue;
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+            addFloat(id + "_pot_" + juce::String(i), 8, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    }
 
     return { params.begin(), params.end() };
 }
@@ -2224,8 +2243,27 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
+// Until it is chosen, a stereo bus plays stereo circuits when every loaded device is line level.
+void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
+    auto& rig = host_ ? *host_ : *this;
+    auto& stereo = *dynamic_cast<StereoCircuits*>(rig.apvts_.getParameter("stereo"));
+    if (phoneSettings || stereo.chosen)
+        return;
+    bool line = rig.getMainBusNumOutputChannels() > 1 && isLineLevel(doc);
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (i == chain::ampSlot || rig.slots_[static_cast<size_t>(i)])
+            if (auto& unit = rig.slot(i); &unit != this && unit.hasCircuit())
+                line = line && unit.lineLevel_.load(std::memory_order_relaxed);
+    if (stereo.get() != line) {
+        stereo.setValueNotifyingHost(line ? 1.f : 0.f);
+        stereo.chosen = false;
+    }
+    rig.syncSlotSettings();
+}
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
+    defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
     if (cabinetFollowsSuggestion_)
@@ -3030,6 +3068,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position)
                         names.push_back(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position)));
                     voices_->mapSwitch(static_cast<int>(i), names);
+                    voices_->mapLiteSwitch(static_cast<int>(i), switchGroupsInCircuit_[i].name, wdf::switchResThrowCount(*comp));
                 }
                 switchTargets_.push_back({i, std::move(resistors)});
                 if (std::ranges::any_of(lfo, [](int index) { return index >= 0; }))
@@ -3098,6 +3137,31 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
+/// Where the document has a knob, as its 0..1 position.
+static double drawnKnob(const wdf::LiveWDFDocument& doc, const wdf::LiveControlGroup& group) {
+    double pos = 0.5;
+    for (const auto& member : group.members) {
+        const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
+                                       [&](const wdf::SchematicComponent& c) {
+                                           return c.id == member.id;
+                                       });
+        if (comp == doc.components.end())
+            continue;
+
+        const auto it = comp->values.find("pos");
+        if (it != comp->values.end()) {
+            pos = std::clamp(it->second, 0.0, 1.0);
+            // A stepped pot's knob sits on the detent nearest the drawn wiper.
+            if (const auto stops = wdf::potStops(*comp); stops.size() > 1) {
+                const auto nearest = std::ranges::min_element(stops, {}, [&](double stop) { return std::abs(stop - pos); });
+                pos = static_cast<double>(nearest - stops.begin()) / static_cast<double>(stops.size() - 1);
+            }
+            break;
+        }
+    }
+    return pos;
+}
+
 void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept) {
     const int potLimit = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
     for (int i = 0; i < potLimit; ++i) {
@@ -3105,27 +3169,7 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
             knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(knob->second);
             continue;
         }
-        double pos = 0.5;
-        for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
-            const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
-                                           [&](const wdf::SchematicComponent& c) {
-                                               return c.id == member.id;
-                                           });
-            if (comp == doc.components.end())
-                continue;
-
-            const auto it = comp->values.find("pos");
-            if (it != comp->values.end()) {
-                pos = std::clamp(it->second, 0.0, 1.0);
-                // A stepped pot's knob sits on the detent nearest the drawn wiper.
-                if (const auto stops = wdf::potStops(*comp); stops.size() > 1) {
-                    const auto nearest = std::ranges::min_element(stops, {}, [&](double stop) { return std::abs(stop - pos); });
-                    pos = static_cast<double>(nearest - stops.begin()) / static_cast<double>(stops.size() - 1);
-                }
-                break;
-            }
-        }
-
+        const double pos = drawnKnob(doc, potGroupsInCircuit_[static_cast<size_t>(i)]);
         if (auto* param = knobParameters().getParameter(potParameterId(i)))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
@@ -4035,6 +4079,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 state.appendChild(juce::ValueTree{"PARAM", {{"id", id}, {"value", value}}}, nullptr);
         };
         restoreMissing("preview_pad", 0.0f);
+        restoreMissing("stereo", 0.0f);
         state.removeChild(state.getChildWithProperty("id", "full_ready"), nullptr);
         // States from before the per-kind switches carry one power_amp_profile switch for every kind.
         const auto profile = state.getChildWithProperty("id", "power_amp_profile");
@@ -4072,6 +4117,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         state.removeProperty("cabinet_follow_suggested", nullptr);
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
+        laterKnobsSaved_ = legacy("pot_16") != nullptr;
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
@@ -4086,6 +4132,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
+        dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen = true;
         // A host move not yet played belongs to the state being replaced, and the restored documents carry the throws.
         for (auto* parameter : getParameters())
             if (auto* own = dynamic_cast<SwitchThrow*>(parameter))
@@ -4133,6 +4180,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
+                // Sessions from before the 24 knobs hold the later ones on their sheet alone.
+                if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
+                    for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                        knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
@@ -4251,7 +4302,11 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.setAttribute("trim_fixed", true);
     juce::MemoryBlock block;
     copyXmlToBinary(state, block);
+    // The switch is the player's, not the preset's.
+    auto& stereoChosen = dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen;
+    const bool chosen = stereoChosen;
     setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+    stereoChosen = chosen;
 
     for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
         const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(i)].id);

@@ -62,7 +62,7 @@ int usage() {
                 "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--bend-at <sample> <0..16383>]... [--force-fallback <period>] [--series <csv> [--expect <f32>] [--right-channel]]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"
-                "       LiveWDF_PluginBench <circuit.livewdf> --prepare-lite | --prepare-pool <out> [--threads <n>] [--pieces <n>] [--signal <wav>] [--section <id>]\n"
+                "       LiveWDF_PluginBench <circuit.livewdf> --prepare-lite | --prepare-pool <out> [--threads <n>] [--starts <n>] [--pieces <n>] [--signal <wav>] [--section <id>]\n"
                 "       LiveWDF_PluginBench [<circuit.livewdf>] <mode> [<args>...], modes:");
     for (const auto commands : {checkCommands(), engineCommands(), uiCommands()})
         for (const auto& command : commands)

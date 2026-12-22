@@ -164,6 +164,15 @@ void VoicePool::mapLiteControl(int group, const std::string& label) {
     }
 }
 
+void VoicePool::mapLiteSwitch(int group, const std::string& label, int throws) {
+    for (auto& set : controls_) {
+        set.liteSwitches.emplace_back(group, throws - 1);
+        set.liteMoves.emplace_back(label, 0.);
+    }
+    for (auto& voice : voices_)
+        voice->liteMoves.emplace_back(label, 0.);
+}
+
 void VoicePool::mapSwitch(int group, const std::vector<std::string>& resistors) {
     for (size_t k = 0; k < sets_.size(); ++k) {
         if (!sets_[k].engine)
@@ -210,6 +219,15 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     if (size < 2)
         return;
     const int status = bytes[0] & 0xf0, note = bytes[1], velocity = size > 2 ? bytes[2] : 0;
+    // One voice for every note is a mono keyboard: its own MidiCv holds the keys and picks by the document's priority.
+    if (voices_.size() == 1 && sets_[0].spec.notes.empty()) {
+        auto& voice = *voices_[0];
+        voice.cv.play(offset, bytes, size);
+        voice.note = voice.cv.held();
+        if (voice.note >= 0)
+            voice.idle = false, voice.quiet = 0;
+        return;
+    }
     if (status == 0x90 && velocity > 0) {
         size_t set = sets_.size();
         for (size_t k = 0; k < sets_.size() && set == sets_.size(); ++k)
@@ -285,6 +303,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             const float* from = column >= 0 ? voice.cv.ports()[static_cast<size_t>(column)].buffer.data()
                                              : sharedIn_[static_cast<size_t>(-1 - column)].data();
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
+            if (column < 0) // its Lite reads the shared nets where it reads its other ports
+                std::copy_n(from, n, std::ranges::find(voice.cv.ports(), voice.feeds[j].first, &wdf::MidiCv::Port::source)->buffer.begin());
         }
         takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);
@@ -294,12 +314,11 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             lanes[static_cast<size_t>(engines++) % lanes.size()]->share.push_back(&voice);
         ++sounding_;
     }
-    // The engines split one block's work cap, so a chord bounds the block as one voice does.
-    int engine = 0;
+    // The cap counts work per device, so each engine gets it whole; split, ten struck drums could not solve one sample each.
     for (auto* lane : lanes)
         for (auto* voice : lane->share) {
             voice->samples = samples, voice->maxIter = maxIter, voice->tol = tol, voice->cutoff = cutoff, voice->mode = mode;
-            voice->capSteps = capSteps < 0 ? -1 : capSteps / engines + (engine++ < capSteps % engines);
+            voice->capSteps = capSteps;
         }
     auto& posted = posted_;
     for (size_t w = 0; w < workers_.size(); ++w)
