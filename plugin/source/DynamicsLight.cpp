@@ -66,8 +66,8 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     low_ = keep(lowCutHz), block_ = keep(blockHz), high_ = 1. - keep(highCutHz);
     const auto c = analog({p[shelfLow], 1., p[shelfHigh], std::exp(p[shelfHz]), std::exp(p[shelfQ])}, rate);
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
-    top_ = kind == Kind::gate ? std::exp(p[ceiling]) : 1e9, holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
-    clip_.set(kind == Kind::gate ? 1e4 : std::exp(p[ceiling]), p[bias]);
+    top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
+    clip_.set(kind == Kind::gate || kind == Kind::pump ? 1e4 : std::exp(p[ceiling]), p[bias]);
     drive_ = std::pow(10., p[driveDb] / 20.), drop_ = p[drop], softness_ = std::exp(p[softness]);
     attack_ = 1. / (1. + rate * std::exp(p[attack])), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
@@ -84,13 +84,14 @@ double greybox::Detector::operator()(double sense) noexcept {
     const double held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     if (kind_ == Kind::pump) {
         const double before = std::exchange(coupled_, std::clamp(coupled_, out_ - drop_, out_ + drop_));
-        volts_ = held + slope_ * std::abs(coupled_ - before);
+        volts_ = held + std::min(slope_ * std::abs(coupled_ - before), attack_ * std::max(top_ - held, 0.));
     } else {
         double level = std::abs(out_);
         if (kind_ != Kind::rectifier) {
             power_ += average_ * (out_ * out_ - power_);
-            level = std::min(slope_ * .5 * std::log(power_ + 1e-20), top_);
-            held_ = kind_ != Kind::gate ? 0 : level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
+            level = slope_ * .5 * std::log(power_ + 1e-20);
+            if (kind_ == Kind::gate)
+                level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
         volts_ = held + attack_ * softness_ * wdf::detail::omega4((level - drop_ - held) / softness_);
     }
