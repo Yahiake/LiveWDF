@@ -52,7 +52,7 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 8> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "slide"};
+    static constexpr std::array<const char*, 11> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "slide"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
@@ -63,6 +63,7 @@ public:
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
     void process(const float* const* midi, double* out, int samples) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
+    /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part.
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept;
     std::string fingerprint;
 

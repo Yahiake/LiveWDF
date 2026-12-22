@@ -303,6 +303,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             const float* from = column >= 0 ? voice.cv.ports()[static_cast<size_t>(column)].buffer.data()
                                              : sharedIn_[static_cast<size_t>(-1 - column)].data();
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
+            if (column < 0) // its Lite reads the shared nets where it reads its other ports
+                std::copy_n(from, n, std::ranges::find(voice.cv.ports(), voice.feeds[j].first, &wdf::MidiCv::Port::source)->buffer.begin());
         }
         takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);

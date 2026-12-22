@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
@@ -23,6 +24,8 @@ std::map<std::string, Factory>& registry() {
         {"contour", [] { return std::make_unique<Contour>(); }},
         {"glide-hold", [] { return std::make_unique<Glide>(); }},
         {"mixer", [] { return std::make_unique<Mixer>(); }},
+        {"dco", [] { return std::make_unique<Dco>(); }},
+        {"sum", [] { return std::make_unique<Sum>(); }},
         {"noise", [] { return std::make_unique<Noise>(); }},
         {"lfo", [] { return std::make_unique<Lfo>(); }},
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
@@ -168,11 +171,15 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
     for (const auto& port : ports) {
+        if (port.kind == Kind::adsr)
+            midi[7] = port.buffer.data();
+        else if (port.kind == Kind::lfo || port.kind == Kind::shared)
+            midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         const bool slide = port.kind == Kind::slide, accent = port.kind == Kind::accent;
         if ((port.kind >= Kind::noise && !slide && !accent) || (trigger && port.volts < port.low))
             continue;
-        midi[slide ? 7 : accent || (trigger && port.minVelocity > 0) ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        midi[slide ? 10 : accent || (trigger && port.minVelocity > 0) ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);

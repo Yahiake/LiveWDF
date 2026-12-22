@@ -87,7 +87,8 @@ bool bassSlides(const char* path) {
     std::vector<float> pitch(total, 2.75f), slide(total);
     for (size_t n = slideAt; n < total; ++n)
         pitch[n] = 3.75f, slide[n] = 6.f;
-    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, slide.data()};
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data()};
+    midi[10] = slide.data();
     std::vector<double> out(total);
     voice.process(midi, out.data(), static_cast<int>(total));
     const auto cycles = [&](size_t from, size_t to) {
@@ -130,7 +131,7 @@ int main(int, char** argv) {
     std::array<float, 16> gate{};
     for (size_t i = 4; i < gate.size(); ++i)
         gate[i] = 5.f;
-    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, gate.data(), nullptr, nullptr, nullptr, nullptr};
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, gate.data()};
     std::array<double, 16> out{};
     voice.process(midi, out.data(), 16);
     for (size_t n = 0; n < out.size(); ++n) {
