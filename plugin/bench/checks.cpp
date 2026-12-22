@@ -680,6 +680,43 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
+// two windows, against the note's.
+bool checkVoiceTune(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(instrument))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    bool tuned = true;
+    for (const int note : {45, 57, 69}) {
+        constexpr int window = 8192;
+        std::vector<float> out;
+        for (int b = 0; b < 600; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0 || b == 400)
+                midi.addEvent(b == 0 ? juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)) : juce::MidiMessage::noteOff(1, note), 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            if (b >= 200)
+                out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        double level = 0., cents = 1e3;
+        for (int octave = -2; octave <= 2; ++octave) {
+            const double turn = 2. * std::numbers::pi * juce::MidiMessage::getMidiNoteInHertz(note + 12 * octave) / kSampleRate;
+            std::array<std::complex<double>, 2> tone;
+            for (int i = 0; i < 2 * window; ++i)
+                tone[static_cast<size_t>(i / window)] += out[static_cast<size_t>(i)] * std::polar(.5 - .5 * std::cos(2. * std::numbers::pi * i / window), -turn * i);
+            if (std::exchange(level, std::max(level, std::abs(tone[1]))) < std::abs(tone[1]))
+                cents = 1200. * std::log2(1. + std::arg(tone[1] / tone[0]) / (turn * window));
+        }
+        std::printf("note %d: %.1f cents, %.1f dB\n", note, cents, 20. * std::log10(level * 4. / window + 1e-20));
+        tuned = tuned && level * 4. / window > 1e-3 && std::abs(cents) < 10.;
+    }
+    return tuned;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -3457,6 +3494,7 @@ const BenchCommand commands[] = {
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
+    {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
