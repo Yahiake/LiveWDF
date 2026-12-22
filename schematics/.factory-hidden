@@ -4,6 +4,8 @@ synths/Test VCO.livewdf
 synths/SEM Filter.livewdf
 synths/OTA Cascade Filter.livewdf
 synths/Sallen-Key Filter.livewdf
+# Oberheim SEM: the engine cannot start its discrete saw-reset latch yet (schematics/synths/Oberheim SEM.md)
+synths/Oberheim SEM.livewdf
 synths/Diode Ladder Filter.livewdf
 synths/Minimoog Noise.livewdf
 synths/Generic LFO.livewdf
