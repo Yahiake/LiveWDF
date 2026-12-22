@@ -593,6 +593,41 @@ bool checkVoiceSteal(const juce::File& instrument) {
     return held > 0. && during <= 2.f * before && released < .01 * held;
 }
 
+// A voice waits at its circuit's rest: the first note after a load starts as the second one does, on Full and on Lite.
+bool checkVoiceRest(const juce::File& instrument) {
+    bool same = true;
+    for (const int lite : {0, 2}) {
+        LiveWDFPluginProcessor processor(false);
+        processor.timedFallback_ = false;
+        processor.prepareToPlay(kSampleRate, 128);
+        processor.setBlockLite(false, lite);
+        if (!processor.loadCircuitFromFile(instrument))
+            return false;
+        juce::AudioBuffer<float> block(2, 128);
+        constexpr int first = 10, second = 1510, window = 2;
+        std::vector<float> out;
+        for (int b = 0; b < second + window; ++b) {
+            juce::MidiBuffer midi;
+            if (b == first || b == second)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(100)), 0);
+            if (b == first + 20)
+                midi.addEvent(juce::MidiMessage::noteOff(1, 36), 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        float difference = 0.f, peak = 0.f;
+        for (int i = 0; i < window * 128; ++i) {
+            difference = std::max(difference, std::abs(out[first * 128 + i] - out[second * 128 + i]));
+            peak = std::max(peak, std::abs(out[second * 128 + i]));
+        }
+        const double db = 20. * std::log10(difference / peak + 1e-20);
+        std::printf("%s: first hit against the second %.1f dB\n", lite ? "Lite" : "Full", db);
+        same = same && peak > 0.f && db < -40.;
+    }
+    return same;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -3134,6 +3169,7 @@ const BenchCommand commands[] = {
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
+    {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
