@@ -1362,7 +1362,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
     if (helpers && profileLoaded_ && !powerAmpProfileActive_)
         liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
-    if (helpers && preampStandIn_)
+    if (helpers && preampStandIn_ && throwState_.load(std::memory_order_acquire) == 0)
         preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (unitTunes_->finished.exchange(false)) {
         const auto lock = lockEngines();
@@ -1402,7 +1402,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
         applyPendingCircuitOptions();
     measureStaticGain();
-    if (!isNonRealtime())
+    // While it is heard, a slot waiting for its copy keeps its old throw.
+    if (!isNonRealtime() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
         deriveEqLight(waitsForTails());
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
@@ -1444,29 +1445,36 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
-    const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
+    // A switch move a rig slot must reload for crosses over to a copy at the new throw, as a Lite choice does.
+    const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false) || switchHandOver_;
+    switchHandOver_ = gatedSwitchChanged && host_ && !handoverCopy_ && chain::rig && slotIndex_ != chain::ampSlot && !isNonRealtime();
+    const bool handOver = profileChanged || switchHandOver_;
     // A switch while playing runs the Lites beside the main path first (playSide), or in a rig's slot a copy of the slot
     // (playWithCopy), and the reload waits for them.
     // A choice by hand, or another mode, wins at once: only Auto waits out the window. What is to play next waits until it
     // plays as asked, as an EQ Lite does until it is derived.
     const bool onAuto = switchWaits();
-    if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto)
-        sideLeft_.store(0, std::memory_order_relaxed);
     if (const int state = sideState_.load(std::memory_order_relaxed);
-        (state == 1 && settling(false)) || (state == 4 && copy_ && copy_->settling(!sideFull_)) || (state == 7 && settling(!sideFull_)))
-        sideLeft_.store(std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)), std::memory_order_relaxed);
+        ((state == 1 || state == 7) && warming()) || (state == 4 && copy_ && copy_->warming()))
+        sideLeft_.store(state == 1 || (state == 4 && sideFull_) ? std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)) : kSideHeld,
+                        std::memory_order_relaxed);
+    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_)
+        sideLeft_.store(0, std::memory_order_relaxed);
+    else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
+        sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
-    if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !profileChanged) {
-        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
-    } else if (state == 3) {
+    if (sideState_.load(std::memory_order_acquire) == 3) {
         const auto retired = std::pair(std::move(side_), std::move(copy_));
         sideState_.store(0, std::memory_order_relaxed);
-    } else if (((state == 5 || state == 6) && !profileChanged) || (state == 1 && !profileChanged && approve)) {
+    }
+    if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !handOver) {
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
+    } else if (((state == 5 || state == 6) && !handOver) || (state == 1 && !profileChanged && approve)) {
         sideState_.store(2, std::memory_order_relaxed);
     } else if (state == 4 && sideFull_ && approve) {
         sideState_.compare_exchange_strong(state, 5, std::memory_order_relaxed);
-    } else if (state == 0 && profileChanged && !isNonRealtime() && (host_ ? chain::rig && slotIndex_ != chain::ampSlot : !liteOnly() && !tremolo_)) {
+    } else if (state == 0 && handOver && !isNonRealtime() && (host_ ? chain::rig && slotIndex_ != chain::ampSlot : !liteOnly() && !tremolo_)) {
         // Without the Lite fallback nothing covers Full's late blocks, so an overloaded one does not play on for the window.
         const double window = !onAuto ? 0. : liteFallback::on.load(std::memory_order_relaxed) ? kSwitchWindow : kOverloadWindow;
         auto side = host_ ? nullptr : buildSide();
@@ -1474,15 +1482,16 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (side || copy) {
             side_.swap(side);
             copy_.swap(copy);
-            sideFull_ = copy_ && litePlaying();
+            sideFull_ = copy_ && profileChanged && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
-            sideLeft_.store(static_cast<int>((sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_), std::memory_order_relaxed);
+            sideLeft_.store(copy_ && copy_->warming() && !sideFull_ ? kSideHeld : static_cast<int>((switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
+                            std::memory_order_relaxed);
             sideState_.store(4, std::memory_order_release);
         }
     }
     const int side = sideState_.load(std::memory_order_relaxed);
-    const bool sideWaits = profileChanged && !isNonRealtime() && side != 0 && side != 1 && side != 6;
+    const bool sideWaits = handOver && !isNonRealtime() && side != 0 && side != 1 && side != 6;
     const bool reloadUnderCopy = side == 6 && copy_;
     if (!sideWaits && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
@@ -1494,6 +1503,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         || unitsChanged_.exchange(false)
         || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_))) {
         const juce::File circuitFile = currentFile_;
+        switchHandOver_ = false;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
                 const auto lock = lockEngines();
@@ -1507,7 +1517,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         }
         currentFile_ = circuitFile;
         if (reloadUnderCopy)
-            sideLeft_.store(static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
+            sideLeft_.store(warming() ? kSideHeld : static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
     }
     // From Auto the same Lites play on, so only the engines go.
     if (leftEngine_ && liteWhole_ && liteByChoice()) {
@@ -2178,6 +2188,7 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     std::unique_ptr<LiveWDFPluginProcessor> copy(new LiveWDFPluginProcessor(host_, slotIndex_, false));
     copy->apvts_.replaceState(apvts_.copyState());
     copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    copy->handoverCopy_ = true;
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
@@ -2656,9 +2667,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto side = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && !loopSplit && !loopSplit_ && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo ? std::make_unique<Side>() : nullptr;
     if (carry)
         adapt->load(side_->light->layers(), adaptLayers_);
-    // Another device drops a switch's copy at once, and its side in the swap below.
-    if (int state = sideState; initializePotParameters && copy_ && state != 0 && state != 3)
-        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
+    // Another device, rate or block size drops a switch's copy at once, and another device its side in the swap below.
+    if (int state = sideState; copy_ && (initializePotParameters || copy_->sampleRate_ != sampleRate_ || copy_->samplesPerBlock_ != samplesPerBlock_)) {
+        switchHandOver_ = false;
+        if (state != 0 && state != 3)
+            sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
+    }
     if (side)
         side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_,
         side->volts = engineOutputFullScaleVolts_, side->trim = outputPreviewTrim_.load(std::memory_order_relaxed);
@@ -3021,9 +3035,27 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         applyLiveControlsToEngines(true, true);
         if (voices_)
             voices_->settle();
-        for (auto* lfo : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
-            if (lfo)
-                lfo->prepareLiveControls();
+        for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
+            if (engine)
+                engine->prepareLiveControls();
+        std::vector<int> contacts;
+        contactGlides_.clear();
+        for (const auto& target : switchTargets_) {
+            const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
+            for (const int resistor : target.resistors) {
+                if (resistor < 0)
+                    continue;
+                const double ohms = resistor == (selected < target.resistors.size() ? target.resistors[selected] : -1)
+                    ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
+                contacts.push_back(resistor);
+                contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+            }
+        }
+        for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
+            if (engine)
+                engine->addLiveResistors(contacts);
+        rightResistorMoves_.reserve(contacts.size());
+        glideLeft_ = 0;
     }
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
@@ -3423,19 +3455,19 @@ void LiveWDFPluginProcessor::setSwitchGroupB(int index, bool throwB) {
 
 void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    const auto lock = lockEngines();
 
     if (index < 0 || index >= static_cast<int>(switchGroupsInCircuit_.size())
         || index >= static_cast<int>(switchGroupStates_.size()))
         return;
 
     // The editor reads the throws through `controlMutex_`; the audio thread
-    // reads them under the engine lock, which we already hold. Lock order is
-    // engine -> control everywhere, so the two cannot deadlock.
+    // reads them under the engine lock. Lock order is engine -> control
+    // everywhere, so the two cannot deadlock.
     position = std::clamp(position, 0, getSwitchGroupThrowCount(index) - 1);
     const int previous = switchGroupStates_[static_cast<size_t>(index)];
     const bool changed = previous != position;
     {
+        const auto lock = lockEngines();
         std::lock_guard<std::mutex> controlLock(controlMutex_);
         switchGroupStates_[static_cast<size_t>(index)] = position;
     }
@@ -3460,23 +3492,64 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
                 return gate != comp.properties.end() && (gate->second == member.id || gate->second == "!" + member.id)
                     && (comp.properties.contains("enabledAt") || (previous == 1) != (position == 1));
             }));
-    if (changed && eqLight_)
-        eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
+    if (changed && eqLight_) {
+        auto series = EqLight::seriesOpAmps(currentDoc_);
+        const auto lock = lockEngines(); // an export derives from it on its own thread
+        eqSeries_ = std::move(series);
+    }
     const bool picked = changed && storeLiteFitted(currentDoc_);
     const auto sections = currentDoc_.sections();
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
-    if (picked && !reload && preampLight_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
+    const bool playing = playedSincePrepare_.load(std::memory_order_relaxed);
+    if (picked && !reload && preampLeft_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
         && currentDoc_.sectionSwitchedAsFitted(sections.front())
         && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
         throwLitePending_ = next->second;
     else
-        reload = reload || fittedThrow || picked;
+        reload = reload || (fittedThrow && (playing || litePlaying() || (!sections.empty() && sections.front().type == "modulation"))) || picked;
 
-    // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
-    if (reload)
+    // The engines are locked for the writes alone: a hold past a block silences it.
+    auto lock = lockEngines();
+    if (reload) {
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    else
+    } else if (lfoEngine_ || !midiCv_.ports().empty() || contactGlides_.empty() || !playedSincePrepare_.load(std::memory_order_relaxed)) {
         applyLiveControlsToEngines(false, true);
+    } else
+        glideContacts();
+    lock.unlock();
+    // The copy moves along, held unheard while it reloads; once heard it stays as it is and the slot under it reloads.
+    const bool unheard = sideState_.load(std::memory_order_relaxed) == 4;
+    if (copy_ && reload && unheard)
+        sideLeft_.store(kSideHeld, std::memory_order_relaxed);
+    if (copy_ && (unheard || !reload))
+        copy_->setSwitchGroupPosition(index, position);
+}
+
+// The contacts glide from where they are to the new throws; the audio thread plays the glide with the pots.
+void LiveWDFPluginProcessor::glideContacts() {
+    resistorMoves_.clear();
+    appendSwitchMoves(resistorMoves_, switchTargets_);
+    const double at = glideAt();
+    for (auto& contact : contactGlides_) {
+        const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first);
+        if (move == resistorMoves_.end())
+            continue;
+        contact.from = std::log(contactOhms(contact, at));
+        contact.to = std::log(contact.ohms = move->second);
+    }
+    glideLength_ = glideLeft_ = std::max(1, static_cast<int>(kSwitchGlide * sampleRate_));
+    potsMoving_ = true;
+}
+
+// Move every contact together between 1 ohm and 100 megohms, where it meets the circuit around it.
+double LiveWDFPluginProcessor::contactOhms(const ContactGlide& contact, double at) noexcept {
+    const auto heard = [](double log) { return std::clamp(log, 0., std::log(1e8)); };
+    return at >= 1. || contact.from == contact.to ? contact.ohms : std::exp(heard(contact.from) + (heard(contact.to) - heard(contact.from)) * at);
+}
+
+void LiveWDFPluginProcessor::appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const {
+    for (const auto& contact : contactGlides_)
+        moves.emplace_back(contact.resistor, contactOhms(contact, at));
 }
 
 double LiveWDFPluginProcessor::PotControl::targetPosition() const {
@@ -3520,6 +3593,9 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
         position.getNextValue();
         potsMoving_ |= position.isSmoothing();
     }
+    if (glideLeft_ > 0)
+        --glideLeft_;
+    potsMoving_ |= glideLeft_ > 0;
     if (potsMoving_ && samplesUntilPotUpdate_ > 0) {
         --samplesUntilPotUpdate_;
         return false;
@@ -3559,14 +3635,19 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
             (t.varRes ? varResMoves_ : potMoves_).emplace_back(t.index, control.position.getCurrentValue());
         }
     }
-    if (switches)
+    if (switches) {
         appendSwitchMoves(resistorMoves_, switchTargets_);
+        for (auto& contact : contactGlides_)
+            if (const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first); move != resistorMoves_.end())
+                contact.from = contact.to = std::log(contact.ohms = move->second);
+    } else if (pots)
+        appendContactMoves(resistorMoves_, glideAt());
 
     const auto apply = [&](wdf::Engine& engine, const auto& potMoves, const auto& varResMoves, const auto& resistorMoves) {
         if (switches) {
             engine.releaseBipolarPreview();
             engine.setParametersByIndex(potMoves, varResMoves, resistorMoves);
-        } else if (!engine.setLiveControls(potMoves, varResMoves)) {
+        } else if (!engine.setLiveControls(potMoves, varResMoves, resistorMoves)) {
             liveControlUpdateFailed_.store(true, std::memory_order_relaxed);
         }
     };
@@ -3685,6 +3766,9 @@ void LiveWDFPluginProcessor::swapThrowLite() {
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     throwLeft_->followFullScale(currentDoc_.outputFullScaleVolts());
     *throwRight_ = *throwLeft_;
+    throwAdapt_ = preampStandIn_ ? std::make_unique<LiteAdapt>() : nullptr;
+    if (throwAdapt_)
+        throwAdapt_->load(throwLeft_.get(), adaptLayers_);
     throwKnobs_.clear();
     const auto groups = wdf::potControlGroups(currentDoc_);
     for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
@@ -3696,7 +3780,7 @@ void LiveWDFPluginProcessor::swapThrowLite() {
 // The host's switch parameters and the device's throws agree each tick: a host move goes through the live switch path
 // here on the message thread, a move by the editor or a load shows in the parameter, and a switch the device lacks stays 0.
 void LiveWDFPluginProcessor::followSwitchParameters() {
-    if (loading())
+    if (loading() || handoverCopy_) // a copy shares the slot's parameters and hears of a move from the slot
         return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
@@ -3718,8 +3802,10 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
         }
         if (parameter.moved.exchange(false) && !newDevice && i < count && parameter.get() != getSwitchGroupPosition(i))
             setSwitchGroupPosition(i, parameter.get());
-        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at)
+        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at && !parameter.moved) {
             parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(at)));
+            parameter.moved = parameter.get() != at; // the echo is no host move, which would undo the editor's next one
+        }
     }
 }
 

@@ -87,6 +87,9 @@ public:
     /// A completed input attenuation can make a tripped plan usable before silence.
     void retryBipolarPreviewAfterAttenuation() noexcept;
     void releaseBipolarPreview() noexcept;
+    /// A bipolar Preview follows moving pots, not a moving switch contact: the solver plays until the next one is prepared.
+    bool setLiveControls(const std::vector<std::pair<int, double>>& pots, const std::vector<std::pair<int, double>>& rheostats,
+                         const std::vector<std::pair<int, double>>& resistors = {});
     // The caller has validated the worker's topology and controls for this engine.
     void adoptBipolarPreview(Engine& prepared) noexcept;
 
@@ -128,7 +131,7 @@ public:
     class LiveTransferSetup {
     public:
         explicit LiveTransferSetup(const Circuit& circuit)
-            : circuit_(foldDiodeStacks(circuit)), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
+            : circuit_(foldDiodeStacks(circuit)), capState_(circuit.cap.size()), indState_(circuit.ind.size()) { liveResistors_.reserve(circuit_.res.size()); }
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
         /// Reads mixed (only with a transfer to adjust) and lag from `routes`; prepareRoutes keeps a lag prepared here.
@@ -156,6 +159,7 @@ public:
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
         bool refreshLamp_ = false;
         std::vector<double> capState_, indState_;
+        std::vector<int> liveResistors_;
         std::unique_ptr<Engine> prepared_;
         struct BaseCircuitIdentity {};
         std::shared_ptr<const BaseCircuitIdentity> baseCircuit_;
