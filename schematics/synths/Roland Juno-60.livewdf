@@ -14,11 +14,11 @@
     "notes": [],
     "out": "VOICE",
     "in": [
-     "LFO",
      "NOISE"
     ],
     "parts": [
      "KCV_SAW",
+     "IC11",
      "IC15_Q",
      "KCV",
      "GATE",
@@ -131,8 +131,7 @@
      "VR7",
      "VR7_MPX",
      "VR8",
-     "VR8_MPX",
-     "TR8"
+     "VR8_MPX"
     ]
    }
   ]
@@ -422,7 +421,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 84,
@@ -548,10 +547,10 @@
    "id": "V19",
    "type": "rail",
    "values": {
-    "dc": 5.0
+    "dc": -15.0
    },
    "properties": {
-    "label": "5"
+    "label": "-15"
    },
    "visual": {
     "x": 111,
@@ -789,7 +788,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 182,
@@ -1114,7 +1113,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 70,
@@ -8042,7 +8041,7 @@
    "id": "OUT1",
    "type": "out",
    "values": {
-    "fullScaleVolts": 10.0
+    "fullScaleVolts": 14.0
    },
    "properties": {},
    "visual": {
@@ -8067,5 +8066,14 @@
    }
   }
  ],
- "wires": []
+ "wires": [],
+ "profileSections": [
+  {
+   "id": "VOICE",
+   "type": "voice",
+   "model": {
+    "file": "roland-juno-60-lite.json"
+   }
+  }
+ ]
 }
