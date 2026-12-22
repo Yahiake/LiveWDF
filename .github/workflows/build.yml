@@ -110,7 +110,7 @@ jobs:
         if: runner.os != 'Linux' && contains(matrix.cmake, 'LIVEWDF_BUILD_TESTS=ON')
         run: |
           cmake --build build --config Release --target livewdf_block_worker_test
-          ctest --test-dir build -C Release -R '^livewdf_block_worker$' --output-on-failure -V
+          ctest --test-dir build -C Release -R '^livewdf_(block_worker|windows_imports.*)$' --output-on-failure -V
 
       - name: Run the unit tests on an emulated Pi Zero
         if: matrix.arch == 'armv6'

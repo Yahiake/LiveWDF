@@ -632,8 +632,8 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
     };
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
         if (const auto fitted = fittedAt(part); part.type == "switch_res" && fitted != section.when.end())
-            return fitted->second == switchResPosition(part);
-        if (part.type == "switch_res"
+            return fitted->second < 0 || fitted->second == switchResPosition(part);
+        if (part.type == "switch_res" && !part.properties.contains("liteGain")
             && (gatedByWhen(part) ? partEnabled(part) : !part.properties.contains("enabledBy") && inSection(part, section))) {
             const auto drawn = part.properties.find("drawnSelect");
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
@@ -641,6 +641,19 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
         return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
             || partEnabled(part) == inSection(part, section) || part.properties.at("enabledBy") == section.tremolo.sw;
     });
+}
+
+double LiveWDFDocument::liteGain() const {
+    double gain = 1.;
+    for (const auto& part : components)
+        if (const auto gains = part.properties.find("liteGain"); gains != part.properties.end()) {
+            std::istringstream throws(gains->second);
+            std::string at;
+            for (int i = 0; i <= switchResPosition(part); ++i)
+                std::getline(throws, at, '|');
+            gain *= std::strtod(at.c_str(), nullptr);
+        }
+    return gain;
 }
 
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {
