@@ -174,6 +174,9 @@ public:
     const std::vector<Port>& ports() const noexcept { return ports_; }
     std::vector<Port>& ports() noexcept { return ports_; }
 
+    /// The held note that sounds, or -1.
+    int held() const noexcept { return active() ? active()->note : -1; }
+
     /// One raw MIDI message at `offset` samples into the block; messages come in time order.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept {
         if (size < 2)
