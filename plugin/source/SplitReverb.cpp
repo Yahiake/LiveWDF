@@ -1,5 +1,4 @@
 #include "SplitReverb.h"
-#include "SharedConvolution.h"
 
 #include <algorithm>
 #include <array>
@@ -263,15 +262,20 @@ public:
         : channels_(static_cast<int>(spec.numChannels)), chunk_(chunk), split_(split),
           input_(channels_, chunk, queueSlots(split, chunk)), output_(channels_, chunk, queueSlots(split, chunk)),
           discard_(channels_, chunk),
-          convolver_(chunk * 8)
+          convolver_(juce::dsp::Convolution::NonUniform{chunk * 8})
     {
         const auto responseChannels = std::min(ir.getNumChannels(), channels_);
         juce::AudioBuffer<float> tail(responseChannels, ir.getNumSamples() - split);
         for (int channel = 0; channel < responseChannels; ++channel)
             tail.copyFrom(channel, 0, ir, channel, split, tail.getNumSamples());
+        convolver_.loadImpulseResponse(std::move(tail), spec.sampleRate,
+                                      juce::dsp::Convolution::Stereo::yes,
+                                      juce::dsp::Convolution::Trim::no,
+                                      juce::dsp::Convolution::Normalise::no);
         auto workerSpec = spec;
         workerSpec.maximumBlockSize = static_cast<juce::uint32>(chunk);
-        convolver_.load(std::move(tail), spec.sampleRate, workerSpec);
+        convolver_.prepare(workerSpec);
+        jassert(convolver_.getLatency() == 0);
         if (thread)
             worker_ = std::thread([this] { workerLoop(); });
     }
@@ -378,17 +382,15 @@ private:
         if (pending == nullptr) return false;
         const auto first = pending->first;
         const auto due = first + static_cast<uint64_t>(split_);
-        // A dropped input chunk leaves a hole in the convolution state. Without its turn to reset, drop this one too.
-        if (first != expected_ && !convolver_.tryReset()) {
-            input_.pop();
-            return true;
-        }
         auto* result = due >= firstNeeded ? output_.reserve() : nullptr;
         auto& samples = result != nullptr ? result->samples : discard_;
         for (int channel = 0; channel < channels_; ++channel)
             samples.copyFrom(channel, 0, pending->samples, channel, 0, chunk_);
         input_.pop();
-        convolver_.process(Block(samples));
+        // A dropped input chunk leaves a hole in the convolution state.
+        if (first != expected_) convolver_.reset();
+        Block block(samples);
+        convolver_.process(juce::dsp::ProcessContextReplacing<float>(block));
         expected_ = first + static_cast<uint64_t>(chunk_);
         if (result != nullptr) {
             result->first = due;
@@ -420,7 +422,7 @@ private:
     const int channels_, chunk_, split_;
     ChunkQueue input_, output_;
     juce::AudioBuffer<float> discard_;
-    SharedConvolution convolver_;
+    juce::dsp::Convolution convolver_;
     uint64_t position_ = 0, expected_ = 0, emptyUntil_ = static_cast<uint64_t>(split_);
     int offset_ = 0;
     bool offline_ = false;

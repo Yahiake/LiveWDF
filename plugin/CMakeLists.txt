@@ -133,7 +133,6 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/CabShape.h
         source/SplitReverb.cpp
         source/SplitReverb.h
-        source/SharedConvolution.h
         source/RealtimeHint.cpp
         source/RealtimeHint.h
         source/RigPresets.cpp

@@ -26,7 +26,8 @@ public:
 
     void prepare(const juce::dsp::ProcessSpec&, float reverbSize);
     /// Builds the cab and echo at their first use, and the reverb at its own, so a device that never plays them holds no
-    /// impulses. Off the audio thread; the audio thread takes them at its next block and fades the reverb in.
+    /// impulses and no loader threads. Off the audio thread; the audio thread takes them at its next block and fades the
+    /// reverb in.
     void use(bool reverb = false);
     bool reverbThread = true; // off, the reverb's tail renders on the calling thread
     void release();
@@ -102,7 +103,7 @@ private:
     std::unique_ptr<Prepared> active_;
     std::atomic<Prepared*> pending_{nullptr}, retired_{nullptr};
     std::atomic<PreparedRoom*> pendingRoom_{nullptr}, retiredRoom_{nullptr};
-    std::atomic<Cabinet*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
+    std::atomic<juce::AudioBuffer<float>*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
     CabinetShape cabinetShape_;
     std::uint64_t impulseRevision_ = 0;
     float reverbSize_ = 1.0f, requestedReverbSize_ = 1.0f;
