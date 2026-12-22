@@ -91,7 +91,7 @@ bool checkPowerAmp(const juce::File& file) {
         const auto& circuit = processor.settledControlCircuit_;
         if (devicesMatch(activeDevices(circuit), expectedDevices) &&
             processor.outNodeIndex_ >= 0 &&
-            processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_ &&
+            (!processor.leftEngine_ || processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_) &&
             processor.getCircuitOutputFullScaleVolts() == (profiled ? doc : expected).outputFullScaleVolts() &&
             processor.inputVoltsPerFullScale_.load() == expected.inputVoltsPerFullScale())
             return true;
@@ -1897,7 +1897,7 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
 }
 
 // The host's full_ready: 1 on an empty instance, 0 from a load on Full until its plan is in, 1 at once on the device's
-// Lite, and 0 while a load runs.
+// Lite, which holds no Full engine until Full is asked for, and 0 while a load runs.
 bool checkFullReady(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
     p.prepareToPlay(kSampleRate, 128);
@@ -1917,12 +1917,23 @@ bool checkFullReady(const juce::File& device) {
         }
         return false;
     };
-    const auto lite = [&](float choice) {
+    const auto choose = [&](float choice) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             setParameter(p, id, choice);
+    };
+    const auto lite = [&](float choice) {
+        choose(choice);
         return p.loadCircuitFromFile(device);
     };
-    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready())
+    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready() || p.leftEngine_ || !lite(1.f))
+        return false;
+    // Lite asked for while Auto plays it drops the engine without a reload, which would click.
+    const auto generation = LikeApp::generation(p);
+    choose(2.f);
+    if (!ready() || p.leftEngine_ || LikeApp::generation(p) != generation)
+        return false;
+    choose(0.f);
+    if (ready() || !settles() || !p.leftEngine_ || p.litePlaying())
         return false;
     std::promise<void> gate;
     p.loadAsync([opened = gate.get_future().share()] {
