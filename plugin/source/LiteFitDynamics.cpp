@@ -874,6 +874,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
     bound(gb::average, std::log(1e-6), std::log(1.)), bound(gb::slope, -12, 6), bound(gb::holdFor, std::log(1e-5), std::log(5.));
     // `free` of p's values on `use` rows, each row's own offsets kept
     std::vector<gb::Values> offsets(rows.size());
+    int each = threads;  // of one search, where several run side by side
     const auto fitted = [&](gb::Values p, const std::vector<gb::Param>& free, const std::vector<size_t>& use, bool inGain, int iterations) {
         Vec x, from, to;
         for (const auto f : free)
@@ -889,7 +890,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
         x = leastSquares([&](const Vec& at, Vec& out) {
             for (const size_t r : use)
                 miss(with(at, r), rows[r], inGain, out, signal.size());
-        }, x, from, to, iterations, threads, cancel);
+        }, x, from, to, iterations, each, cancel);
         for (size_t i = 0; i < free.size(); ++i)
             p[free[i]] = x[i];
         return p;
@@ -897,7 +898,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
     // the best `keep` of `starts` by the control's miss over the row's first half
     const auto bestOf = [&](const std::vector<gb::Values>& starts, size_t r, size_t keep) {
         std::vector<std::pair<double, size_t>> loss(starts.size());
-        parallel(threads, starts.size(), &cancel, [&](size_t, size_t i) { return loss[i] = {rms(starts[i], rows[r], false, 2), i}, true; });
+        parallel(each, starts.size(), &cancel, [&](size_t, size_t i) { return loss[i] = {rms(starts[i], rows[r], false, 2), i}, true; });
         std::ranges::sort(loss);
         std::vector<gb::Values> best;
         for (size_t i = 0; i < std::min(keep, loss.size()); ++i)
@@ -1191,7 +1192,9 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
     if (slowBeside)
         extended.push_back(gb::memory);
     std::vector<std::vector<double>> throwOffsets(gb::count);
-    for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
+    each = std::max(1, threads / std::max(1, static_cast<int>(rows.size() - knobRows)));
+    parallel(threads, rows.size() - knobRows, &cancel, [&](size_t, size_t throwRow) {
+        const size_t r = knobRows + throwRow;
         std::vector<gb::Values> starts;
         for (const double gain : {-6., 0., 6.})
             for (const double second : {-1., -.3, 0., .3, 1.})
@@ -1213,7 +1216,9 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             }
         for (const auto f : extended)
             offsets[r][f] = p[f] - base[f];
-    }
+        return true;
+    });
+    each = threads;
     for (size_t q = knobs; q < controls.size(); ++q)
         for (const auto f : extended) {
             DynamicsLight::Curve curve{f, q, std::vector<double>(static_cast<size_t>(controls[q].throws)), {}};
