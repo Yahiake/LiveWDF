@@ -23,33 +23,11 @@
       "id": "drive",
       "type": "drive",
       "model": {
-        "file": "drawmer-mq-2-order-0-crush-1.json"
-      },
-      "when": {
-        "Order": 0,
-        "Crush": 1
-      }
-    },
-    {
-      "id": "drive",
-      "type": "drive",
-      "model": {
         "file": "drawmer-mq-2-order-1-crush-0.json"
       },
       "when": {
         "Order": 1,
         "Crush": 0
-      }
-    },
-    {
-      "id": "drive",
-      "type": "drive",
-      "model": {
-        "file": "drawmer-mq-2-order-1-crush-1.json"
-      },
-      "when": {
-        "Order": 1,
-        "Crush": 1
       }
     }
   ],

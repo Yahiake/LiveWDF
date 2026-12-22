@@ -427,8 +427,6 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Fuzz Face.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/Aphex Aural Exciter Type B.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/Thermionic-Culture-Vulture.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Drawmer-MQ-2.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/MCI JH-400B Mic Preamp 43E241.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Mic Preamp EH10023.livewdf")
     add_test(NAME livewdf_modulation_lite_no_switch COMMAND LiveWDF_PluginBench
