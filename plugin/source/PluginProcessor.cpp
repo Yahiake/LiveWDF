@@ -813,6 +813,8 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     std::string pick;
     for (const auto& section : sections)
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
+    if (const double gain = doc.liteGain(); gain != 1.)
+        pick += std::to_string(gain);
     return std::exchange(litePick_, pick) != pick;
 }
 
@@ -2125,6 +2127,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         && (standbyLite || (doc.sectionSwitchedAsFitted(*preampSection) && (tremoloSection != preampSection || newTremolo)))
         && newPreamp.load(preampJson, sampleRate_);
     newPreamp.followFullScale(doc.outputFullScaleVolts());
+    newPreamp.gainScale_ *= static_cast<float>(doc.liteGain());
     const bool preampLight = preampChosen && preampLoaded;
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
@@ -3673,6 +3676,7 @@ void LiveWDFPluginProcessor::swapThrowLite() {
     if (!throwLeft_->load(std::exchange(throwLitePending_, {}), sampleRate_))
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     throwLeft_->followFullScale(currentDoc_.outputFullScaleVolts());
+    throwLeft_->gainScale_ *= static_cast<float>(currentDoc_.liteGain());
     *throwRight_ = *throwLeft_;
     throwKnobs_.clear();
     const auto groups = wdf::potControlGroups(currentDoc_);
