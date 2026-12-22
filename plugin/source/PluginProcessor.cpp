@@ -2279,6 +2279,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             leftEngine_.reset();
             rightEngine_.reset();
             liteWhole_ = false;
+            liteOnlySheet_.store(false, std::memory_order_relaxed);
             lfoEngine_.reset();
             lfoRight_.reset();
             if (dsp != Dsp::nam || dsp_.load(std::memory_order_relaxed) != Dsp::nam) {
@@ -2431,7 +2432,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
         // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
         // A set's own Lite is the voice section with its net's name; a section named otherwise serves every set.
-        const bool voiceFitted = fitted && lightSection->type == "voice" && factor == 1;
+        // A set without a playing Full loads its Lite whatever is chosen, so an offline load still restores the device.
+        const bool noFull = !doc.instrument->fullReady, voiceFitted = fitted && lightSection->type == "voice" && (factor == 1 || noFull);
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;
             std::array<std::string, numPorts> voiceFixtures;
@@ -2446,9 +2448,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             livewdf::voicelite::Voice voice;
             if (!voice.load(voiceJson, effectiveFs))
                 voiceJson.clear();
-            const bool voiceLite = !voiceJson.empty() && attemptedPowerAmpProfile_;
+            const bool voiceLite = !voiceJson.empty() && (attemptedPowerAmpProfile_ || noFull);
             if (!voiceLite) {
-                if (!doc.instrument->fullReady) {
+                if (noFull) {
                     lastError_ = kFullRefused;
                     return false;
                 }
@@ -2789,6 +2791,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsWhole_ = dynamicsWhole;
         liteWhole_ = liteWhole;
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
+        if (fullRefused())
+            lastError_ = kFullRefused;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);

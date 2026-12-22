@@ -682,35 +682,42 @@ bool checkVoiceRest(const juce::File& instrument) {
 
 // A device whose Full does not play yet plays its Lite live, and an export of it is silent and says it cannot play.
 bool checkLiteOnlySheet(const juce::File& synth) {
-    LiveWDFPluginProcessor p(false);
-    p.timedFallback_ = false;
-    p.prepareToPlay(kSampleRate, 128);
     std::string error;
     wdf::LiveWDFDocument doc;
     if (!doc.loadFromFile(synth.getFullPathName().toStdString(), error))
         return false;
     doc.instrument->fullReady = false;
-    p.setBlockLite(false, 2);
-    if (!p.loadCircuitDocument(doc))
-        return false;
-    const auto play = [&] {
+    const auto play = [](LiveWDFPluginProcessor& p) {
         juce::AudioBuffer<float> block(2, 128);
         float peak = 0.f;
         for (int b = 0; b < 200; ++b) {
             juce::MidiBuffer midi;
             if (b == 0)
                 midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
-            block.clear();
+            for (int c = 0; c < 2; ++c)
+                juce::FloatVectorOperations::fill(block.getWritePointer(c), .1f, 128);
             p.processBlock(block, midi);
             peak = std::max(peak, block.getMagnitude(0, 128));
         }
         return std::pair(peak, p.canPlay());
     };
-    const auto live = play();
-    p.setNonRealtime(true);
-    const auto exported = play();
-    std::printf("live peak %.4f, can play %d; exported peak %.4f, can play %d: %s\n", live.first, live.second, exported.first, exported.second, p.lastError().c_str());
-    return live.first > .01f && live.second && exported.first == 0.f && !exported.second && !p.lastError().empty();
+    bool ok = true;
+    for (const bool offline : {false, true}) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.setNonRealtime(offline);
+        p.prepareToPlay(kSampleRate, 128);
+        p.setBlockLite(false, 2);
+        if (!p.loadCircuitDocument(doc))
+            return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
+        const bool said = p.lastError() == LiveWDFPluginProcessor::kFullRefused;
+        const auto [peak, ready] = play(p);
+        p.setNonRealtime(true);
+        const auto [exported, exports] = play(p);
+        std::printf("loaded %s: peak %.4f, can play %d, says so %d; exported peak %.4f, can play %d\n", offline ? "offline" : "live", peak, ready, said, exported, exports);
+        ok = ok && said == offline && ready != offline && (peak > .01f) != offline && exported == 0.f && !exports;
+    }
+    return ok;
 }
 
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
