@@ -405,6 +405,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "tapAt": 0.5,
         "totalR": 25000
       },
       "visual": {
@@ -412,6 +413,32 @@
         "rotation": 270,
         "x": 35,
         "y": 70
+      }
+    },
+    {
+      "id": "R40_MOTHER",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 38,
+        "y": 73
+      }
+    },
+    {
+      "id": "G_R40_MOTHER",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": 75
       }
     },
     {
@@ -882,6 +909,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "tapAt": 0.5,
         "totalR": 25000
       },
       "visual": {
@@ -889,6 +917,32 @@
         "rotation": 270,
         "x": 194,
         "y": 70
+      }
+    },
+    {
+      "id": "R39_MOTHER",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 197,
+        "y": 73
+      }
+    },
+    {
+      "id": "G_R39_MOTHER",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 199,
+        "y": 75
       }
     },
     {
@@ -1359,6 +1413,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "tapAt": 0.5,
         "totalR": 25000
       },
       "visual": {
@@ -1366,6 +1421,32 @@
         "rotation": 270,
         "x": 35,
         "y": 138
+      }
+    },
+    {
+      "id": "R41_MOTHER",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 32,
+        "y": 141
+      }
+    },
+    {
+      "id": "G_R41_MOTHER",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 143
       }
     },
     {
@@ -1916,6 +1997,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "tapAt": 0.5,
         "totalR": 25000
       },
       "visual": {
@@ -1923,6 +2005,32 @@
         "rotation": 270,
         "x": 194,
         "y": 138
+      }
+    },
+    {
+      "id": "R38_MOTHER",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 191,
+        "y": 141
+      }
+    },
+    {
+      "id": "G_R38_MOTHER",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 189,
+        "y": 143
       }
     },
     {
@@ -2609,7 +2717,7 @@
       }
     }
   ],
-  "description": "Four-band equaliser core, drawing T82242-70 assembly rev 5, active between console pins 48 and 43. Two cross-coupled summing stages, four two-op-amp filters, continuously linked frequency and Q controls and linked LF/HF bell switches. NE5532 cards stand in for NE5534N, three-terminal gain pots for center-tapped controls, and resistive switches for the J112 shunts. Console routing, overload circuitry and separately switched end-cut filters are omitted.",
+  "description": "Four-band equaliser core, drawing T82242-70 assembly rev 5, active between console pins 48 and 43. Two cross-coupled summing stages, four two-op-amp filters, continuously linked frequency and Q controls and linked LF/HF bell switches. NE5532 cards stand in for NE5534N and resistive switches for the J112 shunts. Console routing, overload circuitry and separately switched end-cut filters are omitted.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -2636,30 +2744,30 @@
       "bands": [
         {
           "shape": {"id": "SW_LF_IN", "values": ["low-shelf", "bell"]},
-          "freq": {"id": "F_LF_A", "points": [[0, 80], [0.1, 89], [0.25, 136], [0.5, 351], [0.75, 675], [0.9, 798], [1, 823]],
-                   "scale": [{"id": "SW_LF_IN", "values": [1, 0.46]}]},
-          "gain": {"id": "G_LF", "points": [[0, -15.6], [0.1, -9.1], [0.25, -4.5], [0.5, 0], [0.75, 4.5], [0.9, 9.1], [1, 15.6]],
-                   "scale": [{"id": "SW_LF_IN", "values": [1, 0.65]}]},
+          "freq": {"id": "F_LF_A", "points": [[0, 70], [0.1, 77], [0.25, 118], [0.5, 309], [0.75, 601], [0.9, 714], [1, 736]],
+                   "scale": [{"id": "SW_LF_IN", "values": [1, 0.53]}]},
+          "gain": {"id": "G_LF", "points": [[0, -16.6], [0.1, -10.6], [0.25, -6.2], [0.5, 0], [0.75, 6.2], [0.9, 10.6], [1, 16.6]],
+                   "scale": [{"id": "SW_LF_IN", "values": [1, 0.61]}]},
           "q": 0.7
         },
         {
           "shape": "bell",
-          "freq": {"id": "F_LMF_A", "points": [[0, 133], [0.1, 147], [0.25, 227], [0.5, 633], [0.75, 1410], [0.9, 1780], [1, 1850]]},
-          "gain": {"id": "G_LMF", "points": [[0, -14.5], [0.1, -8.3], [0.25, -4.1], [0.5, 0], [0.75, 4.1], [0.9, 8.3], [1, 14.5]]},
-          "q": {"id": "Q_LMF_A", "points": [[0, 0.28], [0.25, 0.28], [0.5, 0.3], [0.75, 0.39], [0.9, 0.79], [1, 1.57]]}
+          "freq": {"id": "F_LMF_A", "points": [[0, 129], [0.1, 142], [0.25, 219], [0.5, 626], [0.75, 1410], [0.9, 1780], [1, 1860]]},
+          "gain": {"id": "G_LMF", "points": [[0, -15.4], [0.1, -9.8], [0.25, -5.6], [0.5, 0], [0.75, 5.6], [0.9, 9.8], [1, 15.4]]},
+          "q": {"id": "Q_LMF_A", "points": [[0, 0.3], [0.25, 0.31], [0.5, 0.32], [0.75, 0.43], [0.9, 0.9], [1, 1.81]]}
         },
         {
           "shape": "bell",
-          "freq": {"id": "F_HMF_A", "points": [[0, 631], [0.1, 697], [0.25, 1080], [0.5, 3010], [0.75, 6630], [0.9, 8310], [1, 8670]]},
-          "gain": {"id": "G_HMF", "points": [[0, -14.6], [0.1, -8.4], [0.25, -4.1], [0.5, 0], [0.75, 4.1], [0.9, 8.4], [1, 14.6]]},
-          "q": {"id": "Q_HMF_A", "points": [[0, 0.29], [0.25, 0.29], [0.5, 0.31], [0.75, 0.4], [0.9, 0.79], [1, 1.56]]}
+          "freq": {"id": "F_HMF_A", "points": [[0, 645], [0.1, 715], [0.25, 1120], [0.5, 3090], [0.75, 6760], [0.9, 8480], [1, 8850]]},
+          "gain": {"id": "G_HMF", "points": [[0, -15.6], [0.1, -9.9], [0.25, -5.7], [0.5, 0], [0.75, 5.7], [0.9, 9.9], [1, 15.6]]},
+          "q": {"id": "Q_HMF_A", "points": [[0, 0.32], [0.25, 0.33], [0.5, 0.34], [0.75, 0.44], [0.9, 0.89], [1, 1.79]]}
         },
         {
           "shape": {"id": "SW_HF_F1", "values": ["high-shelf", "bell"]},
-          "freq": {"id": "F_HF_A", "points": [[0, 565], [0.1, 620], [0.25, 922], [0.5, 2390], [0.75, 5360], [0.9, 6780], [1, 7080]],
-                   "scale": [{"id": "SW_HF_F1", "values": [1, 2.37]}]},
-          "gain": {"id": "G_HF", "points": [[0, -14.7], [0.1, -8.5], [0.25, -4.2], [0.5, 0], [0.75, 4.2], [0.9, 8.5], [1, 14.6]],
-                   "scale": [{"id": "SW_HF_F1", "values": [1, 0.91]}]},
+          "freq": {"id": "F_HF_A", "points": [[0, 634], [0.1, 695], [0.25, 1030], [0.5, 2680], [0.75, 6040], [0.9, 7620], [1, 7960]],
+                   "scale": [{"id": "SW_HF_F1", "values": [1, 2.13]}]},
+          "gain": {"id": "G_HF", "points": [[0, -15.4], [0.1, -9.8], [0.25, -5.6], [0.5, 0], [0.75, 5.6], [0.9, 9.8], [1, 15.4]],
+                   "scale": [{"id": "SW_HF_F1", "values": [1, 0.90]}]},
           "q": 0.4
         }
       ]
@@ -6175,6 +6283,70 @@
         },
         {
           "x": 253,
+          "y": 141
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 71
+        },
+        {
+          "x": 35,
+          "y": 73
+        },
+        {
+          "x": 36,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 194,
+          "y": 71
+        },
+        {
+          "x": 194,
+          "y": 73
+        },
+        {
+          "x": 195,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 139
+        },
+        {
+          "x": 35,
+          "y": 141
+        },
+        {
+          "x": 34,
+          "y": 141
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 194,
+          "y": 139
+        },
+        {
+          "x": 194,
+          "y": 141
+        },
+        {
+          "x": 193,
           "y": 141
         }
       ]
