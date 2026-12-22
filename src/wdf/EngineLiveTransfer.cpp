@@ -39,6 +39,7 @@ bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) c
     setup.refreshLamp_ = lamp_.period > 0 && !lamp_.quick;
     setup.capState_ = capState_;
     setup.indState_ = indState_;
+    setup.liveResistors_ = adjustableResistors_;
     return true;
 }
 
@@ -52,8 +53,10 @@ Engine::LiveTransferSetup Engine::LiveTransferSetup::makePeer() {
 
 void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
     prepared_ = std::make_unique<Engine>(circuit_, rate_, gridCurrent_);
-    if (!planOnly_)
+    if (!planOnly_) {
         prepared_->prepareLiveControls();
+        prepared_->addLiveResistors(liveResistors_);
+    }
     const bool prepareAffine = routes & route::mixed && !planOnly_;
     if (planOnly_ || prepareAffine)
         prepared_->prepareCircuitPlan();
