@@ -732,6 +732,7 @@ private:
     // A device fitted per throw keeps every throw's Lite text, so a move swaps in its Lite without a reload or a file read:
     // the timer builds it into the spare pair (state 0), the audio thread takes it (1) and fades out of what it swapped out (2).
     std::map<std::string, std::string> throwLites_;
+    std::map<std::string, std::string> voiceLites_; // the voice sections' Lites by id
     std::string throwLitePending_;
     std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
     std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
@@ -1023,7 +1024,6 @@ private:
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
-    std::vector<float> voiceVelocity_;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;

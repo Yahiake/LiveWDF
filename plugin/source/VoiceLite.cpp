@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
@@ -27,6 +28,10 @@ std::map<std::string, Factory>& registry() {
         {"ota4", [] { return std::make_unique<Ota4>(); }},
         {"svf2", [] { return std::make_unique<Svf2>(); }},
         {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
+        {"strike", [] { return std::make_unique<Strike>(); }},
+        {"sweep", [] { return std::make_unique<Sweep>(); }},
+        {"bridged-t", [] { return std::make_unique<BridgedT>(); }},
+        {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
     };
     return types;
 }
@@ -153,6 +158,23 @@ void Voice::reset() noexcept {
             knobScratch_[i] = knobs_[static_cast<size_t>(slot.knob[i])];
         slot.module->reset(inScratch_.data(), knobScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
     }
+}
+
+void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept {
+    using Kind = wdf::MidiCv::Kind;
+    std::array<const float*, midiNames.size()> midi{};
+    for (const auto& port : ports) {
+        const bool trigger = port.kind == Kind::trigger;
+        if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
+            continue;
+        midi[trigger && port.minVelocity > 0 ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        if (port.kind == Kind::velocity) {
+            for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
+                velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);
+            midi[static_cast<size_t>(port.kind)] = velocity_.data();
+        }
+    }
+    process(midi.data(), out, samples);
 }
 
 void Voice::process(const float* const* midi, double* out, int samples) noexcept {
