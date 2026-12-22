@@ -3768,7 +3768,7 @@ void LiveWDFPluginProcessor::swapThrowLite() {
 // The host's switch parameters and the device's throws agree each tick: a host move goes through the live switch path
 // here on the message thread, a move by the editor or a load shows in the parameter, and a switch the device lacks stays 0.
 void LiveWDFPluginProcessor::followSwitchParameters() {
-    if (loading())
+    if (loading() || handoverCopy_) // a copy shares the slot's parameters and hears of a move from the slot
         return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
@@ -3790,7 +3790,7 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
         }
         if (parameter.moved.exchange(false) && !newDevice && i < count && parameter.get() != getSwitchGroupPosition(i))
             setSwitchGroupPosition(i, parameter.get());
-        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at)
+        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at && !parameter.moved)
             parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(at)));
     }
 }
