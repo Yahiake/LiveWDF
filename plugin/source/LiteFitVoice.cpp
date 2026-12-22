@@ -2,7 +2,7 @@
 // plugin, its modules and wires kept. The loss is a multi-resolution log-spectrum distance (DDSP, Engel et al. 2020;
 // research/voice-lite-fit.md): an oscillator runs free, so its phase never matches Full's and a waveform loss would punish a right
 // timbre. Pitch is not fitted, spectral losses give no usable gradient for it (Turian and Henry 2020): the oscillator keeps its tuning.
-// A voice with no pitch source is a drum: single hits at three accents and the knobs' ends, each scored by its own measures.
+// A voice with no pitch source is a drum: single hits at three accents and the knobs' ends.
 #include "FactorySchematics.h"
 #include "LiteFitCore.h"
 #include "LitePool.h"
@@ -11,7 +11,6 @@
 #include "format/MidiCv.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_dsp/juce_dsp.h>
 
 #include <array>
 #include <chrono>
@@ -50,69 +49,6 @@ struct Note {
         return list;
     }
 };
-
-// What is heard of one hit: the settled pitch, how long the pitch takes to come within 3 % of it, the time to 40 dB under the
-// peak, the peak, the peak of the first 5 ms and the energy per octave from 31 Hz.
-struct Hit {
-    double hz = 0, sweep = 0, decay = 0, peak = 0, attack = 0;
-    std::array<double, 10> octaves{};
-};
-Hit measure(const float* from, int length) {
-    Hit hit;
-    std::vector<float> x(from, from + length);
-    for (const float rest = x[noteOn - 1]; auto& sample : x)
-        sample -= rest;
-    const auto level = [&](int first, int last) {
-        double top = 0;
-        for (int n = first; n < last; ++n)
-            top = std::max(top, std::abs(static_cast<double>(x[static_cast<size_t>(n)])));
-        return top;
-    };
-    hit.peak = level(noteOn, length), hit.attack = level(noteOn, noteOn + rate / 200);
-    std::vector<std::array<double, 3>> cycles;  // middle, frequency and level between every other zero crossing
-    std::vector<double> crossings;
-    // followed until 46 dB under the peak: what Full's solver leaves behind the ringing is not the drum
-    for (int n = noteOn + 1; n < length && (cycles.empty() || cycles.back()[2] > .005 * hit.peak); ++n)
-        if (const double before = x[static_cast<size_t>(n - 1)], now = x[static_cast<size_t>(n)]; (before < 0) != (now < 0)) {
-            crossings.push_back(n - 1 + before / (before - now));
-            if (const auto k = crossings.size(); k > 2)
-                cycles.push_back({crossings[k - 2], rate / (crossings[k - 1] - crossings[k - 3]), level(static_cast<int>(crossings[k - 3]), n)});
-        }
-    double settled = 0, count = 0;
-    for (const auto& [at, hz, top] : cycles)
-        if (top < .1 * hit.peak && top > .005 * hit.peak)
-            settled += hz, ++count;
-    hit.hz = settled / std::max(count, 1.);
-    for (size_t k = 1; k < cycles.size(); ++k) {
-        const auto &a = cycles[k - 1], &b = cycles[k];
-        if (a[1] > 1.03 * hit.hz && b[1] <= 1.03 * hit.hz)
-            hit.sweep = (a[0] + (b[0] - a[0]) * (a[1] - 1.03 * hit.hz) / (a[1] - b[1]) - noteOn) / rate;
-        if (hit.decay == 0 && b[2] < .01 * hit.peak && a[2] > b[2])
-            hit.decay = (a[0] + (b[0] - a[0]) * std::log(a[2] / (.01 * hit.peak)) / std::log(a[2] / b[2]) - noteOn) / rate;
-    }
-    constexpr int order = 17;
-    std::vector<float> bins(size_t{2} << order);
-    std::copy_n(x.data() + noteOn, std::min(length - noteOn, 1 << order), bins.begin());
-    juce::dsp::FFT(order).performFrequencyOnlyForwardTransform(bins.data(), true);
-    for (int k = 1; k < 1 << (order - 1); ++k)
-        if (const int band = static_cast<int>(std::floor(std::log2(k * static_cast<double>(rate) / (1 << order) / 22.1))); band >= 0 && band < 10)
-            hit.octaves[static_cast<size_t>(band)] += static_cast<double>(bins[static_cast<size_t>(k)]) * bins[static_cast<size_t>(k)];
-    return hit;
-}
-// one row's line: Lite against Full, the worst octave among those within 50 dB of the loudest
-std::string compare(const Hit& full, const Hit& lite) {
-    const auto db = [](double a, double b) { return 20 * std::log10(std::max(a, 1e-12) / std::max(b, 1e-12)); };
-    double octave = 0;
-    for (size_t k = 0; k < full.octaves.size(); ++k)
-        if (full.octaves[k] > 1e-5 * std::ranges::max(full.octaves))
-            if (const double d = db(lite.octaves[k], full.octaves[k]) / 2; std::abs(d) > std::abs(octave))
-                octave = d;
-    char line[256];
-    std::snprintf(line, sizeof line, "pitch %.2f Hz %+.1f c, sweep %.1f ms %+.1f %%, decay %.0f ms %+.1f %%, peak %+.2f dB, first 5 ms %+.2f dB, octaves %+.2f dB",
-                  full.hz, 1200 * std::log2(lite.hz / full.hz), full.sweep * 1e3, 100 * (lite.sweep / std::max(full.sweep, 1e-9) - 1), full.decay * 1e3,
-                  100 * (lite.decay / full.decay - 1), db(lite.peak, full.peak), db(lite.attack, full.attack), octave);
-    return line;
-}
 
 void move(Value& v, double offset, bool log) {
     if (v.type == wdf::json::Type::Array)
@@ -192,29 +128,28 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& drawing, const wdf::ProfileS
     // training notes across the keyboard, knobs spread by an additive recurrence, some soft, some short; two held out at the defaults
     std::vector<Note> notes;
     constexpr double spread[] = {.41421356, .73205081, .23606798, .64575131, .31662479};
-    std::vector<std::string> names;
     for (int accent = 0; drum && accent < 3; ++accent) {
         // the accent knob counts on a loud note only: none, half way, full
-        const auto add = [&](const std::string& name, const std::vector<std::pair<size_t, double>>& at, double again = 0) {
+        const auto add = [&](const std::vector<std::pair<size_t, double>>& at, double again = 0) {
             Note note{36, accent ? 1. : .6, .05, defaults, again};
             for (const auto& [j, position] : at)
                 note.knobs[j] = position;
             if (const auto j = std::ranges::find(labels, "Accent"); j != labels.end())
                 note.knobs[static_cast<size_t>(j - labels.begin())] = accent == 2 ? 1. : .5;
-            notes.push_back(note), names.push_back("accent " + std::to_string(accent) + ", " + name);
+            notes.push_back(note);
         };
-        add("default", {});
+        add({});
         std::vector<size_t> own;
         for (size_t j = 0; j < labels.size(); ++j)
             if (labels[j] != "Accent")
-                own.push_back(j), add(labels[j] + " 0", {{j, 0.}}), add(labels[j] + " 1", {{j, 1.}});
+                own.push_back(j), add({{j, 0.}}), add({{j, 1.}});
         for (size_t corner = 0; corner < size_t{1} << own.size(); ++corner) {
             std::vector<std::pair<size_t, double>> at;
             for (size_t j = 0; j < own.size(); ++j)
                 at.emplace_back(own[j], static_cast<double>(corner >> j & 1));
-            add("corner " + std::to_string(corner), at);
+            add(at);
         }
-        add("struck again after 0.12 s", {}, .12);
+        add({}, .12);
     }
     for (int i = 0; !drum && i < 14; ++i) {
         Note note{36 + 12 * (i % 5), i % 3 == 2 ? .5 : 1., i % 4 == 3 ? .03 : .3, {}, 0};
@@ -224,7 +159,7 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& drawing, const wdf::ProfileS
     }
     const size_t trained = notes.size();
     if (drum)
-        notes.push_back(notes.front());
+        notes.push_back({36, 1., .05, std::vector(labels.size(), .3)});
     else
         notes.push_back({55, .8, .3, defaults}), notes.push_back({67, .8, .3, defaults});
 
@@ -299,8 +234,6 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& drawing, const wdf::ProfileS
     log("voice fit: rms dB of the spectra " + std::to_string(std::sqrt(startTrain)) + " at the start, " + std::to_string(std::sqrt(train)) +
         " fitted; held-out notes " + std::to_string(std::sqrt(startHeld)) + " -> " + std::to_string(std::sqrt(held)) + "; " +
         std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s; offsets" + moved);
-    for (size_t i = 0; i < names.size(); ++i)
-        log(names[i] + ": " + compare(measure(target.data() + i * samples, length), measure(lite.data() + i * samples, length)));
     result.profileJson = profile(fitted).serialize();
     result.outcome = Result::Outcome::ok;
     report("done", 1);
