@@ -317,6 +317,20 @@ Vec leastSquares(const std::function<void(const Vec&, Vec&)>& residuals, Vec x, 
     return x;
 }
 
+Result bestStart(int threads, const std::function<void(const std::string&)>& log, const std::function<Result(std::uint32_t, bool, int)>& fitFrom) {
+    const int starts = std::clamp(threads, 1, 8);
+    std::vector<Result> fits(static_cast<size_t>(starts));
+    parallel(starts, fits.size(), nullptr, [&](size_t, size_t i) {
+        fits[i] = fitFrom(static_cast<std::uint32_t>(i), starts > 1, threads / starts);
+        return true;
+    });
+    const auto loss = [](const Result& r) { return std::isfinite(r.heldOutLoss) ? r.heldOutLoss : INFINITY; };
+    const auto best = std::ranges::min_element(fits, {}, loss);
+    for (size_t i = 0; log && i < fits.size(); i++)
+        log("start " + std::to_string(i) + " held-out loss " + std::to_string(loss(fits[i])) + (i == static_cast<size_t>(best - fits.begin()) ? ", kept" : ""));
+    return *best;
+}
+
 std::vector<int> randperm(int n, std::uint32_t seed) {
     std::mt19937 g(seed);
     std::vector<int> r(static_cast<size_t>(n));
