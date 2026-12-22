@@ -2097,17 +2097,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // A voice pool plays its own copies; in lite mode their sum goes into voiceVolts_ after finish().
     voicePlays = voiceLoaded_ && playsCv;
     if (voicePlays && !voices_) {
-        std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
-        for (const auto& port : cvPorts)
-            if (port.kind < wdf::MidiCv::Kind::noise)
-                cv[static_cast<size_t>(port.kind)] = port.buffer.data();
-        const auto velocity = std::ranges::find(cvPorts, wdf::MidiCv::Kind::velocity, &wdf::MidiCv::Port::kind);
-        for (int i = 0; i < numSamples; ++i) // the Lite takes velocity as 0..1
-            voiceVelocity_[static_cast<size_t>(i)] = velocity == cvPorts.end() ? 1.f : velocity->buffer[static_cast<size_t>(i)] / static_cast<float>(velocity->volts);
-        cv[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = voiceVelocity_.data();
         for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
             voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
-        voiceLite_.process(cv.data(), voiceVolts_.data(), numSamples);
+        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples);
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
