@@ -691,8 +691,8 @@ bool checkVoiceTune(const juce::File& instrument) {
     juce::AudioBuffer<float> block(2, 128);
     bool tuned = true;
     for (const int note : {45, 57, 69}) {
-        constexpr int window = 8192;
-        std::vector<float> out;
+        constexpr int window = 8192, later = 512; // half a semitone at 440 Hz turns the phase by a seventh
+        std::vector<double> out;
         for (int b = 0; b < 600; ++b) {
             juce::MidiBuffer midi;
             if (b == 0 || b == 400)
@@ -706,10 +706,12 @@ bool checkVoiceTune(const juce::File& instrument) {
         for (int octave = -2; octave <= 2; ++octave) {
             const double turn = 2. * std::numbers::pi * juce::MidiMessage::getMidiNoteInHertz(note + 12 * octave) / kSampleRate;
             std::array<std::complex<double>, 2> tone;
-            for (int i = 0; i < 2 * window; ++i)
-                tone[static_cast<size_t>(i / window)] += out[static_cast<size_t>(i)] * std::polar(.5 - .5 * std::cos(2. * std::numbers::pi * i / window), -turn * i);
+            for (int i = 0; i < 2 * window; ++i) {
+                const int at = i % window + i / window * later;
+                tone[static_cast<size_t>(i / window)] += out[static_cast<size_t>(at)] * std::polar(.5 - .5 * std::cos(2. * std::numbers::pi * i / window), -turn * at);
+            }
             if (std::exchange(level, std::max(level, std::abs(tone[1]))) < std::abs(tone[1]))
-                cents = 1200. * std::log2(1. + std::arg(tone[1] / tone[0]) / (turn * window));
+                cents = 1200. * std::log2(1. + std::arg(tone[1] / tone[0]) / (turn * later));
         }
         std::printf("note %d: %.1f cents, %.1f dB\n", note, cents, 20. * std::log10(level * 4. / window + 1e-20));
         tuned = tuned && level * 4. / window > 1e-3 && std::abs(cents) < 10.;
