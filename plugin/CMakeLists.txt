@@ -200,6 +200,13 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_block_worker_test PRIVATE livewdf_options juce::juce_audio_basics)
     add_test(NAME livewdf_block_worker COMMAND livewdf_block_worker_test)
 
+    if(WIN32)
+        foreach(target LiveWDF_Rig_Standalone LiveWDF_Rig_VST3)
+            add_test(NAME livewdf_windows_imports_${target} COMMAND ${CMAKE_COMMAND} "-DBINARY=$<TARGET_FILE:${target}>"
+                -P "${CMAKE_SOURCE_DIR}/tests/windows_imports.cmake")
+        endforeach()
+    endif()
+
     if(TARGET livewdf_nam)
         add_executable(livewdf_nam_player_test tests/test_nam_player.cpp)
         target_link_libraries(livewdf_nam_player_test PRIVATE livewdf_nam)
