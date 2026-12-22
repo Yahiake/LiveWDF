@@ -152,19 +152,19 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     if (section.parts.empty() || control == section.ports.end())
         return fail("the circuit has no sidechain the product can cut");
 
-    // the cut: the section's nonlinear parts go, a rail holds the control net
+    // the cut: a rail holds the control net, the section's nonlinear parts that drive it go; the others stay for what they load
     const auto& parts = doc.components;
     const auto member = [&](const auto& p) { return std::ranges::find(section.parts, p.id) != section.parts.end(); };
-    const auto removed = [&](const auto& p) {
+    const auto sidechain = [&](const auto& p) {
         static const std::set<std::string> linear{"res", "cap", "ind", "pot", "varres", "ctrlres", "switch_res"};
         return member(p) && !linear.contains(p.type);
     };
-    std::vector<std::string> gone;
-    for (const auto& p : parts)
-        if (removed(p))
-            gone.push_back(p.id);
     const auto netOf = [&](const std::string& id, const std::string& pin) { return std::ranges::find(parts, id, &wdf::SchematicComponent::id)->pins.at(pin); };
     const auto controlNet = netOf(control->part, control->pin);
+    std::vector<std::string> gone;
+    for (const auto& p : parts)
+        if (sidechain(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == controlNet; }))
+            gone.push_back(p.id);
     // a kept part's pin on the net, the gain element's first
     const auto pinOn = [&](const std::string& net, bool gainFirst) {
         static const std::set<std::string> gain{"photores", "vca", "that2180", "dbx200", "ca3080", "jfet", "mosfet", "triode", "pentode"};
@@ -172,7 +172,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         for (const auto& p : parts) {
             const auto& names = editor::partPins(p);
             for (size_t i = 0; i < names.size(); ++i)
-                if (!removed(p) && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
+                if (!sidechain(p) && p.pins.contains(names[i]) && p.pins.at(names[i]) == net && p.type != "gnd" && p.type != "net_label" && p.type != "in" &&
                     p.type != "out" && p.type != "scope")
                     if (const std::tuple candidate{gainFirst && !gain.contains(p.type), p.id, static_cast<int>(i)}; !best || candidate < *best)
                         best = candidate;
@@ -193,7 +193,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     for (const bool beyond : {false, true})
         for (size_t at = 0; at < order.size() && order.size() < 40; ++at)
             for (const auto& p : parts)
-                if ((beyond || member(p)) && !removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == order[at]; }))
+                if ((beyond || member(p)) && !sidechain(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == order[at]; }))
                     for (const auto& [_, net] : p.pins)
                         if (net != controlNet && !supply.contains(net) && std::ranges::find(order, net) == order.end())
                             order.push_back(net);
@@ -217,7 +217,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     std::vector<std::string> reached{controlNet};
     for (size_t at = 0; at < reached.size() && elementPin.first.empty(); ++at)
         for (const auto& p : parts) {
-            if (removed(p) || std::ranges::none_of(p.pins, [&](const auto& pin) { return pin.second == reached[at]; }))
+            if (sidechain(p) || std::ranges::none_of(p.pins, [&](const auto& pin) { return pin.second == reached[at]; }))
                 continue;
             const auto& names = editor::partPins(p);
             for (size_t i = 0; i < names.size(); ++i)
@@ -231,7 +231,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     bool trails = !elementPin.first.empty() && netOf(elementPin.first, editor::partPins(*std::ranges::find(parts, elementPin.first, &wdf::SchematicComponent::id))[static_cast<size_t>(elementPin.second)]) != controlNet;
     std::vector<gb::Photocell> photocells;
     for (const auto& p : parts)
-        if (p.type == "photores" && !removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return gainPin(p, pin.first) && pin.second == controlNet; })) {
+        if (p.type == "photores" && !sidechain(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return gainPin(p, pin.first) && pin.second == controlNet; })) {
             const auto value = [&](const char* key, double fallback) { return p.values.contains(key) ? p.values.at(key) : fallback; };
             auto& cell = photocells.emplace_back();
             cell.part.brightOhms = value("brightOhms", cell.part.brightOhms), cell.part.referenceVolts = value("referenceVolts", cell.part.referenceVolts);
@@ -382,7 +382,6 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             places.push_back(turned(q, controls[q].throws ? static_cast<double>(i) / (controls[q].throws - 1) : travel[i])), owner.push_back(q);
     std::vector<std::complex<double>> openOut, openSensed, dryPart(places.size());
     std::complex<double> dryScale;  // the dry gain at the player's sum over its part of the output
-    double loaded = 1;
     std::string bypassSwitch;
     int bypassThrow = 0;
     double bypassGain = 1;
@@ -434,10 +433,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             std::vector<RenderJob> jobs;
             for (size_t i = 0; i < some.size(); ++i)
                 jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
-            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))  // one of them hangs loose without the sidechain
-                for (size_t i = 0; i < jobs.size() && !cancel; ++i)
-                    if (!renderJobs({jobs[i]}, {}, static_cast<int>(louder.size()), 1, callTimers, cancel))
-                        std::ranges::fill(heard[i], 0.f);
+            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
+                continue;
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
@@ -477,12 +474,6 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
             return fail("the open cut did not render");
-        // what the removed parts load the path from there to the output with
-        const auto asIs = [](const Doc& d) { return d; };
-        const auto fullOut = levelsAt({drawn}, asIs), fullSensed = levelsAt({drawn}, [&](const Doc& d) { return probeAt(d, sense); });
-        if (fullOut.empty() || fullSensed.empty())
-            return fail("the default did not render");
-        loaded = gates ? 1. : std::abs(fullOut[0] / fullSensed[0] / (openOut[0] / openSensed[0]));
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
@@ -533,7 +524,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             }
         }
     }
-    log("dynamics: the sidechain's load " + std::to_string(20 * std::log10(loaded)) + " dB; levels of " + std::to_string(places.size()) + " knob positions, " + std::to_string(moved.size()) + " knobs move the detector");
+    log("dynamics: levels of " + std::to_string(places.size()) + " knob positions, " + std::to_string(moved.size()) + " knobs move the detector");
     const size_t knobRows = positions.size();
     std::vector<std::vector<double>> thrownTo;
     for (size_t q = knobs; q < controls.size(); ++q)
@@ -1399,12 +1390,9 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 y[0][i] = (y[0][i] - other[0][i]) / 2;
             return y;
         };
-        auto out = linear(openCut);
-        const auto sensed = linear([&](const Doc& d) { return probeAt(openCut(d), sense); });
+        const auto out = linear(openCut), sensed = linear([&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (out.empty() || sensed.empty())
             return fail("the open path did not render");
-        for (auto& v : out[0])
-            v *= static_cast<float>(loaded);
         const auto path = [&](const std::vector<float>& x, const std::vector<float>& y, std::vector<std::array<double, 5>*> sections) {
             Vec db;
             std::complex<double> middle;
