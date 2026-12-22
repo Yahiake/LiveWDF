@@ -3,6 +3,7 @@
 #include "VoiceLiteAdsr.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
+#include "VoiceLiteGainSum.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteUtil.h"
@@ -32,6 +33,7 @@ std::map<std::string, Factory>& registry() {
         {"sweep", [] { return std::make_unique<Sweep>(); }},
         {"bridged-t", [] { return std::make_unique<BridgedT>(); }},
         {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
+        {"gain-sum", [] { return std::make_unique<GainSum>(); }},
     };
     return types;
 }
@@ -102,7 +104,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             const auto label = block["knobs"][name].asString();
             const auto [at, added] = next.knobIndex_.emplace(label, static_cast<int>(next.knobs_.size()));
             if (added)
-                next.knobs_.push_back(0.5);
+                next.knobs_.push_back(root["defaults"][label].asDouble(0.5));
             slot.knob.push_back(at->second);
         }
         next.slots_.push_back(std::move(slot));
