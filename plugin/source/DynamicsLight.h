@@ -127,6 +127,11 @@ struct Cell {
     double from = 0., step = 1.;
     std::vector<double> attenuation{1., 1.}, sense{1., 1.};
     std::pair<double, double> at(double control) const noexcept;
+    /// What a push-pull pair of valves makes of its gain when its grids swing `swing` either side of the control: the mean of the gain in
+    /// between (what each valve hands on is the integral of its gain) over the gain at the control.
+    double bend(double control, double swing) const noexcept;
+    void integrate();  // once the table is filled
+    std::vector<double> gain{}, area{};
 };
 
 /// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
@@ -238,6 +243,7 @@ private:
     bool inputClipFirst_ = false;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
+    double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;

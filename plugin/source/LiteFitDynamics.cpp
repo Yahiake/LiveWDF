@@ -228,6 +228,12 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     if (!supply.contains(net) && std::ranges::find(reached, net) == reached.end())
                         reached.push_back(net);
         }
+    const bool valve = std::ranges::any_of(parts, [&](const auto& p) {  // its grid on the control, or a resistor or an input transformer away
+        return (p.type == "triode" || p.type == "pentode") && !sidechain(p) && std::ranges::any_of(parts, [&](const auto& q) {
+            const auto on = [&](const auto& net) { return std::ranges::any_of(q.pins, [&](const auto& pin) { return pin.second == net; }); };
+            return q.type != "rail" && q.type != "gnd" && on(p.pins.at("grid")) && std::ranges::any_of(reached, on);
+        });
+    });
     bool trails = !elementPin.first.empty() && netOf(elementPin.first, editor::partPins(*std::ranges::find(parts, elementPin.first, &wdf::SchematicComponent::id))[static_cast<size_t>(elementPin.second)]) != controlNet;
     std::vector<gb::Photocell> photocells;
     for (const auto& p : parts)
@@ -715,6 +721,17 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 break;
             end = rows[0].rest + 1.6 * (end - rows[0].rest);
         }
+        // and what no programme reaches would only coarsen it
+        double &deep = direction > 0 ? last : first, &open = direction > 0 ? first : last;
+        for (int i = 0; i < 8; ++i) {
+            const double nearer = rows[0].rest + .7 * (deep - rows[0].rest);
+            const auto db = probe(doc, {nearer});
+            if (db.empty() || db[0][0] < 50)
+                break;
+            deep = nearer;
+        }
+        if (valve)  // the audio swings the grids past the rest volts too
+            open -= .4 * (deep - open);
     }
     const double step = (last - first) / static_cast<double>(points - 1);
     std::vector<double> all(points);
@@ -781,6 +798,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             const auto at = known[i] ? *known[i] : std::array{std::lerp((*known[from])[0], (*known[to])[0], t), std::lerp((*known[from])[1], (*known[to])[1], t)};
             cell.attenuation.push_back(at[0]), cell.sense.push_back(at[1]);
         }
+        cell.integrate();
         cells.push_back(std::move(cell));
         rows[r].cell = cells.size() - 1;
         if (r)
@@ -1451,6 +1469,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     bool clipFirst = false;
     int clipOrder = 0, clipGrid = 0, inputOrder = 0;
     bool inputClipFirst = false;  // in front of the knob that sets the level into the element
+    double gridSwing = 0;  // of a valve, volts per unit in front of it
     {
         std::vector<float> x;
         for (const double db : {-24, -12, -6, 0})
@@ -1486,7 +1505,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         const auto y = rendered(tops, x, [](const Doc& d) { return d; }), sensed = rendered(tops, x, atSense), volts = rendered(tops, x, atControl);
         if (y.empty() || sensed.empty() || volts.empty())
             return fail("the output stage did not render");
-        std::vector<Vec> fronts(tops.size()), shares(tops.size());  // what the element hands on, and its attenuation
+        std::vector<Vec> fronts(tops.size()), shares(tops.size()), axes(tops.size());  // what the element hands on, its attenuation, the control on it
         const double mix = -std::expm1(-1 / (rate * std::exp(base[gb::memory])));
         for (size_t t = 0; t < tops.size(); ++t) {
             auto lit = photocells;
@@ -1494,7 +1513,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             for (size_t i = 0; i < x.size(); ++i) {
                 slow += mix * (volts[t][i] - slow);
                 const double pin = volts[t][i] + base[gb::share] * (slow - volts[t][i]);
-                const auto [attenuation, share] = cells[0].at(lit.empty() ? pin : gb::light(lit, pin));
+                axes[t].push_back(lit.empty() ? pin : gb::light(lit, pin));
+                const auto [attenuation, share] = cells[0].at(axes[t].back());
                 fronts[t].push_back((sensed[t][i] - sensed[t][0]) / share), shares[t].push_back(attenuation);
             }
         }
@@ -1523,7 +1543,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                         const size_t begin = residual.size();
                         double cc = 1e-20, cf = 0;
                         for (size_t i = from; i < to; i += stride) {
-                            const double c = (front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i];
+                            const double in = front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t]);
+                            const double c = in / shares[t][i] * (gridSwing > 0 ? cells[0].bend(axes[t][i], gridSwing * in) : 1);
                             cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
                         }
                         for (size_t i = from, at = begin; i < to; i += stride, ++at)
@@ -1536,7 +1557,19 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 offInput(front, knee, ceilings, residual);
                 return std::inner_product(residual.begin(), residual.end(), residual.begin(), 0.);
             };
-            const double unclipped = lossAt(false, 1, {20, 20});
+            const double linear = lossAt(false, 1, {20, 20});
+            double unclipped = linear;
+            if (valve) {
+                double best = 0;
+                for (double volts = 1e-4 * swing; volts < 1e3 * swing; volts *= 1.1) {
+                    gridSwing = volts;
+                    if (const double loss = lossAt(false, 1, {20, 20}); loss < unclipped)
+                        unclipped = loss, best = volts;
+                }
+                gridSwing = best;
+                log("dynamics: the valves' grids swing " + std::to_string(gridSwing) + " V per unit in front of them: " + std::to_string(10 * std::log10(linear / static_cast<double>(tops.size()))) + " -> " +
+                    std::to_string(10 * std::log10(unclipped / static_cast<double>(tops.size()))) + " dB under what Full's hand on");
+            }
             double least = .8 * unclipped;
             for (const auto& [front, knee] : unclipped < 1e-6 * static_cast<double>(tops.size()) ? std::vector<std::pair<bool, int>>{} : std::vector<std::pair<bool, int>>{{false, 1}, {false, 2}, {false, 4}, {true, 1}, {true, 2}, {true, 4}}) {
                 double top = 0;
@@ -1644,7 +1677,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     };
     s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
       << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputClipFirst ? "true" : "false")
-      << R"(, "dry": )" << dry << R"(, "controls": [)";
+      << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
     for (size_t q = 0; q < controls.size(); ++q)
         s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
           << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << "}";

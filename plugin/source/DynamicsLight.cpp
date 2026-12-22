@@ -138,6 +138,30 @@ std::pair<double, double> greybox::Cell::at(double control) const noexcept {
     return {std::lerp(attenuation[i], attenuation[i + 1], t), std::lerp(sense[i], sense[i + 1], t)};
 }
 
+void greybox::Cell::integrate() {
+    gain.clear(), area.assign(1, 0.);
+    for (const double a : attenuation)
+        gain.push_back(1. / a);
+    for (size_t i = 1; i < gain.size(); ++i)
+        area.push_back(area.back() + (gain[i - 1] + gain[i]) / 2);
+}
+
+double greybox::Cell::bend(double control, double swing) const noexcept {
+    const auto place = [&](double volts) {
+        const double scaled = (volts - from) / step;
+        const size_t i = std::min(static_cast<size_t>(std::max(scaled, 0.)), gain.size() - 2);
+        return std::pair{i, scaled - static_cast<double>(i)};
+    };
+    const auto upTo = [&](double volts) {
+        const auto [i, t] = place(volts);
+        const double inside = std::clamp(t, 0., 1.);
+        return area[i] + inside * (gain[i] + inside / 2 * (gain[i + 1] - gain[i])) + (t - inside) * gain[t > 1. ? i + 1 : i];
+    };
+    const auto [i, t] = place(control);
+    const double wide = std::max(std::abs(swing) / step, 1e-3);
+    return (upTo(control + wide * step) - upTo(control - wide * step)) / (2 * wide * std::lerp(gain[i], gain[i + 1], std::clamp(t, 0., 1.)));
+}
+
 bool DynamicsLight::load(const std::string& json, double) {
     wdf::json::Value root;
     std::string error;
@@ -200,8 +224,10 @@ bool DynamicsLight::load(const std::string& json, double) {
                 cell.sense.push_back(number(v, 1.));
             if (cell.attenuation.size() < 2 || cell.sense.size() != cell.attenuation.size())
                 return false;
+            cell.integrate();
             next.cells_.push_back(std::move(cell));
         }
+        next.valve_ = number(whole["valve"], 0.);
         next.cellSwitch_ = next.cells_.size() > 1 ? static_cast<int>(std::ranges::find(next.controls, whole["cell_switch"].asString(""), &Control::name) - next.controls.begin()) : -1;
         if (next.cells_.empty() || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
                                                               next.controls[static_cast<size_t>(next.cellSwitch_)].throws != static_cast<int>(next.cells_.size()))))
@@ -356,7 +382,7 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_), dryGain_ += glide * (dryTarget_ - dryGain_);
         const auto [attenuation, senseShare] = cell.at(control_);
         const double heard = pre_.process(samples[n]), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-        const double out = in / attenuation;
+        const double out = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
         control_ = detector_(out * senseShare);
         if (twoSidechains_) {
             const double other = secondDetector_(out * senseShare);
