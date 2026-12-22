@@ -36,6 +36,7 @@
         "r_shunt": 1000,
         "plain": false,
         "tom": true,
+        "plus_gain": 0.05103,
         "r_ground": 0,
         "r_base": 0,
         "is": 0,

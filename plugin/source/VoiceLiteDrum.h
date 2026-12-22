@@ -127,6 +127,7 @@ public:
         const auto& p = block["params"];
         dt_ = 1. / sampleRate, perC1_ = 1. / p["c1"].asDouble(), perC2_ = 1. / p["c2"].asDouble(), gBridge_ = 1. / p["r_bridge"].asDouble();
         plain_ = p["plain"].asBool(), tom_ = p["tom"].asBool();
+        plusGain_ = p["plus_gain"].asDouble(1.);
         rShunt_ = p["r_shunt"].asDouble(), limit_ = p["limit"].asDouble(12.6);
         const auto conductance = [](double r) { return r > 0. ? 1. / r : 0.; };
         gShunt_ = conductance(rShunt_), gKick_ = conductance(p["r_kick"].asDouble()), gBack_ = conductance(p["r_back"].asDouble());
@@ -162,18 +163,18 @@ public:
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        x_ = {}, plus_ = in[0], env_ = in[1], out[0] = out[1] = 0.;
+        x_ = {}, plus_ = plusGain_ * in[0], env_ = in[1], out[0] = out[1] = 0.;
         turn(knob);
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         turn(knob);
-        const double plus = .5 * (plus_ + in[0]), env = .5 * (env_ + in[1]), kick = in[2];
+        const double input = plusGain_ * in[0], plus = .5 * (plus_ + input), env = .5 * (env_ + in[1]), kick = in[2];
         const auto a = slope(x_, plus_, env_, kick), b = slope(moved(a, .5), plus, env, kick);
-        const auto c = slope(moved(b, .5), plus, env, kick), d = slope(moved(c, 1.), in[0], in[1], kick);
+        const auto c = slope(moved(b, .5), plus, env, kick), d = slope(moved(c, 1.), input, in[1], kick);
         for (size_t i = 0; i < x_.size(); ++i)
             x_[i] += dt_ / 6. * (a[i] + 2. * (b[i] + c[i]) + d[i]);
-        plus_ = in[0], env_ = in[1];
+        plus_ = input, env_ = in[1];
         out[0] = std::clamp(plus_ - x_[0] - x_[1], -limit_, limit_);
         out[1] = out[0] + x_[1];
     }
@@ -220,7 +221,7 @@ private:
     double dt_ = 0., perC1_ = 0., perC2_ = 0., gBridge_ = 0., gShunt_ = 0., parallel_ = 0., drive_ = 0., gKick_ = 0., gBack_ = 0., gIn_ = 0., gFeedback_ = 0.;
     bool plain_ = false, tom_ = false;
     double rShunt_ = 0., diodeIs_ = 0., diodeNvt_ = 0.;
-    double gDecay_ = 0., backOhms_ = 0., perCFeedback_ = 0., limit_ = 0., plus_ = 0., env_ = 0.;
+    double gDecay_ = 0., backOhms_ = 0., perCFeedback_ = 0., limit_ = 0., plusGain_ = 1., plus_ = 0., env_ = 0.;
 };
 
 class ToneLevel final : public Module {
