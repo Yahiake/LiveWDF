@@ -122,6 +122,13 @@ bool isDynamicsCategory(const std::string& category) {
     return name.contains("dynamics") || name.contains("compress") || name.contains("suppress");
 }
 
+// Guitar pedals in the same categories take the -20 dBu instrument reference, .87 V, and a circuit stating none takes 1 V.
+bool isLineLevel(const wdf::LiveWDFDocument& doc) {
+    static constexpr std::string_view studio[] = {"Dynamics", "EQ", "Studio EQ", "Enhancement", "Preamp"};
+    const double volts = doc.inputVoltsPerFullScale();
+    return std::ranges::find(studio, doc.category) != std::end(studio) && (volts < .87 || volts > 1.);
+}
+
 // -60 dBFS, far below a compressor's threshold.
 constexpr double kStaticGainTestLevel = 1e-3;
 // -18 dBFS: a gate's reference is its open gain, above its threshold.
@@ -1065,7 +1072,11 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     outputEffects_.takePending();
     // Only the first playing circuit takes the input from outside and only the last one sends to outside; between
     // them every circuit hands its output volts straight to the next. The loop plays inside the amp, so neither end.
+    // Line-level devices from the input on meet at their own references, so each reads as it does alone; from the first
+    // pedal or guitar amp on, volts pass.
     int first = -1, last = -1;
+    bool lineRun = true;
+    LiveWDFPluginProcessor* line = nullptr;
     trimBeforeAmp_ = false;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
@@ -1073,7 +1084,20 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             continue;
         trimBeforeAmp_ |= i < ampAt_;
         // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
-        if (unit < chain::cabUnit && !(i > ampAt_ && i < loopEndAt_) && slot(unit).dsp_.load(std::memory_order_relaxed) == Dsp::none) {
+        if (unit >= chain::cabUnit)
+            continue;
+        auto& circuit = slot(unit);
+        if (circuit.dsp_.load(std::memory_order_relaxed) != Dsp::none) {
+            lineRun = lineRun && unit != chain::ampSlot;
+            continue;
+        }
+        lineRun = lineRun && circuit.lineLevel_.load(std::memory_order_relaxed);
+        circuit.lineIn_ = lineRun && line;
+        circuit.lineOut_ = circuit.lineIn_ && i > ampAt_ && unitPlaying(chain::ampSlot);
+        if (circuit.lineIn_)
+            line->lineOut_ = true;
+        line = &circuit;
+        if (lineRun || !(i > ampAt_ && i < loopEndAt_)) {
             first = first < 0 ? i : first;
             last = i;
         }
@@ -1086,7 +1110,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
             // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and hands back the
             // same scale, so a unity pedal changes nothing.
-            unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
+            unit.afterAmp_ = i != chain::ampSlot && !unit.lineIn_ && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
             unit.afterAmpVolts_ = pedalVoltsPerFullScale;
         }
     // A capture hears the volts the circuit in front of it sends, or the input's when none plays in front.
@@ -2205,7 +2229,7 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->handoverCopy_ = true;
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
-    copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
+    copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->lineIn_ = lineIn_, copy->lineOut_ = lineOut_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
     // The slot's timer ticks its copy, so both follow the same ticks wherever the timers run.
     copy->stopTimer();
@@ -2848,6 +2872,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         previewPadGain_.setCurrentAndTargetValue(compiledPreviewRequested() && pad->getValue() > 0.5f
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
+        lineLevel_.store(isLineLevel(playbackDoc), std::memory_order_relaxed);
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
         const auto title = juce::String(playbackDoc.name).toLowerCase();
         gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
@@ -3086,6 +3111,31 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
+/// Where the document has a knob, as its 0..1 position.
+static double drawnKnob(const wdf::LiveWDFDocument& doc, const wdf::LiveControlGroup& group) {
+    double pos = 0.5;
+    for (const auto& member : group.members) {
+        const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
+                                       [&](const wdf::SchematicComponent& c) {
+                                           return c.id == member.id;
+                                       });
+        if (comp == doc.components.end())
+            continue;
+
+        const auto it = comp->values.find("pos");
+        if (it != comp->values.end()) {
+            pos = std::clamp(it->second, 0.0, 1.0);
+            // A stepped pot's knob sits on the detent nearest the drawn wiper.
+            if (const auto stops = wdf::potStops(*comp); stops.size() > 1) {
+                const auto nearest = std::ranges::min_element(stops, {}, [&](double stop) { return std::abs(stop - pos); });
+                pos = static_cast<double>(nearest - stops.begin()) / static_cast<double>(stops.size() - 1);
+            }
+            break;
+        }
+    }
+    return pos;
+}
+
 void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept) {
     const int potLimit = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
     for (int i = 0; i < potLimit; ++i) {
@@ -3093,27 +3143,7 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
             knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(knob->second);
             continue;
         }
-        double pos = 0.5;
-        for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
-            const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
-                                           [&](const wdf::SchematicComponent& c) {
-                                               return c.id == member.id;
-                                           });
-            if (comp == doc.components.end())
-                continue;
-
-            const auto it = comp->values.find("pos");
-            if (it != comp->values.end()) {
-                pos = std::clamp(it->second, 0.0, 1.0);
-                // A stepped pot's knob sits on the detent nearest the drawn wiper.
-                if (const auto stops = wdf::potStops(*comp); stops.size() > 1) {
-                    const auto nearest = std::ranges::min_element(stops, {}, [&](double stop) { return std::abs(stop - pos); });
-                    pos = static_cast<double>(nearest - stops.begin()) / static_cast<double>(stops.size() - 1);
-                }
-                break;
-            }
-        }
-
+        const double pos = drawnKnob(doc, potGroupsInCircuit_[static_cast<size_t>(i)]);
         if (auto* param = knobParameters().getParameter(potParameterId(i)))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
@@ -4060,6 +4090,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         state.removeProperty("cabinet_follow_suggested", nullptr);
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
+        laterKnobsSaved_ = legacy("pot_16") != nullptr;
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
@@ -4122,10 +4153,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                         }
                 }
                 // Sessions from before the 24 knobs hold the later ones on their sheet alone.
-                for (const auto groups = wdf::potControlGroups(doc); const auto& part : doc.components)
-                    for (int i = potsBeforeTwentyFour; !host_ && i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-                        if (part.id == groups[static_cast<size_t>(i)].members.front().id && legacy(potParameterId(i).toRawUTF8()) == nullptr)
-                            knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(part.values.contains("pos") ? part.values.at("pos") : .5));
+                if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
+                    for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                        knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);

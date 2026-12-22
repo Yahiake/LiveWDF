@@ -37,14 +37,14 @@ inline double gain(double v) noexcept { return std::abs(v) < 1e-6 ? 1. : std::ta
 /// The cutoff law both filters share: knob volts plus cv through the fitted expo law, prewarped.
 struct CutoffLaw {
     std::vector<double> knobKnots, kv, voltKnots, law;
-    double fs = 48000.;
+    double fs = 48000., hz = 0.; // hz: the cutoff at cv 0, one octave per unit of cv, in place of the tables
     bool load(const wdf::json::Value& p, double sampleRate) {
         fs = sampleRate;
-        return read(p["cutKnots"], knobKnots, 11) && read(p["kv"], kv, 11) && read(p["lawKnots"], voltKnots, 13) &&
-               read(p["law"], law, 13);
+        return read(p["hz"], hz) || (read(p["cutKnots"], knobKnots, 11) && read(p["kv"], kv, 11) && read(p["lawKnots"], voltKnots, 13) &&
+               read(p["law"], law, 13));
     }
     double g(double cv, double cutoff) const noexcept {
-        const double fc = std::clamp(std::exp2(table(voltKnots, law, table(knobKnots, kv, cutoff) + cv)), 1., 0.45 * fs);
+        const double fc = std::clamp(hz > 0. ? hz * std::exp2(cv) : std::exp2(table(voltKnots, law, table(knobKnots, kv, cutoff) + cv)), 1., 0.45 * fs);
         return std::tan(std::numbers::pi * fc / fs);
     }
 };
@@ -56,15 +56,19 @@ struct Tpt4 {
     int passes = 1; // > 1: solve again with the gains at this sample's estimate
     double c1 = 1., vs = 1., gh = 0.;
     double s[4]{}, d[5]{}, sh = 0.;
+    double kVs = 0., kLimit = 0., last = 0.; // a resonance OTA's tanh over y_4 and its output's clip; 0: a linear feedback
+    double leak = 0., rail = 1e9; // an OTA's output resistance across each stage's capacitor, half a sample over its time constant; the stages' swing
 
-    double step(double x, double g, double k) noexcept {
-        double dn[5] = {d[0], d[1], d[2], d[3], d[4]}, y[4];
+    double step(double x, double g, double resonance) noexcept {
+        double dn[5] = {d[0], d[1], d[2], d[3], d[4]}, y[4]{0., 0., 0., last};
         for (int pass = 0; pass < passes; ++pass) {
+            const double held = kVs > 0. ? resonance * gain(y[3] / kVs) : resonance;
+            const double k = kVs > 0. && std::abs(held * y[3]) > kLimit ? kLimit / std::abs(y[3]) : held;
             double G[4], S[4];
             for (int i = 0; i < 4; ++i) {
                 const double ga = g * gain(dn[i]), gb = ladder ? g * gain(dn[i + 1]) : ga * (i == 0 ? c1 : 1.);
-                G[i] = ga / (1. + gb);
-                S[i] = s[i] / (1. + gb);
+                G[i] = ga / (1. + gb + leak);
+                S[i] = s[i] / (1. + gb + leak);
             }
             const double A = G[0] * G[1] * G[2] * G[3];
             const double B = ((S[0] * G[1] + S[1]) * G[2] + S[2]) * G[3] + S[3];
@@ -83,8 +87,9 @@ struct Tpt4 {
                 dn[0] = u / vs;
         }
         for (int i = 0; i < 4; ++i)
-            s[i] = 2. * y[i] - s[i];
+            s[i] = 2. * std::clamp(y[i], -rail, rail) - s[i];
         std::copy(dn, dn + 5, d);
+        last = y[3];
         sh = 2. * (gh * y[3] + sh) / (1. + gh) - sh;
         return y[3];
     }
@@ -100,14 +105,17 @@ public:
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
+        kVs_ = p["k_vs"].asDouble(), kLimit_ = p["k_limit"].asDouble(), rail_ = p["rail"].asDouble(1e9);
+        if (const double tau = p["leak_s"].asDouble(); tau > 0.)
+            leak_ = .5 / (tau * sampleRate);
         return law_.load(p, sampleRate) && filters::read(p["resKnots"], resKnots_, 11) && filters::read(p["k"], k_, 11) &&
                filters::read(p["vs"], vs_) && filters::read(p["gin"], gin_) && filters::read(p["c1"], c1_) &&
-               filters::read(p["gout"], gout_) ;
+               filters::read(p["gout"], gout_);
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
         const double k = table(resKnots_, k_, knob[1]), x = gin_ * in[0], y4 = x / (c1_ + k);
-        loop_ = {false, 1, c1_, vs_, 0., {(x - k * y4) / c1_, y4, y4, y4}, {}, 0.};
+        loop_ = {false, kVs_ > 0. ? 2 : 1, c1_, vs_, 0., {(x - k * y4) / c1_, y4, y4, y4}, {}, 0., kVs_, kLimit_, y4, leak_, rail_};
         out[0] = gout_ * y4;
     }
 
@@ -118,7 +126,7 @@ public:
 private:
     filters::CutoffLaw law_;
     std::vector<double> resKnots_, k_;
-    double vs_ = 1., gin_ = 1., c1_ = 1., gout_ = 1.;
+    double vs_ = 1., gin_ = 1., c1_ = 1., gout_ = 1., kVs_ = 0., kLimit_ = 0., leak_ = 0., rail_ = 1e9;
     filters::Tpt4 loop_;
 };
 

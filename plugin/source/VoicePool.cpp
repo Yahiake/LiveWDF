@@ -303,6 +303,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             const float* from = column >= 0 ? voice.cv.ports()[static_cast<size_t>(column)].buffer.data()
                                              : sharedIn_[static_cast<size_t>(-1 - column)].data();
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
+            if (column < 0) // its Lite reads the shared nets where it reads its other ports
+                std::copy_n(from, n, std::ranges::find(voice.cv.ports(), voice.feeds[j].first, &wdf::MidiCv::Port::source)->buffer.begin());
         }
         takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);
@@ -312,12 +314,11 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             lanes[static_cast<size_t>(engines++) % lanes.size()]->share.push_back(&voice);
         ++sounding_;
     }
-    // The engines split one block's work cap, so a chord bounds the block as one voice does.
-    int engine = 0;
+    // The cap counts work per device, so each engine gets it whole; split, ten struck drums could not solve one sample each.
     for (auto* lane : lanes)
         for (auto* voice : lane->share) {
             voice->samples = samples, voice->maxIter = maxIter, voice->tol = tol, voice->cutoff = cutoff, voice->mode = mode;
-            voice->capSteps = capSteps < 0 ? -1 : capSteps / engines + (engine++ < capSteps % engines);
+            voice->capSteps = capSteps;
         }
     auto& posted = posted_;
     for (size_t w = 0; w < workers_.size(); ++w)
