@@ -76,11 +76,12 @@ struct Row {
     std::vector<float> seen, gain;
 };
 
-// the law through a knob's measured offsets: its end resistance and load on log grids, the scale by least squares
-gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset, double atDefault, double* miss = nullptr) {
+// the law through a knob's measured offsets: its end resistance and load on log grids, the scale by least squares; a ratio's is a divider's,
+// scale 1, in a loop
+gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset, double atDefault, double* miss = nullptr, bool ratio = false) {
     gb::KnobLaw best;
     double least = INFINITY;
-    for (double load = 0; load < (fractionOffset.size() > 2 ? 20. : .01); load = load * 1.3 + .02)
+    for (double load = 0; ratio ? load > -1e3 : load < (fractionOffset.size() > 2 ? 20. : .01); load = load * 1.3 + (ratio ? -.02 : .02))
         for (double end = 1e-5; end < 30; end *= 1.1)
             for (const double at : {end, -1 - end}) {
                 double xy = 0, xx = 1e-12, sum = 0;
@@ -89,10 +90,11 @@ gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset
                     const double x = gb::KnobLaw{1, at, load}.at(f, atDefault);
                     xy += weight(offset) * x * offset, xx += weight(offset) * x * x;
                 }
+                const double scale = ratio ? 1 : xy / xx;
                 for (const auto& [f, offset] : fractionOffset)
-                    sum += weight(offset) * std::pow(gb::KnobLaw{xy / xx, at, load}.at(f, atDefault) - offset, 2);
+                    sum += weight(offset) * std::pow(gb::KnobLaw{scale, at, load}.at(f, atDefault) - offset, 2);
                 if (sum < least)
-                    least = sum, best = {xy / xx, at, load};
+                    least = sum, best = {scale, at, load};
             }
     if (miss)
         *miss = std::sqrt(least / static_cast<double>(std::max<size_t>(fractionOffset.size(), 1)));
@@ -393,13 +395,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         auto louder = soft;
         for (const float v : soft)
             louder.push_back(10 * v);
-        std::vector<Pin> follows, candidates;
+        std::vector<Pin> follows, nets;
         for (const auto& net : order)
             if (const auto pin = pinOn(net, false); !pin.first.empty())
-                candidates.push_back(pin);
+                nets.push_back(pin);
         const auto batch = static_cast<size_t>(std::max(threads, 1));
-        for (size_t from = 0; from < candidates.size() && follows.size() < (controls.size() > knobs ? 6 : 1); from += batch) {
-            const std::span some(candidates.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, candidates.size() - from));
+        for (size_t from = 0; from < nets.size() && follows.size() < (controls.size() > knobs ? 6 : 1); from += batch) {
+            const std::span some(nets.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, nets.size() - from));
             std::vector<Doc> cuts;
             for (const auto& pin : some)
                 cuts.push_back(probeAt(openCut(doc), pin));
@@ -961,7 +963,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 std::vector<std::pair<double, double>> offset;
                 for (const size_t e : {size_t{0}, size_t{1}})
                     offset.emplace_back(c.fraction(rows[at + e].position[q]), now[e][p] - base[p]);
-                curves.push_back({p, q, {}, knobLaw(offset, c.fraction(c.defaultPosition))});
+                curves.push_back({p, q, {}, knobLaw(offset, c.fraction(c.defaultPosition), nullptr, p == gb::slope)});
                 for (const size_t e : {size_t{0}, size_t{1}})
                     offsets[at + e][p] = curves.back().law.at(offset[e].first, c.fraction(c.defaultPosition));
             }
@@ -987,18 +989,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<std::vector<double>> throwOffsets(gb::count);
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
         std::vector<gb::Values> starts;
-        for (double gain = -18; gain <= 18; gain += 6)
-            for (const double drop : {-1., 0., 1.})
-                for (const double release : {-2., 0., 1.}) {
-                    starts.push_back(base);
-                    starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += drop, starts.back()[gb::release] += release;
-                }
-        auto p = fitted(bestOf(starts, r, 1)[0], timing, {r}, false, 12);
-        p = fitted(p, timing, {r}, true, 15);
-        if (rms(p, rows[r]) > 1.5 * rms(base, rows[0]) + .1) {  // an extreme throw moves the rectifier's knee and the second capacitor too
-            const auto wide = fitted(p, extended, {r}, true, 20);
-            p = rms(wide, rows[r]) < .8 * rms(p, rows[r]) ? wide : p;
+        for (const double gain : {-6., 0., 6.})
+            for (const double second : {-1., -.3, 0., .3, 1.})
+                for (const double release : {-3., -1.5, 0., 1.})
+                    for (const double cut : {0., 3.}) {  // a sidechain's high-pass throw
+                        starts.push_back(base);
+                        starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += second, starts.back()[gb::release] += release, starts.back()[gb::lowCutHz] += cut;
+                    }
+        starts = bestOf(starts, r, 2);
+        for (auto& p : starts) {
+            p = fitted(fitted(p, timing, {r}, false, 8), timing, {r}, true, 10);
+            if (rms(p, rows[r]) > 1.2 * rms(base, rows[0]) + .05)  // a throw may move the filter, the rectifier's knee and the second capacitor too
+                p = fitted(p, extended, {r}, true, 20);
         }
+        const auto p = rms(starts[0], rows[r]) < rms(starts[1], rows[r]) ? starts[0] : starts[1];
         for (const auto f : extended)
             offsets[r][f] = p[f] - base[f];
     }

@@ -28,12 +28,12 @@ using Values = std::array<double, count>;
 
 /// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
 /// takes, all over the same at the default; a divider and a capacitor's charging resistor both follow it. An `end` under -1 is a
-/// pot wired the other way.
+/// pot wired the other way, a negative `load` a divider that sets the gain inside a control loop, which saturates as it opens.
 struct KnobLaw {
     double scale = 0., end = 1., load = 0.;
     double at(double fraction, double atDefault) const noexcept {
-        const double loaded = (1. + load * atDefault * (1. - atDefault)) / (1. + load * fraction * (1. - fraction));
-        return scale * std::log(std::max((fraction + end) / (atDefault + end) * loaded, 1e-9));
+        const auto taken = [this](double f) { return load < 0. ? 1. - load * f : 1. + load * f * (1. - f); };
+        return scale * std::log(std::max((fraction + end) / (atDefault + end) * (taken(atDefault) / taken(fraction)), 1e-9));
     }
 };
 
