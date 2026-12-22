@@ -543,12 +543,15 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     if (pad->getValue() != 0.f) return false;
-    // A Preview export takes the pad on a Lite that holds no engine too.
+    // A Lite that holds no engine takes the pad too.
+    processor.setNonRealtime(false);
     set("lite_eqs", 2);
-    processor.processBlock(block, midi);
+    for (int i = 0; i < 1000 && processor.leftEngine_; ++i)
+        livewdf::LikeApp::tick(processor), processor.processBlock(block, midi);
     set("preview_pad", 1);
-    processor.processBlock(block, midi);
-    return processor.litePlaying();
+    for (int i = 0; i < 20; ++i)
+        processor.processBlock(block, midi);
+    return processor.litePlaying() && !processor.leftEngine_;
 }
 
 bool checkExternalImpedanceDefaults() {
