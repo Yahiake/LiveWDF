@@ -71,10 +71,22 @@ bool drumRings(const char* path) {
     return peaks[1] > 1.5 * peaks[0];
 }
 
+bool squareEdgesKeepTheirShare() {
+    const std::string profile = R"({"kind":"voice","fingerprint":"","tables":{},"out":"metal.out",
+      "modules":[{"id":"metal","type":"square-bank","params":{"periods_s":[0.3],"weights":[1],"high":1,"low":-1},"knobs":{}}],"wires":[]})";
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(profile, 8.))
+        return false;
+    const float* midi[7]{};
+    std::array<double, 3> out{};
+    voice.process(midi, out.data(), static_cast<int>(out.size()));
+    return std::abs(out[0] - 1.) < 1e-12 && std::abs(out[1] + .6) < 1e-12 && std::abs(out[2] + .2) < 1e-12;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !squareEdgesKeepTheirShare())
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

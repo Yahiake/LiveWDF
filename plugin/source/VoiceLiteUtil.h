@@ -124,14 +124,28 @@ public:
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
-        rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]);
+        rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]), gains = detail::vec(p["gains"]);
+        plain = p["plain"].asBool(false);
+        if (plain) {
+            levelOhms = p["level"]["ohms"].asDouble();
+            levelMid = p["level"]["mid"].asDouble();
+            levelTaper = wdf::potTaperNamed(p["level"]["taper"].asString());
+        }
         rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
-        return rs.size() == 4 && rm.size() == 4 && rload > 0;
+        return rs.size() == 4 && rload > 0 && (plain ? gains.size() == 4 : rm.size() == 4);
     }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         double num = 0., den = 1. / rload;
+        if (plain) {
+            for (int i = 0; i < 4; ++i)
+                num += gains[static_cast<size_t>(i)] * in[i] / rs[static_cast<size_t>(i)];
+            const double level = levelOhms > 0. ? wdf::Pot::resistances(levelOhms, knob[0], levelTaper, levelMid).second : 0.;
+            const double feedback = level > 0. ? 1. / (1. / rload + 1. / level) : rload;
+            out[0] = feedback * num;
+            return;
+        }
         for (int i = 0; i < 4; ++i) {
             const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
             const double ra = rs[i] + kPot * (1 - p), rb = kPot * p;
@@ -144,7 +158,10 @@ public:
     }
 
 private:
-    std::vector<double> rs, rm;
+    std::vector<double> rs, rm, gains;
+    bool plain = false;
+    wdf::PotTaper levelTaper = wdf::PotTaper::Linear;
+    double levelOhms = 0., levelMid = 0.;
     double rload = 1., vk = 0., a = 2.;
 };
 
