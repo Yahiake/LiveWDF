@@ -881,9 +881,6 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
     std::array<float, 2> handedOver{};
     for (int c = 0; jump && c < lanes; ++c)
         handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
-    if (std::exchange(coverMoved_, false))
-        for (int c = 0; c < lanes; ++c)
-            standInOffset_[c] += fallbackPhase_ * (lastLite_[c] - lites[c][0]);
     const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
     for (int i = 0; i < numSamples; ++i) {
         if (jump && i == firstFlag)
@@ -920,12 +917,38 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
 }
 
-// On Full a new throw's Lite takes over at once; heard, it eases in from the outgoing one. The thread that plays the cover calls it.
+// On Full a new throw's Lite takes over at once while unheard, and fades in when it covers a late circuit. The thread that plays the cover calls it.
 void LiveWDFPluginProcessor::takeThrowCover() noexcept {
     if (int ready = 1; throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
         preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_), preampAdapt_.swap(throwAdapt_);
-        coverMoved_ = fallbackPhase_ > 0.f;
-        throwState_.store(0, std::memory_order_release);
+        if (fallbackPhase_ > 0.f)
+            throwFade_ = static_cast<int>(kThrowFade * sampleRate_);
+        else
+            throwState_.store(0, std::memory_order_release);
+    }
+}
+
+// A new throw's Lite fades in over the outgoing one, both played from the same input by `play(buffer, outgoing)`.
+template <typename Play>
+void LiveWDFPluginProcessor::playThrowFade(juce::AudioBuffer<float>& part, Play&& play) noexcept {
+    for (int at = 0, count; at < part.getNumSamples(); at += count) {
+        count = throwFade_ > 0 ? std::min(part.getNumSamples() - at, static_cast<int>(throwOld_[0].size())) : part.getNumSamples() - at;
+        juce::AudioBuffer<float> now(part.getArrayOfWritePointers(), part.getNumChannels(), at, count);
+        float* lanes[] = {throwOld_[0].data(), throwOld_[1].data()};
+        juce::AudioBuffer<float> old(lanes, std::min(now.getNumChannels(), 2), throwFade_ > 0 ? count : 0);
+        for (int ch = 0; ch < old.getNumChannels(); ++ch)
+            old.copyFrom(ch, 0, now, ch, 0, old.getNumSamples());
+        play(now, false);
+        if (old.getNumSamples() == 0)
+            continue;
+        play(old, true);
+        const float fade = static_cast<float>(kThrowFade * sampleRate_);
+        for (int ch = 0; ch < old.getNumChannels(); ++ch)
+            for (int i = 0; i < count; ++i)
+                now.getWritePointer(ch)[i] = old.getSample(ch, i)
+                    + (now.getSample(ch, i) - old.getSample(ch, i)) * (1.f - static_cast<float>(std::max(throwFade_ - i, 0)) / fade);
+        if ((throwFade_ -= count) <= 0)
+            throwState_.store(0, std::memory_order_release);
     }
 }
 
@@ -943,7 +966,9 @@ void LiveWDFPluginProcessor::playStandIn(juce::AudioBuffer<float>& heard, float*
         preampAdapt_->restore();
     juce::AudioBuffer<float> lane(&lite, 1, numSamples);
     lane.applyGain(standInScales_[0].load(std::memory_order_relaxed));
-    playLayers(*preampAdapt_, *preampRight_, preampKnobs_, lane, false);
+    playThrowFade(lane, [&](auto& now, bool old) {
+        playLayers(old ? *throwAdapt_ : *preampAdapt_, old ? *throwRight_ : *preampRight_, old ? throwKnobs_ : preampKnobs_, now, false);
+    });
     const float outScale = standInScales_[1].load(std::memory_order_relaxed);
     lane.applyGain(outScale);
     preampAdapt_->learn(heard.getReadPointer(0), numSamples, alone, 1.f / outScale);
@@ -1890,27 +1915,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_);
             throwFade_ = static_cast<int>(kThrowFade * sampleRate_);
         }
-        // A new throw's Lite fades in over the outgoing one, both played from the same input.
         playInTime([&](auto& part) {
-            for (int at = 0, count; at < part.getNumSamples(); at += count) {
-                count = throwFade_ > 0 ? std::min(part.getNumSamples() - at, static_cast<int>(throwOld_[0].size())) : part.getNumSamples() - at;
-                juce::AudioBuffer<float> now(part.getArrayOfWritePointers(), part.getNumChannels(), at, count);
-                float* lanes[] = {throwOld_[0].data(), throwOld_[1].data()};
-                juce::AudioBuffer<float> old(lanes, std::min(now.getNumChannels(), 2), throwFade_ > 0 ? count : 0);
-                for (int ch = 0; ch < old.getNumChannels(); ++ch)
-                    old.copyFrom(ch, 0, now, ch, 0, old.getNumSamples());
-                playPreampLite(now, wantStereo, *preampLeft_, *preampRight_, preampKnobs_);
-                if (old.getNumSamples() == 0)
-                    continue;
-                playPreampLite(old, wantStereo, *throwLeft_, *throwRight_, throwKnobs_);
-                const float fade = static_cast<float>(kThrowFade * sampleRate_);
-                for (int ch = 0; ch < old.getNumChannels(); ++ch)
-                    for (int i = 0; i < count; ++i)
-                        now.getWritePointer(ch)[i] = old.getSample(ch, i)
-                            + (now.getSample(ch, i) - old.getSample(ch, i)) * (1.f - static_cast<float>(std::max(throwFade_ - i, 0)) / fade);
-                if ((throwFade_ -= count) <= 0)
-                    throwState_.store(0, std::memory_order_release);
-            }
+            playThrowFade(part, [&](auto& now, bool old) {
+                playPreampLite(now, wantStereo, old ? *throwLeft_ : *preampLeft_, old ? *throwRight_ : *preampRight_, old ? throwKnobs_ : preampKnobs_);
+            });
         });
     } else if (fallback && preampStandIn_ && !standInFlags_) {
         // Its copy learns from the exact output while that plays alone, as the power section's does; a preamp tremolo
@@ -1922,7 +1930,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             preampAdapt_->restore();
         float* lanes[] = {fallbackTap, rightTap};
         juce::AudioBuffer<float> lite(lanes, rightTap ? 2 : 1, numSamples);
-        playPreampLite(lite, rightTap != nullptr, *preampAdapt_, *preampRight_, preampKnobs_);
+        playThrowFade(lite, [&](auto& now, bool old) {
+            playPreampLite(now, rightTap != nullptr, old ? *throwAdapt_ : *preampAdapt_, old ? *throwRight_ : *preampRight_, old ? throwKnobs_ : preampKnobs_);
+        });
         preampAdapt_->learn(buffer.getReadPointer(0), numSamples, alone, static_cast<float>(1. / (engineOutputFullScaleVolts_ * outputScale)));
     }
     // Before a power Lite or a split amp's power section the preamp's stand-in takes over at the cut, so the loop and the

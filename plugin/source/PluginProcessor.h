@@ -827,7 +827,6 @@ private:
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
-    bool coverMoved_ = false;
     // Set while the chain's audio thread plays this unit's stand-in and blend: the unit then only solves, writes its
     // misses here and publishes its Lite's input and output scales and its output gain.
     float* standInFlags_ = nullptr;
@@ -1101,6 +1100,7 @@ private:
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
     void takeThrowCover() noexcept;
+    template <typename Play> void playThrowFade(juce::AudioBuffer<float>& part, Play&& play) noexcept;
     void playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
     void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
