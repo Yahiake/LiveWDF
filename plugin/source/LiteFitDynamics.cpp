@@ -434,8 +434,10 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             std::vector<RenderJob> jobs;
             for (size_t i = 0; i < some.size(); ++i)
                 jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
-            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
-                continue;
+            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))  // one of them hangs loose without the sidechain
+                for (size_t i = 0; i < jobs.size() && !cancel; ++i)
+                    if (!renderJobs({jobs[i]}, {}, static_cast<int>(louder.size()), 1, callTimers, cancel))
+                        std::ranges::fill(heard[i], 0.f);
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
@@ -817,7 +819,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             if (seen)
                 seen->push_back(20 * (lit.empty() ? volts / span : lit[0].part.illumination(volts)));
             if (gain)
-                gain->push_back(-20 * std::log10(cell.at(at).first));
+                gain->push_back(10 * std::log10(std::pow(cell.at(at).first, -2) + 1e-6));  // past 60 dB a burst's first cycles are only shut out
         }
     };
     for (auto& row : rows) {
