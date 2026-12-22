@@ -7,6 +7,7 @@
 #include <cmath>
 #include <numbers>
 #include <tuple>
+#include <utility>
 
 namespace livewdf {
 namespace {
@@ -60,15 +61,17 @@ lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, doubl
             2. * (k * k - 1.) * norm, (1. - k / q + k * k) * norm};
 }
 
-void greybox::Detector::set(const Values& p, double direction, double rate) noexcept {
+void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
     const auto keep = [&](Param hz) { return std::exp(-2. * std::numbers::pi * std::exp(p[hz]) / rate); };
-    low_ = keep(lowCutHz), block_ = keep(blockHz), high_ = 1. - keep(highCutHz);
+    low_ = keep(lowCutHz), block_ = keep(kind == Kind::band ? lowCutHz : blockHz), high_ = 1. - keep(highCutHz);
     const auto c = analog({p[shelfLow], 1., p[shelfHigh], std::exp(p[shelfHz]), std::exp(p[shelfQ])}, rate);
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
-    clip_.set(std::exp(p[ceiling]), p[bias]);
-    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = p[drop], softness_ = std::exp(p[softness]);
+    top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
+    clip_.set(kind == Kind::gate || kind == Kind::pump || kind == Kind::band ? 1e4 : std::exp(p[ceiling]), p[bias]);
+    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], softness_ = std::exp(p[softness]);
     attack_ = 1. / (1. + rate * std::exp(p[attack])), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
+    average_ = -std::expm1(-1. / (rate * std::exp(p[average]))), slope_ = std::exp(p[slope]), kind_ = kind;
 }
 
 double greybox::Detector::operator()(double sense) noexcept {
@@ -78,8 +81,22 @@ double greybox::Detector::operator()(double sense) noexcept {
     lag_ += high_ * (drive_ * shelf - lag_);
     const double clipped = clip_(lag_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
-    const double held = hold_ * volts_ + couple_ * (memory_ - volts_);
-    volts_ = held + attack_ * softness_ * wdf::detail::omega4((std::abs(out_) - drop_ - held) / softness_);
+    const double held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
+    if (kind_ == Kind::pump) {
+        const double before = std::exchange(coupled_, std::clamp(coupled_, out_ - drop_, out_ + drop_));
+        volts_ = held + std::min(slope_ * std::abs(coupled_ - before), attack_ * std::max(top_ - held, 0.));
+    } else {
+        double level = std::abs(out_);
+        if (kind_ != Kind::rectifier) {
+            power_ += average_ * (out_ * out_ - power_);
+            level = slope_ * .5 * std::log(power_ + 1e-20);
+            if (kind_ == Kind::band)
+                whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * std::log(whole_ + top_ * top_);
+            if (kind_ == Kind::gate)
+                level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
+        }
+        volts_ = held + attack_ * softness_ * wdf::detail::omega4((level - drop_ - held) / softness_);
+    }
     memory_ += slow_ * (volts_ - memory_);
     return rest_ + sign_ * (volts_ + share_ * (memory_ - volts_));
 }
@@ -125,12 +142,20 @@ bool DynamicsLight::load(const std::string& json, double) {
     if (whole.isObject()) {
         next.whole_ = true;
         next.direction_ = number(whole["direction"], 1.);
-        next.clipFirst_ = whole["clip_before_makeup"].asBool(false);
+        next.kind_ = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, whole["detector"].asString("rectifier")) - std::begin(greybox::kinds)), next.dry_ = number(whole["dry"], 0.);
+        next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
+        next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
                                      static_cast<float>(number(control["default"], 0.)), control["taper"].asString("Linear"),
                                      number(control["taper_mid"], 0.)});
+        if (const auto& bypass = whole["bypass"]; bypass.isObject()) {
+            next.bypass_ = next.switchKnobIndex(bypass["switch"].asString(""), bypass["throws"].asInt(0));
+            next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
+        }
+        if (next.kind_ > greybox::Kind::band)
+            return false;
         for (size_t p = 0; p < greybox::count; ++p) {
             const auto& entry = whole["parameters"][greybox::names[p]];
             next.base_[p] = number(entry["base"], 0.);
@@ -229,15 +254,19 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
 void DynamicsLight::update() noexcept {
     if (whole_) {
         using namespace greybox;
+        restGlide_ += parameters[rest];
         parameters = base_;
         for (const auto& curve : curves_) {
             const auto& control = controls[curve.control];
             parameters[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
                                                                 : curveAt(curve.values, control, control.position);
         }
-        detector_.set(parameters, direction_, rate_);
+        restGlide_ -= parameters[rest];
+        detector_.set(parameters, direction_, kind_, rate_);
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
+        dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
         outputStage_.set(parameters, clipOrder_, grid_, rate_);
+        inputClip_ = {std::exp(parameters[inputUp]), std::exp(parameters[inputDown]), inputOrder_};
         dirty_ = false;
         return;
     }
@@ -290,26 +319,60 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
     update();
 }
 
-void DynamicsLight::processWhole(float* samples, int frames) noexcept {
+bool DynamicsLight::bypassed() const noexcept {
+    return bypass_ >= 0 && std::lround(controls[static_cast<size_t>(bypass_)].position * static_cast<float>(controls[static_cast<size_t>(bypass_)].throws - 1)) == bypassThrow_;
+}
+
+void DynamicsLight::begin() noexcept {
     if (dirty_)
         update();
-    if (preGain_ <= 0.)
-        preGain_ = preTarget_, makeup_ = makeupTarget_;
-    const double glide = -std::expm1(-1. / (.01 * rate_));  // a turned level knob steps once a block, which would buzz
-    const auto& cell = cells_[cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)))];
-    for (int n = 0; n < frames; ++n) {
-        preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_);
-        const auto [attenuation, senseShare] = cell.at(control_);
-        const double out = preGain_ * pre_.process(samples[n]) / attenuation;
-        control_ = detector_(out * senseShare);
-        if (!photocells_.empty())
-            control_ = greybox::light(photocells_, control_);
-        const double driven = clipFirst_ ? makeup_ * outputStage_(out) : outputStage_(makeup_ * out);
-        samples[n] = static_cast<float>(post_.process(low_.process(driven)));
-    }
+    if (preGain_ <= 0. && !bypassed())
+        preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
+    glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
+    cell_ = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
+}
+
+float DynamicsLight::play(float x) noexcept {
+    preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
+    const auto [attenuation, senseShare] = cells_[cell_].at(control_);
+    const double heard = pre_.process(x), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
+    const double out = in / attenuation;
+    control_ = detector_(out * senseShare) + restGlide_;
+    if (!photocells_.empty())
+        control_ = greybox::light(photocells_, control_);
+    const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
+    return static_cast<float>(post_.process(low_.process(driven)));
+}
+
+void DynamicsLight::end(float* samples, int frames) noexcept {
     // A bad host sample would stay in the filters and mute the device for good.
     if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
-        reset();
+        reset(), std::fill_n(samples, frames, 0.f);
+}
+
+void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {
+    begin();
+    if (twin != nullptr)
+        twin->begin();
+    if (bypassed()) {
+        for (int n = 0; n < frames; ++n) {
+            samples[n] *= static_cast<float>(bypassGain_);
+            if (twin != nullptr)
+                twinSamples[n] *= static_cast<float>(bypassGain_);
+        }
+        return;
+    }
+    const double rest = photocells_.empty() ? parameters[greybox::rest] : 0.;
+    for (int n = 0; n < frames; ++n) {
+        samples[n] = play(samples[n]);
+        if (twin != nullptr) {
+            twinSamples[n] = twin->play(twinSamples[n]);
+            control_ = twin->control_ = std::abs(twin->control_ - rest) > std::abs(control_ - rest) ? twin->control_ : control_;
+        }
+    }
+    end(samples, frames);
+    if (twin != nullptr)
+        twin->end(twinSamples, frames);
 }
 
 // The state a biquad holds after a constant input forever.

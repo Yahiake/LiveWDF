@@ -10514,7 +10514,9 @@
    "id": "OUT",
    "type": "out",
    "properties": {},
-   "values": {},
+   "values": {
+    "fullScaleVolts": 8.7059607
+   },
    "visual": {
     "x": 38,
     "y": 388,
