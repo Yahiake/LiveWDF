@@ -66,7 +66,8 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     low_ = keep(lowCutHz), block_ = keep(blockHz), high_ = 1. - keep(highCutHz);
     const auto c = analog({p[shelfLow], 1., p[shelfHigh], std::exp(p[shelfHz]), std::exp(p[shelfQ])}, rate);
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
-    clip_.set(std::exp(p[ceiling]), p[bias]);
+    top_ = kind == Kind::gate ? std::exp(p[ceiling]) : 1e9, holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
+    clip_.set(kind == Kind::gate ? 1e4 : std::exp(p[ceiling]), p[bias]);
     drive_ = std::pow(10., p[driveDb] / 20.), drop_ = p[drop], softness_ = std::exp(p[softness]);
     load_ = kind == Kind::coupled ? std::exp(p[load]) : 0., span_ = std::exp(p[span]);
     attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
@@ -80,7 +81,7 @@ double greybox::Detector::operator()(double sense) noexcept {
     z1_ = b1_ * cut_ - a1_ * shelf + z2_, z2_ = b2_ * cut_ - a2_ * shelf;
     lag_ += high_ * (drive_ * shelf - lag_);
     const double clipped = clip_(lag_);
-    const double step = clipped - y1_, held = hold_ * volts_ + couple_ * (memory_ - volts_);
+    const double step = clipped - y1_, held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
     const auto charge = [&](double level, double into) { return attack_ * softness_ * wdf::detail::omega4((level - drop_ - into) / softness_); };
     if (kind_ == Kind::coupled) {
@@ -94,9 +95,10 @@ double greybox::Detector::operator()(double sense) noexcept {
         volts_ = held + slope_ * std::abs(coupled_ - before);
     } else {
         double level = std::abs(out_);
-        if (kind_ == Kind::logarithmic) {
+        if (kind_ != Kind::rectifier) {
             power_ += average_ * (out_ * out_ - power_);
-            level = slope_ * .5 * std::log(power_ + 1e-20);
+            level = std::min(slope_ * .5 * std::log(power_ + 1e-20), top_);
+            held_ = kind_ != Kind::gate ? 0 : level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
         volts_ = held + charge(level, held);
     }
@@ -159,7 +161,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         }
         const auto read = [&](const wdf::json::Value& from, Sidechain& side) {
             side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
-            if (side.kind > greybox::Kind::coupled)
+            if (side.kind > greybox::Kind::gate)
                 return false;
             for (size_t p = 0; p < greybox::count; ++p) {
                 const auto& entry = from["parameters"][greybox::names[p]];
