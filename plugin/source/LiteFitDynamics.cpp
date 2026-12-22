@@ -798,6 +798,14 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             const auto at = known[i] ? *known[i] : std::array{std::lerp((*known[from])[0], (*known[to])[0], t), std::lerp((*known[from])[1], (*known[to])[1], t)};
             cell.attenuation.push_back(at[0]), cell.sense.push_back(at[1]);
         }
+        const auto hold = [&](size_t i, size_t nearer) {  // past 40 dB Preview's tolerance is as loud as the tone: the share stays
+            if (cell.attenuation[i] > 100 && cell.attenuation[i] >= cell.attenuation[nearer])
+                cell.sense[i] = cell.sense[nearer];
+        };
+        for (size_t i = 1; i < points; ++i)
+            hold(i, i - 1);
+        for (size_t i = points - 1; i-- > 0;)
+            hold(i, i + 1);
         cell.integrate();
         cells.push_back(std::move(cell));
         rows[r].cell = cells.size() - 1;
