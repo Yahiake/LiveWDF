@@ -77,3 +77,12 @@ trident-series-80b-four-band-eq-s800.json
 urei-545-parametric-equalizer.json
 vox-ac15-no-3-ef86-normal-whole.json
 vox-ac30-top-boost-whole.json
+drawmer-mq-2-bypass.json
+drawmer-mq-2-order-0-crush-1.json
+drawmer-mq-2-order-1-crush-0.json
+drawmer-mq-2-order-1-crush-1.json
+musitronics-mu-tron-iii-off.json
+musitronics-mu-tron-iii-range-0-mode-0-drive-0.json
+musitronics-mu-tron-iii-range-0-mode-0-drive-1.json
+musitronics-mu-tron-iii-range-1-mode-0-drive-0.json
+musitronics-mu-tron-iii-range-1-mode-0-drive-1.json

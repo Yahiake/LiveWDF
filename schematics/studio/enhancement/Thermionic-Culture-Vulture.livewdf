@@ -6,6 +6,92 @@
       "model": {
         "file": "thermionic-culture-vulture.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-bypass.json"
+      },
+      "when": {
+        "Bypass": 1,
+        "Overdrive": -1,
+        "Pentode P1": -1,
+        "Pentode P2": -1,
+        "Low-pass": -1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-0-triode-low-pass-2.json"
+      },
+      "when": {
+        "Overdrive": 0,
+        "Low-pass": 2,
+        "Pentode P1": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-0-p1-low-pass-0.json"
+      },
+      "when": {
+        "Overdrive": 0,
+        "Low-pass": 0,
+        "Pentode P1": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-0-p1-low-pass-1.json"
+      },
+      "when": {
+        "Overdrive": 0,
+        "Low-pass": 1,
+        "Pentode P1": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-0-p1-low-pass-2.json"
+      },
+      "when": {
+        "Overdrive": 0,
+        "Low-pass": 2,
+        "Pentode P1": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-1-p1-low-pass-1.json"
+      },
+      "when": {
+        "Overdrive": 1,
+        "Low-pass": 1,
+        "Pentode P1": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture-overdrive-1-p1-low-pass-2.json"
+      },
+      "when": {
+        "Overdrive": 1,
+        "Low-pass": 2,
+        "Pentode P1": 1
+      }
     }
   ],
   "version": 3,

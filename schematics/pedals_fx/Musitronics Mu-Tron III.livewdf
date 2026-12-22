@@ -6,6 +6,67 @@
       "model": {
         "file": "musitronics-mu-tron-iii.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii-off.json"
+      },
+      "when": {
+        "Filter On": 0,
+        "Low Range": -1,
+        "Mode": -1,
+        "Down Drive": -1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii-range-0-mode-0-drive-0.json"
+      },
+      "when": {
+        "Low Range": 0,
+        "Mode": 0,
+        "Down Drive": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii-range-0-mode-0-drive-1.json"
+      },
+      "when": {
+        "Low Range": 0,
+        "Mode": 0,
+        "Down Drive": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii-range-1-mode-0-drive-0.json"
+      },
+      "when": {
+        "Low Range": 1,
+        "Mode": 0,
+        "Down Drive": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii-range-1-mode-0-drive-1.json"
+      },
+      "when": {
+        "Low Range": 1,
+        "Mode": 0,
+        "Down Drive": 1
+      }
     }
   ],
   "author": "LiveWDF",
