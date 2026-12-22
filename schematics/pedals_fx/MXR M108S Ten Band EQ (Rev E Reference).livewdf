@@ -6,6 +6,16 @@
       "model": {
         "file": "mxr-m108s-ten-band-eq-rev-e-reference.json"
       }
+    },
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "mxr-m108s-ten-band-eq-rev-e-reference-bypass.json"
+      },
+      "when": {
+        "Effect / Bypass": 1
+      }
     }
   ],
   "author": "LiveWDF",

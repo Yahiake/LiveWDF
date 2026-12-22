@@ -39,7 +39,7 @@ bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type
 // then the setting's corners and edges (LiteFit.h) on its first pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
-                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {}, bool targets = true);
+                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {});
 
 // One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id; an instrument plays midi.
 struct RenderJob {
@@ -49,6 +49,9 @@ struct RenderJob {
     float* out;
     const juce::MidiBuffer* midi = nullptr;
     int samples = 0;  // renderJobs' samples if 0
+    // further rows, and the volts of a dynamics cut's LIGHT_CONTROL rail, each held an equal share of the render: one load for them all
+    std::vector<std::vector<double>> then{};
+    std::vector<double> rail{};
 };
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);
@@ -88,8 +91,8 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
                         bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& log);
 
-// prepareLite for the bench: callTimers as above, and the fit's log
+// prepareLite for the bench: callTimers as above, the fit's log and its starts
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log);
+                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log, int starts);
 
 }

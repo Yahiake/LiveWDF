@@ -770,6 +770,15 @@ void Engine::releaseBipolarPreview() noexcept {
     p.active = false;
 }
 
+bool Engine::setLiveControls(const std::vector<std::pair<int, double>>& pots, const std::vector<std::pair<int, double>>& rheostats,
+                             const std::vector<std::pair<int, double>>& resistors) {
+    if (bipolarPreview_ && std::ranges::any_of(resistors, [&](const auto& r) { return circuit_.res[r.first].value != r.second; })) {
+        releaseBipolarPreview();
+        bipolarPreview_->transfer = -1;
+    }
+    return EngineStep::setLiveControls(pots, rheostats, resistors);
+}
+
 void Engine::resetBipolarPreviewHistory() noexcept {
     bipolarPreview_->active = false;
     bipolarPreview_->tripped = false;

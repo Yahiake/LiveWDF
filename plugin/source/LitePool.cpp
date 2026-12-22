@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "format/Document.h"
 #include "format/PartLibrary.h"
+#include "wdf/compile/DcStarts.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -134,14 +135,30 @@ struct PoolWorker {
         return false;
     }
     bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel,
-                const juce::MidiBuffer* notes = nullptr) {
+                const juce::MidiBuffer* notes = nullptr, const std::vector<std::vector<double>>& then = {}, const std::vector<double>& rail = {}) {
         auto piece = doc;  // from the loaded knobs, so a knob an earlier row set and this one leaves out (a dead one) is back at its default
         for (size_t k = 0; k < ids.size(); ++k)
             std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
         if (!processor.loadCircuitDocument(piece) || !settle(processor))
             return false;
+        processor.easeOffset_ = {};  // no ease from the worker's last piece: a piece renders the same on any worker
+        processor.heardGeneration_ = ~0ull;
+        size_t railAt = 0;
+        if (!rail.empty()) {
+            const auto sources = piece.toCircuit().src;
+            railAt = static_cast<size_t>(std::ranges::find(sources, std::string("LIGHT_CONTROL"), &wdf::Src::name) - sources.begin());
+            processor.outputOnlyPreviewAllowed_ = false;  // that Preview is a function of the input alone
+        }
+        const auto groups = then.empty() ? std::vector<wdf::LiveControlGroup>{} : wdf::potControlGroups(piece);
         for (int at = 0; at < samples && !cancel; at += block) {
             const int frames = std::min(block, samples - at);
+            if (!rail.empty())
+                processor.baseSourceValues_[railAt] = rail[static_cast<size_t>(at) * rail.size() / static_cast<size_t>(samples)];
+            if (const size_t shares = then.size() + 1, now = static_cast<size_t>(at) * shares / static_cast<size_t>(samples);
+                now > 0 && static_cast<size_t>(std::max(at - block, 0)) * shares / static_cast<size_t>(samples) != now)
+                for (size_t g = 0; g < groups.size(); ++g)
+                    if (const auto id = std::ranges::find(ids, groups[g].members.front().id); id != ids.end())
+                        processor.getAPVTS().getParameter(processor.potParameterId(static_cast<int>(g)))->setValueNotifyingHost(static_cast<float>(then[now - 1][static_cast<size_t>(id - ids.begin())]));
             wet.setSize(2, frames, false, false, true);
             for (int c = 0; c < 2; ++c)
                 wet.copyFrom(c, 0, in + at, frames);
@@ -165,7 +182,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
-        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi);
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi, jobs[i].then, jobs[i].rail);
     });
 }
 
@@ -197,7 +214,7 @@ wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string&
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
-                const std::vector<float>& take, const Setting& extra, bool targets) {
+                const std::vector<float>& take, const Setting& extra) {
     wdf::LiveWDFDocument doc = document;
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
@@ -206,7 +223,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     const size_t n = static_cast<size_t>(pieces);
     const int renders = section == Section::power ? 2 : 1;
     std::atomic<size_t> finished{0};
-    size_t jobs = static_cast<size_t>(renders) * ((targets ? n : 0) + 1 + 2 * all.size());
+    size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     // each worker takes the next piece until none is left; false if any failed or the fit was cancelled
     const auto onWorkers = [&](size_t count, const auto& job) {
@@ -371,29 +388,34 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
                 row[turned[b]] = static_cast<double>(c >> b & 1);
             add(list[c % list.size()], row);
         }
-        for (const size_t j : turned)
-            for (int w = 0; w < extra.edges; ++w) {
+        const auto ends = [&](auto at) {
+            for (const size_t j : turned)
+                for (int w = 0; w < extra.edges; ++w) {
+                    auto row = rest;
+                    row[j] = at(j, true);
+                    add(list[static_cast<size_t>(w) % list.size()], row);
+                }
+            for (int w = 0; !turned.empty() && w < extra.edges; ++w) {
                 auto row = rest;
-                row[j] = 1;
+                for (const size_t j : turned)
+                    row[j] = at(j, false);
                 add(list[static_cast<size_t>(w) % list.size()], row);
             }
-        for (int w = 0; !turned.empty() && w < extra.edges; ++w) {
-            auto row = rest;
-            for (const size_t j : turned)
-                row[j] = 1;
-            add(list[static_cast<size_t>(w) % list.size()], row);
-        }
+        };
+        ends([](size_t, bool) { return 1.; });
         for (size_t a = 0; extra.corners && a < turned.size(); ++a)
             for (size_t b = a + 1; b < turned.size(); ++b) {
                 auto row = rest;
                 row[turned[a]] = row[turned[b]] = 1;
                 add(list[listed.size() % list.size()], row);
             }
+        // last, so an older pool is a prefix; a level knob alone at rule 9's floor, at rest when all go low
+        ends([&](size_t j, bool alone) { return !all[j].level ? 0. : alone ? levelLow[0] : rest[j]; });
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
     std::vector<float> y;
-    if ((section == Section::power && !start(0.f)) || (targets && !render(positions, x, y, length)))
+    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, length))
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
@@ -442,6 +464,8 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             result.pool.positions.push_back(static_cast<float>(row[j]));
     result.pool.length = length;
     result.pool.input = std::move(x);
+    for (auto& v : y)
+        v /= static_cast<float>(doc.liteGain());
     result.pool.target = std::move(y);
     result.pool.fullScaleVolts = section == Section::device ? 0 : doc.outputFullScaleVolts();
     return true;
@@ -503,11 +527,12 @@ bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
-    return prepareLite(document, section, threads, cancel, progress, false, {});
+    return prepareLite(document, section, threads, cancel, progress, false, {}, 1);
 }
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log) {
+                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log, int starts) {
+    const wdf::engine::IsolatedDcStarts repeatable;
     const auto began = std::chrono::steady_clock::now();
     const auto report = [&](const std::string& stage, double fraction) {
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
@@ -557,7 +582,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     result.outcome = Result::Outcome::failed;
     wdf::LiveWDFDocument doc = document;
     for (auto& part : doc.components)  // the switch throws the section is fitted at
-        if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
+        if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end() && throwAt->second >= 0)
             part.properties["select"] = std::to_string(throwAt->second);
 
     if (kind->second == Kind::delay)
@@ -598,8 +623,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                           result.message, list, take, plan, kind->second != Kind::dynamics)) {
+    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics ? 24 : kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+                           result.message, list, take, plan)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
     } else if (cached) {
@@ -629,7 +654,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
             pool.priors.push_back(file.loadFileAsString().toStdString());
     rendered.pool.category = shape;
     return fit(kind->second, std::move(rendered.pool), threads, cancel,
-               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
+               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log, starts);
 }
 
 }

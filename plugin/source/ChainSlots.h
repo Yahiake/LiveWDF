@@ -65,9 +65,9 @@ inline constexpr Option compressors[] = {
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
     {"MXR Dyna Comp CA3080", 1337, 0, 1422},
     {"Fairchild-660", 2050, 0, 657},
-    {"Teletronix-LA-2A", 2272, 0, 895},
+    {"Teletronix-LA-2A", 2272, 0, 116},
     {"ADR-Compex-F760X-RS", 1246, 0, 219},
-    {"UREI-1176LN-Rev-D", 6661, 0, 535},
+    {"UREI-1176LN-Rev-D", 6661, 0, 76},
     {"Lindell-7X-500-VIN", 7950},
     {"Drawmer-OC1", 450},
     {"FMR-RNLA7239", 700}, // estimated from the Drawmer OC1 by Preview render time, not measured

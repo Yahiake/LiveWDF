@@ -6,11 +6,13 @@
 // earlier module is a one-sample feedback. Shared tables (minBLEP) sit once in the profile's `tables`. Everything is allocated in load(); step() and process() never allocate.
 
 #include "format/Json.h"
+#include "format/MidiCv.h"
 
 #include <array>
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -50,14 +52,18 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 6> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend"};
+    static constexpr std::array<const char*, 7> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
     void setKnob(const std::string& label, double position) noexcept;
     void reset() noexcept;
+    /// The volts at `out` last played, its rest level after a load or reset.
+    double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
     void process(const float* const* midi, double* out, int samples) noexcept;
+    /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
+    void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept;
     std::string fingerprint;
 
 private:
@@ -71,6 +77,7 @@ private:
     std::vector<Slot> slots_;
     std::vector<double> signals_, knobs_, inScratch_, knobScratch_;
     std::map<std::string, int> knobIndex_;
+    std::vector<float> velocity_ = std::vector<float>(wdf::MidiCv::kMaxBlock);
     std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
     std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
     int lag_ = 0, at_ = 0;

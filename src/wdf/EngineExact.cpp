@@ -1919,13 +1919,37 @@ struct ExactSection {
     std::vector<double> zAct;
 };
 
-EngineStep::ExactSectionPtr::ExactSectionPtr(const ExactSectionPtr& other)
-    : section(other.section ? new ExactSection(*other.section) : nullptr) {}
+// A vector copy drops reserved capacity; a copied engine keeps it so its caches fill without allocating while it plays.
+static ExactSection* copySection(const ExactSection* from) {
+    if (!from)
+        return nullptr;
+    auto* to = new ExactSection(*from);
+    const auto keep = [](auto& a, const auto& b) { a.reserve(b.capacity()); };
+    to->zAct.reserve(from->zAct.capacity());
+    for (size_t i = 0; i < to->modules.size(); ++i) {
+        auto& m = to->modules[i];
+        const auto& f = from->modules[i];
+        keep(m.heldStart, f.heldStart), keep(m.heldIndex, f.heldIndex), keep(m.heldWeight, f.heldWeight);
+        keep(m.pzStart, f.pzStart), keep(m.pzRow, f.pzRow), keep(m.pzVal, f.pzVal), keep(m.wins, f.wins), keep(m.bps, f.bps);
+        for (size_t k = 0; k < m.algs.size(); ++k) {
+            auto& a = m.algs[k].sp;
+            const auto& b = f.algs[k].sp;
+            keep(a.lRow, b.lRow), keep(a.uRow, b.uRow), keep(a.lVal, b.lVal), keep(a.uVal, b.uVal);
+            keep(a.lStart, b.lStart), keep(a.uStart, b.uStart), keep(a.diag, b.diag);
+            keep(m.algs[k].gdStart, f.algs[k].gdStart), keep(m.algs[k].gdCol, f.algs[k].gdCol);
+        }
+        for (size_t k = 0; k < m.dyns.size(); ++k)
+            keep(m.dyns[k].guards, f.dyns[k].guards);
+    }
+    return to;
+}
+
+EngineStep::ExactSectionPtr::ExactSectionPtr(const ExactSectionPtr& other) : section(copySection(other.section)) {}
 
 EngineStep::ExactSectionPtr& EngineStep::ExactSectionPtr::operator=(const ExactSectionPtr& other) {
     if (this != &other) {
         delete section;
-        section = other.section ? new ExactSection(*other.section) : nullptr;
+        section = copySection(other.section);
     }
     return *this;
 }

@@ -111,10 +111,13 @@ struct BjtModel {
                                        : Ise * nfVt / (Is * neVt);
         return {transport, leak};
     }
+    /// A transistor off at rest (under a nanoampere), such as a rectifier or a switch, swings from cutoff, where
+    /// the recombination term holds its gain near one, to full conduction, so no ratio taken at one point fits it.
+    bool keepsFullCard(double vbe) const noexcept { return Ise > 0.0 && Is * std::expm1(vbe / nfVt) < 1e-9; }
     /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
     BjtModel plainAt(double vbe, double vbc) const noexcept {
         const auto [transport, leak] = plainRatios(vbe, vbc);
-        if (!(transport > 0.0)) return *this;
+        if (!(transport > 0.0) || keepsFullCard(vbe)) return *this;
         BjtModel plain = *this;
         plain.Vaf = plain.Var = plain.Ise = plain.Ikf = 0.0;
         plain.Is = transport * Is;

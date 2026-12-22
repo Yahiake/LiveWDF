@@ -13,14 +13,18 @@ struct SlotCosts {
     std::array<long long, n> slotSpans{}, firstCut{}, standInBefore{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
+    // After a preamp Lite the split power section is what solves and falls back, not the amp itself.
+    static LiveWDFPluginProcessor& fallbackUnit(LiveWDFPluginProcessor& p, size_t u) {
+        return u == static_cast<size_t>(chain::ampSlot) && p.loopSplit_ && p.preampLight_ ? *p.slots_[u] : p.slot(static_cast<int>(u));
+    }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
         double own = 0;
         for (size_t u = 0; u < n; ++u) {
             if (u != static_cast<size_t>(chain::ampSlot) && !(p.slots_[u] && p.slotPlaying(static_cast<int>(u))))
                 continue;
-            auto& c = p.slot(static_cast<int>(u));
-            us[u].push_back(c.liveLoad_.load() * periodUs);
+            auto& c = fallbackUnit(p, u);
+            us[u].push_back(p.slot(static_cast<int>(u)).liveLoad_.load() * periodUs);
             int ring = 0;
             for (int w = 1; w < meter.active.load(); ++w)
                 ring = meter.thread[static_cast<size_t>(w)].budget.load() > 0.f && meter.thread[static_cast<size_t>(w)].units.load() >> u & 1 ? w : ring;
@@ -53,7 +57,7 @@ struct SlotCosts {
                 spread(us[u], chain::circuitSlots[u].title);
                 const auto ring = std::max_element(rings[u].begin(), rings[u].end()) - rings[u].begin();
                 std::printf("  on %s %ld, Lite %d/%zu blocks", ring ? "helper" : "audio cpu", ring ? ring : static_cast<long>(Calibration::audioCpu()), lite[u], us[u].size());
-                auto& c = p.slot(static_cast<int>(u));
+                auto& c = fallbackUnit(p, u);
                 const char* standIn = c.preampStandIn_ ? "preamp" : c.lfoEngine_ ? c.bbd_.loaded() ? "bbd" : "modulation" : c.powerAmpTapIndex_ >= 0 ? "power" : "none";
                 const char* why = armed[u] > 0 ? "" : c.dsp_.load() != LiveWDFPluginProcessor::Dsp::none ? " (dsp device)"
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
@@ -155,8 +159,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
     }
     // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
     for (const auto& [id, value] : options.settings) {
-        auto* parameter = id.containsChar(':') ? processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false))
-                                               : processor.getAPVTS().getParameter(id);
+        if (!id.containsChar(':')) {
+            setParameter(processor, id.toRawUTF8(), value);
+            continue;
+        }
+        auto* parameter = processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false));
         parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
     }
     for (const auto& [index, slotFile] : options.slots)
@@ -210,6 +217,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         processor.forcedFallback_ = [&](int s) {
             return options.forceFallbackEvery > 0 ? (start + s) % options.forceFallbackEvery == 0 : options.forceFallbackAt.contains(start + s);
         };
+    auto& solving = livewdf::SlotCosts::fallbackUnit(processor, livewdf::chain::ampSlot);
     for (; start <= frames - options.blockSize; start += options.blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (options.paced)
@@ -219,22 +227,22 @@ int runWav(const juce::File& file, const WavOptions& options) {
         buffer.copyFrom(1, 0, input, input.getNumChannels() - 1, start, options.blockSize);
         midi.clear();
         midi.addEvents(options.notes, start, options.blockSize, -start);
-        const auto workBefore = processor.engineWork();
+        const auto workBefore = solving.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + options.blockSize;
         missed.count(cost, budgetNs);
-        const auto work = processor.engineWork();
+        const auto work = solving.engineWork();
         const auto helper = processor.helperJobTimes();
         const bool aborted = work[0] > workBefore[0] || work[3] > workBefore[3];
         abortBlocks += aborted;
-        if (aborted && processor.lastCutoff() != std::chrono::steady_clock::time_point::max())
-            afterCutoff.push_back(std::chrono::duration<double, std::micro>(returned - processor.lastCutoff()).count());
-        const auto& split = processor.pastCutoff();
-        if (aborted && cost.wallNs > budgetNs && processor.lastCutoff() != std::chrono::steady_clock::time_point::max()) {
-            const auto cut = processor.lastCutoff();
+        if (aborted && solving.lastCutoff() != std::chrono::steady_clock::time_point::max())
+            afterCutoff.push_back(std::chrono::duration<double, std::micro>(returned - solving.lastCutoff()).count());
+        const auto& split = solving.pastCutoff();
+        if (aborted && cost.wallNs > budgetNs && solving.lastCutoff() != std::chrono::steady_clock::time_point::max()) {
+            const auto cut = solving.lastCutoff();
             const auto us = [](auto d) { return std::max(0., std::chrono::duration<double, std::micro>(d).count()); };
             lateSplit.push_back({us(returned - cut), us(split.ampDone - cut), us(returned - std::max(split.ampDone, cut)), split.solve / 1e3,
                                  split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.wake / 1e3,
@@ -252,8 +260,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "," << int(aborted) << ","
-                    << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]);
+                    << juce::String(solving.profileFallbacks()) << "," << int(aborted) << ","
+                    << juce::String(solving.standInLog()[0]) << "," << juce::String(solving.standInLog()[1]);
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series)
@@ -282,7 +290,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
 #endif
     std::printf("\n");
     missed.print(wall.size());
-    std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    std::printf("profile fallbacks: %lld\n", solving.profileFallbacks());
     std::printf("latency: %d samples\n", processor.getLatencySamples());
     long long capped = processor.cappedSamples();
     for (const auto& [index, slotFile] : options.slots) {
@@ -291,7 +299,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         capped += processor.slot(index).cappedSamples();
     }
     std::printf("work cap: %lld samples\n", capped);
-    const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
+    const auto [aborts, rejects, recoveries, helperCuts, liteChain] = solving.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
                 aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
@@ -322,7 +330,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (i == 0 || !units.isEmpty())
             std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * (i == 0 ? processor.cpuMeter().wholePeak.load() : thread.peak.load()));
     }
-    if (const auto spans = processor.profileFallbacks())
+    if (const auto spans = solving.profileFallbacks())
         std::printf("power amp profile covered %lld spans\n", spans);
     if (costs)
         costs->print(processor, budgetNs / 1e3);

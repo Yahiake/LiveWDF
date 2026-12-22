@@ -60,3 +60,27 @@ TEST_CASE("A note played over a held one slides, and a loud note is accented") {
     CHECK((s[15] == 5.f && a[15] == 5.f));
     CHECK((s[25] == 5.f && a[25] == 5.f)); // the off of the note slid from changes nothing
 }
+
+TEST_CASE("A noise source holds the share of each sample its shift register's output spent high") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent noise;
+    noise.id = "NOISE";
+    noise.type = "src";
+    noise.properties["cv"] = "noise";
+    noise.values = {{"clockHz", 96000.}};
+    doc.components = {noise};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "NOISE";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    cv.finish(256);
+    wdf::MidiCv::ShiftRegister reference;
+    for (int n = 0; n < 1 << 17; ++n)
+        reference.clock();
+    for (int s = 0; s < 256; ++s) {
+        const double first = reference.high();
+        reference.clock();
+        CHECK(cv.ports()[0].buffer[static_cast<size_t>(s)] == static_cast<float>(15. * (first + reference.high()) / 2.));
+        reference.clock();
+    }
+}

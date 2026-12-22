@@ -26,6 +26,10 @@ bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const 
 
 // fastfit.lbfgs with torch's strong-Wolfe search; at most 1.25 evaluations per iteration
 Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress);
+// Levenberg and Marquardt's least squares, the Jacobian by forward differences, every point a job on idle threads; each parameter
+// stays in [low, high]. For a model of a few parameters whose residuals are cheap to play.
+Vec leastSquares(const std::function<void(const Vec& x, Vec& residuals)>& residuals, Vec x, const Vec& low, const Vec& high, int iterations, int threads,
+                 const std::atomic<bool>& cancel, double* loss = nullptr);
 // torch's Adam with a cosine rate down to 5 %; gradientOf(step, g) evaluates that step's batch
 void adam(Vec& x, int steps, double rate, const std::function<void(int step, Vec& gradient)>& gradientOf);
 
@@ -40,6 +44,11 @@ double spectralLoss(const std::vector<float>& target, const float* x, int length
 Vec casesLoss(int threads, const std::atomic<bool>& cancel, size_t points, size_t first, size_t end, const std::function<double(size_t point, size_t i)>& job);
 // its objective: the gradient by forward differences of `step`, every point's loss from one call; a loss of 1e30 moves nothing
 Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>& points)>& losses, double step);
+
+// multi-start with validation selection (MATLAB's MultiStart): the loss has many minima and the last bits decide which one a search
+// ends in, so fits from starts apart run side by side and the lowest Result::loss stays
+Result bestStart(int starts, int threads, const std::function<void(const std::string&)>& log,
+                 const std::function<Result(std::uint32_t start, bool holdOut, int threads)>& fitFrom);
 
 // torch's randperm on its CPU generator
 std::vector<int> randperm(int n, std::uint32_t seed);

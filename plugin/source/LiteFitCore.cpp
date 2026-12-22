@@ -97,7 +97,7 @@ Step strongWolfe(const Objective& obj, const Vec& x, double t, const Vec& d, dou
         br = {0, t}; brF = {f, fNew}; brG = {g, gNew}; size = 2;
     }
     bool insufficient = false;
-    int low = brF[0] <= brF[size - 1] ? 0 : 1, high = 1 - low;
+    int low = size == 2 && brF[1] < brF[0] ? 1 : 0, high = 1 - low;  // a NaN loss stays at 0: one bracket has no second gradient
     while (!done && ls < maxLs) {
         if (std::fabs(br[1] - br[0]) * dNorm < toleranceChange)
             break;
@@ -237,6 +237,97 @@ void adam(Vec& x, int steps, double rate, const std::function<void(int, Vec&)>& 
             x[i] -= at / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
         }
     }
+}
+
+Vec leastSquares(const std::function<void(const Vec&, Vec&)>& residuals, Vec x, const Vec& low, const Vec& high, int iterations, int threads,
+                 const std::atomic<bool>& cancel, double* loss) {
+    const size_t n = x.size();
+    const auto play = [&](const std::vector<Vec>& points) {
+        std::vector<Vec> out(points.size());
+        parallel(threads, points.size(), &cancel, [&](size_t, size_t i) { return residuals(points[i], out[i]), true; });
+        return out;
+    };
+    const auto cost = [](const Vec& r) {
+        const double sum = r.empty() ? INFINITY : dot(r, r);
+        return std::isfinite(sum) ? sum : INFINITY;
+    };
+    Vec at = play({x})[0];
+    double best = cost(at), damping = 1e-3;
+    for (int it = 0; it < iterations && !cancel && std::isfinite(best); it++) {
+        std::vector<Vec> points(n, x);
+        Vec step(n);
+        for (size_t j = 0; j < n; j++) {
+            const double h = 1e-5 * std::max(1., std::fabs(x[j]));
+            points[j][j] += step[j] = x[j] + h > high[j] ? -h : h;
+        }
+        auto columns = play(points);
+        if (cancel)
+            break;
+        std::vector<Vec> normal(n, Vec(n));
+        Vec slope(n);
+        parallel(threads, n, &cancel, [&](size_t, size_t j) {
+            for (size_t i = 0; i < at.size(); i++)
+                columns[j][i] = std::isfinite(columns[j][i]) ? (columns[j][i] - at[i]) / step[j] : 0;
+            return true;
+        });
+        parallel(threads, n, &cancel, [&](size_t, size_t j) {
+            slope[j] = dot(columns[j], at);
+            for (size_t k = 0; k <= j; k++)
+                normal[j][k] = dot(columns[j], columns[k]);
+            return true;
+        });
+        // the damped steps of growing damping are played together, and the best one is taken
+        std::vector<Vec> tries;
+        for (double d = damping; d < damping * 1e6; d *= 10) {
+            Vec to = x, y = slope;
+            auto l = normal;
+            for (size_t j = 0; j < n; j++) {
+                l[j][j] += d * normal[j][j] + 1e-12;
+                for (size_t k = 0; k < j; k++) {
+                    for (size_t m = 0; m < k; m++)
+                        l[j][k] -= l[j][m] * l[k][m];
+                    l[j][k] /= l[k][k];
+                    l[j][j] -= l[j][k] * l[j][k];
+                    y[j] -= l[j][k] * y[k];
+                }
+                l[j][j] = std::sqrt(std::max(l[j][j], 1e-12));
+                y[j] /= l[j][j];
+            }
+            for (size_t j = n; j-- > 0;) {
+                for (size_t k = j + 1; k < n; k++)
+                    y[j] -= l[k][j] * y[k];
+                y[j] /= l[j][j];
+                to[j] = std::clamp(x[j] - y[j], low[j], high[j]);
+            }
+            tries.push_back(std::move(to));
+        }
+        auto played = play(tries);
+        const auto winner = static_cast<size_t>(std::ranges::min_element(played, {}, cost) - played.begin());
+        const double reached = cost(played[winner]);
+        if (!(reached < best))
+            break;
+        damping = std::max(damping * std::pow(10., static_cast<double>(winner) - 1), 1e-9);
+        const bool settled = reached > .9999 * best;
+        x = tries[winner], at = std::move(played[winner]), best = reached;
+        if (settled)
+            break;
+    }
+    if (loss)
+        *loss = best;
+    return x;
+}
+
+Result bestStart(int starts, int threads, const std::function<void(const std::string&)>& log, const std::function<Result(std::uint32_t, bool, int)>& fitFrom) {
+    std::vector<Result> fits(static_cast<size_t>(starts));
+    parallel(std::min(starts, threads), fits.size(), nullptr, [&](size_t, size_t i) {
+        fits[i] = fitFrom(static_cast<std::uint32_t>(i), starts > 1, threads / starts);
+        return true;
+    });
+    const auto loss = [](const Result& r) { return std::isfinite(r.loss) ? r.loss : INFINITY; };
+    const auto best = std::ranges::min_element(fits, {}, loss);
+    for (size_t i = 0; log && i < fits.size(); i++)
+        log("start " + std::to_string(i) + " loss " + std::to_string(loss(fits[i])) + (i == static_cast<size_t>(best - fits.begin()) ? ", kept" : ""));
+    return *best;
 }
 
 std::vector<int> randperm(int n, std::uint32_t seed) {

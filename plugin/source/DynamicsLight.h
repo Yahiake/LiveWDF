@@ -1,21 +1,149 @@
 #pragma once
 
-#include "SuperSimplePowerAmp.h"
+#include "FittedRate.h"
+#include "GainLite.h"
+#include "spice/Circuit.h"
 
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
 namespace livewdf {
 
-/// A dynamics device's fitted sidechain. Light keeps the audio path and the gain element exact and drops the
-/// heavy sidechain circuit; this drives the rail left on the gain element's control pin from the sense pin's
-/// voltage one sample earlier: high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a
-/// soft diode drop, an attack/release peak detector and a monotone piecewise-linear map to control volts.
+/// A dynamics device's whole Lite, part by part as its circuit is drawn: the sidechain's amplifier, the capacitor its rectifier
+/// charges, the gain element at the volts that reach its own control pin, and the audio path. Each part is fitted on the nets of
+/// Full that bound it (identification by parts: Eichas and Zoelzer's optocoupler, AES 2016; the gain trace instead of the
+/// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
+namespace greybox {
+enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
+             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
+inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
+                                             "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
+                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
+                                             "dry_db", "log_input_up", "log_input_down", "log_hold_s", "log_clip_up", "log_clip_down",
+                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
+using Values = std::array<double, count>;
+
+/// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
+/// takes, all over the same at the default; a divider and a capacitor's charging resistor both follow it. An `end` under -1 is a
+/// pot wired the other way, a negative `load` a divider that sets the gain inside a control loop, which saturates as it opens.
+struct KnobLaw {
+    double scale = 0., end = 1., load = 0.;
+    double at(double fraction, double atDefault) const noexcept {
+        const auto taken = [this](double f) { return load < 0. ? 1. - load * f : 1. + load * f * (1. - f); };
+        return scale * std::log(std::max((fraction + end) / (atDefault + end) * (taken(atDefault) / taken(fraction)), 1e-9));
+    }
+};
+
+/// tanh with a ceiling and a bias, unit gain at zero.
+struct Clip {
+    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
+    void set(double top, double shift) noexcept { ceiling = top, bias = shift, offset = std::tanh(shift), norm = 1. / (1. - offset * offset); }
+    double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
+};
+
+/// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
+/// 1 + (x / ceiling)^(2^order).
+struct OutputClip {
+    double up = 1e9, down = 1e9;
+    int order = 0;
+    double operator()(double x) const noexcept {
+        const double u = x / (x > 0. ? up : down);
+        if (std::abs(u) < .1 && order > 2)
+            return x;
+        double root = u * u;
+        for (int i = 1; i < order; ++i)
+            root *= root;
+        root += 1.;
+        for (int i = 0; i < order; ++i)
+            root = std::sqrt(root);
+        return x / root;
+    }
+};
+
+/// An output stage: the clip behind a coupling capacitor that a conducting grid charges on one side (`grid`: -1, 1, 0 for none), which
+/// shifts the bias under loud passages and lets it back after them, and an output capacitor that takes the mean a lopsided clip makes.
+class OutputStage {
+public:
+    void set(const Values& p, int order, int grid, double rate) noexcept;
+    void reset() noexcept { bias_ = in_ = out_ = 0.; }
+    double operator()(double x) noexcept {
+        if (clip_.order == 0)
+            return x;
+        if (grid_ == 0.) {  // only what the clip adds has a mean to take; the audio's rumble is not this stage's
+            const double added = clip_(x) - x;
+            out_ = pass_ * (out_ + added - in_), in_ = added;
+            return x + out_;
+        }
+        const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);
+        bias_ = keep_ * bias_ + (over > 0. ? grid_ * charge_ * over : 0.);
+        out_ = pass_ * (out_ + level - in_), in_ = level;
+        return out_;
+    }
+
+private:
+    OutputClip clip_;
+    double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
+};
+
+/// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
+/// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
+/// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
+/// A logarithmic one (an RMS cell, a log amplifier) has `slope` volts per neper of the level its power averages to for the rectifier.
+/// A pump (transistors behind small coupling capacitors, as in the Dyna Comp) adds `slope` volts per volt those capacitors follow the
+/// audio, which leaves them alone within `drop` either way; how full the capacitor is matters only through
+/// what charges it: no faster than `attack` towards `ceiling`.
+/// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
+/// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
+enum class Kind { rectifier, logarithmic, pump, gate, band };
+inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "gate", "band"};
+class Detector {
+public:
+    void set(const Values& p, double direction, Kind kind, double rate) noexcept;
+    double operator()(double sense) noexcept;
+
+private:
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., top_ = 0., whole_ = 0.;
+    int holdFor_ = 0, held_ = 0;
+    Kind kind_ = Kind::rectifier;
+    double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
+    double x1_ = 0., cut_ = 0., z1_ = 0., z2_ = 0., lag_ = 0., y1_ = 0., out_ = 0., volts_ = 0., memory_ = 0.;
+    Clip clip_;
+};
+
+/// A photocell lit by the control volts: its conductance follows the light with its own attack and release (Circuit.h).
+struct Photocell {
+    wdf::PhotoresistorControl part;
+    double dark = 1e-7, span = 0., attack = 1., release = 1., conductance = 1e-7;
+    void prepare(double rate) noexcept;
+};
+/// Lights every cell with the control volts and returns their summed conductance; cells of one kind share the light's power law.
+double light(std::vector<Photocell>& cells, double volts) noexcept;
+
+/// The gain element: attenuation of the output and the sense's level over the output's, evenly spaced over its control (volts, or
+/// the photocells' conductance), both 1 at rest. A shunt element's attenuation is linear between the points.
+struct Cell {
+    double from = 0., step = 1.;
+    std::vector<double> attenuation{1., 1.}, sense{1., 1.};
+    std::pair<double, double> at(double control) const noexcept;
+};
+
+/// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
+lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, double rate);
+}  // namespace greybox
+
+/// A dynamics device's Lite, one of two forms.
 ///
-/// A profile with a "whole" section replaces the audio path as well: an input stage, the gain cell as a
-/// fitted gain law of the control volts, fitted SuperSimple layers after it with the output pot's law, and a
-/// sense filter from the cell's output that feeds the sidechain, so no circuit runs at all.
+/// Sidechain: Light keeps the audio path and the gain element exact and drops the heavy sidechain
+/// circuit; this drives the rail left on the gain element's control pin from the sense pin's voltage one sample earlier:
+/// high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a soft diode drop, an attack/release peak
+/// detector and a monotone piecewise-linear map to control volts.
+///
+/// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element and its input's clip, the element at its control one
+/// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element (one in
+/// front of it is a sense share that undoes the attenuation). A mix knob adds the dry input; a bypass throw plays it alone.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -42,6 +170,27 @@ public:
     std::string controlPart, sensePart;
     int controlPin = 0, sensePin = 0;
 
+    /// The whole form's controls (a switch has throws) and its parameters at their positions.
+    struct Control {
+        std::string name;
+        int throws = 0;
+        double defaultPosition = 0.;
+        float position = 0.f;
+        std::string taper = "Linear";
+        double taperMid = 0.;
+        double fraction(double at) const noexcept { return throws > 0 ? at : wdf::taperFraction(at, wdf::potTaperNamed(taper), taperMid); }
+    };
+    /// What a control adds to a parameter.
+    struct Curve {
+        size_t parameter, control;
+        std::vector<double> values;  // none: the law
+        greybox::KnobLaw law;
+    };
+    std::vector<Control> controls;
+    greybox::Values parameters{};
+    /// A curve's value at a control's position: evenly spaced points over a knob's track fraction, one per throw for a switch.
+    static double curveAt(const std::vector<double>& values, const Control& control, double position) noexcept;
+
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
@@ -49,8 +198,8 @@ private:
         double process(double x) noexcept;
         double settle(double x) noexcept;
     };
-    /// Attack and release seconds, sidechain gain, peak gain, for a whole device the input, sense and output
-    /// gains, and the control's resting volts, sampled at evenly spaced positions of the knob that sets it.
+    /// Attack and release seconds, sidechain gain, peak gain and the control's resting volts, sampled at evenly spaced
+    /// positions of the knob that sets it.
     struct Law {
         std::string knob;
         std::array<double, tablePoints> values{};
@@ -63,22 +212,28 @@ private:
     double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
     std::vector<double> knots_, slopes_;
-    std::array<Law, 8> laws_{};
+    std::array<Law, 5> laws_{};
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     bool settled_ = false;
 
-    bool whole_ = false;
-    Biquad inputHighPass_, senseHighPass_, sensePeak_;
-    double inputHz_ = 20., inputQ_ = .707, senseHz_ = 30., senseQ_ = .707;
-    double sensePeakHz_ = 1000., sensePeakQ_ = .7, sensePeakDb_ = 0., control_ = 0., inputGain_ = 1., senseGain_ = 1.,
-           outputGain_ = 1.;
-    struct PhotoCell {
-        double dark = 1.e-7, span = 1.e-3, reference = 1., gamma = 1., attackSeconds = .01, releaseSeconds = .1;
-        double attack = 1., release = 1., conductance = 1.e-7;
-    };
-    std::vector<PhotoCell> photo_;
-    std::vector<double> cellVolts_, cellGain_;
-    SuperSimplePowerAmp layers_;
+    greybox::Values base_{};
+    std::vector<Curve> curves_;
+    std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, lowShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
+    Biquad pre_, low_, post_;
+    greybox::Detector detector_;
+    std::vector<greybox::Photocell> photocells_;
+    std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
+    int cellSwitch_ = -1;
+    greybox::OutputStage outputStage_;
+    int clipOrder_ = 0, grid_ = 0;
+    greybox::OutputClip inputClip_;
+    int inputOrder_ = 0;
+    bool inputClipFirst_ = false;
+    greybox::Kind kind_ = greybox::Kind::rectifier;
+    bool whole_ = false, clipFirst_ = false, dirty_ = true;
+    int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
+    double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
+    double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
 };
 

@@ -45,7 +45,7 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
-constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
+constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
@@ -195,6 +195,7 @@ struct Shared {
     int L, nk, nkf;
     double lg, la, fa, sa;
     double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
+    wdf::Hermite<double> cubic[maxLayers][maxTable + 1];
 };
 
 Shared derive(const Model& m, const Recipe& r) {
@@ -230,6 +231,8 @@ Shared derive(const Model& m, const Recipe& r) {
         p[9] = s.og[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
+        if (at.table >= 0)
+            lite::clipTable(m.theta.data() + at.table, m.tableN + 1, tableRange).monotone(s.cubic[l]);
     }
     return s;
 }
@@ -720,7 +723,7 @@ struct Pack {
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
-    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange); }
+    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, s.cubic[l]); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
         if (l != s.m->sagLayer)
             return lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N);
@@ -1588,7 +1591,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (at.table >= 0)
-            json += ", \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
+            json += ", \"clip_smooth\": true, \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
         if (l == sagLayer)
             json += ", \"sag_depth\": " + number(s.p[l][7]);
         if (at.kclip >= 0)
@@ -1632,24 +1635,10 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
 }
 #endif
 
-#if defined(LITEFIT_LANES)
-#define fit fitLanes
-#elif defined(LIVEWDF_LITE_LANES) && (defined(LIVEWDF_HAS_AVX2_KERNELS) || defined(__aarch64__))
-#define LITEFIT_HAS_LANES
-Result fitLanes(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
-#endif
-Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
-    directRun = true;
-#if defined(LITEFIT_HAS_LANES)
-#if defined(LIVEWDF_HAS_AVX2_KERNELS)
-    if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
-#else
-    if (directFit())
-#endif
-        return fitLanes(kind, std::move(pool), threads, cancel, progress, logLine);
-#endif
+namespace {
+// one start's fit; every start but the first leaves from parameters a few per cent off
+Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, int threads, const std::atomic<bool>& cancel,
+               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
     using Clock = std::chrono::steady_clock;
     const auto log = [&](const std::string& line) { if (logLine) logLine(line); };
     Recipe r = recipe(kind);
@@ -1671,33 +1660,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     };
     Result result;
     try {
-        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
-        // switches it holds still; amp pools come in the generator's order
         const int P = pool.pieces();
-        const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
-        std::vector<size_t> order;
-        for (size_t j = 0; j < pool.knobs.size() && kind != Kind::preamp && kind != Kind::power; j++)
-            if (pool.knobs[j].level && order.empty())
-                order.push_back(j);
-        for (size_t j = 0; j < pool.knobs.size(); j++) {
-            bool held = pool.knobs[j].isSwitch;
-            for (int i = 1; held && i < P; i++)
-                held = column(j, i) == column(j, 0);
-            if ((order.empty() || j != order[0]) && !held)
-                order.push_back(j);
-        }
-        // the player follows maxKnobs knobs: past that the weakest play at their default
-        while (order.size() > static_cast<size_t>(maxKnobs))
-            order.erase(std::ranges::min_element(order.begin() + 1, order.end(), {}, [&](size_t j) { return pool.knobs[j].effect; }));
-        std::vector<Knob> knobs;
-        std::vector<float> positions;
-        for (const size_t j : order)
-            knobs.push_back(pool.knobs[j]);
-        for (int i = 0; i < P; i++)
-            for (const size_t j : order)
-                positions.push_back(column(j, i));
-        pool.knobs = knobs;
-        pool.positions = std::move(positions);
+        const auto& knobs = pool.knobs;
         const int nk = static_cast<int>(knobs.size());
 
         std::vector<std::string> shape = {"biquad", "clip", "biquad", "kfir", "clip", "biquad"};
@@ -1786,8 +1750,13 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
 
         const Setting& set = plan;
         // the direct fit trains on the whole rendered list, best pieces first (bestPieces): Adam and the polarity draw from it
-        std::vector<int> kept(static_cast<size_t>(P));
-        std::iota(kept.begin(), kept.end(), 0);
+        std::vector<int> kept, held;
+        for (int i = 0; i < P; i++) {  // held out: every eighth row past the L-BFGS pieces, but no corner's only row, which alone pins it
+            const auto row = std::span(pool.positions).subspan(static_cast<size_t>(i * nk), static_cast<size_t>(nk));
+            const bool corner = std::ranges::all_of(row, [](float v) { return v == 0 || v == 1; }) &&
+                                (i == 0 || !std::ranges::equal(row, std::span(pool.positions).subspan(static_cast<size_t>((i - 1) * nk), static_cast<size_t>(nk))));
+            (holdOut && i >= plan.pieces && i % 8 == 0 && !corner ? held : kept).push_back(i);
+        }
         const int K = static_cast<int>(kept.size());
         log("flatten: kept " + std::to_string(K) + " of " + std::to_string(P));
         Kernel kernel(threads, &cancel, r);
@@ -1914,6 +1883,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 }
                 stage("polarity", 0, best);
             }
+            std::mt19937 nudge(start);
+            for (size_t i = 0; start && i < model.theta.size(); i++)
+                model.theta[i] *= 1 + .1 * (static_cast<double>(nudge()) / 4294967296. - .5);
 
             // A block of parameters solved by one Gauss-Newton step on the per-piece normalised squared error, the columns by finite
             // differences: exact for the last clip's table, where the output is linear in the knots (separable least squares,
@@ -2140,12 +2112,70 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
 
         result.profileJson = model.profileJson(pool.fullScaleVolts);
         result.outcome = Result::Outcome::ok;
+        const auto lossOn = [&](std::vector<int> rows) {
+            while (rows.size() % lanes)
+                rows.push_back(rows.back());
+            return kernel.evaluate(model, pool, kernel.batch(pool, rows, length, leadIn, true), nullptr);
+        };
+        if (!held.empty())  // the held-out rows are few: alone they passed over the start that was best on both and at every knob's end
+            result.loss = lossOn(held) + lossOn(kept);
         stage("export", 0, 0);
         return result;
     } catch (const Cancelled&) {
         result.outcome = Result::Outcome::cancelled;
         return result;
     }
+}
+}  // namespace
+
+#if defined(LITEFIT_LANES)
+#define fit fitLanes
+#elif defined(LIVEWDF_LITE_LANES) && (defined(LIVEWDF_HAS_AVX2_KERNELS) || defined(__aarch64__))
+#define LITEFIT_HAS_LANES
+Result fitLanes(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
+               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine, int starts);
+#endif
+Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
+           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine, int starts) {
+    directRun = true;
+#if defined(LITEFIT_HAS_LANES)
+#if defined(LIVEWDF_HAS_AVX2_KERNELS)
+    if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
+#else
+    if (directFit())
+#endif
+        return fitLanes(kind, std::move(pool), threads, cancel, progress, logLine, starts);
+#endif
+    // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
+    // switches it holds still; amp pools come in the generator's order
+    const int P = pool.pieces();
+    const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
+    std::vector<size_t> order;
+    for (size_t j = 0; j < pool.knobs.size() && kind != Kind::preamp && kind != Kind::power; j++)
+        if (pool.knobs[j].level && order.empty())
+            order.push_back(j);
+    for (size_t j = 0; j < pool.knobs.size(); j++) {
+        bool held = pool.knobs[j].isSwitch;
+        for (int i = 1; held && i < P; i++)
+            held = column(j, i) == column(j, 0);
+        if ((order.empty() || j != order[0]) && !held)
+            order.push_back(j);
+    }
+    // the player follows maxKnobs knobs: past that the weakest play at their default
+    while (order.size() > static_cast<size_t>(maxKnobs))
+        order.erase(std::ranges::min_element(order.begin() + 1, order.end(), {}, [&](size_t j) { return pool.knobs[j].effect; }));
+    std::vector<Knob> knobs;
+    std::vector<float> positions;
+    for (const size_t j : order)
+        knobs.push_back(pool.knobs[j]);
+    for (int i = 0; i < P; i++)
+        for (const size_t j : order)
+            positions.push_back(column(j, i));
+    pool.knobs = std::move(knobs);
+    pool.positions = std::move(positions);
+    return bestStart(starts, threads, logLine, [&](std::uint32_t start, bool holdOut, int each) {
+        return fitFrom(start, holdOut, kind, pool, each, cancel, start ? nullptr : progress, start ? nullptr : logLine);
+    });
 }
 
 }

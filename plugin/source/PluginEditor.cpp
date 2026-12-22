@@ -689,7 +689,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
         chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
-        Calibration::start();
+        processor_.startCalibration(false);
         // Hidden until some device is flagged unfinished.
         addChildComponent(experimentalBtn_);
         experimentalBtn_.setVisible(!chain::experimentalDevices.empty());
@@ -761,9 +761,21 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (compactLayout) {
         setSize(380, 550);
     } else {
-        setSize(1080, 900);
+        constexpr int minHeight = 820;
+        int height = 900;
+        const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        if (processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone && screen != nullptr) {
+            // The app's title bar, muted-input bar and borders. A screen too low for the smallest layout shows it scaled down.
+            constexpr int around = 70;
+            const float scale = juce::jmin(1.0f, screen->userBounds.getHeight() / static_cast<float>(minHeight + around));
+            height = juce::jlimit(minHeight, height, static_cast<int>(screen->userBounds.getHeight()) - around);
+            // Once: the app builds a new editor when it resets its state.
+            if (static bool scaled = false; scale < 1.0f && !std::exchange(scaled, true))
+                juce::Desktop::getInstance().setGlobalScaleFactor(juce::Desktop::getInstance().getGlobalScaleFactor() * scale);
+        }
+        setSize(1080, height);
         setResizable(true, true);
-        setResizeLimits(1000, 820, 1800, 1500);
+        setResizeLimits(1000, minHeight, 1800, 1500);
     }
 
     // 10. Start UI update timer at 30 Hz
@@ -1232,8 +1244,8 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, the standalone's audio settings, Noise and hum, the Lite fallback, every block's Lite switch, the host's export choices,
-    // the app's USB audio settings, the standalone synth's computer keyboard, About.
+    // Recalibrate CPU, the standalone's audio settings, Noise and hum, the Lite fallback, the exact output tube solve, every block's
+    // Lite switch, the host's export choices, the app's USB audio settings, the standalone synth's computer keyboard, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
             static constexpr std::pair<const char*, const char*> exports[] = {
@@ -1282,6 +1294,10 @@ void LiveWDFPluginEditor::showSettings() {
             liteFallbackBtn.setToggleState(liteFallback::on.load(), juce::dontSendNotification);
             liteFallbackBtn.setTooltip("A Lite runs beside each Full device and plays the rest of a late block, at 16 samples more latency.");
             liteFallbackBtn.onClick = [this] { liteFallback::save(liteFallbackBtn.getToggleState()); };
+            pairSolveBtn.setToggleState(pairSolve::on(), juce::dontSendNotification);
+            pairSolveBtn.setTooltip("Preview solves a push-pull output pair with separate grids exactly: closer to Accurate, hard blocks cheaper, "
+                                    "typical blocks a little dearer.");
+            pairSolveBtn.onClick = [this] { pairSolve::save(pairSolveBtn.getToggleState()); };
             recalibrate.onClick = [] { Calibration::start(true); };
             audio.onClick = [] { livewdf::StandaloneInput::showSettings(*juce::StandalonePluginHolder::getInstance()); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1300,11 +1316,11 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 5 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
+            const int rows = 6 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1337,6 +1353,7 @@ void LiveWDFPluginEditor::showSettings() {
                 linkDevice.setBounds(next());
             noiseHum.setBounds(next());
             liteFallbackBtn.setBounds(next());
+            pairSolveBtn.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
             area.removeFromBottom(Ui::gap);
@@ -1358,7 +1375,8 @@ void LiveWDFPluginEditor::showSettings() {
             }
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
-        juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"};
+        juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"},
+            pairSolveBtn{"Exact output tube solve (experimental)"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;
@@ -2119,6 +2137,8 @@ void LiveWDFPluginEditor::filesDropped(const juce::StringArray& files, int x, in
 // Timer Callback (Periodic UI Refresh)
 // -----------------------------------------------------------------------------
 void LiveWDFPluginEditor::timerCallback() {
+    if (chain::rig && !wasShown_ && (wasShown_ = isShowing()))
+        processor_.startCalibration(true);
     if (!keyboard_.enabled())
         keyboard_.releaseAll();
     if (processor_.loading())

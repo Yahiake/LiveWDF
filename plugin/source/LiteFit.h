@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -26,6 +27,7 @@ struct Result {
     enum class Outcome { ok, failed, notCovered, cancelled } outcome = Outcome::failed;
     std::string profileJson;  // the Lite as the player loads it, when ok
     std::string message;      // why it failed or which kind is not covered yet
+    double loss = INFINITY;   // the fit's own, on the rows it held out plus on those it trained on, when it held any out
     double heldOutMel = -1;   // mel % (the scorers' mel_pct) on pool pieces the fit never saw, when ok
 };
 
@@ -63,7 +65,7 @@ struct Pool {
 // picks the fixed shape, table included. The category also says which extra rows the pool renders on the list's pieces: every
 // min/max corner of the section's knobs, `edges` pieces per knob at its maximum alone, on which the fit ends by refitting the
 // last knot of that knob's curve, and `edges` pieces with all of them at their maximum (one piece pins that corner's level, not its
-// compression).
+// compression), then the same at their minimum (POOL-SPEC rule 8).
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
@@ -75,9 +77,10 @@ struct Setting {
 };
 Setting setting(Kind kind, std::string_view category = {});
 
-// The fitted profile. Empty profile when cancelled.
+// The fitted profile. Empty profile when cancelled. Each start past the first costs about another fit, so an in-app fit takes one;
+// a number of its own, not the threads', because it changes which Lite comes out.
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
-           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log = {});
+           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log = {}, int starts = 1);
 
 // Idle scheduling for the calling thread: Linux and Android SCHED_IDLE, Windows idle priority, macOS and iOS background QoS.
 void lowerThreadPriority();
