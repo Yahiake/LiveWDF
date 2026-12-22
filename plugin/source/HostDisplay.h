@@ -10,6 +10,7 @@
 namespace livewdf {
 
 /// Gain (volts out over volts in) and phase at log-spaced frequencies from 20 Hz to 20 kHz, one curve for both channels.
+/// The phase is in degrees, wrapped, and without the plugin's latency.
 struct EqCurve {
     static constexpr int points = 256;
     float hz[points], db[points], degrees[points];
@@ -31,6 +32,9 @@ struct CompressorCurve {
 
 struct ICompressorCurve : Steinberg::FUnknown {
     virtual Steinberg::uint32 PLUGIN_API compressorCurve(CompressorCurve& curve) = 0;
+    /// The live gain reduction (0 or below) and input level in dB, for a display to read each frame: two loads, nothing
+    /// sent to the host. The parameters are for hosts without this header and change ten times a second at most.
+    virtual void PLUGIN_API meters(float& gainReductionDb, float& envelopeDb) = 0;
 };
 DECLARE_CLASS_IID(ICompressorCurve, 0x675605D6, 0x0E904BC0, 0x90A3395E, 0x8842F524)
 

@@ -2,10 +2,6 @@
 
 #include <complex>
 
-#include <pluginterfaces/base/ibstream.h>
-#include <pluginterfaces/base/ipluginbase.h>
-#include <pluginterfaces/vst/ivstcomponent.h>
-
 
 namespace livewdf {
 
@@ -531,47 +527,6 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
     const double full = reduction(false), lite = reduction(true);
     std::printf("%s at %+.0f dBFS: Full reduces %.2f dB, Lite %.2f dB\n", settings.toRawUTF8(), loud, full, lite);
     return full > 3. && std::abs(lite - full) < 2.;
-}
-
-// The host's transfer curve is where Preview Full settles, and its meters move along it.
-bool checkCompressorCurve(const juce::File& file, const juce::String& settings, double within) {
-    LiveWDFPluginProcessor device(false);
-    if (!openDynamics(device, file, settings, false))
-        return false;
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    device.processBlock(block, midi);
-    CompressorCurve curve{};
-    for (int i = 0; i < 600 && device.compressorCurve(curve) == 0; ++i) {
-        LikeApp::tick(device);
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    std::printf("attack %.2f to %.2f ms, release %.0f to %.0f ms\nin,curve_db,played_db,envelope,gain_reduction\n", curve.attackMs[0], curve.attackMs[1], curve.releaseMs[0], curve.releaseMs[1]);
-    const double toVolts = 20. * std::log10(device.getCircuitOutputFullScaleVolts() / device.getCurrentDocument().inputVoltsPerFullScale());
-    double worst = 0.;
-    long long sample = 0;
-    for (const double dbfs : {-40., -30., -20., -12., -6., 0.}) {
-        double power = 0.;
-        for (int b = 0; b < 1500; ++b) {
-            for (int i = 0; i < 128; ++i, ++sample)
-                for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
-            if (b % 38 == 0)
-                LikeApp::tick(device);
-            device.processBlock(block, midi);
-            for (int i = 0; b >= 1125 && i < 128; ++i)
-                power += block.getSample(0, i) * block.getSample(0, i);
-        }
-        const double played = 10. * std::log10(2. * power / (375 * 128) + 1e-30) + toVolts;
-        const double at = (dbfs + 60.) / 72. * (CompressorCurve::points - 1);
-        const auto below = static_cast<size_t>(at);
-        const double drawn = std::lerp(curve.outDb[below], curve.outDb[below + 1], at - static_cast<double>(below));
-        const auto meter = [&](const char* id) { auto* p = device.getAPVTS().getParameter(id); return p->convertFrom0to1(p->getValue()); };
-        std::printf("%.0f,%.2f,%.2f,%.2f,%.2f\n", dbfs, drawn, played, meter("envelope"), meter("gain-reduction"));
-        worst = std::max({worst, std::abs(drawn - played), std::abs(meter("envelope") - dbfs)});
-    }
-    std::printf("worst difference %.2f dB\n", worst);
-    return worst <= within;
 }
 
 // A fitted dynamics Lite follows Full's gain on programme its fit never heard: 10 ms levels within 20 dB of the loudest, 1 dB rms.
@@ -1995,17 +1950,24 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
-template <class Curve>
-static Curve askForCurve(livewdf::LiveWDFPluginProcessor& device, std::uint32_t (livewdf::LiveWDFPluginProcessor::*read)(Curve&) noexcept, std::uint32_t after = 0) {
-    Curve curve{};
-    for (int i = 0; i < 600 && (device.*read)(curve) <= after; ++i) {
+template <class Interface>
+static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const Steinberg::TUID iid) {
+    void* found = nullptr;
+    device.getVST3ClientExtensions()->queryIAudioProcessor(iid, &found);
+    return static_cast<Interface*>(found);
+}
+
+// The counter of the first curve past `after`, asked for as a display does; 0 when none comes.
+static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0) {
+    std::uint32_t counter = 0;
+    for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {
         livewdf::LikeApp::tick(device);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    return curve;
+    return counter > after ? counter : 0;
 }
 
-// The host's curve is what Preview Full plays at the knobs' positions (`knobs`: a knob and its 0..1, or a switch and its throw), by a -40 dBFS sweep.
+// A host's EQ curve is what Preview Full plays, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
 static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
@@ -2016,9 +1978,9 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::EqCurve curve{};
     if (!eq.loadCircuitFromFile(eqFile))
         return false;
-    constexpr auto read = &livewdf::LiveWDFPluginProcessor::eqCurve;
-    askForCurve(eq, read);
-    const auto before = eq.eqCurve(curve);
+    auto* host = hostInterface<livewdf::IEqCurve>(eq, livewdf::IEqCurve_iid);
+    const auto ask = [&] { return host->eqCurve(curve); };
+    const auto before = askForCurve(eq, ask);
     for (int i = 0; i + 1 < count; i += 2) {
         const auto named = [&](const auto& group) { return group.name == knobs[i]; };
         const auto pots = eq.getPotGroups();
@@ -2030,7 +1992,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         else
             return false;
     }
-    curve = askForCurve(eq, read, count > 0 ? before : 0);
+    if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
+        return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     if (!livewdf::waitForBenchmarkPlan(eq, block, midi, true))
@@ -2064,76 +2027,52 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         worst = std::max(worst, std::abs(played - curve.db[i]));
     }
     std::printf("worst difference %.3f dB\n", worst);
-    return worst <= .2;
+    eq.clearCircuit();
+    return worst <= .2 && ask() == 0;
 }
 
-// A host reads the same curve through queryInterface on the built plugin, given a session with this EQ or compressor in it.
-static bool checkHostCurve(const juce::File& deviceFile, const juce::String& vst3) {
-    using namespace Steinberg;
-    livewdf::LiveWDFPluginProcessor device;
-    device.prepareToPlay(kSampleRate, 128);
-    if (!device.loadCircuitFromFile(deviceFile))
+// A host's compressor curve is where Preview Full settles, its input level reads true, and the curve goes with the device.
+static bool checkCompressorCurve(const juce::File& file, const juce::String& settings, double within) {
+    using namespace livewdf;
+    LiveWDFPluginProcessor device(false);
+    if (!openDynamics(device, file, settings, false))
         return false;
-    struct State final : IBStream {
-        juce::MemoryBlock data;
-        size_t at = 0;
-        tresult PLUGIN_API queryInterface(const TUID, void** obj) override { return *obj = nullptr, kNoInterface; }
-        uint32 PLUGIN_API addRef() override { return 1; }
-        uint32 PLUGIN_API release() override { return 1; }
-        tresult PLUGIN_API read(void* to, int32 bytes, int32* done) override {
-            const auto n = std::min(static_cast<size_t>(bytes), data.getSize() - at);
-            data.copyTo(to, static_cast<int>(at), n);
-            at += n;
-            if (done) *done = static_cast<int32>(n);
-            return kResultOk;
-        }
-        tresult PLUGIN_API write(void*, int32, int32*) override { return kNotImplemented; }
-        tresult PLUGIN_API seek(int64 to, int32 mode, int64* now) override {
-            at = static_cast<size_t>(to + (mode == kIBSeekSet ? 0 : static_cast<int64>(mode == kIBSeekCur ? at : data.getSize())));
-            if (now) *now = static_cast<int64>(at);
-            return kResultOk;
-        }
-        tresult PLUGIN_API tell(int64* now) override { return *now = static_cast<int64>(at), kResultOk; }
-    } state;
-    device.getStateInformation(state.data);
-
-    juce::DynamicLibrary library(vst3);
-    const auto enter = reinterpret_cast<bool (*)(void*)>(library.getFunction("ModuleEntry"));
-    const auto factoryOf = reinterpret_cast<IPluginFactory* (*)()>(library.getFunction("GetPluginFactory"));
-    if (!enter || !factoryOf || !enter(library.getNativeHandle()))
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    device.processBlock(block, midi);
+    CompressorCurve curve{};
+    auto* host = hostInterface<ICompressorCurve>(device, ICompressorCurve_iid);
+    const auto ask = [&] { return host->compressorCurve(curve); };
+    if (askForCurve(device, ask) == 0)
         return false;
-    auto* factory = factoryOf();
-    PClassInfo info;
-    Vst::IComponent* component = nullptr;
-    for (int32 i = 0; component == nullptr && i < factory->countClasses(); ++i)
-        if (factory->getClassInfo(i, &info) == kResultOk && std::string_view(info.category) == "Audio Module Class")
-            factory->createInstance(info.cid, Vst::IComponent_iid, reinterpret_cast<void**>(&component));
-    livewdf::IEqCurve* eq = nullptr;
-    livewdf::ICompressorCurve* compressor = nullptr;
-    if (component == nullptr || component->initialize(nullptr) != kResultOk || component->setState(&state) != kResultOk
-        || component->queryInterface(livewdf::IEqCurve_iid, reinterpret_cast<void**>(&eq)) != kResultOk
-        || component->queryInterface(livewdf::ICompressorCurve_iid, reinterpret_cast<void**>(&compressor)) != kResultOk)
-        return false;
-    const auto agree = [&](auto expected, auto read, auto db) {
-        auto curve = expected;
-        uint32 version = 0;
-        for (int i = 0; i < 1000 && version == 0; ++i) {
-            version = read(curve);
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::printf("attack %.2f to %.2f ms, release %.0f to %.0f ms\nin,curve_db,played_db,envelope,gain_reduction\n", curve.attackMs[0], curve.attackMs[1], curve.releaseMs[0], curve.releaseMs[1]);
+    const double toVolts = 20. * std::log10(device.getCircuitOutputFullScaleVolts() / device.getCurrentDocument().inputVoltsPerFullScale());
+    double worst = 0.;
+    long long sample = 0;
+    for (const double dbfs : {-40., -30., -20., -12., -6., 0.}) {
+        double power = 0.;
+        for (int b = 0; b < 1500; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+            if (b % 38 == 0)
+                LikeApp::tick(device);
+            device.processBlock(block, midi);
+            for (int i = 0; b >= 1125 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
         }
-        float worst = 0.f;
-        for (int i = 0; i < decltype(expected)::points; ++i)
-            worst = std::max(worst, std::abs((curve.*db)[i] - (expected.*db)[i]));
-        std::printf("%s: counter %u, then %u; worst difference from the processor's own curve %.4f dB\n", info.name, version, read(curve), worst);
-        return version > 0 && worst < .01f;
-    };
-    const bool good = device.showsEqCurve()
-        ? agree(askForCurve(device, &livewdf::LiveWDFPluginProcessor::eqCurve), [&](auto& c) { return eq->eqCurve(c); }, &livewdf::EqCurve::db)
-        : agree(askForCurve(device, &livewdf::LiveWDFPluginProcessor::compressorCurve), [&](auto& c) { return compressor->compressorCurve(c); },
-                &livewdf::CompressorCurve::outDb);
-    component->terminate();
-    component->release();
-    return good;
+        const double played = 10. * std::log10(2. * power / (375 * 128) + 1e-30) + toVolts;
+        const double at = (dbfs + 60.) / 72. * (CompressorCurve::points - 1);
+        const auto below = static_cast<size_t>(at);
+        const double drawn = std::lerp(curve.outDb[below], curve.outDb[below + 1], at - static_cast<double>(below));
+        float reduction, envelope;
+        host->meters(reduction, envelope);
+        std::printf("%.0f,%.2f,%.2f,%.2f,%.2f\n", dbfs, drawn, played, envelope, reduction);
+        worst = std::max({worst, std::abs(drawn - played), std::abs(static_cast<double>(envelope) - dbfs)});
+    }
+    std::printf("worst difference %.2f dB\n", worst);
+    device.clearCircuit();
+    return worst <= within && ask() == 0;
 }
 
 static bool checkEqLiteFailedMove(const juce::File& eqFile) {
@@ -2516,6 +2455,45 @@ static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak
     for (int i = 0; step && i < 128; ++i)
         *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
     return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+}
+
+// A studio device on a stereo bus plays each side by itself until the switch is set, and a session stored with it off stays mono.
+bool checkStereoDefault(const juce::File& device) {
+    const auto play = [&](float lite, const juce::MemoryBlock* session) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        if (session)
+            p.setStateInformation(session->getData(), static_cast<int>(session->getSize()));
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(p, id, lite);
+        setParameter(p, "noise_hum", 0.f);
+        if (!p.loadCircuitFromFile(device))
+            return std::pair{0.f, 0.f};
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 750; ++b) {
+            LikeApp::tick(p);
+            block.clear();
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, static_cast<float>(.125 * std::sin(2. * kPi * 1000. * (128 * b + i) / kSampleRate)));
+            p.processBlock(block, midi);
+        }
+        return std::pair{juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128), -200.f), juce::Decibels::gainToDecibels(block.getRMSLevel(1, 0, 128), -200.f)};
+    };
+    LiveWDFPluginProcessor off(false);
+    off.loadCircuitFromFile(device);
+    setParameter(off, "stereo", 0.f);
+    juce::MemoryBlock session;
+    off.getStateInformation(session);
+    bool good = true;
+    for (const float lite : {0.f, 2.f}) {
+        const auto [left, right] = play(lite, nullptr);
+        const auto [monoLeft, monoRight] = play(lite, &session);
+        std::printf("%s, left input only: fresh %.1f / %.1f dBFS, stored off %.1f / %.1f dBFS\n", lite > 0.f ? "Lite" : "Full", left, right, monoLeft, monoRight);
+        good = good && left > -60.f && right < left - 60.f && monoLeft > -60.f && monoRight == monoLeft;
+    }
+    return good;
 }
 
 // A line-level device in front of another reads the gain it has alone.
@@ -3699,11 +3677,11 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
-    {"--check-host-curve", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkHostCurve(f, a[3])); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
+    {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
     {"--check-line-level", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLineLevel(f, juce::File(a[3]))); }},
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
@@ -3734,7 +3712,7 @@ const BenchCommand commands[] = {
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
-    {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
+    {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
     {"--check-dynamics-lite", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkDynamicsLite(f, std::stod(a[3]), n == 5 ? a[4] : "")); }},
 };
 

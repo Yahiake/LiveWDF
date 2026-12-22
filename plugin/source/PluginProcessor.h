@@ -13,7 +13,7 @@
 #include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
-#include "Snapshot.h"
+#include "FollowedCurve.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -433,6 +433,8 @@ public:
     /// A compressor's settled output over its input, where its Lite is a whole one.
     bool showsCompressorCurve() const noexcept { return compressorCircuit_.load(std::memory_order_relaxed); }
     std::uint32_t compressorCurve(CompressorCurve& curve) noexcept { return showsCompressorCurve() ? compressorCurve_.read(curve) : 0; }
+    /// The first playing compressor's gain reduction and the level it hears, from any thread.
+    void meters(float& gainReductionDb, float& envelopeDb) noexcept;
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
@@ -480,6 +482,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
+    friend bool checkStereoDefault(const juce::File& device);
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
@@ -664,6 +667,7 @@ private:
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
+    void defaultStereo(const wdf::LiveWDFDocument& doc);
 
     struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
@@ -1252,8 +1256,7 @@ private:
     std::atomic<double> playedInputScale_{1.0};
     bool gate_ = false;
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
-    void publishMeters() noexcept;
-    juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
+    juce::AudioParameterFloat *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
@@ -1263,6 +1266,7 @@ private:
     void measureStaticGain();
     void measureEqCurve();
     void measureCompressorCurve();
+    void dropCurves();
     void followSwitchParameters();
     void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
@@ -1271,7 +1275,9 @@ private:
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;
-    DynamicsLight compressorLite_;
+    // Loaded from its text when a host first asks for the curve.
+    std::string compressorJson_;
+    std::optional<DynamicsLight> compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;

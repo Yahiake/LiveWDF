@@ -174,6 +174,13 @@ struct SwitchThrow final : juce::AudioParameterInt {
     mutable juce::SpinLock lock;
 };
 
+// Knows whether the user, the host or a restored session has set it, so a device load only sets it while none has.
+struct StereoCircuits final : juce::AudioParameterBool {
+    StereoCircuits() : AudioParameterBool({"stereo", 1}, "Stereo circuits", false) {}
+    void valueChanged(bool) override { chosen = true; }
+    std::atomic<bool> chosen{false};
+};
+
 }  // namespace
 
 namespace liteFallback {
@@ -248,8 +255,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                                                   "2x (Halfband IIR)", "4x (Halfband IIR)"}, 0);
     addBool("grid_current", 1, "Grid Current", true);
     // Mono is the default because one engine is half the work of two and most
-    // guitar/amp chains are mono until the very end.
-    addBool("stereo", 1, "Stereo circuits", false);
+    // guitar/amp chains are mono until the very end; defaultStereo() turns it on for studio devices.
+    params.push_back(std::make_unique<StereoCircuits>());
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
@@ -326,11 +333,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
             addFloat(id + "_pot_" + juce::String(i), 8, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
-    // Read-only for the host, set each block: the first compressor's gain reduction (0 down to -60) and the level it hears.
-    addFloat("gain-reduction", 1, "Gain reduction", -60.f, 0.f, 0.f, 0.f,
-             juce::AudioParameterFloatAttributes(dB).withAutomatable(false).withCategory(juce::AudioProcessorParameter::compressorLimiterGainReductionMeter));
-    addFloat("envelope", 1, "Envelope", -60.f, 12.f, 0.f, -60.f,
-             juce::AudioParameterFloatAttributes(dB).withAutomatable(false).withCategory(juce::AudioProcessorParameter::inputMeter));
 
     return { params.begin(), params.end() };
 }
@@ -376,9 +378,18 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     forcePhoneSettings();
     wdf::engine::keepDcStartsIn(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
                                     .getChildFile("LiveWDF").getChildFile("DC starts").getFullPathName().toStdString());
-    if (!host)
+    if (!host) {
         hostDisplay_ = makeHostDisplay(*this);
-    gainReductionMeter_ = apvts_.getParameter("gain-reduction"), envelopeMeter_ = apvts_.getParameter("envelope");
+        // Not in the state tree: every change there runs its copy timer. New parameters go after these.
+        const auto meter = [&](const char* id, const char* name, float max, float start, juce::AudioProcessorParameter::Category category) {
+            auto* parameter = new juce::AudioParameterFloat(juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(-60.f, max), start,
+                juce::AudioParameterFloatAttributes().withLabel("dB").withAutomatable(false).withCategory(category));
+            addParameter(parameter);
+            return parameter;
+        };
+        gainReductionMeter_ = meter("gain-reduction", "Gain reduction", 0.f, 0.f, juce::AudioProcessorParameter::compressorLimiterGainReductionMeter);
+        envelopeMeter_ = meter("envelope", "Envelope", 12.f, -60.f, juce::AudioProcessorParameter::inputMeter);
+    }
     startTimerHz(10);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
@@ -1269,6 +1280,14 @@ bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce
     return status == NamStatus::playing;
 }
 
+void LiveWDFPluginProcessor::dropCurves() {
+    eqCircuit_.store(false, std::memory_order_relaxed);
+    compressorCircuit_.store(false, std::memory_order_relaxed);
+    eqCurve_.drop();
+    compressorCurve_.drop();
+    compressorLite_.reset();
+}
+
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
     const auto engineLock = lockEngines();
@@ -1276,6 +1295,7 @@ void LiveWDFPluginProcessor::clearCircuit() {
     hasCircuit_.store(false, std::memory_order_release);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
     nam_.reset();
+    dropCurves();
     currentDoc_ = {};
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
@@ -1347,6 +1367,13 @@ void LiveWDFPluginProcessor::timerCallback() {
     for (const auto& [id, value] : {std::pair{"full_ready", &LiveWDFPluginProcessor::fullReady}, std::pair{"can_play", &LiveWDFPluginProcessor::canPlay}})
         if (auto* ready = host_ || quickRig_ ? nullptr : apvts_.getParameter(id); ready && (ready->getValue() > .5f) != (this->*value)())
             ready->setValueNotifyingHost(1.f - ready->getValue());
+    if (gainReductionMeter_ && !quickRig_) {
+        float reduction, envelope;
+        meters(reduction, envelope);
+        for (const auto& [meter, db] : {std::pair{gainReductionMeter_, reduction}, std::pair{envelopeMeter_, envelope}})
+            if (const float value = meter->convertTo0to1(meter->range.getRange().clipValue(db)); std::abs(value - meter->getValue()) > 1e-3f)
+                meter->setValueNotifyingHost(value);
+    }
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
@@ -2246,8 +2273,27 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
+// Until it is chosen, a stereo bus plays stereo circuits when every loaded device is line level.
+void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
+    auto& rig = host_ ? *host_ : *this;
+    auto& stereo = *dynamic_cast<StereoCircuits*>(rig.apvts_.getParameter("stereo"));
+    if (phoneSettings || stereo.chosen)
+        return;
+    bool line = rig.getMainBusNumOutputChannels() > 1 && isLineLevel(doc);
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (i == chain::ampSlot || rig.slots_[static_cast<size_t>(i)])
+            if (auto& unit = rig.slot(i); &unit != this && unit.hasCircuit())
+                line = line && unit.lineLevel_.load(std::memory_order_relaxed);
+    if (stereo.get() != line) {
+        stereo.setValueNotifyingHost(line ? 1.f : 0.f);
+        stereo.chosen = false;
+    }
+    rig.syncSlotSettings();
+}
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
+    defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
     if (cabinetFollowsSuggestion_)
@@ -2288,6 +2334,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             noiseGate_.prepare(sampleRate_);
             leftEngine_.reset();
             rightEngine_.reset();
+            dropCurves();
+            dynamicsCircuit_.store(false, std::memory_order_relaxed);
             liteWhole_ = false;
             lfoEngine_.reset();
             lfoRight_.reset();
@@ -2509,8 +2557,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
         newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
-    DynamicsLight compressorLite;
-    const bool compressorCurve = fitted && lightSection->type == "dynamics" && compressorLite.load(lightJson) && compressorLite.whole();
     livewdf::voicelite::Voice newVoice;
     const bool voice = fitted && lightSection->type == "voice" && !setLites && factor == 1 && newVoice.load(lightJson, sampleRate_);
     std::vector<double> voiceVolts(voice ? wdf::MidiCv::kMaxBlock : 0);
@@ -2796,8 +2842,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
         liteWhole_ = liteWhole;
-        std::swap(compressorLite_, compressorLite);
-        compressorCircuit_.store(compressorCurve, std::memory_order_relaxed);
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
@@ -2888,7 +2932,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
         lineLevel_.store(isLineLevel(playbackDoc), std::memory_order_relaxed);
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        dropCurves();
         eqCircuit_.store(juce::String(playbackDoc.category).containsIgnoreCase("eq"), std::memory_order_relaxed);
+        if (fitted && lightSection->type == "dynamics" && lightJson.find("\"whole\"") != std::string::npos) {
+            compressorJson_ = lightJson;
+            compressorCircuit_.store(true, std::memory_order_relaxed);
+        }
         const auto title = juce::String(playbackDoc.name).toLowerCase();
         gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
         gainReductionHeld_.store(false, std::memory_order_relaxed);
@@ -3942,12 +3991,14 @@ void LiveWDFPluginProcessor::measureEqCurve() {
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
-    eqCurve_.follow(std::move(key),
+    if (!eqCurve_.moved(std::move(key)))
+        return;
+    eqCurve_.start(
         [circuit = settledControlCircuit_, rate = eqRate_, sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-         output = outNodeIndex_, pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped] {
+         output = outNodeIndex_, pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped](const std::atomic<bool>& cancelled) {
             std::string error;
-            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error) : nullptr;
-            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get());
+            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error, &cancelled) : nullptr;
+            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get(), cancelled);
         });
 }
 
@@ -3957,29 +4008,47 @@ void LiveWDFPluginProcessor::measureCompressorCurve() {
         return;
     const double inputScale = playedInputScale_.load(std::memory_order_relaxed);
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
-    auto lite = compressorLite_;
-    const auto set = [&](int control, float position) {
-        lite.setKnob(control, position);
-        key.push_back(position);
-    };
-    for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
+    const size_t pots = std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_));
+    for (size_t g = 0; g < pots; ++g)
+        key.push_back(potControls_[g].knob->load(std::memory_order_relaxed));
+    std::ranges::copy(switchGroupStates_, std::back_inserter(key));
+    if (!compressorCurve_.moved(std::move(key)))
+        return;
+    if (!compressorLite_)
+        compressorLite_.emplace().load(compressorJson_);
+    auto lite = *compressorLite_;
+    for (size_t g = 0; g < pots; ++g)
         if (const int knob = lite.knobIndex(potGroupsInCircuit_[g].name); knob >= 0)
-            set(knob, potControls_[g].knob->load(std::memory_order_relaxed));
+            lite.setKnob(knob, potControls_[g].knob->load(std::memory_order_relaxed));
     // A switch the Lite does not follow holds it to the throw it was fitted at.
     const auto sections = currentDoc_.sections();
-    auto covered = *playingSection(currentDoc_, sections);
-    for (int i = 0; i < static_cast<int>(switchGroupsInCircuit_.size()); ++i)
-        if (const auto& group = switchGroupsInCircuit_[static_cast<size_t>(i)]; lite.switchKnobIndex(group.name, getSwitchGroupThrowCount(i)) >= 0) {
-            set(lite.switchKnobIndex(group.name, getSwitchGroupThrowCount(i)), static_cast<float>(getSwitchGroupPosition(i)) / static_cast<float>(getSwitchGroupThrowCount(i) - 1));
+    const auto* section = playingSection(currentDoc_, sections);
+    if (!lite.whole() || section == nullptr)
+        return;
+    auto covered = *section;
+    for (int i = 0; i < static_cast<int>(switchGroupsInCircuit_.size()); ++i) {
+        const auto& group = switchGroupsInCircuit_[static_cast<size_t>(i)];
+        const int throws = getSwitchGroupThrowCount(i);
+        if (const int knob = lite.switchKnobIndex(group.name, throws); knob >= 0) {
+            lite.setKnob(knob, static_cast<float>(getSwitchGroupPosition(i)) / static_cast<float>(throws - 1));
             std::erase_if(covered.parts, [&](const auto& id) { return std::ranges::find(group.members, id, &wdf::LiveControlMember::id) != group.members.end(); });
         }
-    const bool fitted = currentDoc_.sectionSwitchedAsFitted(covered);
-    key.push_back(fitted);
-    compressorCurve_.follow(std::move(key), [lite = std::move(lite), fitted, rate = sampleRate_, input = inputScale / inputVoltsPerFullScale_,
-                                             output = engineOutputFullScaleVolts_ / inputScale]() mutable {
+    }
+    compressorCurve_.start([lite = std::move(lite), fitted = currentDoc_.sectionSwitchedAsFitted(covered), rate = sampleRate_,
+                            input = inputScale / inputVoltsPerFullScale_, output = engineOutputFullScaleVolts_ / inputScale](const std::atomic<bool>& cancelled) mutable {
         lite.prepare(rate);
-        return fitted ? std::optional(lite.curve(input, output)) : std::nullopt;
+        return fitted ? lite.curve(input, output, cancelled) : std::nullopt;
     });
+}
+
+void LiveWDFPluginProcessor::meters(float& gainReductionDb, float& envelopeDb) noexcept {
+    gainReductionDb = 0.f, envelopeDb = -120.f;
+    for (const int unit : chainOrder())
+        if (unit == chain::ampSlot || (chain::rig && unit < chain::cabUnit))
+            if (const auto& device = slot(unit); device.hasCircuit() && device.showsGainReduction()) {
+                gainReductionDb = device.getGainReductionDb(), envelopeDb = device.inputLevelDb_.load(std::memory_order_relaxed);
+                return;
+            }
 }
 
 void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outputPower, double voltsRatio,
@@ -4010,8 +4079,7 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
-    for (const auto* id : {"can_play", "gain-reduction", "envelope"})
-        state.removeChild(state.getChildWithProperty("id", id), nullptr);
+    state.removeChild(state.getChildWithProperty("id", "can_play"), nullptr);
     // A slot's quality is its lite_block, saved in the slot's own state; a switch's throw is in its device's document.
     for (auto* parameter : getParameters())
         if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); dynamic_cast<SlotQuality*>(own) || dynamic_cast<SwitchThrow*>(own))
@@ -4117,6 +4185,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 state.appendChild(juce::ValueTree{"PARAM", {{"id", id}, {"value", value}}}, nullptr);
         };
         restoreMissing("preview_pad", 0.0f);
+        restoreMissing("stereo", 0.0f);
         state.removeChild(state.getChildWithProperty("id", "full_ready"), nullptr);
         // States from before the per-kind switches carry one power_amp_profile switch for every kind.
         const auto profile = state.getChildWithProperty("id", "power_amp_profile");
@@ -4169,6 +4238,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
+        dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen = true;
         // A host move not yet played belongs to the state being replaced, and the restored documents carry the throws.
         for (auto* parameter : getParameters())
             if (auto* own = dynamic_cast<SwitchThrow*>(parameter))
@@ -4338,7 +4408,11 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.setAttribute("trim_fixed", true);
     juce::MemoryBlock block;
     copyXmlToBinary(state, block);
+    // The switch is the player's, not the preset's.
+    auto& stereoChosen = dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen;
+    const bool chosen = stereoChosen;
     setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+    stereoChosen = chosen;
 
     for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
         const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(i)].id);

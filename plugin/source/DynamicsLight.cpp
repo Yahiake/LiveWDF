@@ -350,7 +350,7 @@ void DynamicsLight::end(float* samples, int frames) noexcept {
         reset(), std::fill_n(samples, frames, 0.f);
 }
 
-CompressorCurve DynamicsLight::curve(double input, double output) {
+std::optional<CompressorCurve> DynamicsLight::curve(double input, double output, const std::atomic<bool>& cancelled) {
     CompressorCurve curve;
     // Rising levels, each on from the last until 50 ms of it no longer differ, so a slow detector has little left to charge.
     std::vector<float> tone(static_cast<size_t>(std::lround(.05 * rate_)));
@@ -360,6 +360,8 @@ CompressorCurve DynamicsLight::curve(double input, double output) {
         const double peak = input * std::pow(10., curve.inDb[i] / 20.);
         double last = 1e9, now = 0.;
         for (int run = 0, still = 0; run < 60 && still < 3; ++run) {
+            if (cancelled)
+                return std::nullopt;
             for (auto& s : tone)
                 s = static_cast<float>(peak * std::sin(2000. * std::numbers::pi * static_cast<double>(sample++) / rate_));
             processWhole(tone.data(), static_cast<int>(tone.size()));

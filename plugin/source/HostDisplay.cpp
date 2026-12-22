@@ -35,6 +35,7 @@ struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurv
     Steinberg::uint32 PLUGIN_API compressorCurve(CompressorCurve& curve) override {
         return first(curve, &LiveWDFPluginProcessor::showsCompressorCurve, &LiveWDFPluginProcessor::compressorCurve);
     }
+    void PLUGIN_API meters(float& gainReductionDb, float& envelopeDb) override { processor.meters(gainReductionDb, envelopeDb); }
 
     LiveWDFPluginProcessor& processor;
 };

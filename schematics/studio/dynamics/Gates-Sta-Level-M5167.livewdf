@@ -19,6 +19,17 @@
       "S1"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "release": {"id": "S1", "values": [null, null]},
+        "makeup": "OUTLEV",
+        "drive": "INLEV"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
