@@ -319,32 +319,60 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
     update();
 }
 
-void DynamicsLight::processWhole(float* samples, int frames) noexcept {
+bool DynamicsLight::bypassed() const noexcept {
+    return bypass_ >= 0 && std::lround(controls[static_cast<size_t>(bypass_)].position * static_cast<float>(controls[static_cast<size_t>(bypass_)].throws - 1)) == bypassThrow_;
+}
+
+void DynamicsLight::begin() noexcept {
     if (dirty_)
         update();
-    if (bypass_ >= 0 && std::lround(controls[static_cast<size_t>(bypass_)].position * static_cast<float>(controls[static_cast<size_t>(bypass_)].throws - 1)) == bypassThrow_) {
-        for (int n = 0; n < frames; ++n)
-            samples[n] *= static_cast<float>(bypassGain_);
-        return;
-    }
-    if (preGain_ <= 0.)
+    if (preGain_ <= 0. && !bypassed())
         preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
-    const double glide = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
-    const auto& cell = cells_[cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)))];
-    for (int n = 0; n < frames; ++n) {
-        preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_), dryGain_ += glide * (dryTarget_ - dryGain_), restGlide_ -= glide * restGlide_;
-        const auto [attenuation, senseShare] = cell.at(control_);
-        const double heard = pre_.process(samples[n]), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-        const double out = in / attenuation;
-        control_ = detector_(out * senseShare) + restGlide_;
-        if (!photocells_.empty())
-            control_ = greybox::light(photocells_, control_);
-        const double dry = dryGain_ * samples[n], driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
-        samples[n] = static_cast<float>(post_.process(low_.process(driven)));
-    }
+    glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
+    cell_ = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
+}
+
+float DynamicsLight::play(float x) noexcept {
+    preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
+    const auto [attenuation, senseShare] = cells_[cell_].at(control_);
+    const double heard = pre_.process(x), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
+    const double out = in / attenuation;
+    control_ = detector_(out * senseShare) + restGlide_;
+    if (!photocells_.empty())
+        control_ = greybox::light(photocells_, control_);
+    const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
+    return static_cast<float>(post_.process(low_.process(driven)));
+}
+
+void DynamicsLight::end(float* samples, int frames) noexcept {
     // A bad host sample would stay in the filters and mute the device for good.
     if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
         reset(), std::fill_n(samples, frames, 0.f);
+}
+
+void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {
+    begin();
+    if (twin != nullptr)
+        twin->begin();
+    if (bypassed()) {
+        for (int n = 0; n < frames; ++n) {
+            samples[n] *= static_cast<float>(bypassGain_);
+            if (twin != nullptr)
+                twinSamples[n] *= static_cast<float>(bypassGain_);
+        }
+        return;
+    }
+    const double rest = photocells_.empty() ? parameters[greybox::rest] : 0.;
+    for (int n = 0; n < frames; ++n) {
+        samples[n] = play(samples[n]);
+        if (twin != nullptr) {
+            twinSamples[n] = twin->play(twinSamples[n]);
+            control_ = twin->control_ = std::abs(twin->control_ - rest) > std::abs(control_ - rest) ? twin->control_ : control_;
+        }
+    }
+    end(samples, frames);
+    if (twin != nullptr)
+        twin->end(twinSamples, frames);
 }
 
 // The state a biquad holds after a constant input forever.
