@@ -18,12 +18,12 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
+             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown, gridVolts, gridCharge, gridRelease, toneLow, toneHigh, toneHz, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
                                              "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
                                              "dry_db", "log_input_up", "log_input_down", "log_hold_s", "log_clip_up", "log_clip_down",
-                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
+                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s", "tone_low_db", "tone_high_db", "log_tone_hz"};
 using Values = std::array<double, count>;
 
 /// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
@@ -88,6 +88,22 @@ public:
 private:
     OutputClip clip_;
     double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
+};
+
+/// The tone knobs behind the element: a gain under a corner and one over it, first order.
+class Tone {
+public:
+    void set(const Values& p, double rate) noexcept;
+    double operator()(double x) noexcept {
+        low_ += glide_ * (lowTo_ - low_), high_ += glide_ * (highTo_ - high_);
+        const double step = (x - state_) * mix_, under = step + state_;
+        state_ = under + step;
+        return high_ * x + (low_ - high_) * under;
+    }
+    void reset() noexcept { state_ = 0., low_ = lowTo_, high_ = highTo_; }
+
+private:
+    double low_ = 1., high_ = 1., lowTo_ = 1., highTo_ = 1., mix_ = 0., glide_ = 1., state_ = 0.;
 };
 
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
@@ -228,6 +244,8 @@ private:
     int cellSwitch_ = -1;
     greybox::OutputStage outputStage_;
     int clipOrder_ = 0, grid_ = 0;
+    greybox::Tone tone_;
+    bool toned_ = false;
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
     bool inputClipFirst_ = false;

@@ -113,6 +113,11 @@ void greybox::OutputStage::set(const Values& p, int order, int grid, double rate
     pass_ = std::exp(-2. * std::numbers::pi * 2. / rate);
 }
 
+void greybox::Tone::set(const Values& p, double rate) noexcept {
+    const double g = std::tan(std::numbers::pi * std::min(std::exp(p[toneHz]) / rate, .45));
+    lowTo_ = std::pow(10., p[toneLow] / 20.), highTo_ = std::pow(10., p[toneHigh] / 20.), mix_ = g / (1. + g), glide_ = -std::expm1(-1. / (.01 * rate));
+}
+
 double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
     double sum = 0., lit = 0.;
     for (size_t i = 0; i < cells.size(); ++i) {
@@ -170,6 +175,7 @@ bool DynamicsLight::load(const std::string& json, double) {
                     continue;
                 else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
                     return false;
+                next.toned_ = next.toned_ || p == greybox::toneLow || p == greybox::toneHigh;
                 next.curves_.push_back(std::move(curve));
             }
         }
@@ -265,7 +271,7 @@ void DynamicsLight::update() noexcept {
         detector_.set(parameters, direction_, kind_, rate_);
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
-        outputStage_.set(parameters, clipOrder_, grid_, rate_);
+        outputStage_.set(parameters, clipOrder_, grid_, rate_), tone_.set(parameters, rate_);
         inputClip_ = {std::exp(parameters[inputUp]), std::exp(parameters[inputDown]), inputOrder_};
         dirty_ = false;
         return;
@@ -287,6 +293,7 @@ void DynamicsLight::reset() noexcept {
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
+    tone_.reset();
     control_ = photocells_.empty() ? parameters[greybox::rest] : greybox::light(photocells_, 0.);
 }
 
@@ -340,7 +347,8 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         if (!photocells_.empty())
             control_ = greybox::light(photocells_, control_);
         const double dry = dryGain_ * samples[n], driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
-        samples[n] = static_cast<float>(post_.process(low_.process(driven)));
+        const double shaped = post_.process(low_.process(driven));
+        samples[n] = static_cast<float>(toned_ ? tone_(shaped) : shaped);
     }
     // A bad host sample would stay in the filters and mute the device for good.
     if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))

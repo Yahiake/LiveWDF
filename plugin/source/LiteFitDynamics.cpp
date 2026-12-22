@@ -1267,10 +1267,90 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             dryDb[i] += owner[i] == *blend ? 0 : dryDb[0];
         dry = (dryPart[dryest] * dryScale).real() < 0 ? -1 : 1;
     }
+    // the tone knobs behind the element: what the ends of each control's travel do to a chord beyond their level at 1 kHz, as shelves on one corner
+    std::vector<std::array<double, 3>> tone(places.size());  // under the corner, over it, at 1 kHz
+    {
+        Vec bands;
+        for (double hz = 40; hz < 13000; hz *= std::sqrt(2.))
+            bands.push_back(std::round(hz));
+        bands.push_back(1000);
+        std::vector<float> chord(static_cast<size_t>(2 * rate));
+        for (size_t i = 0; i < chord.size(); ++i)
+            for (size_t b = 0; b < bands.size(); ++b)
+                chord[i] += static_cast<float>(.002 * std::sin(2 * std::numbers::pi * (bands[b] * static_cast<double>(i) / rate + .37 * static_cast<double>(b * b))));
+        std::vector<Vec> shape(places.size());
+        const auto listen = [&](const std::vector<size_t>& which) {  // dB per band against the drawn knobs, over the same at 1 kHz
+            std::vector<std::vector<double>> at{drawn};
+            for (const size_t i : which)
+                at.push_back(places[i]);
+            const auto y = rendered(at, chord, openCut);
+            std::vector<Vec> db;
+            for (const auto& wave : y) {
+                auto& levels = db.emplace_back();
+                for (const double hz : bands) {
+                    std::complex<double> sum;
+                    for (size_t i = static_cast<size_t>(rate); i < wave.size(); ++i)
+                        sum += static_cast<double>(wave[i]) * std::polar(1., -2 * std::numbers::pi * hz * static_cast<double>(i) / rate);
+                    levels.push_back(decibels(sum));
+                }
+            }
+            for (size_t k = 0; k < which.size() && y.size() == at.size(); ++k)
+                for (size_t b = 0; b < bands.size(); ++b)
+                    shape[which[k]].push_back(db[k + 1][b] - db[0][b] - db[k + 1].back() + db[0].back());
+            return y.size() == at.size();
+        };
+        const auto bends = [&](size_t i) { return !shape[i].empty() && std::ranges::any_of(shape[i], [](double db) { return std::abs(db) > 1; }); };
+        std::vector<size_t> ends, middles, toned;
+        for (size_t i = 1; i < places.size(); ++i) {
+            const auto& c = controls[owner[i]];
+            const bool bypassed = c.name == bypassSwitch && std::lround(places[i][owner[i]] * (c.throws - 1)) == bypassThrow;
+            if (!bypassed && owner[i] != blend && std::ranges::find(moved, owner[i]) == moved.end() && std::abs(openOut[i] / openOut[0]) > 1e-3 &&
+                (c.throws || places[i][owner[i]] == 0 || places[i][owner[i]] == 1))
+                ends.push_back(i);
+        }
+        if (!ends.empty() && !listen(ends))
+            return fail("the tone knobs did not render");
+        for (size_t i = 1; i < places.size(); ++i)
+            if (shape[i].empty() && !controls[owner[i]].throws && std::ranges::any_of(ends, [&](size_t e) { return owner[e] == owner[i] && bends(e); }))
+                middles.push_back(i);
+        if (!middles.empty() && !listen(middles))
+            return fail("the tone knobs did not render");
+        for (size_t i = 1; i < places.size(); ++i)
+            if (std::ranges::any_of(ends, [&](size_t e) { return owner[e] == owner[i] && bends(e); }) && !shape[i].empty())
+                toned.push_back(i);
+        if (!toned.empty()) {
+            const auto shelf = [](double low, double high, double corner, double hz) {
+                const std::complex<double> s(0, hz / std::exp(corner));
+                return decibels((std::pow(10., low / 20) + std::pow(10., high / 20) * s) / (1. + s));
+            };
+            double least = INFINITY;
+            Vec best;
+            for (const double hz : {200., 700., 2500.}) {
+                Vec start(1 + 2 * toned.size()), from(start.size(), -40.), to(start.size(), 40.);
+                start[0] = std::log(hz), from[0] = std::log(30.), to[0] = std::log(15000.);
+                double loss = 0;
+                const auto w = leastSquares([&](const Vec& v, Vec& r) {
+                    for (size_t k = 0; k < toned.size(); ++k) {
+                        const double low = v[1 + 2 * k], high = v[2 + 2 * k], middle = shelf(low, high, v[0], 1000);
+                        for (size_t b = 0; b < bands.size(); ++b)
+                            r.push_back(shelf(low, high, v[0], bands[b]) - middle - shape[toned[k]][b]);
+                        r.push_back(.01 * (low + high));  // both alike is only a level
+                    }
+                }, start, from, to, 60, threads, cancel, &loss);
+                if (loss < least)
+                    least = loss, best = w;
+            }
+            base[gb::toneHz] = best[0];
+            for (size_t k = 0; k < toned.size(); ++k)
+                tone[toned[k]] = {best[1 + 2 * k], best[2 + 2 * k], shelf(best[1 + 2 * k], best[2 + 2 * k], best[0], 1000)};
+            log("dynamics: tone at " + std::to_string(toned.size()) + " places as shelves on " + std::to_string(std::exp(best[0])) + " Hz, " +
+                std::to_string(std::sqrt(least / static_cast<double>(toned.size() * bands.size()))) + " dB rms off");
+        }
+    }
     for (size_t i = 1; i < places.size();) {
         const size_t q = owner[i];
         const auto& c = controls[q];
-        std::array<std::vector<std::pair<double, double>>, 4> offset;  // before the element, behind it, the rest volts, the dry input
+        std::array<std::vector<std::pair<double, double>>, 6> offset;  // before the element, behind it, the rest volts, the dry input, the tone
         for (; i < places.size() && owner[i] == q; ++i) {
             const bool turns = std::ranges::find(moved, q) == moved.end();  // a knob of the detector's turns no level
             if (c.name == bypassSwitch && std::lround(places[i][q] * (c.throws - 1)) == bypassThrow) {
@@ -1280,10 +1360,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
             const double f = c.fraction(places[i][q]), before = turns ? decibels(openSensed[i] / openSensed[0]) : 0;
             preOffset[i] = before, makeupDb[i] = turns ? std::max(decibels(openOut[i] / openOut[0]) - before, -80.) : 0;
-            offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i]), offset[2].emplace_back(f, rests[i] - rests[0]), offset[3].emplace_back(f, blend ? dryDb[i] - dryDb[0] : 0);
+            offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i] - tone[i][2]), offset[2].emplace_back(f, rests[i] - rests[0]), offset[3].emplace_back(f, blend ? dryDb[i] - dryDb[0] : 0);
+            offset[4].emplace_back(f, tone[i][0]), offset[5].emplace_back(f, tone[i][1]);
         }
-        for (size_t part = 0; part < 4; ++part) {
-            const auto parameter = std::array{gb::preDb, gb::makeupDb, gb::rest, gb::dryDb}[part];
+        for (size_t part = 0; part < offset.size(); ++part) {
+            const auto parameter = std::array{gb::preDb, gb::makeupDb, gb::rest, gb::dryDb, gb::toneLow, gb::toneHigh}[part];
             if (std::ranges::all_of(offset[part], [&](const auto& o) { return std::abs(o.second) < (part == 2 ? 1e-4 : .01); }))
                 continue;
             DynamicsLight::Curve curve{parameter, q, {}, {}};
