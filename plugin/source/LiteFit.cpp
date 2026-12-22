@@ -2110,6 +2110,32 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
         }
         polarityCheck();
 
+        {   // the waveform terms turn down what the shape cannot follow: the last layer's gain and knob levels take each row back to Full's level
+            const auto& last = model.layer.back();
+            const Shared shared = derive(model, r);
+            std::vector<Lane> at(kept.size());
+            const size_t samples = static_cast<size_t>(pool.length);
+            Vec off, x(static_cast<size_t>(1 + (last.level >= 0 ? nk : 0)));
+            for (size_t i = 0; i < kept.size(); i += 128) {
+                const std::vector<int> rows(kept.begin() + static_cast<std::ptrdiff_t>(i), kept.begin() + static_cast<std::ptrdiff_t>(std::min(i + 128, kept.size())));
+                const auto lite = kernel.forward(model, pool, rows, pool.length);
+                for (size_t n = 0; n < rows.size(); n++) {
+                    const auto power = [&](const float* y) { return std::inner_product(y + leadIn, y + samples, y + leadIn, 0.0) / (pool.length - leadIn) + 1e-10; };
+                    off.push_back(10 * std::log10(power(lite.data() + n * samples) / power(pool.target.data() + static_cast<size_t>(rows[n]) * samples)));
+                    deriveLane(at[i + n], shared, pool.positions.data() + rows[n] * nk);
+                }
+            }
+            x = leastSquares([&](const Vec& v, Vec& left) {
+                left = off;
+                for (size_t i = 0; i < left.size(); i++)
+                    left[i] += v[0] + std::inner_product(v.begin() + 1, v.end(), at[i].k, 0.0);
+            }, x, Vec(x.size(), -40), Vec(x.size(), 40), 4, threads, cancel);
+            model.theta[static_cast<size_t>(last.out)] += x[0] * ln10 / 20;
+            for (size_t j = 1; j < x.size(); j++)
+                model.theta[static_cast<size_t>(last.level) + j - 1] += x[j] / 20;
+            stage("level", 0, x[0]);
+        }
+
         result.profileJson = model.profileJson(pool.fullScaleVolts);
         result.outcome = Result::Outcome::ok;
         const auto lossOn = [&](std::vector<int> rows) {
