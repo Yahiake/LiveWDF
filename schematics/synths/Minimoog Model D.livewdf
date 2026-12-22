@@ -26740,7 +26740,7 @@
   },
   "profileSections": [
     {
-      "id": "voice",
+      "id": "vout",
       "type": "voice",
       "model": {
         "file": "minimoog-model-d-lite.json"
