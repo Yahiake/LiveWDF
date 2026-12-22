@@ -1193,6 +1193,13 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             continue;
         const double enough = 1.3 * rms(base, rows[0]) + .05;
         auto p = base;
+        for (size_t before = knobRows; before < r; ++before) {  // the same circuit as an earlier throw, or close to it
+            auto same = base;
+            for (const auto f : extended)
+                same[f] += offsets[before][f];
+            if (rms(same, rows[r]) < rms(p, rows[r]))
+                p = same;
+        }
         for (const auto f : {gb::release, gb::driveDb, gb::drop, gb::attack})  // most throws move one value, or none
             if (rms(p, rows[r]) > enough && std::ranges::find(timing, f) != timing.end())
                 if (const auto one = refit(base, {f}, r); rms(one, rows[r]) < rms(p, rows[r]))
