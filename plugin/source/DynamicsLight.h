@@ -18,10 +18,11 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
+             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
-                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip_up", "log_clip_down",
+                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
+                                             "dry_db", "log_input_up", "log_input_down", "log_clip_up", "log_clip_down",
                                              "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
 using Values = std::array<double, count>;
 
@@ -43,7 +44,7 @@ struct Clip {
     double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
 };
 
-/// An output stage's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
+/// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
 /// 1 + (x / ceiling)^(2^order).
 struct OutputClip {
     double up = 1e9, down = 1e9;
@@ -85,13 +86,14 @@ private:
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
 /// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
+/// A logarithmic one (an RMS cell, a log amplifier) has `slope` volts per neper of the level its power averages to for the rectifier.
 class Detector {
 public:
-    void set(const Values& p, double direction, double rate) noexcept;
+    void set(const Values& p, double direction, bool logarithmic, double rate) noexcept;
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0.;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
     double x1_ = 0., cut_ = 0., z1_ = 0., z2_ = 0., lag_ = 0., y1_ = 0., out_ = 0., volts_ = 0., memory_ = 0.;
     Clip clip_;
@@ -125,8 +127,9 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 /// high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a soft diode drop, an attack/release peak
 /// detector and a monotone piecewise-linear map to control volts.
 ///
-/// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element, the element at its control one
-/// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element.
+/// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element and its input's clip, the element at its control one
+/// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element (one in
+/// front of it is a sense share that undoes the attenuation). A mix knob adds the dry input; a bypass throw plays it alone.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -209,7 +212,11 @@ private:
     int cellSwitch_ = -1;
     greybox::OutputStage outputStage_;
     int clipOrder_ = 0, grid_ = 0;
-    bool whole_ = false, clipFirst_ = false, dirty_ = true;
+    greybox::OutputClip inputClip_;
+    int inputOrder_ = 0;
+    bool whole_ = false, clipFirst_ = false, logarithmic_ = false, dirty_ = true;
+    int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
+    double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
 };
