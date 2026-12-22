@@ -2123,9 +2123,13 @@ bool checkThrowCover(const juce::File& drive) {
     long long sample = 0;
     const auto level = [&] {
         double power = 0.;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         for (int b = 0; b < 148; ++b) {
-            if (b % 37 == 0)
-                p.timerCallback();
+            if (b % 37 == 0) {
+                LikeApp::tick(p);
+                if (p.warming() && std::chrono::steady_clock::now() < until)
+                    b = 0, std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .05f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
