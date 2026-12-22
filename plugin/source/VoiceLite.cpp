@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
@@ -22,6 +23,8 @@ std::map<std::string, Factory>& registry() {
         {"contour", [] { return std::make_unique<Contour>(); }},
         {"glide-hold", [] { return std::make_unique<Glide>(); }},
         {"mixer", [] { return std::make_unique<Mixer>(); }},
+        {"dco", [] { return std::make_unique<Dco>(); }},
+        {"sum", [] { return std::make_unique<Sum>(); }},
         {"noise", [] { return std::make_unique<Noise>(); }},
         {"lfo", [] { return std::make_unique<Lfo>(); }},
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
@@ -102,7 +105,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             const auto label = block["knobs"][name].asString();
             const auto [at, added] = next.knobIndex_.emplace(label, static_cast<int>(next.knobs_.size()));
             if (added)
-                next.knobs_.push_back(0.5);
+                next.knobs_.push_back(root["defaults"][label].asDouble(0.5));
             slot.knob.push_back(at->second);
         }
         next.slots_.push_back(std::move(slot));
@@ -164,6 +167,10 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
     for (const auto& port : ports) {
+        if (port.kind == Kind::adsr)
+            midi[7] = port.buffer.data();
+        else if (port.kind == Kind::lfo || port.kind == Kind::shared)
+            midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;

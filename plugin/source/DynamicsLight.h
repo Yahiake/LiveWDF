@@ -162,9 +162,10 @@ public:
 
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
-    void processWhole(float* samples, int frames) noexcept;
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     CompressorCurve curve(double input, double output);
+    /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
+    void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
@@ -236,8 +237,14 @@ private:
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
+    size_t cell_ = 0;
+    double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
+    bool bypassed() const noexcept;
+    void begin() noexcept;
+    float play(float x) noexcept;
+    void end(float* samples, int frames) noexcept;
 };
 
 } // namespace livewdf
