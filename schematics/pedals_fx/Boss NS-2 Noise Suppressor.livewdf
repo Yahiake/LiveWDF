@@ -1392,6 +1392,16 @@
       "Mode"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "gate",
+        "threshold": "VR1",
+        "release": "VR2"
+      }
+    ]
+  },
   "name": "Boss NS-2 Noise Suppressor",
   "tolerances": {
     "cap": "5% gauss3",

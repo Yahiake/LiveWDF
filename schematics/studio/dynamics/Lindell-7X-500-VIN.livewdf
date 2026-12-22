@@ -24,6 +24,21 @@
    "INOUT"
   ]
  },
+ "roles": {
+  "dynamics": [
+   {
+    "source": "panel",
+    "kind": "compressor",
+    "ratio": {"id": "RATIO", "values": [4, 12, 100]},
+    "attack": "ATTACK",
+    "release": "RELEASE",
+    "makeup": "R23",
+    "drive": "R1",
+    "in": {"id": "INOUT", "values": [1, 0]},
+    "sidechain-filter": {"id": "HPF", "values": [null, 100, 300]}
+   }
+  ]
+ },
  "tolerances": {
   "cap": "5% gauss3",
   "pot": "20% unif",
