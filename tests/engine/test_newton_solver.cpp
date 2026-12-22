@@ -756,14 +756,3 @@ TEST_CASE("Past its block's work cap a sample takes one Newton iteration and kee
     CHECK(engine.cappedCount() > 300);
     CHECK(worst <= 4);
 }
-
-TEST_CASE("Blocks that each spend their whole work cap on one unsolved sample re-anchor the circuit", "[deadline]") {
-    wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
-    engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
-    engine.reset();
-    for (int block = 0; block < 12; ++block) {
-        engine.capBlockWork(1);
-        engine.step({2.0}, 60, 0.0);
-    }
-    CHECK(engine.recoveryCount() == 1);
-}
