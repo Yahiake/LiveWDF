@@ -2085,12 +2085,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     const auto& chainRoute = host_ ? host_->apvts_ : apvts_;
     // A power amp alone is level matched to whatever feeds it, as it was when it was the only circuit.
-    const bool chainInput = (!firstInChain_ && ampSection_ != AmpSection::powerAmp)
-        || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
+    const bool chainInput = !lineIn_ && ((!firstInChain_ && ampSection_ != AmpSection::powerAmp)
+        || *chainRoute.getRawParameterValue("chain_input") > 0.5f);
     // A powered amp ends at speaker level, which is no input for a next LiveWDF; the rig's amp always ends level matched,
     // so what plays after it takes that level at pedal level and hands it back unchanged.
-    matchOutput = !afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
-        || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f));
+    matchOutput = lineOut_ || (!afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
+        || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f)));
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
