@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EqCurve.h"
+#include "HostDisplay.h"
 #include "SuperSimplePowerAmp.h"
 
 #include <atomic>

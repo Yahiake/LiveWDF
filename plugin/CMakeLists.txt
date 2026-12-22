@@ -128,6 +128,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/EqLight.cpp
         source/EqLight.h
         source/HostDisplay.cpp
+        source/HostDisplay.h
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
