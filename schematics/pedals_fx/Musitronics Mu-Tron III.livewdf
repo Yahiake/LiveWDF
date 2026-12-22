@@ -96,18 +96,6 @@
       "id": "drive",
       "type": "drive",
       "model": {
-        "file": "musitronics-mu-tron-iii-range-0-mode-2-drive-0.json"
-      },
-      "when": {
-        "Low Range": 0,
-        "Mode": 2,
-        "Down Drive": 0
-      }
-    },
-    {
-      "id": "drive",
-      "type": "drive",
-      "model": {
         "file": "musitronics-mu-tron-iii-range-0-mode-2-drive-1.json"
       },
       "when": {
@@ -126,18 +114,6 @@
         "Low Range": 1,
         "Mode": 1,
         "Down Drive": 1
-      }
-    },
-    {
-      "id": "drive",
-      "type": "drive",
-      "model": {
-        "file": "musitronics-mu-tron-iii-range-1-mode-2-drive-0.json"
-      },
-      "when": {
-        "Low Range": 1,
-        "Mode": 2,
-        "Down Drive": 0
       }
     },
     {

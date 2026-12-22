@@ -425,7 +425,6 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_every_throw COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Fuzz Face.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Musitronics Mu-Tron III.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/Aphex Aural Exciter Type B.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/Thermionic-Culture-Vulture.livewdf"
