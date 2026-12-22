@@ -769,7 +769,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             constexpr int around = 70;
             const float scale = juce::jmin(1.0f, screen->userBounds.getHeight() / static_cast<float>(minHeight + around));
             height = juce::jlimit(minHeight, height, static_cast<int>(screen->userBounds.getHeight()) - around);
-            if (scale < 1.0f)
+            // Once: the app builds a new editor when it resets its state.
+            if (static bool scaled = false; scale < 1.0f && !std::exchange(scaled, true))
                 juce::Desktop::getInstance().setGlobalScaleFactor(juce::Desktop::getInstance().getGlobalScaleFactor() * scale);
         }
         setSize(1080, height);
