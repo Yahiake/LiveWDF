@@ -179,7 +179,9 @@
     "vs": 6.51647,
     "gin": 66450.5,
     "c1": 0.977213,
-    "gout": 1.0
+    "gout": 1.0,
+    "leak_s": 0.0036,
+    "rail": 14.25
    },
    "knobs": {
     "resonance": "Resonance"
