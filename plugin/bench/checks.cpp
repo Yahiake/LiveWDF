@@ -593,7 +593,8 @@ bool checkVoiceSteal(const juce::File& instrument) {
     return held > 0. && during <= 2.f * before && released < .01 * held;
 }
 
-// A voice waits at its circuit's rest: the first note after a load starts as the second one does, on Full and on Lite.
+// A voice waits at its circuit's rest with its controls in: the first note after a load starts as the second one does
+// and allocates nothing, on Full and on Lite.
 bool checkVoiceRest(const juce::File& instrument) {
     bool same = true;
     for (const int lite : {0, 2}) {
@@ -606,6 +607,7 @@ bool checkVoiceRest(const juce::File& instrument) {
         juce::AudioBuffer<float> block(2, 128);
         constexpr int first = 10, second = 1510, window = 2;
         std::vector<float> out;
+        long long allocations = 0;
         for (int b = 0; b < second + window; ++b) {
             juce::MidiBuffer midi;
             if (b == first || b == second)
@@ -613,7 +615,9 @@ bool checkVoiceRest(const juce::File& instrument) {
             if (b == first + 20)
                 midi.addEvent(juce::MidiMessage::noteOff(1, 36), 0);
             block.clear();
+            const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
+            allocations += b == first ? threadUsage().allocs - before : 0;
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
         float difference = 0.f, peak = 0.f;
@@ -622,8 +626,8 @@ bool checkVoiceRest(const juce::File& instrument) {
             peak = std::max(peak, std::abs(out[second * 128 + i]));
         }
         const double db = 20. * std::log10(difference / peak + 1e-20);
-        std::printf("%s: first hit against the second %.1f dB\n", lite ? "Lite" : "Full", db);
-        same = same && peak > 0.f && db < -40.;
+        std::printf("%s: first hit against the second %.1f dB, %lld allocations\n", lite ? "Lite" : "Full", db, allocations);
+        same = same && peak > 0.f && db < -40. && allocations == 0;
     }
     return same;
 }
