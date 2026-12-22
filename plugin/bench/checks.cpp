@@ -680,6 +680,39 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A device whose Full does not play yet plays its Lite live, and an export of it is silent and says it cannot play.
+bool checkLiteOnlySheet(const juce::File& synth) {
+    LiveWDFPluginProcessor p(false);
+    p.timedFallback_ = false;
+    p.prepareToPlay(kSampleRate, 128);
+    std::string error;
+    wdf::LiveWDFDocument doc;
+    if (!doc.loadFromFile(synth.getFullPathName().toStdString(), error))
+        return false;
+    doc.instrument->fullReady = false;
+    p.setBlockLite(false, 2);
+    if (!p.loadCircuitDocument(doc))
+        return false;
+    const auto play = [&] {
+        juce::AudioBuffer<float> block(2, 128);
+        float peak = 0.f;
+        for (int b = 0; b < 200; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            block.clear();
+            p.processBlock(block, midi);
+            peak = std::max(peak, block.getMagnitude(0, 128));
+        }
+        return std::pair(peak, p.canPlay());
+    };
+    const auto live = play();
+    p.setNonRealtime(true);
+    const auto exported = play();
+    std::printf("live peak %.4f, can play %d; exported peak %.4f, can play %d: %s\n", live.first, live.second, exported.first, exported.second, p.lastError().c_str());
+    return live.first > .01f && live.second && exported.first == 0.f && !exported.second && !p.lastError().empty();
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -3498,6 +3531,7 @@ const BenchCommand commands[] = {
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},

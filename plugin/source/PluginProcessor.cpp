@@ -921,7 +921,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
         const auto onAuto = [&](bool preamp) {
-            return preview && circuit.hasCircuit() && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) == 1 && (!preamp || circuit.liteFitted() & 2);
+            return preview && circuit.hasCircuit() && !circuit.liteOnlySheet_ && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) == 1 && (!preamp || circuit.liteFitted() & 2);
         };
         // An amp with both sections on Auto switches them together, between its Lites and Full, which its switch runs side by side.
         const bool together = onAuto(false) && onAuto(true);
@@ -2448,6 +2448,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 voiceJson.clear();
             const bool voiceLite = !voiceJson.empty() && attemptedPowerAmpProfile_;
             if (!voiceLite) {
+                if (!doc.instrument->fullReady) {
+                    lastError_ = kFullRefused;
+                    return false;
+                }
                 buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voiceEngine, unused, voiceIn, voiceOut, voiceBias,
                                    voiceSources, voiceAc, voiceControl, voicePairs);
                 if (!voiceEngine || voiceOut < 0)
@@ -2784,6 +2788,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
         liteWhole_ = liteWhole;
+        liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
@@ -4411,8 +4416,8 @@ bool LiveWDFPluginProcessor::canPlay() const {
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
-        return unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
-            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly();
+        return (unit.isNonRealtime() && unit.fullRefused()) || (unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
+            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly());
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slotPlaying(i) && waits(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))
