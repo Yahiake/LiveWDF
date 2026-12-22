@@ -996,8 +996,8 @@
         "source": "panel",
         "kind": "compressor",
         "ratio": "Ratio",
-        "attack": {"id": "Attack", "points": [[0, 4.8], [0.5, 2.5], [1, 0.2]], "source": "circuit"},
-        "release": {"id": "Release", "points": [[0, 398], [0.5, 233.75], [1, 69.5]], "source": "circuit"},
+        "attack": {"id": "Attack", "points": [[0, 4.8], [0.5, 2.5], [0.75, 1.35], [0.9, 0.66], [1, 0.2]], "source": "circuit"},
+        "release": {"id": "Release", "points": [[0, 398], [0.5, 233.75], [0.75, 152], [0.9, 102], [1, 69.5]], "source": "circuit"},
         "makeup": "Out",
         "drive": "In",
         "in": {"id": "Bypass", "values": [1, 0]}
