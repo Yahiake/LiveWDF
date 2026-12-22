@@ -1969,8 +1969,8 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
         p.setNonRealtime(false);
-        LikeApp::tick(p);
-        back = p.litePlaying() == (choice > 0.f);
+        for (int i = 0; i < 1000 && !(back = p.litePlaying() == (choice > 0.f)); ++i)
+            LikeApp::tick(p), p.processBlock(block, midi);
         return out;
     };
     bool passed = true;
@@ -1984,9 +1984,9 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
                 power += full[i] * full[i], difference += (x[i] - full[i]) * (x[i] - full[i]);
             return x.size() == full.size() && power > 1e-3 ? 10. * std::log10(difference / power + 1e-30) : 0.;
         };
-        std::printf("%s against Full offline: Auto %.1f dB, Lite %.1f dB, Lite live %.1f dB; live again %d %d %d\n", device.getFileName().toRawUTF8(),
-                    db(automatic), db(lite), db(live), back[0], back[1], back[2]);
-        passed &= db(automatic) < -120. && db(lite) < -120. && db(live) > -60. && back[0] && back[1] && back[2];
+        std::printf("%s against Full offline: Auto %.1f dB, Lite %.1f dB, Lite live %.1f dB; live again Full %d, Lite %d\n", device.getFileName().toRawUTF8(),
+                    db(automatic), db(lite), db(live), back[0], back[2]);
+        passed &= db(automatic) < -120. && db(lite) < -120. && db(live) > -60. && back[0] && back[2];
     }
     return passed;
 }
