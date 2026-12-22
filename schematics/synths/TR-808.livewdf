@@ -38935,6 +38935,69 @@
       "model": {
         "file": "tr-808-bass-drum-lite.json"
       }
+    },
+    {
+      "id": "rs_k_o19",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-rim-shot-lite.json"
+      }
+    },
+    {
+      "id": "sd_sdo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-snare-drum-lite.json"
+      }
+    },
+    {
+      "id": "lt_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-low-tom-lite.json"
+      }
+    },
+    {
+      "id": "mt_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-mid-tom-lite.json"
+      }
+    },
+    {
+      "id": "ht_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-hi-tom-lite.json"
+      }
+    },
+    {
+      "id": "hc_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-hi-conga-lite.json"
+      }
+    },
+    {
+      "id": "mc_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-mid-conga-lite.json"
+      }
+    },
+    {
+      "id": "lc_lo",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-low-conga-lite.json"
+      }
+    },
+    {
+      "id": "cl_k_o19",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-claves-lite.json"
+      }
     }
   ]
 }

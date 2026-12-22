@@ -1,0 +1,158 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "modules": [
+    {
+      "id": "strike",
+      "type": "strike",
+      "params": {
+        "width_s": 0.001,
+        "plain": 4.298,
+        "accent_low": 4.26,
+        "accent_high": 14.049,
+        "c": 1.5e-8,
+        "r_through": 100000,
+        "r_ground": 4700,
+        "r_load": 10900,
+        "r_off": 2400,
+        "off_volts": 0.5,
+        "diode_is": 4.352e-9,
+        "diode_n": 1.9039
+      },
+      "knobs": {
+        "accent": "Accent"
+      }
+    },
+    {
+      "id": "tone1",
+      "type": "bridged-t",
+      "params": {
+        "c1": 4.7e-9,
+        "c2": 4.7e-9,
+        "r_bridge": 1000000,
+        "r_shunt": 5600,
+        "plain": true,
+        "tom": false,
+        "r_ground": 0,
+        "r_base": 0,
+        "is": 0,
+        "bf": 0,
+        "br": 0,
+        "nf": 0,
+        "nr": 0,
+        "r_kick": 0,
+        "r_back": 0,
+        "r_in": 0,
+        "r_feedback": 0,
+        "c_feedback": 0,
+        "decay": {
+          "ohms": 0,
+          "taper": "Linear"
+        },
+        "tuning": {
+          "ohms": 0,
+          "taper": "Linear"
+        },
+        "diode_is": 0,
+        "diode_n": 0,
+        "limit": 12.6
+      },
+      "knobs": {
+        "decay": "",
+        "tuning": ""
+      }
+    },
+    {
+      "id": "tone2",
+      "type": "bridged-t",
+      "params": {
+        "c1": 2.2e-9,
+        "c2": 2.2e-9,
+        "r_bridge": 820000,
+        "r_shunt": 1000,
+        "plain": true,
+        "tom": false,
+        "r_ground": 0,
+        "r_base": 0,
+        "is": 0,
+        "bf": 0,
+        "br": 0,
+        "nf": 0,
+        "nr": 0,
+        "r_kick": 0,
+        "r_back": 0,
+        "r_in": 0,
+        "r_feedback": 0,
+        "c_feedback": 0,
+        "decay": {
+          "ohms": 0,
+          "taper": "Linear"
+        },
+        "tuning": {
+          "ohms": 0,
+          "taper": "Linear"
+        },
+        "diode_is": 0,
+        "diode_n": 0,
+        "limit": 12.6
+      },
+      "knobs": {
+        "decay": "",
+        "tuning": ""
+      }
+    },
+    {
+      "id": "output",
+      "type": "mixer",
+      "params": {
+        "plain": true,
+        "rs": [
+          220000,
+          1000000000000,
+          1000000000000,
+          1000000000000
+        ],
+        "gains": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "rload": 470000,
+        "level": {
+          "ohms": 100000,
+          "taper": "Log",
+          "mid": 0.15
+        }
+      },
+      "knobs": {
+        "vol1": "RS Level"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "midi.trigger",
+      "to": "strike.trigger"
+    },
+    {
+      "from": "midi.accent",
+      "to": "strike.accent"
+    },
+    {
+      "from": "strike.pulse",
+      "to": "tone1.plus"
+    },
+    {
+      "from": "strike.pulse",
+      "to": "tone2.plus"
+    },
+    {
+      "from": "tone2.out",
+      "to": "output.in1"
+    }
+  ]
+}
