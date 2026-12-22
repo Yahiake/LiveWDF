@@ -1370,7 +1370,7 @@ void LiveWDFPluginProcessor::timerCallback() {
             again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
             return namRebuilt_ = true;
         });
-    if (copy_ && (!switchCopy_ || sideState_.load(std::memory_order_relaxed) == 4))
+    if (copy_)
         copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
@@ -1454,7 +1454,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
     if (sideState_.load(std::memory_order_acquire) == 3) {
         const auto retired = std::pair(std::move(side_), std::move(copy_));
-        switchCopy_ = false;
         sideState_.store(0, std::memory_order_relaxed);
     }
     if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !handOver) {
@@ -1471,7 +1470,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (side || copy) {
             side_.swap(side);
             copy_.swap(copy);
-            switchCopy_ = switchHandOver_;
             sideFull_ = copy_ && profileChanged && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
@@ -3498,7 +3496,6 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     else
         reload = reload || (fittedThrow && (playing || litePlaying() || (!sections.empty() && sections.front().type == "modulation"))) || picked;
 
-    // A fitted Lite move takes the existing warm replacement path.
     // The engines are locked for the writes alone: a hold past a block silences it.
     auto lock = lockEngines();
     if (reload) {
@@ -3508,11 +3505,11 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     } else
         glideContacts();
     lock.unlock();
-    // The copy moves along, but once heard it keeps its throw through a reload: the slot under it takes the new one.
-    const bool heard = sideState_.load(std::memory_order_relaxed) != 4;
-    if (copy_ && reload && !heard)
+    // The copy moves along, held unheard while it reloads; once heard it stays as it is and the slot under it reloads.
+    const bool unheard = sideState_.load(std::memory_order_relaxed) == 4;
+    if (copy_ && reload && unheard)
         sideLeft_.store(kSideHeld, std::memory_order_relaxed);
-    if (copy_ && !(reload && heard))
+    if (copy_ && (unheard || !reload))
         copy_->setSwitchGroupPosition(index, position);
 }
 
