@@ -395,6 +395,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2)
     add_test(NAME livewdf_slot_switch_move_eq COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/API 550A Proportional-Q Circuit Model.livewdf" --check-slot-switch-move "Low Gain" 5 2)
+    add_test(NAME livewdf_amp_place_switch_move COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2 amp)
     add_test(NAME livewdf_throw_cover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-throw-cover)
     add_test(NAME livewdf_voice_switches COMMAND LiveWDF_PluginBench

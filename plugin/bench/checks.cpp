@@ -2046,7 +2046,7 @@ bool checkSwitchParameters(const juce::File& drive) {
 
 // A switch moved in a playing rig slot is heard on Full and on Lite alike: the slot plays as one loaded at the new throw does,
 // takes the move back, and still follows a later Lite or Full choice.
-bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite) {
+bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot) {
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
@@ -2063,7 +2063,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
         return power / 37.;
     };
     const auto level = [&](LiveWDFPluginProcessor& p) {
-        auto& unit = p.slot(0);
+        auto& unit = p.slot(slot);
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.warming())
                                   && std::chrono::steady_clock::now() < until); ++t)
@@ -2077,10 +2077,12 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
         p.timedFallback_ = false;
         setParameter(p, "match_output", 0.f);
         p.prepareToPlay(kSampleRate, 128);
-        auto& unit = p.slot(0);
+        auto& unit = p.slot(slot);
         if (!unit.loadCircuitFromFile(device))
             return -1;
         unit.setBlockLite(false, lite);
+        if (slot == chain::ampSlot) // no reload here: the contacts glide on the transfer a settled knob move swapped in
+            setParameter(p, "pot_0", .3f);
         const auto groups = unit.getSwitchGroups();
         const auto found = std::ranges::find(groups, name.toStdString(), &wdf::LiveControlGroup::name);
         const int index = found == groups.end() ? -1 : static_cast<int>(found - groups.begin());
@@ -2092,7 +2094,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
     const int index = load(p, -1);
     if (index < 0 || load(fresh, to) != index)
         return false;
-    auto& unit = p.slot(0);
+    auto& unit = p.slot(slot);
     const int from = unit.getSwitchGroupPosition(index);
     const double before = level(p), wanted = level(fresh);
     unit.setSwitchGroupPosition(index, to);
@@ -2118,7 +2120,6 @@ bool checkThrowCover(const juce::File& drive) {
     if (!p.loadCircuitFromFile(drive))
         return false;
     p.setBlockLite(false, 0), p.setBlockLite(true, 0);
-    setParameter(p, "pot_0", .8f); // a settled knob move swaps the live transfer the contacts glide on
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
@@ -2128,7 +2129,7 @@ bool checkThrowCover(const juce::File& drive) {
         for (int b = 0; b < 148; ++b) {
             if (b % 37 == 0) {
                 LikeApp::tick(p);
-                if ((p.sideState_ != 0 || p.warming() || p.leftEngine_->hasAdjustedLiveTransfer()) && std::chrono::steady_clock::now() < until)
+                if ((p.sideState_ != 0 || p.warming()) && std::chrono::steady_clock::now() < until)
                     b = 0, std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             for (int i = 0; i < 128; ++i, ++sample)
@@ -3171,8 +3172,8 @@ const BenchCommand commands[] = {
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
-    {"--check-slot-switch-move", true, 6, 6, [](const juce::File& f, int, char** a) {
-        return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]))); }},
+    {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
+        return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
     {"--check-throw-cover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkThrowCover(f)); }},
     {"--check-voice-switches", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSwitches(f)); }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},

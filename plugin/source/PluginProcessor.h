@@ -485,7 +485,7 @@ private:
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkFullReady(const juce::File& device);
     friend bool checkSlotQuality(const juce::File& eq);
-    friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite);
+    friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
     friend bool checkThrowCover(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
