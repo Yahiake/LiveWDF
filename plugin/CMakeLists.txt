@@ -437,6 +437,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
         --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
+    add_test(NAME livewdf_line_level COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Harrison 32-Series 3232 Channel EQ.livewdf"
+        --check-line-level "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/API 2520 Lossless Combining Amplifier.livewdf")
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530.livewdf"
         --check-power-amp)
