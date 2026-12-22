@@ -4,6 +4,7 @@
 #include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
+#include "VoiceLiteGainSum.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteSem.h"
@@ -40,6 +41,7 @@ std::map<std::string, Factory>& registry() {
         {"ads", [] { return std::make_unique<Ads>(); }},
         {"sem-mixer", [] { return std::make_unique<SemMixer>(); }},
         {"sem-select", [] { return std::make_unique<SemSelect>(); }},
+        {"gain-sum", [] { return std::make_unique<GainSum>(); }},
     };
     return types;
 }
