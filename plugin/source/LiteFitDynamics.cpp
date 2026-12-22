@@ -229,12 +229,18 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     if (!supply.contains(net) && std::ranges::find(reached, net) == reached.end())
                         reached.push_back(net);
         }
-    const bool valve = std::ranges::any_of(parts, [&](const auto& p) {  // its grid on the control, or a resistor or an input transformer away
-        return (p.type == "triode" || p.type == "pentode") && !sidechain(p) && std::ranges::any_of(parts, [&](const auto& q) {
-            const auto on = [&](const auto& net) { return std::ranges::any_of(q.pins, [&](const auto& pin) { return pin.second == net; }); };
-            return q.type != "rail" && q.type != "gnd" && on(p.pins.at("grid")) && std::ranges::any_of(reached, on);
-        });
-    });
+    bool valve = false;  // a tube's grid on the control, or resistors and an input transformer away
+    std::vector<std::string> near{controlNet};
+    for (size_t at = 0; at < near.size(); ++at)
+        for (const auto& p : parts) {
+            if (sidechain(p) || std::ranges::none_of(p.pins, [&](const auto& pin) { return pin.second == near[at]; }))
+                continue;
+            valve |= (p.type == "triode" || p.type == "pentode") && p.pins.at("grid") == near[at];
+            if (p.type == "res" || p.type == "pot" || p.type == "varres" || p.type.starts_with("transformer"))
+                for (const auto& [_, net] : p.pins)
+                    if (!supply.contains(net) && std::ranges::find(near, net) == near.end())
+                        near.push_back(net);
+        }
     bool trails = !elementPin.first.empty() && netOf(elementPin.first, editor::partPins(*std::ranges::find(parts, elementPin.first, &wdf::SchematicComponent::id))[static_cast<size_t>(elementPin.second)]) != controlNet;
     std::vector<gb::Photocell> photocells;
     for (const auto& p : parts)
