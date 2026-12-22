@@ -26093,7 +26093,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "x_out"
+        "name": "jack"
       },
       "visual": {
         "x": 48,
@@ -26338,7 +26338,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "x_out"
+        "name": "jack"
       },
       "visual": {
         "x": 82,
@@ -26355,6 +26355,48 @@
       "visual": {
         "x": 80,
         "y": 1028,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1064,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "x_out"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1062,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "jack"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1066,
         "rotation": 0,
         "flipped": false
       }
