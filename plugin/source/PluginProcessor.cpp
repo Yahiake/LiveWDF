@@ -712,10 +712,10 @@ bool LiveWDFPluginProcessor::noHelpers() noexcept {
     return off;
 }
 
-// Measuring mutes the audio, so in a host only the user starts it.
-void LiveWDFPluginProcessor::startCalibration() const {
+// Measuring mutes the audio, and a host may build an editor only to see whether there is one.
+void LiveWDFPluginProcessor::startCalibration(bool editorShown) const {
     const bool hosted = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
-    hosted || noHelpers() ? void(Calibration::load()) : Calibration::start();
+    noHelpers() || (hosted && !editorShown) ? void(Calibration::load()) : Calibration::start();
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.

@@ -308,7 +308,7 @@ public:
     /// timers skip their work while a load runs.
     void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
-    void startCalibration() const;
+    void startCalibration(bool editorShown) const;
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
