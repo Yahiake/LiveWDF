@@ -708,6 +708,7 @@ void Schematic::clear() {
     groundNode_ = "0";
     potOrder_.clear();
     switchOrder_.clear();
+    roles_ = {};
 }
 
 juce::Rectangle<float> Schematic::contentBounds() const noexcept {
@@ -753,6 +754,7 @@ void Schematic::fromDocument(const wdf::LiveWDFDocument& doc) {
     groundNode_ = doc.groundNode;
     potOrder_ = doc.potOrder;
     switchOrder_ = doc.switchOrder;
+    roles_ = doc.roles;
 
     for (const auto& comp : doc.components) {
         wdf::SchematicComponent part = comp;
@@ -800,6 +802,7 @@ wdf::LiveWDFDocument Schematic::toDocument() const {
     doc.oversampling = oversampling_;
     doc.powerAmpProfile = powerAmpProfile_;
     doc.profileSections = profileSections_;
+    doc.roles = roles_;
     doc.inputNode = inputNode_;
     doc.outputNode = outputNode_;
     doc.groundNode = groundNode_;

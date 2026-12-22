@@ -340,6 +340,7 @@ private:
     std::string groundNode_ = "0";
     std::vector<std::string> potOrder_;
     std::vector<std::string> switchOrder_;
+    wdf::json::Value roles_;
 
     friend class SchematicEditor;
 };

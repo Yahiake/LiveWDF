@@ -197,6 +197,8 @@ std::string LiveWDFDocument::toJson() const {
             }
             root["layout"] = layout;
         }
+        if (roles.isObject())
+            root["roles"] = roles;
 
         return root.serialize(2);}
 
@@ -430,6 +432,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
 
         doc.potOrder.clear();
         doc.switchOrder.clear();
+        doc.roles = root["roles"];
         const auto& layout = root["layout"];
         if (layout.isObject()) {
             const auto& pots = layout["pots"];
