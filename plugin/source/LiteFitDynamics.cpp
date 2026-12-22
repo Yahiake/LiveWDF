@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <complex>
 #include <numbers>
@@ -521,6 +523,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
     }
     base[gb::rest] = rows[0].rest;
+    if (const char* to = std::getenv("LIVEWDF_DYN_DUMP"))
+        for (size_t r = 0; r < rows.size(); ++r)
+            for (const auto* v : {&rows[r].sense, &rows[r].control})
+                if (FILE* f = std::fopen((std::string(to) + "/" + std::to_string(r) + (v == &rows[r].sense ? ".sense" : ".control")).c_str(), "wb"))
+                    std::fwrite(v->data(), sizeof(float), v->size(), f), std::fclose(f);
     log("dynamics: Full's sense and control at " + std::to_string(rows.size()) + " settings");
     if (!photocells.empty())
         low = 0, high = std::ranges::max(photocells, {}, [](const auto& c) { return c.part.referenceVolts; }).part.referenceVolts;
