@@ -1253,7 +1253,7 @@ private:
     std::atomic<double> playedInputScale_{1.0};
     bool gate_ = false;
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
-    juce::AudioParameterFloat *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
+    juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;

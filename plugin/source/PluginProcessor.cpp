@@ -1371,7 +1371,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         float reduction, envelope;
         meters(reduction, envelope);
         for (const auto& [meter, db] : {std::pair{gainReductionMeter_, reduction}, std::pair{envelopeMeter_, envelope}})
-            if (const float value = meter->convertTo0to1(meter->range.getRange().clipValue(db)); std::abs(value - meter->getValue()) > 1e-3f)
+            if (const float value = meter->convertTo0to1(db); std::abs(value - meter->getValue()) > 1e-3f)
                 meter->setValueNotifyingHost(value);
     }
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
