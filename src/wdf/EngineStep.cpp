@@ -801,7 +801,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastStateRejected_ = true;
         if (lastAborted_) {
             ++aborts_;
-        } else if (!cappedMiss) {
+        } else if (!cappedMiss || blockEvals_ == deviceEvals_) {
+            // One that missed with its block's whole budget meets the same state next block, so it counts as a stall.
             ++stateRejections_;
             ++consecutiveStateRejects_;
         }
