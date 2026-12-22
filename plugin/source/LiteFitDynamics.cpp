@@ -1608,17 +1608,15 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         for (size_t i = 1; i < static_cast<size_t>(pool.pieces()); ++i)
             loudest = power(i) > power(loudest) ? i : loudest;
         x.insert(x.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(loudest * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((loudest + 1) * piece));
-        // the drawn knobs, the top of each knob that raises the level, all of those together, the bottom of the detector's
+        // the drawn knobs, the top of each knob or switch that raises the level, all of those together, the bottom of the detector's
         std::vector<std::vector<double>> tops{drawn, drawn};
         Vec makeups{1, 1}, pres{1, 1};
         for (size_t i = 1; i < places.size(); ++i) {
             const size_t q = owner[i];
-            if (controls[q].throws)
-                continue;
             if (places[i][q] == 1 && std::max(preOffset[i], makeupDb[i]) > .5) {
                 tops.push_back(places[i]), makeups.push_back(std::pow(10., makeupDb[i] / 20)), pres.push_back(std::pow(10., preOffset[i] / 20));
                 tops[1][q] = 1, makeups[1] *= makeups.back(), pres[1] *= pres.back();
-            } else if (places[i][q] == 0 && std::ranges::find(moved, q) != moved.end()) {
+            } else if (!controls[q].throws && places[i][q] == 0 && std::ranges::find(moved, q) != moved.end()) {
                 tops.push_back(places[i]), makeups.push_back(1), pres.push_back(1);
             }
         }
