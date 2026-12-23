@@ -52,6 +52,7 @@ roland-jc-120-whole.json
 spl-transient-designer-9842-det-model.json
 ssl-4000-82e26-mix-amplifier.json
 trident-series-80b-group-mix-amplifier-ed3182.json
+mci-jh-400b-summing-amplifier-43d97.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-1.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-10.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-11.json
