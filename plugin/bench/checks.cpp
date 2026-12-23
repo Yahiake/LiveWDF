@@ -2580,6 +2580,29 @@ bool checkStereoDefault(const juce::File& device) {
     return good;
 }
 
+// A Full compressor in a slot that runs late in every block still compresses, as it does in time.
+bool checkLateCompressor(const juce::File& device) {
+    const auto gain = [&](bool late) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        auto& unit = p.slot(0);
+        if (!unit.loadCircuitFromFile(device) || !waitForBenchmarkPlan(unit, block, midi, true))
+            return 0.;
+        p.timedFallback_ = late;
+        unit.forcedAbort_ = [](int) { return true; };
+        long long sample = 0;
+        double power = 0.;
+        for (int b = 0; b < 750; ++b)
+            power += playTone(p, sample, 1., 1000.) * (b >= 375);
+        return 10. * std::log10(power / 375. / .5);
+    };
+    const double full = gain(false), late = gain(true);
+    std::printf("0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", full, late);
+    return full < -3. && std::abs(late - full) < 2.;
+}
+
 // A line-level device in front of another reads the gain it has alone.
 bool checkLineLevel(const juce::File& device, const juce::File& next) {
     const auto gain = [](const juce::File* slot, const juce::File& amp) {
@@ -3819,6 +3842,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
+    {"--check-late-compressor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCompressor(f)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
