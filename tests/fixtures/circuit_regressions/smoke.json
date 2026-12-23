@@ -14010,6 +14010,74 @@
       "wave_sha256": "74500304fa35157d272696d714542285cbecc04975791d7a6478dda21dfbda88",
       "reference_stride": 7
     },
+    "Harrison 32 VCA Fader PC1003-A/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 50771,
+      "line_trials": 2238,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 8677,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.05412059000545739,
+        "mean": -0.00027520084091626893,
+        "peak": 0.16025426823267427,
+        "max_step": 0.03934294858189916,
+        "band_375": 0.04993086606339424,
+        "band_1500": 0.02995839106915088,
+        "band_6000": 0.01994470813614349
+      },
+      "wave_bounds": {
+        "ac_rms": 0.05412059000545739,
+        "mean": -0.00027520084091626893,
+        "peak": 0.16025426823267427,
+        "max_step": 0.03934294858189916
+      },
+      "circuit_sha256": "ca5434f58419fa6629c692065e70d58b7aef08e2b2a159877ca5f0101df5c1cc",
+      "case": "Harrison 32 VCA Fader PC1003-A",
+      "wave": "78a6cafba5140526ba19725c2e0a856fa4c3ae5af6c262419d30256ec30e5f2f.f32.gz",
+      "wave_sha256": "78a6cafba5140526ba19725c2e0a856fa4c3ae5af6c262419d30256ec30e5f2f",
+      "reference_stride": 7
+    },
+    "Harrison 32 VCA Fader PC1003-A/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.05412058992887371,
+        "mean": -0.00027520083226279245,
+        "peak": 0.16025426707780976,
+        "max_step": 0.03934294860545742,
+        "band_375": 0.04993086600979246,
+        "band_1500": 0.029958391029173064,
+        "band_6000": 0.019944708006530906
+      },
+      "wave_bounds": {
+        "ac_rms": 0.05412058992887371,
+        "mean": -0.00027520083226279245,
+        "peak": 0.16025426707780976,
+        "max_step": 0.03934294860545742
+      },
+      "circuit_sha256": "ca5434f58419fa6629c692065e70d58b7aef08e2b2a159877ca5f0101df5c1cc",
+      "case": "Harrison 32 VCA Fader PC1003-A",
+      "wave": "73981d33ad0ae1b8f580f142060beed50f1a224d97b92630b66b882d1b0e2d80.f32.gz",
+      "wave_sha256": "73981d33ad0ae1b8f580f142060beed50f1a224d97b92630b66b882d1b0e2d80",
+      "reference_stride": 7
+    },
     "Trident Series 80B Fader Amplifier ED3182/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
