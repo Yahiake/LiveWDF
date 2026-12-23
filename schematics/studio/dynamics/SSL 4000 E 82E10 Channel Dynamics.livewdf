@@ -6712,7 +6712,7 @@
    },
    {
     "source": "panel",
-    "kind": "expander",
+    "kind": {"id": "SW_EG", "values": ["expander", "gate"]},
     "threshold": "ETHR",
     "attack": {"id": "SW_EATT", "values": [null, null]},
     "release": "EREL",

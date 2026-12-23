@@ -129,6 +129,7 @@ private:
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
+    bool fullRefused_ = false;
     std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
     juce::Label blockLiteCaption_{{}, "In Preview"};
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device

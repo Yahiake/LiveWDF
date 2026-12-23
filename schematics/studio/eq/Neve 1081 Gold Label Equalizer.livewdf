@@ -7551,6 +7551,42 @@
       "EQ Bypass"
     ]
   },
+  "roles": {
+    "eq": {
+      "source": "panel",
+      "in": {"id": "SW_BYPASS", "values": [1, 0]},
+      "bands": [
+        {
+          "shape": {"id": "HP_SW_ENABLE", "values": ["off", "high-pass-18"]},
+          "freq": {"id": "HP_SW_CUT_0", "values": [27, 47, 82, 150, 270]}
+        },
+        {
+          "shape": {"id": "A7_SW_BELL", "values": ["low-shelf", "bell"]},
+          "freq": {"buttons": [["A7_SW_A-2", 330], ["A7_SW_A-3", 180], ["A7_SW_A-4", 100], ["A7_SW_A-5", 56], ["A7_SW_A-6", 33]]},
+          "gain": {"id": "A7_RV_GAIN"}
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "A5_SW_PRES", "values": [null, 220, 270, 330, 390, 470, 560, 680, 820, 1000, 1200]},
+          "gain": {"id": "A5_RV_PRES"}
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "A4_SW_PRES", "values": [null, 1500, 1800, 2200, 2700, 3300, 3900, 4700, 5600, 6800, 8200]},
+          "gain": {"id": "A4_RV_PRES"}
+        },
+        {
+          "shape": {"id": "A6_SW_BELL", "values": ["high-shelf", "bell"]},
+          "freq": {"id": "A6_SW_A", "values": [null, 15000, 10000, 6800, 4700, 3300]},
+          "gain": {"id": "A6_RV_GAIN"}
+        },
+        {
+          "shape": {"id": "LP_SW_ENABLE", "values": ["off", "low-pass-18"]},
+          "freq": {"id": "LP_SW_CUT_0", "values": [18000, 12000, 8200, 5600, 3900]}
+        }
+      ]
+    }
+  },
   "name": "Neve 1081 Gold Label Equalizer",
   "outputNode": "out",
   "oversampling": 2,
