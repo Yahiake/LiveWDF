@@ -801,6 +801,49 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
     return lowest > .3 && inLite > -40.;
 }
 
+// The drum kit plays on its Lites alone: every instrument sounds on its own note, louder with an accent, and dies away.
+bool checkKitLite(const juce::File& kit) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    processor.setBlockLite(false, 2);
+    if (!processor.loadCircuitFromFile(kit) || !processor.voices_ || !processor.voices_->lite())
+        return false;
+    bool good = true;
+    juce::AudioBuffer<float> block(2, 128);
+    for (const auto& set : processor.getCurrentDocument().instrument->voices) {
+        std::array<float, 3> peaks{}; // a soft hit, a loud one, and what is left of it
+        for (int b = 0; b < 1500; ++b) {
+            juce::MidiBuffer midi;
+            if (b % 500 == 0 && b < 1000)
+                midi.addEvent(juce::MidiMessage::noteOn(1, set.notes.front(), static_cast<juce::uint8>(b ? 110 : 80)), 0);
+            else if (b % 500 == 20)
+                midi.addEvent(juce::MidiMessage::noteOff(1, set.notes.front()), 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            auto& peak = peaks[static_cast<size_t>(b / 500)];
+            peak = std::max(peak, block.getMagnitude(0, 128));
+        }
+        std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
+        good = good && peaks[0] > .003f && peaks[1] > 1.1f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
+    }
+    // An open hat rings on, but not past a closed one.
+    std::array<float, 2> ring{};
+    for (int choked = 0; choked < 2; ++choked)
+        for (int b = 0; b < 1500; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0 || (choked && b == 20))
+                midi.addEvent(juce::MidiMessage::noteOn(1, b ? 42 : 46, static_cast<juce::uint8>(80)), 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            if (b >= 100 && b < 140)
+                ring[static_cast<size_t>(choked)] = std::max(ring[static_cast<size_t>(choked)], block.getMagnitude(0, 128));
+        }
+    std::printf("open hat after 0.3 s: %.4f, choked %.4f\n", ring[0], ring[1]);
+    good = good && ring[1] < .5f * ring[0];
+    return good;
+}
+
 // A synth's voice sets play as copies of one compiled voice: overlapping notes sound on different voices at once,
 // the sums reach the output, and nothing crashes or corrupts. An instrument with no voice sets is made polyphonic
 // with one set of four voices, so the test exercises the pool with any synth schematic.
@@ -3774,6 +3817,7 @@ const BenchCommand commands[] = {
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
+    {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},

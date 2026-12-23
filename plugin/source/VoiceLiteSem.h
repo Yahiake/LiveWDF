@@ -67,7 +67,7 @@ public:
         const double fm = knob[2] < .5 ? source * tap_.fromWiper(knob[2], rSource_, rFm_) : 0.;
         const double pwm = knob[2] > .5 ? source * tap_.fromWiper(knob[2], rSource_, rPwm_) : 0.;
         const double octaves = in[0] + in[1] + rSum_ * (supply_ * knob[0] / (rFreq_ + pot_ * knob[0] * (1. - knob[0])) + fm);
-        const double inc = std::min(hz0_ * std::exp2(octaves + table(volts_, cents_, octaves) / 1200.) / rate_, .45);
+        const double inc = speed_(octaves, [&](double o) { return std::min(hz0_ * std::exp2(o + table(volts_, cents_, o) / 1200.) / rate_, .45); });
         const double w = width(knob[1], pwm);
         double at = 0., sync = knob[4] > .5 ? in[4] : 0., wrapped = 0.;
         const auto jump = [&](std::vector<double>& ring, double volts) { blep_.add(ring.data(), pos_, std::max(at, 1e-9), volts, 0.); };
@@ -105,6 +105,7 @@ private:
     std::vector<double> volts_, cents_, saw_, pulse_;
     double rate_ = 48000., hz0_ = 0., supply_ = 0., pot_ = 0., rSum_ = 0., rFreq_ = 0., rWidth_ = 0., initWidth_ = 0., rSource_ = 0., rFm_ = 0.;
     double rPwm_ = 0., low_ = 0., span_ = 0., high_ = 0., phase_ = 0.;
+    Held speed_;
     int delay_ = 0, pos_ = 0;
     bool up_ = true;
 };

@@ -115,7 +115,7 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         read(in, knob);
-        const double inc = std::min(hz_ * std::exp2(in[0]) / rate_, .45), from = phase_;
+        const double inc = speed_(in[0], [&](double octaves) { return std::min(hz_ * std::exp2(octaves) / rate_, .45); }), from = phase_;
         double to = from + inc;
         // The ramp passes the pulse width's volts, and restarts, at their own times between two samples.
         const auto run = [&](double a, double b, double start) {
@@ -168,6 +168,7 @@ private:
     double rate_ = 48000., hz_ = 0., volts_ = 0., pulseVolts_ = 0., subVolts_ = 0., drop_ = 0., rOut_ = 0., couple_ = 0.;
     double gSaw_ = 0., gSawOff_ = 0., gPulse_ = 0., gSub_ = 0., gNoise_ = 0., gGround_ = 0.;
     double phase_ = 0., held_ = 0., threshold_ = 0., noise_ = 0., sub_ = 0.;
+    Held speed_;
     bool saw_ = false, pulse_ = false, wide_ = false, high_ = false;
     int at_ = 0;
 };
