@@ -2150,8 +2150,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || side == 1 || side == 7 || handoverCopy_) && !liteOnly();
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
-    const bool refused = !circuitBypassed && isNonRealtime() && fullRefused();
-    const bool canProcess = !refused && !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteWhole_) && outNodeIndex_ >= 0
+    const bool canProcess = !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteWhole_) && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.
@@ -2204,7 +2203,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         // A voltage-chain return may have a large dry conversion (e.g. a mic preamp).
         // During a rebuild only pass the dry contribution the player actually requested.
         const bool passThrough = circuitBypassed || (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
-        const float fallbackGain = refused ? 0.f : passThrough ? outputGain : (1.0f - wetMix) * dryScale;
+        const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
         if (!host_ && !circuitBypassed && lock.owns_lock() && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
             playNam(buffer);
         // The Lites beside a switch play on while the circuit loaded under them cannot.

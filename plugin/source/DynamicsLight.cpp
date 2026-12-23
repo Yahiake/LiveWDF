@@ -1,5 +1,6 @@
 #include "DynamicsLight.h"
 
+#include "format/Json.h"
 #include "devices/WrightOmega.h"
 
 #include <algorithm>
@@ -68,7 +69,8 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
     clip_.set(kind == Kind::gate || kind == Kind::pump || kind == Kind::band ? 1e4 : std::exp(p[ceiling]), p[bias]);
     drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], softness_ = std::exp(p[softness]);
-    attack_ = 1. / (1. + rate * std::exp(p[attack])), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
+    load_ = kind == Kind::coupled ? std::exp(p[load]) : 0., span_ = std::exp(p[span]);
+    attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
     average_ = -std::expm1(-1. / (rate * std::exp(p[average]))), slope_ = std::exp(p[slope]), kind_ = kind;
 }
@@ -79,9 +81,16 @@ double greybox::Detector::operator()(double sense) noexcept {
     z1_ = b1_ * cut_ - a1_ * shelf + z2_, z2_ = b2_ * cut_ - a2_ * shelf;
     lag_ += high_ * (drive_ * shelf - lag_);
     const double clipped = clip_(lag_);
+    const double step = clipped - y1_, held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
-    const double held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
-    if (kind_ == Kind::pump) {
+    const auto charge = [&](double level, double into) { return attack_ * softness_ * wdf::detail::omega4((level - drop_ - into) / softness_); };
+    if (kind_ == Kind::coupled) {
+        coupled_ = block_ * (coupled_ - step), volts_ = held;
+        for (double* side : {&out_, &coupled_}) {
+            const double passed = charge(*side, volts_);
+            volts_ += passed, *side -= load_ * passed;
+        }
+    } else if (kind_ == Kind::pump) {
         const double before = std::exchange(coupled_, std::clamp(coupled_, out_ - drop_, out_ + drop_));
         volts_ = held + std::min(slope_ * std::abs(coupled_ - before), attack_ * std::max(top_ - held, 0.));
     } else {
@@ -94,10 +103,10 @@ double greybox::Detector::operator()(double sense) noexcept {
             if (kind_ == Kind::gate)
                 level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
-        volts_ = held + attack_ * softness_ * wdf::detail::omega4((level - drop_ - held) / softness_);
+        volts_ = held + charge(level, held);
     }
     memory_ += slow_ * (volts_ - memory_);
-    return rest_ + sign_ * (volts_ + share_ * (memory_ - volts_));
+    return rest_ + sign_ * span_ * (volts_ + share_ * (memory_ - volts_));
 }
 
 void greybox::Photocell::prepare(double rate) noexcept {
@@ -136,21 +145,41 @@ std::pair<double, double> greybox::Cell::at(double control) const noexcept {
     return {std::lerp(attenuation[i], attenuation[i + 1], t), std::lerp(sense[i], sense[i + 1], t)};
 }
 
+void greybox::Cell::integrate() {
+    gain.clear(), area.assign(1, 0.);
+    for (const double a : attenuation)
+        gain.push_back(1. / a);
+    for (size_t i = 1; i < gain.size(); ++i)
+        area.push_back(area.back() + (gain[i - 1] + gain[i]) / 2);
+}
+
+double greybox::Cell::bend(double control, double swing) const noexcept {
+    const auto place = [&](double volts) {
+        const double scaled = (volts - from) / step;
+        const size_t i = std::min(static_cast<size_t>(std::max(0., scaled)), gain.size() - 2);
+        return std::pair{i, scaled - static_cast<double>(i)};
+    };
+    const auto upTo = [&](double volts) {
+        const auto [i, t] = place(volts);
+        const double inside = std::clamp(t, 0., 1.);
+        return area[i] + inside * (gain[i] + inside / 2 * (gain[i + 1] - gain[i])) + (t - inside) * gain[t > 1. ? i + 1 : i];
+    };
+    const auto [i, t] = place(control);
+    const double wide = std::max(std::abs(swing) / step, 1e-3);
+    return (upTo(control + wide * step) - upTo(control - wide * step)) / (2 * wide * std::lerp(gain[i], gain[i + 1], std::clamp(t, 0., 1.)));
+}
+
 bool DynamicsLight::load(const std::string& json, double) {
     wdf::json::Value root;
     std::string error;
-    return wdf::json::Value::parse(json, root, error) && load(root);
-}
-
-bool DynamicsLight::load(const wdf::json::Value& root) {
-    if (root["format"].asString("") != "livewdf-dynamics-light")
+    if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
         return false;
     DynamicsLight next;
     const auto& whole = root["whole"];
     if (whole.isObject()) {
         next.whole_ = true;
         next.direction_ = number(whole["direction"], 1.);
-        next.kind_ = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, whole["detector"].asString("rectifier")) - std::begin(greybox::kinds)), next.dry_ = number(whole["dry"], 0.);
+        next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
         next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
@@ -162,26 +191,33 @@ bool DynamicsLight::load(const wdf::json::Value& root) {
             next.bypass_ = next.switchKnobIndex(bypass["switch"].asString(""), bypass["throws"].asInt(0));
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
-        if (next.kind_ > greybox::Kind::band)
-            return false;
-        for (size_t p = 0; p < greybox::count; ++p) {
-            const auto& entry = whole["parameters"][greybox::names[p]];
-            next.base_[p] = number(entry["base"], 0.);
-            for (size_t c = 0; c < next.controls.size(); ++c) {
-                Curve curve{p, c, {}, {}};
-                for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
-                    curve.values.push_back(number(v, 0.));
-                const auto& law = entry["laws"][next.controls[c].name].arrVal;
-                if (law.size() == 3)
-                    curve.law = {number(law[0], 0.), number(law[1], 1.), number(law[2], 0.)};
-                else if (curve.values.empty())
-                    continue;
-                else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
-                    return false;
-                next.toned_ = next.toned_ || p == greybox::toneLow || p == greybox::toneHigh;
-                next.curves_.push_back(std::move(curve));
+        const auto read = [&](const wdf::json::Value& from, Sidechain& side) {
+            side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
+            if (side.kind > greybox::Kind::band)
+                return false;
+            for (size_t p = 0; p < greybox::count; ++p) {
+                const auto& entry = from["parameters"][greybox::names[p]];
+                side.base[p] = number(entry["base"], 0.);
+                for (size_t c = 0; c < next.controls.size(); ++c) {
+                    Curve curve{p, c, {}, {}};
+                    for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
+                        curve.values.push_back(number(v, 0.));
+                    const auto& law = entry["laws"][next.controls[c].name].arrVal;
+                    if (law.size() == 3)
+                        curve.law = {number(law[0], 0.), number(law[1], 1.), number(law[2], 0.)};
+                    else if (curve.values.empty())
+                        continue;
+                    else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
+                        return false;
+                    next.toned_ = next.toned_ || p == greybox::toneLow || p == greybox::toneHigh;
+                    side.curves.push_back(std::move(curve));
+                }
             }
-        }
+            return true;
+        };
+        next.twoSidechains_ = whole["second"].isObject();
+        if (!read(whole, next.first_) || (next.twoSidechains_ && !read(whole["second"], next.second_)))
+            return false;
         for (const auto& cell : whole["photocells"].arrVal) {
             auto& photo = next.photocells_.emplace_back();
             photo.part.brightOhms = number(cell["bright_ohms"], 4000.), photo.part.referenceVolts = number(cell["reference_v"], 1.);
@@ -196,8 +232,10 @@ bool DynamicsLight::load(const wdf::json::Value& root) {
                 cell.sense.push_back(number(v, 1.));
             if (cell.attenuation.size() < 2 || cell.sense.size() != cell.attenuation.size())
                 return false;
+            cell.integrate();
             next.cells_.push_back(std::move(cell));
         }
+        next.valve_ = number(whole["valve"], 0.);
         next.cellSwitch_ = next.cells_.size() > 1 ? static_cast<int>(std::ranges::find(next.controls, whole["cell_switch"].asString(""), &Control::name) - next.controls.begin()) : -1;
         if (next.cells_.empty() || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
                                                               next.controls[static_cast<size_t>(next.cellSwitch_)].throws != static_cast<int>(next.cells_.size()))))
@@ -205,14 +243,6 @@ bool DynamicsLight::load(const wdf::json::Value& root) {
         for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.lowShape_, "low"}, {&next.postShape_, "post"}})
             for (size_t i = 0; i < 5; ++i)
                 (*shape)[i] = number(whole[name].arrVal.size() == 5 ? whole[name].arrVal[i] : wdf::json::Value{}, (*shape)[i]);
-        if (root["beside"].isObject()) {
-            auto& other = next.beside_.emplace_back();
-            if (!other.load(root["beside"]) || !other.whole_)
-                return false;
-            for (const auto& control : other.controls)
-                if (std::ranges::find(next.controls, control.name, &Control::name) == next.controls.end())
-                    next.controls.push_back(control);
-        }
         *this = std::move(next);
         return true;
     }
@@ -259,8 +289,6 @@ bool DynamicsLight::load(const wdf::json::Value& root) {
 
 void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
-    for (auto& other : beside_)
-        other.prepare(sampleRate);
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0., rate_);
     for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&lowShape_, &low_}, {&postShape_, &post_}}) {
         const auto c = greybox::analog(*shape, rate_);
@@ -270,18 +298,28 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
     whole_ ? reset() : update();
 }
 
+greybox::Values DynamicsLight::valuesOf(const Sidechain& side) const noexcept {
+    auto values = side.base;
+    for (const auto& curve : side.curves) {
+        const auto& control = controls[curve.control];
+        values[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
+                                                        : curveAt(curve.values, control, control.position);
+    }
+    return values;
+}
+
 void DynamicsLight::update() noexcept {
     if (whole_) {
         using namespace greybox;
         restGlide_ += parameters[rest];
-        parameters = base_;
-        for (const auto& curve : curves_) {
-            const auto& control = controls[curve.control];
-            parameters[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
-                                                                : curveAt(curve.values, control, control.position);
-        }
+        parameters = valuesOf(first_);
         restGlide_ -= parameters[rest];
-        detector_.set(parameters, direction_, kind_, rate_);
+        detector_.set(parameters, direction_, first_.kind, rate_);
+        if (twoSidechains_) {
+            auto second = valuesOf(second_);
+            second[rest] = parameters[rest];
+            secondDetector_.set(second, direction_, second_.kind, rate_);
+        }
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
         outputStage_.set(parameters, clipOrder_, grid_, rate_), tone_.set(parameters, rate_);
@@ -302,9 +340,7 @@ void DynamicsLight::reset() noexcept {
     pre_.z1 = pre_.z2 = low_.z1 = low_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
-    detector_ = {}, outputStage_.reset(), preGain_ = 0.;
-    for (auto& other : beside_)
-        other.reset();
+    detector_ = secondDetector_ = {}, outputStage_.reset(), preGain_ = 0.;
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -335,9 +371,6 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
         auto& control = controls[static_cast<size_t>(index)];
         dirty_ = dirty_ || control.position != position;
         control.position = position;
-        for (auto& other : beside_)
-            if (const auto same = std::ranges::find(other.controls, control.name, &Control::name); same != other.controls.end())
-                other.setKnob(static_cast<int>(same - other.controls.begin()), position);
         return;
     }
     laws_[static_cast<size_t>(index)].position = position;
@@ -353,27 +386,24 @@ void DynamicsLight::begin() noexcept {
         update();
     if (preGain_ <= 0. && !bypassed())
         preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
-    for (auto& other : beside_)
-        other.begin();
     glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
     cell_ = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
 }
 
 float DynamicsLight::play(float x) noexcept {
     preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
-    const auto [attenuation, senseShare] = cells_[cell_].at(control_);
+    const auto& cell = cells_[cell_];
+    const auto [attenuation, senseShare] = cell.at(control_);
     const double heard = pre_.process(x), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-    const double out = in / attenuation;
-    control_ = detector_(out * senseShare) + restGlide_;
+    const double out = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
+    control_ = detector_(out * senseShare);
+    if (twoSidechains_) {
+        const double other = secondDetector_(out * senseShare);
+        control_ = direction_ > 0. ? std::max(control_, other) : std::min(control_, other);
+    }
+    control_ += restGlide_;
     if (!photocells_.empty())
         control_ = greybox::light(photocells_, control_);
-    for (auto& other : beside_) {
-        other.play(x);
-        const double silent = other.parameters[greybox::rest], open = other.kind_ == greybox::Kind::gate ? silent + other.direction_ * std::exp(other.parameters[greybox::ceiling]) : silent;
-        const double mine = parameters[greybox::rest] + restGlide_, deeper = other.control_ - open;
-        control_ = mine + direction_ * std::max(direction_ * (control_ - mine), direction_ * deeper);
-        other.control_ = control_;
-    }
     const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
     const double shaped = post_.process(low_.process(driven));
     return static_cast<float>(toned_ ? tone_(shaped) : shaped);
@@ -383,6 +413,46 @@ void DynamicsLight::end(float* samples, int frames) noexcept {
     // A bad host sample would stay in the filters and mute the device for good.
     if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
         reset(), std::fill_n(samples, frames, 0.f);
+}
+
+std::optional<CompressorCurve> DynamicsLight::curve(double input, double output, const std::atomic<bool>& cancelled) {
+    CompressorCurve curve;
+    // Rising levels, each on from the last until 50 ms of it no longer differ, so a slow detector has little left to charge.
+    std::vector<float> tone(static_cast<size_t>(std::lround(.05 * rate_)));
+    long sample = 0;
+    for (int i = 0; i < CompressorCurve::points; ++i) {
+        curve.inDb[i] = static_cast<float>(-60. + 72. * i / (CompressorCurve::points - 1));
+        const double peak = input * std::pow(10., curve.inDb[i] / 20.);
+        double last = 1e9, now = 0.;
+        for (int run = 0, still = 0; run < 60 && still < 3; ++run) {
+            if (cancelled)
+                return std::nullopt;
+            for (auto& s : tone)
+                s = static_cast<float>(peak * std::sin(2000. * std::numbers::pi * static_cast<double>(sample++) / rate_));
+            processWhole(tone.data(), static_cast<int>(tone.size()));
+            double sum = 0., square = 0.;
+            for (const double s : tone)
+                sum += s, square += s * s;
+            const double n = static_cast<double>(tone.size());
+            now = 10. * std::log10(2. * (square / n - sum / n * (sum / n)) + 1e-20);
+            still = std::abs(now - last) < .002 ? still + 1 : 0;
+            last = now;
+        }
+        curve.outDb[i] = static_cast<float>(now + 20. * std::log10(output));
+    }
+    // In each direction the detector's stages follow one another, so its slowest leads; a second cell or capacitor stretches it.
+    const auto seconds = [this](greybox::Param p) { return std::exp(parameters[p]); };
+    const double averaging = kind_ == greybox::Kind::rectifier || kind_ == greybox::Kind::pump ? 0. : seconds(greybox::average);
+    std::array attack{std::max(seconds(greybox::attack), averaging), 0.}, release{std::max(seconds(greybox::release), averaging), 0.};
+    attack[1] = attack[0], release[1] = std::max(release[0], parameters[greybox::coupling] > .05 ? seconds(greybox::memory) : 0.);
+    if (!photocells_.empty()) {
+        const auto [quick, slow] = std::ranges::minmax(photocells_, {}, [](const auto& cell) { return cell.part.releaseSeconds; });
+        attack = {std::max(attack[0], quick.part.attackSeconds), std::max(attack[1], slow.part.attackSeconds)};
+        release = {std::max(release[0], quick.part.releaseSeconds), std::max(release[1], slow.part.releaseSeconds)};
+    }
+    for (size_t i = 0; i < 2; ++i)
+        curve.attackMs[i] = static_cast<float>(1000. * attack[i]), curve.releaseMs[i] = static_cast<float>(1000. * release[i]);
+    return curve;
 }
 
 void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {

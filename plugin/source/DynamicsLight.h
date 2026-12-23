@@ -2,12 +2,14 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
-#include "format/Json.h"
+#include "HostDisplay.h"
 #include "spice/Circuit.h"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,11 +21,13 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown, gridVolts, gridCharge, gridRelease, toneLow, toneHigh, toneHz, count };
+             coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown,
+             load, span, gridVolts, gridCharge, gridRelease, toneLow, toneHigh, toneHz, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
                                              "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
                                              "dry_db", "log_input_up", "log_input_down", "log_hold_s", "log_clip_up", "log_clip_down",
+                                             "log_load", "log_span",
                                              "log_grid_v", "log_grid_charge_s", "log_grid_release_s", "tone_low_db", "tone_high_db", "log_tone_hz"};
 using Values = std::array<double, count>;
 
@@ -114,17 +118,20 @@ private:
 /// A pump (transistors behind small coupling capacitors, as in the Dyna Comp) adds `slope` volts per volt those capacitors follow the
 /// audio, which leaves them alone within `drop` either way; how full the capacitor is matters only through
 /// what charges it: no faster than `attack` towards `ceiling`.
+/// A coupled one (the tube diodes of the vari-mus) has a coupling capacitor per half wave, 1 / `load` of the one it charges, which
+/// gives up the charge its diode passes on and gets it back through its leak.
+/// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
 /// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
 /// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
-enum class Kind { rectifier, logarithmic, pump, gate, band };
-inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "gate", "band"};
+enum class Kind { rectifier, logarithmic, pump, coupled, gate, band };
+inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "coupled", "gate", "band"};
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate) noexcept;
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., top_ = 0., whole_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
@@ -147,6 +154,11 @@ struct Cell {
     double from = 0., step = 1.;
     std::vector<double> attenuation{1., 1.}, sense{1., 1.};
     std::pair<double, double> at(double control) const noexcept;
+    /// What a push-pull pair of valves makes of its gain when its grids swing `swing` either side of the control: the mean of the gain in
+    /// between (what each valve hands on is the integral of its gain) over the gain at the control.
+    double bend(double control, double swing) const noexcept;
+    void integrate();  // once the table is filled
+    std::vector<double> gain{}, area{};
 };
 
 /// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
@@ -163,10 +175,10 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 /// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element and its input's clip, the element at its control one
 /// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element (one in
 /// front of it is a sense share that undoes the attenuation). A mix knob adds the dry input; a bypass throw plays it alone.
+/// A second sidechain (the 33609's limiter) hears the same net, and the element follows whichever of the two asks for more.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
-    bool load(const wdf::json::Value& root);
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     double process(double input) noexcept { return follow(rectify(input)); }
@@ -181,6 +193,8 @@ public:
 
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
+    /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
+    std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
     void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
@@ -212,6 +226,12 @@ public:
     /// A curve's value at a control's position: evenly spaced points over a knob's track fraction, one per throw for a switch.
     static double curveAt(const std::vector<double>& values, const Control& control, double position) noexcept;
 
+    struct Sidechain {
+        greybox::Kind kind = greybox::Kind::rectifier;
+        greybox::Values base{};
+        std::vector<Curve> curves;
+    };
+
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
@@ -237,11 +257,12 @@ private:
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     bool settled_ = false;
 
-    greybox::Values base_{};
-    std::vector<Curve> curves_;
+    Sidechain first_, second_;
+    bool twoSidechains_ = false;
+    greybox::Values valuesOf(const Sidechain& side) const noexcept;
     std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, lowShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
     Biquad pre_, low_, post_;
-    greybox::Detector detector_;
+    greybox::Detector detector_, secondDetector_;
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
     int cellSwitch_ = -1;
@@ -252,11 +273,10 @@ private:
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
     bool inputClipFirst_ = false;
-    greybox::Kind kind_ = greybox::Kind::rectifier;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
+    double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
-    std::vector<DynamicsLight> beside_;  // a second detector on the element (an expander's): the one that attenuates more drives it
     size_t cell_ = 0;
     double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
