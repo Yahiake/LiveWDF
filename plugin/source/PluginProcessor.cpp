@@ -4163,18 +4163,19 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         state.setProperty("cabinet_follow_suggested", true, nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
 
-    // A factory circuit plays as its file ships when the state is read, so only what was chosen on it is saved. That has a
-    // name of its own: a build that knows only whole sheets leaves the place empty instead of playing the switches alone.
+    // A factory circuit plays as its file ships when the state is read, so only what was chosen on it is saved. A build
+    // that knows only whole sheets gets an empty one and no file, which clear the place; without them it keeps its circuit.
     const auto sheet = factorySheet(currentFile_);
     const bool factory = sheet != juce::File();
-    xml->setAttribute(factory ? "livewdf_chosen" : "livewdf_json", juce::String((factory ? currentDoc_.chosenOnFactory() : currentDoc_).toJson()));
-    xml->removeAttribute(factory ? "livewdf_json" : "livewdf_chosen"); // a restored session's stays in the state
+    xml->setAttribute("livewdf_json", juce::String((factory ? wdf::LiveWDFDocument() : currentDoc_).toJson()));
+    for (const auto* name : {"livewdf_chosen", "livewdf_factory", "livewdf_file"})
+        xml->removeAttribute(name); // a restored session's stay in the state
     // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
-    if (currentFile_.existsAsFile())
-        xml->setAttribute("livewdf_file", factory ? sheet.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
-                                                  : currentFile_.getFullPathName());
-    else
-        xml->removeAttribute("livewdf_file"); // a restored session's file stays in the state after its circuit is removed
+    if (factory) {
+        xml->setAttribute("livewdf_chosen", juce::String(currentDoc_.chosenOnFactory().toJson()));
+        xml->setAttribute("livewdf_factory", sheet.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/'));
+    } else if (currentFile_.existsAsFile())
+        xml->setAttribute("livewdf_file", currentFile_.getFullPathName());
     if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
         xml->setAttribute("nam_name", namName_);
         xml->setAttribute("nam_hash", namHash_);
@@ -4349,18 +4350,25 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         const auto unit = xmlState->getStringAttribute("unit");
         setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(xmlState->getStringAttribute("unit_right", unit).toStdString()));
         // Restore custom LiveWDF JSON document
-        const bool chosenOnly = xmlState->hasAttribute("livewdf_chosen");
-        if (chosenOnly || xmlState->hasAttribute("livewdf_json")) {
-            const std::string jsonStr = xmlState->getStringAttribute(chosenOnly ? "livewdf_chosen" : "livewdf_json").toStdString();
+        if (xmlState->hasAttribute("livewdf_json")) {
+            std::string jsonStr = xmlState->getStringAttribute("livewdf_json").toStdString();
             wdf::LiveWDFDocument doc;
             std::string err;
-            if (wdf::LiveWDFDocument::fromJson(jsonStr, doc, err)) {
+            bool read = wdf::LiveWDFDocument::fromJson(jsonStr, doc, err);
+            // An older build keeps `livewdf_chosen` beside the sheet it saves, so a sheet wins.
+            const bool chosenOnly = read && doc.components.empty() && xmlState->hasAttribute("livewdf_chosen");
+            if (chosenOnly) {
+                jsonStr = xmlState->getStringAttribute("livewdf_chosen").toStdString();
+                read = wdf::LiveWDFDocument::fromJson(jsonStr, doc, err);
+            }
+            if (read) {
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
-                const auto saved = xmlState->getStringAttribute("livewdf_file");
+                const char* place = chosenOnly ? "livewdf_factory" : "livewdf_file";
+                const auto saved = xmlState->getStringAttribute(place);
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
-                const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
+                const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
                 const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
                                                         : currentDoc_.toJson() != jsonStr;
                 // A capture saved with its own Input knob: TRIM plays that level now, and Output takes the Input's place.

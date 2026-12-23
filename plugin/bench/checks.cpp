@@ -2944,16 +2944,16 @@ static bool checkMergedSession(const juce::File& merged, const juce::String& old
         return false;
     saved.getStateInformation(state);
     auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    if (xml->hasAttribute("livewdf_file") || xml->getStringAttribute("livewdf_json") != juce::String(wdf::LiveWDFDocument().toJson()))
+        return std::fprintf(stderr, "an older build does not clear the place of a circuit saved by name\n"), false;
     // A session naming a factory circuit this version lacks says so and plays nothing.
-    xml->setAttribute("livewdf_file", "amps/Gone.livewdf");
-    xml->setAttribute("livewdf_chosen", merged.loadFileAsString());
+    xml->setAttribute("livewdf_factory", "amps/Gone.livewdf");
     juce::AudioProcessor::copyXmlToBinary(*xml, state);
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     if (restored.hasCircuit() || restored.lastError().find("Gone") == std::string::npos)
         return std::fprintf(stderr, "a session of a missing circuit plays on or says nothing\n"), false;
     xml->setAttribute("livewdf_file", old);
-    // An old session holds its whole sheet.
-    xml->removeAttribute("livewdf_chosen");
+    // An old session holds its whole sheet, which wins over the name an older build kept beside it.
     xml->setAttribute("livewdf_json", merged.loadFileAsString());
     if (toggle.isNotEmpty()) {
         wdf::LiveWDFDocument doc;

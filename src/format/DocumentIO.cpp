@@ -757,6 +757,8 @@ void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
 LiveWDFDocument LiveWDFDocument::chosenOnFactory() const {
     LiveWDFDocument chosen;
     chosen.name = name;
+    if (instrument)
+        chosen.instrument.emplace();
     std::ranges::copy_if(components, std::back_inserter(chosen.components),
                          [](const SchematicComponent& part) {
         return part.type == "in" || part.type == "out" || part.properties.contains("select");
