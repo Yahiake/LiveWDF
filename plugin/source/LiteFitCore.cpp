@@ -307,7 +307,7 @@ Vec leastSquares(const std::function<void(const Vec&, Vec&)>& residuals, Vec x, 
         if (!(reached < best))
             break;
         damping = std::max(damping * std::pow(10., static_cast<double>(winner) - 1), 1e-9);
-        const bool settled = reached > .995 * best;
+        const bool settled = reached > .999 * best;
         x = tries[winner], at = std::move(played[winner]), best = reached;
         if (settled)
             break;
