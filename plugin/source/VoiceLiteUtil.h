@@ -130,24 +130,31 @@ public:
         rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
         return rs.size() == 4 && rm.size() == 4 && rload > 0;
     }
+    void turn(const double* knob) noexcept override {
+        den = 1. / rload;
+        for (int i = 0; i < 4; ++i) {
+            const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
+            const double ra = rs[i] + kPot * (1 - p);
+            rb[i] = kPot * p, total[i] = ra + rb[i];
+            rth[i] = ra * rb[i] / total[i] + rm[i];
+            den += knob[4 + i] / rth[i];
+        }
+    }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        double num = 0., den = 1. / rload;
-        for (int i = 0; i < 4; ++i) {
-            const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
-            const double ra = rs[i] + kPot * (1 - p), rb = kPot * p;
-            const double rth = ra * rb / (ra + rb) + rm[i];
-            num += knob[4 + i] * in[i] * rb / (ra + rb) / rth;
-            den += knob[4 + i] / rth;
-        }
+        double num = 0.;
+        for (int i = 0; i < 4; ++i)
+            if (knob[4 + i] != 0.)
+                num += knob[4 + i] * in[i] * rb[i] / total[i] / rth[i];
         const double x = num / den;
         out[0] = vk <= 0 ? x : x / std::pow(1 + std::pow(std::abs(x / vk), a), 1 / a);
     }
 
 private:
     std::vector<double> rs, rm;
-    double rload = 1., vk = 0., a = 2.;
+    double rload = 1., vk = 0., a = 2., den = 1.;
+    double rb[4]{}, total[4]{}, rth[4]{};
 };
 
 /// The noise source contract's generator through one SOS cascade per output.

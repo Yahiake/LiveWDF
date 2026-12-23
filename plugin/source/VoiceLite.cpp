@@ -168,11 +168,15 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         return false;
     next.output_ = out->second;
     next.signals_.assign(static_cast<size_t>(signals), 0.);
-    size_t widest = 1, knobs = 1;
-    for (const auto& slot : next.slots_)
-        widest = std::max(widest, slot.in.size()), knobs = std::max(knobs, slot.knob.size());
+    size_t widest = 1;
+    for (auto& slot : next.slots_)
+        widest = std::max(widest, slot.in.size()), slot.turned.resize(slot.knob.size());
     next.inScratch_.assign(widest, 0.);
-    next.knobScratch_.assign(knobs, 0.);
+    for (size_t i = 0; i < midiNames.size(); ++i)
+        if (std::ranges::any_of(next.slots_, [&](const Slot& slot) {
+                return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[i] || from == next.midiDelayed_[i]; });
+            }))
+            next.drawn_.push_back(i);
     *this = std::move(next);
     reset();
     return true;
@@ -180,10 +184,21 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
 
 void Voice::setKnob(const std::string& label, double position) noexcept {
     if (const auto found = knobIndex_.find(label); found != knobIndex_.end())
-        knobs_[static_cast<size_t>(found->second)] = position;
+        moved_ |= std::exchange(knobs_[static_cast<size_t>(found->second)], position) != position;
+}
+
+void Voice::turn() noexcept {
+    if (!std::exchange(moved_, false))
+        return;
+    for (auto& slot : slots_) {
+        for (size_t i = 0; i < slot.knob.size(); ++i)
+            slot.turned[i] = knobs_[static_cast<size_t>(slot.knob[i])];
+        slot.module->turn(slot.turned.data());
+    }
 }
 
 void Voice::reset() noexcept {
+    turn();
     // signals_ holds DC levels during the reset, in module order (the instrument's modules feed forward)
     std::fill(signals_.begin(), signals_.end(), 0.);
     for (auto& line : delayLine_)
@@ -192,9 +207,7 @@ void Voice::reset() noexcept {
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.in.size(); ++i)
             inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
-        for (size_t i = 0; i < slot.knob.size(); ++i)
-            knobScratch_[i] = knobs_[static_cast<size_t>(slot.knob[i])];
-        slot.module->reset(inScratch_.data(), knobScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
+        slot.module->reset(inScratch_.data(), slot.turned.data(), &signals_[static_cast<size_t>(slot.out)]);
     }
 }
 
@@ -221,8 +234,9 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
 }
 
 void Voice::process(const float* const* midi, double* out, int samples) noexcept {
+    turn();
     for (int n = 0; n < samples; ++n) {
-        for (size_t i = 0; i < midiNames.size(); ++i) {
+        for (const size_t i : drawn_) {
             const double value = midi[i] ? midi[i][n] : 0.;
             signals_[static_cast<size_t>(midiSignal_[i])] = value;
             signals_[static_cast<size_t>(midiDelayed_[i])] = delayLine_[i][static_cast<size_t>((at_ + kMaxLag - lag_) % kMaxLag)];
@@ -232,11 +246,7 @@ void Voice::process(const float* const* midi, double* out, int samples) noexcept
         for (auto& slot : slots_) {
             for (size_t i = 0; i < slot.in.size(); ++i)
                 inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
-            for (size_t i = 0; i < slot.knob.size(); ++i)
-                knobScratch_[i] = knobs_[static_cast<size_t>(slot.knob[i])];
-            slot.module->step(inScratch_.data(), knobScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
-            if (auto* events = slot.module->events())
-                events->clear();
+            slot.module->step(inScratch_.data(), slot.turned.data(), &signals_[static_cast<size_t>(slot.out)]);
         }
         out[n] = signals_[static_cast<size_t>(output_)];
     }
