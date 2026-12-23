@@ -773,11 +773,17 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     scan.push_back(turned(q, to));
             }
         }
-        const auto heard = rendered(scan, tail, atControl);
-        if (heard.size() != scan.size())
+        auto probing = tail;
+        if (gates)  // a threshold shows only at the levels around it
+            for (int db = -60; db <= 0; db += 6)
+                for (const float v : tones({{drive * std::pow(10., db / 20.), pitch}}, rate / 10))
+                    probing.push_back(v);
+        const auto asDrawn = rendered({drawn}, probing, atControl);
+        const auto heard = rendered(scan, probing, atControl);
+        if (asDrawn.empty() || heard.size() != scan.size())
             return fail("the control did not render");
         for (size_t k = 0; k < candidates.size(); ++k) {
-            const auto drawnAt = [&](size_t i) { return static_cast<double>(y[0][i]); };
+            const auto drawnAt = [&](size_t i) { return static_cast<double>(asDrawn[0][i]); };
             const auto silent = [&](size_t i) { return apart(heard[i], atRest(heard[i])) < .02 * swing; };  // says nothing: halfway there instead
             if (std::max({apart(heard[4 * k], drawnAt), apart(heard[4 * k + 1], drawnAt), apart(heard[4 * k + 2], drawnAt), apart(heard[4 * k + 3], drawnAt)}) > .05 * swing) {
                 positions.push_back(scan[4 * k + (silent(4 * k) ? 1 : 0)]);
@@ -1117,6 +1123,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         gb::Detector detector;
         auto v = p;
         v[gb::rest] = row.rest, v[gb::span] = 0;  // the element's, not the detector's
+        if (kind == gb::Kind::gate)
+            gb::keepOpenEnd(v, rows[0].rest, direction);
         detector.set(v, direction, kind, rate);
         Vec played;
         played.reserve(row.seen.size());
@@ -1311,7 +1319,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                             for (const double attack : {1e-5, 1e-3, .02})
                                 for (const double release : {.01, .05, .2, 1.}) {
                                     auto p = base;
-                                    p[gb::driveDb] = over - openDb + steep, p[gb::slope] = std::log(swing / steep * 20 / std::numbers::ln10), p[gb::average] = std::log(average);
+                                    p[gb::driveDb] = over - openDb, p[gb::slope] = std::log(swing / steep * 20 / std::numbers::ln10), p[gb::average] = std::log(average);
                                     p[gb::holdFor] = std::log(hold), p[gb::attack] = std::log(attack), p[gb::release] = std::log(release), starts.push_back(p);
                                 }
         }
@@ -1520,6 +1528,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         extended.push_back(gb::load);
     if (!trails)
         extended.push_back(gb::memory);
+    if (gates)  // an expander's throw
+        extended.push_back(gb::slope);
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
         if (rows[r].span == 0)
             continue;
@@ -1553,6 +1563,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                             starts.push_back(base);
                             starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += second, starts.back()[gb::release] += release, starts.back()[gb::lowCutHz] += cut;
                         }
+            for (size_t i = 0, count = gates ? starts.size() : 0; i < count; ++i)  // an expander's
+                starts.push_back(starts[i]), starts.back()[gb::slope] -= 3;
             for (auto to : bestOf(starts, r, 2)) {
                 to = fitted(fitted(to, timing, {r}, false, 8), timing, {r}, true, 10);
                 if (rms(to, rows[r]) > 1.2 * rms(base, rows[0]) + .05)  // a throw may move the filter, the rectifier's knee and the second capacitor too

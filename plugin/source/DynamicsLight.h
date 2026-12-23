@@ -121,10 +121,14 @@ private:
 /// A coupled one (the tube diodes of the vari-mus) has a coupling capacitor per half wave, 1 / `load` of the one it charges, which
 /// gives up the charge its diode passes on and gets it back through its leak.
 /// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
-/// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
+/// A gate is a logarithmic one that has charged to `ceiling` where the level reaches 1 and keeps its capacitor for `holdFor` after it leaves.
 /// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
 enum class Kind { rectifier, logarithmic, pump, coupled, gate, band };
 inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "coupled", "gate", "band"};
+/// A gate opens to the same volts wherever a range knob rests it.
+inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcept {
+    p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
+}
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate) noexcept;

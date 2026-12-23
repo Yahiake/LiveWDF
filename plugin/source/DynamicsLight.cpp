@@ -101,7 +101,7 @@ double greybox::Detector::operator()(double sense) noexcept {
             if (kind_ == Kind::band)
                 whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * std::log(whole_ + top_ * top_);
             if (kind_ == Kind::gate)
-                level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
+                level = top_ + std::min(level, 0.), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
         volts_ = held + charge(level, held);
     }
@@ -306,6 +306,8 @@ greybox::Values DynamicsLight::valuesOf(const Sidechain& side) const noexcept {
         values[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
                                                         : curveAt(curve.values, control, control.position);
     }
+    if (side.kind == greybox::Kind::gate)
+        greybox::keepOpenEnd(values, side.base[greybox::rest], side.direction == 0. ? direction_ : side.direction);
     return values;
 }
 
