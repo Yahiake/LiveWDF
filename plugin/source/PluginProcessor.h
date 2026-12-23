@@ -1321,7 +1321,11 @@ private:
     std::optional<DynamicsLight> compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
-    std::future<EqDerivation> eqJob_;
+    static std::shared_ptr<const EqDerivation> deriveEq(std::uint64_t sheet, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right,
+        double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources,
+        size_t input, int output, const std::vector<std::string>& series, bool eq, bool warp);
+    std::uint64_t eqSheet() const { return wdf::unit_draw::fnv1a(*cacheDocument_ + playingUnits_[0].toJson() + playingUnits_[1].toJson()); }
+    std::future<std::shared_ptr<const EqDerivation>> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;

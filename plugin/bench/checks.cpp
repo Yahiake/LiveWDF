@@ -3540,6 +3540,19 @@ static int writeState(int argc, char** argv) {
     return ok(plays && builtHash == restoredHash);
 }
 
+static bool checkEqLiteFirstBlock(const juce::File& eqFile) {
+    livewdf::LiveWDFPluginProcessor saved(false), restored(false);
+    auto* lite = saved.getAPVTS().getParameter("lite_eqs");
+    lite->setValueNotifyingHost(lite->convertTo0to1(2.f));
+    juce::MemoryBlock state;
+    if (!saved.loadCircuitFromFile(eqFile))
+        return false;
+    saved.getStateInformation(state);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    restored.prepareToPlay(kSampleRate, 128);
+    return livewdf::LikeApp::litePlays(restored);
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -3778,6 +3791,7 @@ const BenchCommand commands[] = {
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
+    {"--check-eq-lite-first-block", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFirstBlock(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
