@@ -287,8 +287,8 @@ public:
         for (int i = 0; i < 20; ++i)
             tail = (divider - tb303::kVt * std::log(tail / tb303::kIs)) / r108;
         amp_ = r110 * tail / 2.;
-        const double input = parallel(r113, 4. * tb303::kBetaDual * tb303::kVt / tail);
-        pair_.set(pole(input, c25)), drain_ = 2. * step_[3] / input;
+        const double side = parallel(r113, 2. * tb303::kBetaDual * tb303::kVt / tail); // each half couples through its own capacitor
+        pair_.set(pole(side, c25)), drain_ = step_[3] / side;
         output_.set(pole(1. / (1. / vr4_ + 1. / r121 + 1. / r122), c14));
         return_.set(pole(r97 + r98, c23)), returnGain_ = r98 / (r97 + r98);
         vca_[0].set(pole(r121 + r124, c21)), vca_[1].set(pole(r122 + r124, c22));
