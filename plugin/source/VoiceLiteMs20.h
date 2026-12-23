@@ -103,7 +103,7 @@ public:
     bool load(const wdf::json::Value& block, double sampleRate) override {
         dt_ = kEvery / sampleRate;
         return ms20::read(block["params"], {{"C17", &c17_}, {"C22", &c22_}, {"C38", &c38_}, {"C39", &c39_}, {"C40", &c40_}, {"C42", &c42_}, {"R194", &r194_},
-                                            {"VR27", &vr27_}, {"VR30", &vr30_}, {"VR26", &vr26_}, {"R154", &r154_}, {"channel", &channel_}, {"peak", &peak_},
+                                            {"VR27", &vr27_}, {"VR30", &vr30_}, {"VR26", &vr26_}, {"R154", &r154_}, {"channel", &channel_}, {"peak", &peak_}, {"reach", &reach_},
                                             {"retrigger", &retrigger_}, {"VR7_pos", &trim_[0]}, {"VR8_pos", &trim_[1]}, {"VFN", &vfn_}, {"pair_vt", &pairVt_}});
     }
 
@@ -174,7 +174,7 @@ private:
 
         // EG1: C39 behind DELAY fires a Schmitt trigger, which empties C38 through ATTACK and refills it through RELEASE
         c39_v_ = down_ ? c39_v_ + (15. - c39_v_) * rate39_ : c39_v_ - c39_v_ * empty39_;
-        const double node = down_ ? c39_v_ + (15. - c39_v_) * r194_ / ohms39_ : .6;
+        const double node = down_ ? c39_v_ + (15. - c39_v_) * r194_ / ohms39_ : c39_v_;
         high1_ = node > (high1_ ? 6.75 : 8.25);
         ec1_ += ((high1_ ? 0. : 10.) - ec1_) * rate1_[high1_];
 
@@ -188,7 +188,7 @@ private:
             ec2_ -= ec2_ * rateRelease_;
         else if (!attacking_)
             ec2_ += (sustain_ - ec2_) * rateDecay_;
-        else if ((ec2_ += (8.87 - ec2_) * rateAttack_) >= peak_)
+        else if ((ec2_ += (reach_ - ec2_) * rateAttack_) >= peak_)
             ec2_ = peak_, attacking_ = false;
 
         constexpr double top = ms20::kSwing * 20. / 100.;
@@ -211,7 +211,7 @@ private:
         to_[3] = base_.current(ec2_ / 1.1, 1.0909e6);
     }
 
-    double c17_ = 0., c22_ = 0., c38_ = 0., c39_ = 0., c40_ = 0., c42_ = 0., r194_ = 0., vr27_ = 0., vr30_ = 0., vr26_ = 0., r154_ = 0., channel_ = 0., peak_ = 0.;
+    double c17_ = 0., c22_ = 0., c38_ = 0., c39_ = 0., c40_ = 0., c42_ = 0., r194_ = 0., vr27_ = 0., vr30_ = 0., vr26_ = 0., r154_ = 0., channel_ = 0., peak_ = 0., reach_ = 0.;
     double retrigger_ = 0., vfn_ = 0., pairVt_ = 1., dt_ = 0.;
     std::array<double, 2> trim_{}, rate1_{}, offset_{}, sum_{1., 1.};
     std::array<double, 6> depth_{};
