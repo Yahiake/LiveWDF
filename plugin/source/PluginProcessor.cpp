@@ -660,6 +660,9 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 }
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
+    // The VST3 wrapper calls this every block.
+    if (!nonRealtime && !isNonRealtime())
+        return;
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
     // An export drops the Lite beside a switch still under way.
@@ -4604,6 +4607,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     for (auto& rig : quickRigs_) {
         if (rig.building.valid() && rig.building.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             rig.processor = rig.building.get();
+            rig.processor->setNonRealtime(isNonRealtime());
             rig.processor->runTimers(true);
         }
         building |= rig.building.valid();
