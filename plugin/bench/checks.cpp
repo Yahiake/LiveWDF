@@ -680,7 +680,7 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
-// A device whose Full does not play yet plays its Lite live, and an export of it is silent and says it cannot play.
+// A device whose Full does not play yet plays its Lite live and in an export, at the same level.
 bool checkLiteOnlySheet(const juce::File& synth) {
     std::string error;
     wdf::LiveWDFDocument doc;
@@ -694,30 +694,28 @@ bool checkLiteOnlySheet(const juce::File& synth) {
             juce::MidiBuffer midi;
             if (b == 0)
                 midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
-            for (int c = 0; c < 2; ++c)
-                juce::FloatVectorOperations::fill(block.getWritePointer(c), .1f, 128);
+            block.clear();
             p.processBlock(block, midi);
             peak = std::max(peak, block.getMagnitude(0, 128));
         }
         return std::pair(peak, p.canPlay());
     };
-    bool ok = true;
+    std::array<float, 2> peaks{};
+    bool ready = true;
     for (const bool offline : {false, true}) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
         p.setNonRealtime(offline);
         p.prepareToPlay(kSampleRate, 128);
         p.setBlockLite(false, 2);
+        p.apvts_.getParameter("export_4x")->setValueNotifyingHost(1.f);
         if (!p.loadCircuitDocument(doc))
             return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
-        const bool said = p.lastError() == LiveWDFPluginProcessor::kFullRefused;
-        const auto [peak, ready] = play(p);
-        p.setNonRealtime(true);
-        const auto [exported, exports] = play(p);
-        std::printf("loaded %s: peak %.4f, can play %d, says so %d; exported peak %.4f, can play %d\n", offline ? "offline" : "live", peak, ready, said, exported, exports);
-        ok = ok && said == offline && ready != offline && (peak > .01f) != offline && exported == 0.f && !exports;
+        const auto [peak, plays] = play(p);
+        std::printf("%s: peak %.4f, can play %d\n", offline ? "export" : "live", peak, plays);
+        peaks[offline] = peak, ready = ready && plays;
     }
-    return ok;
+    return ready && peaks[0] > .01f && std::abs(peaks[1] / peaks[0] - 1.f) < .01f;
 }
 
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
