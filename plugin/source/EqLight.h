@@ -61,6 +61,10 @@ public:
     int ready(int frames) noexcept;
     /// `process` over what `ready` gave, in place.
     void play(double* volts, int frames) noexcept;
+    /// `play` over a block unheard: only the models and fades move on, as the lane heard for both plays them.
+    void idle(int frames) noexcept;
+    /// Takes over what the lane heard for both has played, its models loaded here already.
+    void follow(const EqLight& heard) noexcept;
     /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
     void process(float* samples, int frames) noexcept;
 

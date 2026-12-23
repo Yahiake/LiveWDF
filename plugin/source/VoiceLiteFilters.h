@@ -31,8 +31,13 @@ inline bool read(const wdf::json::Value& v, double& out) {
     return true;
 }
 
-/// tanh(v)/v, 1 at 0: a saturator as a gain, taken at the last sample's value
-inline double gain(double v) noexcept { return std::abs(v) < 1e-6 ? 1. : std::tanh(v) / v; }
+/// tanh(v)/v, 1 at 0: a saturator as a gain, taken at the last sample's value. Lambert's continued fraction to its ninth
+/// term, within 1.3e-5 everywhere.
+inline double gain(double v) noexcept {
+    const double x = v * v;
+    return x > 36. ? 1. / std::abs(v)
+                   : (34459425. + x * (4729725. + x * (135135. + x * (990. + x)))) / (34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.))));
+}
 
 /// The cutoff law both filters share: knob volts plus cv through the fitted expo law, prewarped.
 struct CutoffLaw {
@@ -43,10 +48,15 @@ struct CutoffLaw {
         return read(p["hz"], hz) || (read(p["cutKnots"], knobKnots, 11) && read(p["kv"], kv, 11) && read(p["lawKnots"], voltKnots, 13) &&
                read(p["law"], law, 13));
     }
-    double g(double cv, double cutoff) const noexcept {
-        const double fc = std::clamp(hz > 0. ? hz * std::exp2(cv) : std::exp2(table(voltKnots, law, table(knobKnots, kv, cutoff) + cv)), 1., 0.45 * fs);
-        return std::tan(std::numbers::pi * fc / fs);
+    double g(double cv, double cutoff) noexcept {
+        const double volts = hz > 0. ? cv : cv + knob_(cutoff, [&](double k) { return table(knobKnots, kv, k); });
+        return g_(volts, [&](double v) {
+            return std::tan(std::numbers::pi * std::clamp(hz > 0. ? hz * std::exp2(v) : std::exp2(table(voltKnots, law, v)), 1., 0.45 * fs) / fs);
+        });
     }
+
+private:
+    Held knob_, g_;
 };
 /// Four TPT one-poles in a loop, the form ota4 and ladder4 share: stage i is y_i = g*(a_i*y_{i-1} -
 /// b_i*y_i) + s_i with y_0 = x - k*hp(y_4); each tanh is a gain at last sample's argument, the loop solved in one step.
@@ -67,8 +77,9 @@ struct Tpt4 {
             double G[4], S[4];
             for (int i = 0; i < 4; ++i) {
                 const double ga = g * gain(dn[i]), gb = ladder ? g * gain(dn[i + 1]) : ga * (i == 0 ? c1 : 1.);
-                G[i] = ga / (1. + gb + leak);
-                S[i] = s[i] / (1. + gb + leak);
+                const double share = 1. / (1. + gb + leak);
+                G[i] = ga * share;
+                S[i] = s[i] * share;
             }
             const double A = G[0] * G[1] * G[2] * G[3];
             const double B = ((S[0] * G[1] + S[1]) * G[2] + S[2]) * G[3] + S[3];
@@ -120,7 +131,7 @@ public:
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        out[0] = gout_ * loop_.step(gin_ * in[0], law_.g(in[1], knob[0]), table(resKnots_, k_, knob[1]));
+        out[0] = gout_ * loop_.step(gin_ * in[0], law_.g(in[1], knob[0]), res_(knob[1], [&](double r) { return table(resKnots_, k_, r); }));
     }
 
 private:
@@ -128,6 +139,7 @@ private:
     std::vector<double> resKnots_, k_;
     double vs_ = 1., gin_ = 1., c1_ = 1., gout_ = 1., kVs_ = 0., kLimit_ = 0., leak_ = 0., rail_ = 1e9;
     filters::Tpt4 loop_;
+    Held res_;
 };
 
 /// ladder4: the transistor ladder on the Tpt4 loop, AC-coupled feedback, input coupling highpass, the Nyquist biquad after
@@ -260,7 +272,7 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         const double g = law_.g(in[1], knob[0]);
         const double g1 = g * filters::gain(hp_ / vs_), g2 = g * filters::gain(bp_ / vs_);
-        const double D = table(resKnots_, d_, knob[1]) + cd_ * (1. - filters::gain(bp_ / vd_));
+        const double D = res_(knob[1], [&](double r) { return table(resKnots_, d_, r); }) + cd_ * (1. - filters::gain(bp_ / vd_));
         hp_ = -(a_ * in[0] + s2_ + (g2 + D) * s1_) / (1. + g1 * (g2 + D));
         bp_ = g1 * hp_ + s1_;
         const double lp = g2 * bp_ + s2_;
@@ -276,6 +288,7 @@ private:
     std::vector<double> resKnots_, d_;
     double a_ = 0.45, vs_ = 23., cd_ = 0., vd_ = 1.;
     double s1_ = 0., s2_ = 0., hp_ = 0., bp_ = 0.;
+    Held res_;
 };
 
 /// sallen-key: TPT Sallen-Key low-pass, tanh at both OTA inputs, diode-limited feedback into the first capacitor.
@@ -299,7 +312,7 @@ public:
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        const double g = law_.g(in[1], knob[0]), r = table(resKnots_, r_, knob[1]), x = gin_ * in[0];
+        const double g = law_.g(in[1], knob[0]), r = res_(knob[1], [&](double at) { return table(resKnots_, r_, at); }), x = gin_ * in[0];
         const double g1 = g * filters::gain(d1_), g2 = g * filters::gain(d2_);
         const double kf = r * (kl_ + kn_ * filters::gain(kn_ * r * y_ / vd_));
         const double y = (g2 * (g1 * x + s1_) + s2_ * (1. + g1)) / ((1. + g1) * (1. + g2) - g2 * kf);
@@ -317,6 +330,7 @@ private:
     std::vector<double> resKnots_, r_;
     double kl_ = 1., kn_ = 1.5, vd_ = 0.6, vs_ = 6.3, gin_ = 1.;
     double s1_ = 0., s2_ = 0., d1_ = 0., d2_ = 0., y_ = 0.;
+    Held res_;
 };
 
 } // namespace livewdf::voicelite

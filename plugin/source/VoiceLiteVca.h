@@ -3,7 +3,7 @@
 // vca: input coupling highpass, gain and bleed tables over the control volts, a
 // tanh limit, output coupling highpass.
 
-#include "VoiceLite.h"
+#include "VoiceLiteFilters.h"
 
 #include <cmath>
 
@@ -40,8 +40,8 @@ public:
 
     void step(const double* in, const double*, double* out) noexcept override {
         const double h = in_.process(in[0]);
-        const double s = limit_ < 1e8 ? limit_ * std::tanh(h / limit_) : h;
-        out[0] = out_.process(rest_ + table(knots_, gain_, in[1]) * s + table(knots_, bleed_, in[1]));
+        const double gain = gainAt_(in[1], [&](double cv) { return table(knots_, gain_, cv); }), bleed = bleedAt_(in[1], [&](double cv) { return table(knots_, bleed_, cv); });
+        out[0] = out_.process(rest_ + gain * h * filters::gain(h / limit_) + bleed);
     }
 
 private:
@@ -60,6 +60,7 @@ private:
         }
     };
     std::vector<double> knots_, gain_, bleed_;
+    Held gainAt_, bleedAt_;
     double rest_ = 0., limit_ = 1e9;
     Highpass in_, out_;
 };

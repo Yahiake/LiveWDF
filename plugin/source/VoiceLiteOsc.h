@@ -103,11 +103,10 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         static constexpr double kRanges[] = {-6.3, -2., -1., 0., 1., 2.};
         const double vt = in[0] + kRanges[std::clamp(static_cast<int>(std::lround(knob[0] * 5)), 0, 5)];
-        const double inc = std::exp2(table(lawV, lawL, vt)) / fs;
-        const double vs = std::clamp(vt, grid.front(), grid.back());
-        const double w = std::clamp(table(grid, pw0, vs) + table(grid, pw1, vs) * in[1], 0.02, 0.98);
-        const double sj = table(grid, sawJ, vs), sk = table(grid, sawK, vs), tj = table(grid, triJ, vs), tk = table(grid, triK, vs);
-        const double h = table(grid, hi, vs), l = table(grid, lo, vs);
+        if (vt != shape.vt)
+            shape = shapeAt(vt);
+        const auto [last, inc, row, w0, w1, sj, sk, tj, tk, h, l] = shape;
+        const double w = std::clamp(w0 + w1 * in[1], 0.02, 0.98);
         const int T = blep.taps;
         double* rs = ring.data();
         double* rt = rs + T;
@@ -128,8 +127,8 @@ public:
         pd -= std::floor(pd);
         if (p >= 1.) p -= 1.;
         phase = p;
-        const double saw = sj * (0.5 - pd) - sk / 2 * (pd * pd - pd + 1. / 6) + res(sawU, vs, pd) + rs[pos];
-        const double tri = tj * (0.5 - pd) - tk / 2 * (pd * pd - pd + 1. / 6) + res(triU, vs, pd) + rt[pos];
+        const double saw = sj * (0.5 - pd) - sk / 2 * (pd * pd - pd + 1. / 6) + res(sawU, row, pd) + rs[pos];
+        const double tri = tj * (0.5 - pd) - tk / 2 * (pd * pd - pd + 1. / 6) + res(triU, row, pd) + rt[pos];
         out[0] = saw, out[1] = tri, out[2] = (pd < w ? h : l) + rp[pos], out[3] = sharkTri * tri + sharkSaw * saw;
         rs[pos] = rt[pos] = rp[pos] = 0.;
         pos = (pos + 1) % T;
@@ -138,8 +137,14 @@ public:
     std::vector<Event>* events() noexcept override { return &ev; }
 
 private:
-    double res(const std::vector<double>& tab, double v, double ph) const noexcept {
-        const double x = table(grid, gridIndex, v);
+    /// What the tables give at a pitch voltage, looked up again only when it moves; `row` is the residuals' fractional row.
+    struct Shape { double vt = NAN, inc = 0., row = 0., w0 = 0., w1 = 0., sj = 0., sk = 0., tj = 0., tk = 0., h = 0., l = 0.; };
+    Shape shapeAt(double vt) const noexcept {
+        const auto at = [&](const std::vector<double>& values) { return table(grid, values, vt); };
+        return {vt, std::exp2(table(lawV, lawL, vt)) / fs, at(gridIndex), at(pw0), at(pw1), at(sawJ), at(sawK), at(triJ), at(triK), at(hi), at(lo)};
+    }
+
+    double res(const std::vector<double>& tab, double x, double ph) const noexcept {
         const int gi = std::clamp(static_cast<int>(std::floor(x)), 0, static_cast<int>(grid.size()) - 2);
         const double gw = std::clamp(x - gi, 0., 1.);
         const double q = ph * kBins - 0.5;
@@ -153,6 +158,7 @@ private:
     Blep blep;
     std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, ring;
     std::vector<Event> ev;
+    Shape shape;
     double fs = 48000., sharkTri = 0., sharkSaw = 0., phase = 0., prevW = -1.;
     int pos = 0;
 };
