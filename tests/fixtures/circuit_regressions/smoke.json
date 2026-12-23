@@ -5578,6 +5578,74 @@
       "wave_sha256": "a60dde7e9a4f88446c72969aed40fb45099a80f41b813cbfa748e4d61956ba59",
       "reference_stride": 7
     },
+    "MCI JH-400B Channel Summing Amplifier 43E241/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.16602109555470046,
+        "mean": 0.0007402491988091768,
+        "peak": 0.48822079662094464,
+        "max_step": 0.12092727054566847,
+        "band_375": 0.15346873733678165,
+        "band_1500": 0.09198300347129931,
+        "band_6000": 0.06029978338431214
+      },
+      "wave_bounds": {
+        "ac_rms": 0.16602109555470046,
+        "mean": 0.0007402491988091768,
+        "peak": 0.48822079662094464,
+        "max_step": 0.12092727054566847
+      },
+      "circuit_sha256": "929b69b87d04b70757b14b07c033dffd84a23a0fc40795ec64d1f3b9f43de4cf",
+      "case": "MCI JH-400B Channel Summing Amplifier 43E241",
+      "wave": "1472cec0ee76a86a6f0623cc5cd2706da474dccf53a52e5b7a2085a8f7b238d2.f32.gz",
+      "wave_sha256": "1472cec0ee76a86a6f0623cc5cd2706da474dccf53a52e5b7a2085a8f7b238d2",
+      "reference_stride": 7
+    },
+    "MCI JH-400B Channel Summing Amplifier 43E241/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.16602109555472916,
+        "mean": 0.0007402491988109804,
+        "peak": 0.48822079662115775,
+        "max_step": 0.12092727054564635,
+        "band_375": 0.15346873733680788,
+        "band_1500": 0.0919830034713145,
+        "band_6000": 0.06029978338432279
+      },
+      "wave_bounds": {
+        "ac_rms": 0.16602109555472916,
+        "mean": 0.0007402491988109804,
+        "peak": 0.48822079662115775,
+        "max_step": 0.12092727054564635
+      },
+      "circuit_sha256": "929b69b87d04b70757b14b07c033dffd84a23a0fc40795ec64d1f3b9f43de4cf",
+      "case": "MCI JH-400B Channel Summing Amplifier 43E241",
+      "wave": "1472cec0ee76a86a6f0623cc5cd2706da474dccf53a52e5b7a2085a8f7b238d2.f32.gz",
+      "wave_sha256": "1472cec0ee76a86a6f0623cc5cd2706da474dccf53a52e5b7a2085a8f7b238d2",
+      "reference_stride": 7
+    },
     "MCI JH-400B Channel EQ 43E241/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
