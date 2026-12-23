@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <numbers>
 #include <random>
 
 #include "wdf/Engine.h"
@@ -536,6 +537,30 @@ TEST_CASE("Optical feedback keeps every loaded junction exact at extreme control
     }
     CHECK(preview.loadedJunctionHits() > 1900);
     CHECK(maxError < .003);
+}
+
+TEST_CASE("Preview expands like Accurate when the control buffer rests on its rail", "[engine][circuit-plan][preview]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/dynamics/SSL 4000 E 82E10 Channel Dynamics.livewdf", error));
+    // Only some thresholds park the buffer where a fixed sweep misses its linear window; 0.3 does.
+    for (auto& part : document.components)
+        for (const auto& [id, position] : {std::pair{"ETHR", .3}, {"RANGE", 1.}, {"RAT_A", 0.}, {"RAT_B", 0.}})
+            if (part.id == id) part.values["pos"] = position;
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const auto input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    wdf::Engine preview(circuit, 48000.), accurate(circuit, 48000.);
+    preview.prepareSlowLag();
+    preview.useRoutes(wdf::route::Mode::preview);
+    const int output = accurate.nodeIndex(document.outputNet());
+    double played = 0., expected = 0.;
+    for (int i = 0; i < 9600; ++i) {
+        auto sources = accurate.dcValues();
+        sources[size_t(input)] += document.inputVoltsPerFullScale() * std::pow(10., -70. / 20.) * std::sin(2. * std::numbers::pi * i / 48.);
+        const double a = preview.step(sources)[output], b = accurate.step(sources)[output];
+        if (i >= 8640) played += a * a, expected += b * b;
+    }
+    CHECK(10. * std::log10(played / expected) == Approx(0.).margin(.5));
 }
 
 TEST_CASE("A resonant EQ control keeps its physical response over a wide live sweep", "[engine][circuit-plan]") {

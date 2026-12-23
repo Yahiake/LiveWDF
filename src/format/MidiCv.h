@@ -26,7 +26,7 @@ public:
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise, dco, sub, adsr, white, lfo, voices, shared };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -54,7 +54,7 @@ public:
     struct Port {
         Kind kind;
         size_t source; // the circuit's source index
-        double volts, low = 0., perOctave = 1., refNote = 60., hzPerVolt = 0., widthSamples = 0.;
+        double volts, low = 0., perOctave = 1., refNote = 60., hzPerVolt = 0., widthSamples = 0., threshold = 100.;
         std::vector<float> buffer = std::vector<float>(kMaxBlock);
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
@@ -86,7 +86,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -96,10 +96,11 @@ public:
                 port.hzPerVolt = value("hzPerVolt", 0.);
                 port.refNote = value("refNote", 60.);
                 port.low = value("refVolts", 0.);
-            } else if (port.kind == Kind::gate || port.kind == Kind::trigger) {
+            } else if (port.kind == Kind::gate || port.kind == Kind::trigger || port.kind == Kind::slide || port.kind == Kind::accent) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
+                port.threshold = value("velocity", 100.);
                 port.note = static_cast<int>(value("note", -1.));
                 port.minVelocity = static_cast<int>(value("minVelocity", 0.));
             } else if (port.kind == Kind::sub) {
@@ -272,6 +273,11 @@ private:
                                                  : port.low + (note.note - port.refNote) / 12. * port.perOctave;
             else if (port.kind == Kind::gate)
                 port.value = port.volts;
+            // A note that starts while another is held slides to its pitch; a loud enough note is accented.
+            else if (port.kind == Kind::slide)
+                port.value = strike ? port.low : port.volts;
+            else if (port.kind == Kind::accent)
+                port.value = note.velocity >= port.threshold ? port.volts : port.low;
             else if (port.kind == Kind::dco || port.kind == Kind::sub)
                 port.hz = 440. * std::exp2((note.note - 69) / 12.);
             port.gated = true;
