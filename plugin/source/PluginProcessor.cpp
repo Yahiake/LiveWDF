@@ -1654,6 +1654,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         std::unique_ptr<wdf::Engine> left, right;
         const auto lock = lockEngines();
         left.swap(leftEngine_), right.swap(rightEngine_);
+        warpCorrected_ = false;
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
@@ -2926,7 +2927,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpLeft_.clear();
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
-        warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
+        // A Lite is fitted to the corrected circuit, so alone it has the top end already.
+        warpCorrected_ = !liteAlone && factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
@@ -4079,7 +4081,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
 void LiveWDFPluginProcessor::measureEqCurve() {
     if (!eqCurve_.due() || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
         return;
-    const bool warped = warpCorrected_ && *parameters_.cardOversampling < .5f;
+    const bool warped = currentDoc_.oversampling > 1 && eqRate_ == sampleRate_ && *parameters_.cardOversampling < .5f;
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
