@@ -148,9 +148,11 @@ struct LitePlayer {
         std::array<float, layerControls> controlsAt(size_t at, const Signals& signals,
                                                     const std::array<float, knobControls>& knobs) const noexcept;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        template <size_t size> static void chain(Biquad* sections, Real* samples, int frames) noexcept;
         void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
+        bool readsControls() const noexcept { return !rail && (rect || (clip && clipTableSize == 0)); }
     };
 
     struct Control {
@@ -267,6 +269,26 @@ auto LitePlayer<Real, limits>::Layer::controlsAt(size_t at, const Signals& signa
     return controls;
 }
 
+// A few sections in a row over a block with their state in registers: one section's adds wait on each other, a few
+// sections' overlap.
+template <class Real, LiteLimits limits>
+template <size_t size>
+void LitePlayer<Real, limits>::Layer::chain(Biquad* sections, Real* samples, int frames) noexcept {
+    std::array<Biquad, size> group;
+    std::copy_n(sections, size, group.begin());
+    for (int frame = 0; frame < frames; ++frame) {
+        Real x = samples[frame];
+        for (auto& b : group) {
+            const Real out = b.b0 * x + b.z1;
+            b.z1 = b.b1 * x - b.a1 * out + b.z2;
+            b.z2 = b.b2 * x - b.a2 * out;
+            x = out;
+        }
+        samples[frame] = x;
+    }
+    std::copy_n(group.begin(), size, sections);
+}
+
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
@@ -281,9 +303,20 @@ void LitePlayer<Real, limits>::Layer::process(
         lite::fir(taps[0].data(), kernelSize, branchGain[0], line.data() + 1 + kept, samples, frames);
         std::copy_n(line.begin() + 1 + frames, kept, history.begin());
     }
-    if (biquad)
-        for (int section = 0; section < biquadCount; ++section)
-            biquads[static_cast<size_t>(section)].process(samples, frames);
+    if (biquad) {
+        std::array<Real, chunk> wide;
+        std::copy_n(samples, frames, wide.begin());
+        int first = 0;
+        for (; first + 4 <= biquadCount; first += 4)
+            chain<4>(&biquads[static_cast<size_t>(first)], wide.data(), frames);
+        switch (biquadCount - first) {
+            case 3: chain<3>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
+            case 2: chain<2>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
+            case 1: chain<1>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
+        }
+        for (int frame = 0; frame < frames; ++frame)
+            samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)]);
+    }
     if (rail) {
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = std::clamp(samples[frame] * outputGain, railLow, railHigh);
@@ -394,15 +427,18 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             if (zeroKnobs_[knob])
                 zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
     }
+    const bool controlled = history != nullptr || std::any_of(layers_.begin(), layers_.begin() + layerCount_, [](const Layer& layer) { return layer.readsControls(); });
     for (int at = 0; at < frames; at += chunk) {
         float* const block = samples + at;
         const int n = std::min(chunk, frames - at);
         if (bandLimited_)
             bandLimit_.process(block, n);
         std::array<float, chunk> input;
-        std::copy_n(block, n, input.begin());
+        if (skipKnob_ >= 0)
+            std::copy_n(block, n, input.begin());
         Signals signals;
-        control_.process(block, n, signals);
+        if (controlled)
+            control_.process(block, n, signals);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
