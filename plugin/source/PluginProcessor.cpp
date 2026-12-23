@@ -2881,6 +2881,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.store(1, std::memory_order_relaxed);
         }
         dynamicsControl_ = dynamicsControl;
+        warpFollows_ = !unitsSplit_;
         rightFollowsLeft_ = !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
         eqDerived_ = false;
         eqLeft_.clear();

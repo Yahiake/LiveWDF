@@ -1064,7 +1064,7 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
-    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false, warpFollows_ = false;
     mutable std::mutex unitsMutex_;
     std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
     std::atomic<bool> unitsChanged_{false};
