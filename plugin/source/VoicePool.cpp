@@ -229,28 +229,29 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         return;
     }
     if (status == 0x90 && velocity > 0) {
-        size_t set = sets_.size();
-        for (size_t k = 0; k < sets_.size() && set == sets_.size(); ++k)
+        const auto strike = [&](size_t set) {
+            const auto same = std::ranges::find_if(voices_, [&](const auto& v) { return v->set == static_cast<int>(set) && v->note == note; });
+            auto& voice = same != voices_.end() ? **same : pick(set);
+            // A taken-over voice hears the new note before the old one's release, so its gate drops and rises again.
+            const int old = voice.note;
+            voice.cv.play(offset, bytes, size);
+            if (old >= 0 && old != note) {
+                const std::uint8_t off[] = {0x80, static_cast<std::uint8_t>(old), 0};
+                voice.cv.play(offset, off, 3);
+            }
+            voice.note = note;
+            voice.since = now_ + offset;
+            voice.idle = false;
+            voice.quiet = 0;
+        };
+        // A closed hat is also heard by the open one, which it chokes.
+        bool claimed = false;
+        for (size_t k = 0; k < sets_.size(); ++k)
             if (std::ranges::find(sets_[k].spec.notes, note) != sets_[k].spec.notes.end())
-                set = k;
-        for (size_t k = 0; k < sets_.size() && set == sets_.size(); ++k)
+                strike(k), claimed = true;
+        for (size_t k = 0; k < sets_.size() && !claimed; ++k)
             if (sets_[k].spec.notes.empty())
-                set = k;
-        if (set == sets_.size())
-            return;
-        const auto same = std::ranges::find_if(voices_, [&](const auto& v) { return v->set == static_cast<int>(set) && v->note == note; });
-        auto& voice = same != voices_.end() ? **same : pick(set);
-        // A taken-over voice hears the new note before the old one's release, so its gate drops and rises again.
-        const int old = voice.note;
-        voice.cv.play(offset, bytes, size);
-        if (old >= 0 && old != note) {
-            const std::uint8_t off[] = {0x80, static_cast<std::uint8_t>(old), 0};
-            voice.cv.play(offset, off, 3);
-        }
-        voice.note = note;
-        voice.since = now_ + offset;
-        voice.idle = false;
-        voice.quiet = 0;
+                strike(k), claimed = true;
     } else if (status == 0x80 || status == 0x90) {
         for (auto& voice : voices_)
             if (voice->note == note) {

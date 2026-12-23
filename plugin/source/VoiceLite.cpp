@@ -5,6 +5,7 @@
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteGainSum.h"
+#include "VoiceLiteNetwork.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
@@ -46,9 +47,13 @@ std::map<std::string, Factory>& registry() {
         {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
         {"resonator", [] { return std::make_unique<Resonator>(); }},
         {"hit-env", [] { return std::make_unique<HitEnv>(); }},
+        {"hold-env", [] { return std::make_unique<HoldEnv>(); }},
         {"noise-gate", [] { return std::make_unique<NoiseGate>(); }},
         {"two-pole", [] { return std::make_unique<TwoPole>(); }},
         {"sum-amp", [] { return std::make_unique<SumAmp>(); }},
+        {"network", [] { return std::make_unique<Network>(); }},
+        {"high-pass", [] { return std::make_unique<HighPass>(); }},
+        {"square-bank", [] { return std::make_unique<SquareBank>(); }},
         {"gain-sum", [] { return std::make_unique<GainSum>(); }},
         {"sync-vco", [] { return std::make_unique<SyncVco>(); }},
         {"ads", [] { return std::make_unique<Ads>(); }},
@@ -79,6 +84,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         return false;
     Voice next;
     next.fingerprint = root["fingerprint"].asString();
+    next.choke_ = root["choke"].asInt(-1);
     std::map<std::string, int> signal; // "module.output" or "midi.<cv>" -> index in signals_
     for (size_t i = 0; i < midiNames.size(); ++i) {
         next.midiSignal_[i] = static_cast<int>(i);
@@ -193,7 +199,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
-        midi[trigger && port.minVelocity > 0 ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        midi[trigger && choke_ >= 0 && port.note == choke_ ? 10 : trigger && port.minVelocity > 0 ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);
