@@ -626,7 +626,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             return fail("the shut cut did not render");
         through = shutOut[0] / openOut[0];
         for (size_t i = 1; i < places.size(); ++i) {
-            if (std::abs(openOut[i] / openOut[0] - 1.) < .01)  // the element open, or let go of
+            if (!gates && std::abs(openOut[i] / openOut[0] - 1.) < .01)  // the element open, or let go of; a gate's bypass is as loud as the open gate
                 continue;
             const auto q = owner[i];
             const auto dry = (shutOut[i] - through * openOut[i]) / (1. - through), wet = openOut[i] - dry;
@@ -1760,10 +1760,9 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 tops.push_back(places[i]), makeups.push_back(1), pres.push_back(1);
             }
         }
-        if (const auto off = std::ranges::find(rows, 0., &Row::span); off != rows.end()) {  // the sidechain switched off
-            const auto i = static_cast<size_t>(std::ranges::find(places, off->position) - places.begin());
-            tops.push_back(places[i]), makeups.push_back(std::pow(10., makeupDb[i] / 20)), pres.push_back(std::pow(10., preOffset[i] / 20));
-        }
+        if (const auto off = std::ranges::find(rows, 0., &Row::span); off != rows.end())  // the sidechain switched off, not one that hears another input
+            if (const auto i = static_cast<size_t>(std::ranges::find(places, off->position) - places.begin()); std::abs(openOut[i]) > .1 * std::abs(openOut[0]))
+                tops.push_back(places[i]), makeups.push_back(std::pow(10., makeupDb[i] / 20)), pres.push_back(std::pow(10., preOffset[i] / 20));
         for (size_t m = 0; m < moved.size(); ++m) {  // where the element takes least, so the output is loudest
             const size_t q = moved[m], r = depth(1 + 2 * m) < depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m;
             tops[1][q] = positions[r][q] < drawn[q] ? 0 : 1;
