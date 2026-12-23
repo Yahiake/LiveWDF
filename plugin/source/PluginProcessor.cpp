@@ -2981,7 +2981,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpCorrected_ = warpCorrected;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
-        eqDerivedKey_.clear();
+        eqDerivedKey_.reset();
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
@@ -4058,12 +4058,12 @@ void LiveWDFPluginProcessor::restoreEq(const juce::String& saved) {
 }
 
 void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
-    eqTaken_ = std::move(taken);
-    const auto& result = *eqTaken_.second;
+    const auto& result = *taken.second;
     const auto& right = result.right ? *result.right : result;
     // Without an engine the last Lite plays on until the reload has built Full.
     if (eqLight_ && !leftEngine_ && !(result.model && right.model))
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    eqTaken_ = std::move(taken); // keeps `result`
     if (warpCorrected_ && result.warp && right.warp) {
         warpLeft_.offer(*result.warp);
         warpRight_.offer(*right.warp);

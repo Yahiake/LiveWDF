@@ -876,7 +876,7 @@ private:
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
     bool warming() const {
-        return eqLight_ && !eqDerived_ ? eqDerivedKey_.empty() || eqJob_.valid()
+        return eqLight_ && !eqDerived_ ? !eqDerivedKey_ || eqJob_.valid()
                                        : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
     }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
@@ -1341,7 +1341,7 @@ private:
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
-    std::vector<double> eqDerivedKey_;
+    std::optional<std::vector<double>> eqDerivedKey_; // none until derived: a device without knobs has an empty key
     std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
