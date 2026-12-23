@@ -401,7 +401,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             const auto moves = rendered({drawn}, tones({{amplitude, hz}}, rate / 4), atControl);
             return moves.empty() ? 0. : static_cast<double>(std::ranges::max(moves[0]) - std::ranges::min(moves[0]));
         };
-        if (const double high = swings(.3, 6300); high > 3 * swings(.3, 1000))
+        if (const double high = swings(.3, 6300); high > 3 * swings(.3, 100))
             pitch = 6300, banded = std::abs(high - swings(.05, 6300)) < .2 * high;
     }
     {
@@ -489,6 +489,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             return out.empty() ? 0 : toneDb(out[0].data() + dwell / 2, dwell / 2);
         };
         if (gates = passes(farthest()) > passes(restVolts) + 6; gates) {
+            banded = false, pitch = 1000;  // the key's own filter
             // where it opens as the tone grows, the test levels go from 36 dB under to 24 over that
             constexpr int step = rate / 10;
             std::vector<float> grows;
@@ -596,7 +597,7 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
         for (const auto& volts : rendered(ends, tail, atControl))
             for (const double v : volts)
                 shut = (v - restVolts) * (farthest() - restVolts) > 0 && std::abs(v - restVolts) > std::abs(shut - restVolts) ? v : shut;
-        const auto shutOut = levelsAt(places, [&](const Doc& d) { return cutAt(d, shut); });
+        auto shutOut = levelsAt(places, [&](const Doc& d) { return cutAt(d, shut); });
         if (shutOut.empty())
             return fail("the shut cut did not render");
         through = shutOut[0] / openOut[0];
@@ -605,10 +606,13 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             const auto dry = (shutOut[i] - through * openOut[i]) / (1. - through), wet = openOut[i] - dry;
             if (std::abs(dry) < 3 * std::abs(wet))
                 continue;
-            if (controls[q].throws)
-                bypassSwitch = controls[q].name, bypassThrow = static_cast<int>(std::lround(places[i][q] * (controls[q].throws - 1))), bypassGain = dry.real() / .003, openOut[i] = openOut[0];
-            else
+            if (!controls[q].throws)
                 blend = q;
+            else {
+                if (bypassSwitch.empty())  // a key listen passes the gain element by as well
+                    bypassSwitch = controls[q].name, bypassThrow = static_cast<int>(std::lround(places[i][q] * (controls[q].throws - 1))), bypassGain = dry.real() / .003, openOut[i] = openOut[0];
+                shutOut[i] = through * openOut[i];
+            }
         }
         for (size_t i = 0; blend && i < places.size(); ++i)
             dryPart[i] = (shutOut[i] - through * openOut[i]) / (1. - through), openOut[i] -= dryPart[i];
