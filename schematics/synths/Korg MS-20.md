@@ -91,3 +91,10 @@ Potentiometers printed A are 15 % at half turn, C the reverse.
 ## Trimmers
 VR1, VR6 (pitch), VR2, VR5 (oscillator offset, drawn as the offset source they leave), VR7, VR8 (filter cutoff), and VR2, VR3 of KLM-128 and VR2 of
 KLM-129 stand where S's adjustment procedure puts them; the ones without a procedure are set for the printed level of the jack.
+
+## What the engine does not play right yet
+- VCO1 and VCO2: the reset of the core is not solved, so the pitch is wrong. ngspice on the engine's own export has it within a few cents.
+- EG2 HOLD above 0: the envelope falls back to its start when the hold voltage crosses the CMOS threshold.
+- ESP F-V CV: about 5 % high, the edge pulses are shorter than a sample.
+- LPF with PEAK at 8 or above and the cutoff turned up: the engine oscillates, ngspice does not. Which of the two is right is open.
+- The VCA is louder than the printed 2 Vpp at SIGNAL OUT, in ngspice too: the 2SC945 card conducts better in reverse than the part must.
