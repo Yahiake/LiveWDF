@@ -2450,6 +2450,16 @@ bool proveEqNetwork(const juce::File& eq, int count, double seconds) {
         const auto a = play(*was, wasWarp.get(), pink), b = play(*is, isWarp.get(), pink);
         double difference = 0., size = 0.; for (size_t i = 0; i < a.size(); ++i) { const double d = double(a[i]) - b[i]; difference += d * d; size += double(a[i]) * a[i]; }
         const double null = 10. * std::log10(std::max(difference, 1e-300) / std::max(size, 1e-300)); worstNull = std::max(worstNull, null);
+        { // Where the two part: the layers alone and the correction alone, loud and 40 dB down, the clamps each holds, and each against the circuit stepped at this rate.
+            const auto nullOf = [](const std::vector<float>& u, const std::vector<float>& v) { double d = 0., z = 0.; for (size_t i = 0; i < u.size(); ++i) { d += (double(u[i]) - v[i]) * (double(u[i]) - v[i]); z += double(u[i]) * u[i]; } return 10. * std::log10(std::max(d, 1e-300) / std::max(z, 1e-300)); };
+            const auto clamps = [](const EqLight::Model& m) { int c = 0; for (size_t at = 5; at + 5 <= m.numbers.size(); at += 5 + 4 * static_cast<size_t>(m.numbers[at + 4])) c += m.numbers[at] > 0.; return c; };
+            auto quiet = pink; for (auto& v : quiet) v *= .01f;
+            const auto la = play(*was, nullptr, pink), lb = play(*is, nullptr, pink), qa = play(*was, nullptr, quiet), qb = play(*is, nullptr, quiet);
+            const auto ca = wasWarp ? play(*wasWarp, nullptr, pink) : pink, cb = isWarp ? play(*isWarp, nullptr, pink) : pink;
+            const auto engineRun = [&](const std::vector<float>& x) { wdf::Engine e(circuit, kSampleRate); e.setParametersByIndex(pots, varRes, resistors); e.reset(); auto v = p.baseSourceValues_; const double rest = v[input]; const double dc = e.step(v, 100, 1e-10)[static_cast<size_t>(p.outNodeIndex_)]; std::vector<float> y(x.size()); for (size_t i = 0; i < x.size(); ++i) { v[input] = rest + x[i]; y[i] = static_cast<float>(e.step(v, 100, 1e-10)[static_cast<size_t>(p.outNodeIndex_)] - dc); } return y; };
+            const auto fl = engineRun(pink), fq = engineRun(quiet);
+            std::printf("PARTS %d clamps %d %d | old-new loud %.1f quiet %.1f correction %.1f | vs circuit loud old %.1f new %.1f quiet old %.1f new %.1f\n", setting, clamps(*was), clamps(*is), nullOf(la, lb), nullOf(qa, qb), nullOf(ca, cb), nullOf(fl, la), nullOf(fl, lb), nullOf(fq, qa), nullOf(fq, qb));
+        }
         const std::atomic<bool> never{false};
         const auto full = EqLight::curve(circuit, kSampleRate * over, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, nullptr, never);
         std::vector<float> click(1 << 17); click[0] = .1f; const auto ha = play(*was, wasWarp.get(), click), hb = play(*is, isWarp.get(), click);
