@@ -1,0 +1,32 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "level.out",
+  "modules": [
+    {"id": "env3", "type": "accent-env", "params": {"threshold": 2.5, "gain": 0, "limit": 13.084, "offset": 14.3, "r_charge": 2200, "c": 3.3e-07, "hold_s": 0.00023, "r_leak": 330000.0, "decay": {"ohms": 100000.0, "taper": "Log", "mid": 0.15}, "r_end": 22000.0}, "knobs": {"decay": "BD Tune"}},
+    {"id": "vco", "type": "triangle-vco", "params": {"rest": 1.5, "gain": 0.45454545454545453, "limit": 13.084, "r_in": 47000.0, "c": 3.3e-08, "turn": 4.183319727891156, "r_reset": 2200, "i_reset": 4.0606060606060606e-05, "sag": 0.0234, "leak": 2.2999999999999998e-08, "bf": 238.2, "br": 12.89}, "knobs": {}},
+    {"id": "env1", "type": "accent-env", "params": {"threshold": 2.5, "gain": 12.83629347554441, "limit": 10.739663945849093, "offset": 0.039020715236229075, "r_charge": 1477.4835755524587, "c": 3.3e-07, "hold_s": 0.0515, "decay": {"ohms": 1000000.0, "taper": "Log", "mid": 0.15}, "r_end": 47000.0, "r_base": 470000.0}, "knobs": {"decay": "BD Decay", "accent": "Total Accent"}},
+    {"id": "body", "type": "clip-vca", "params": {"r": [10000.0, 0, 0], "r_series": 2200, "r_shunt": 47, "r_base": 470000.0, "r_out": 1000, "diode_is": 1e-10, "diode_n": 1.5, "is": 3.577e-14, "bf": 238.2, "br": 150.0, "nf": 1.01, "nr": 1.015}, "knobs": {}},
+    {"id": "env2", "type": "accent-env", "params": {"threshold": 2.5, "gain": 15.638297872340425, "limit": 13.084, "offset": -0.04, "r_charge": 22000.0, "c": 3.3e-08, "hold_s": 0.00023, "r_base": 470000.0, "rest": 0.36}, "knobs": {"accent": "Total Accent"}},
+    {"id": "attack", "type": "clip-vca", "params": {"r": [304.6792126664833, 0, 0], "r_series": 0, "amount": {"ohms": 500, "taper": "Linear"}, "r_shunt": 47, "r_base": 470000.0, "r_out": 1000, "is": 3.577e-14, "bf": 238.2, "br": 150.0, "nf": 1.01, "nr": 1.015}, "knobs": {"amount": "BD Attack"}},
+    {"id": "level", "type": "sum-amp", "params": {"r": [1000, 1000, 0], "c": [0, 0, 0], "limit": 13.084, "gbw": 3000000.0, "r_feedback": 1000000000000.0, "c_feedback": 1e-12, "level": {"ohms": 100000.0, "taper": "Linear"}}, "knobs": {"level": "BD Level"}}
+  ],
+  "wires": [
+    {"from": "midi.trigger", "to": "env3.gate"},
+    {"from": "midi.trigger", "to": "vco.gate"},
+    {"from": "env3.out", "to": "vco.env"},
+    {"from": "midi.trigger", "to": "env1.gate"},
+    {"from": "midi.velocity", "to": "env1.accent"},
+    {"from": "vco.out", "to": "body.in1"},
+    {"from": "env1.out", "to": "body.env"},
+    {"from": "body.out", "to": "level.in1"},
+    {"from": "midi.trigger", "to": "env2.gate"},
+    {"from": "midi.velocity", "to": "env2.accent"},
+    {"from": "env2.out", "to": "attack.env"},
+    {"from": "attack.out", "to": "level.in2"},
+    {"from": "body.source", "to": "level.source1"},
+    {"from": "attack.source", "to": "level.source2"}
+  ]
+}

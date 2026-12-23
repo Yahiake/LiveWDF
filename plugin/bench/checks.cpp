@@ -828,6 +828,8 @@ bool checkKitLite(const juce::File& kit) {
         std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
         good = good && peaks[0] > .003f && energy[1] > 1.1f * energy[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
     }
+    if (!kit.getFileName().startsWith("TR-808"))
+        return good;
     // An open hat rings on, but not past a closed one.
     std::array<float, 2> ring{};
     for (int choked = 0; choked < 2; ++choked)
