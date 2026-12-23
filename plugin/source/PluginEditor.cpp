@@ -523,6 +523,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         const auto& circuit = processor_.slot(unit);
         return circuit.playsNamCapture() ? juce::String("NAM") : juce::String(CpuMeterView::tags[static_cast<size_t>(circuit.kind())]);
     };
+    cpuMeter_.deviceDropouts = [] {
+        auto* standalone = juce::StandalonePluginHolder::getInstance();
+        auto* device = standalone ? standalone->deviceManager.getCurrentAudioDevice() : nullptr;
+        return device && device->isOpen() ? device->getXRunCount() : -1;
+    };
     addAndMakeVisible(cpuMeter_);
 
     // 4. Oversampling ComboBox
