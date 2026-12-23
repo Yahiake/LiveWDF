@@ -1475,9 +1475,6 @@ void LiveWDFPluginProcessor::timerCallback() { static const int tcRig = timercos
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     followSwitchParameters();
-    // Nothing below has work in an empty slot; a load into it runs on the rig, and what a cleared device left waits for the next one.
-    if (host_ && currentDoc_.components.empty() && dsp_.load(std::memory_order_relaxed) == Dsp::none && !copy_)
-        return;
     swapThrowLite();
     // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
     if (helpers && profileLoaded_ && !powerAmpProfileActive_)
@@ -2768,34 +2765,32 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
-    // The new engines take the knobs and switch contacts here: setting the same values under the swap's lock rebuilds nothing.
-    if (!initializePotParameters)
-        for (auto* engine : {newLeft.get(), newRight.get(), newLfo.get(), newLfoRight.get()}) {
-            if (!engine)
-                continue;
-            const bool lfo = engine == newLfo.get() || engine == newLfoRight.get();
-            std::vector<std::pair<int, double>> pots, rheostats;
-            for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
-                PotControl control{knobParameters().getRawParameterValue(potParameterId(group))};
-                for (const auto& member : groups[static_cast<size_t>(group)].members) {
-                    if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
-                        part != doc.components.end() && control.stops.empty())
-                        control.stops = wdf::potStops(*part);
-                    const bool rheostat = member.type == "varres";
-                    if (const int index = rheostat ? engine->varResIndexByName(member.id) : engine->potIndexByName(member.id); index >= 0 && !(lfo && rheostat))
-                        (rheostat ? rheostats : pots).emplace_back(index, control.targetPosition());
-                }
+    // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
+    // values again under it rebuilds nothing.
+    for (auto* engine : {newLeft.get(), newRight.get()}) {
+        if (!engine || initializePotParameters)
+            continue;
+        std::vector<std::pair<int, double>> pots, rheostats;
+        for (size_t group = 0; group < std::min<size_t>(kMaxPotKnobs, groups.size()); ++group) {
+            PotControl control{knobValues_[group]};
+            for (const auto& member : groups[group].members) {
+                if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id); part != doc.components.end() && control.stops.empty())
+                    control.stops = wdf::potStops(*part);
+                const bool rheostat = member.type == "varres";
+                if (const int index = rheostat ? engine->varResIndexByName(member.id) : engine->potIndexByName(member.id); index >= 0)
+                    (rheostat ? rheostats : pots).emplace_back(index, control.targetPosition());
             }
-            engine->setParametersByIndex(pots, rheostats, {});
-            engine->prepareLiveControls();
-            std::vector<int> contacts;
-            for (const auto& group : switchGroups)
-                for (const auto& member : group.members)
-                    if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); !lfo && part != controlDoc.components.end())
-                        for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
-                            contacts.push_back(engine->resIndexByName(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position))));
-            engine->addLiveResistors(contacts);
         }
+        engine->setParametersByIndex(pots, rheostats, {});
+        engine->prepareLiveControls();
+        std::vector<int> contacts;
+        for (const auto& group : switchGroups)
+            for (const auto& member : group.members)
+                if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); part != controlDoc.components.end())
+                    for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
+                        contacts.push_back(engine->resIndexByName(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position))));
+        engine->addLiveResistors(contacts);
+    }
     // Without engines the controls are numbered as an engine numbers its folded circuit, for the filters derived from it.
     const auto folded = newLeft ? wdf::Circuit{} : wdf::foldDiodeStacks(settledControlCircuit_);
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
@@ -2844,9 +2839,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (side)
         side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_,
         side->volts = engineOutputFullScaleVolts_, side->trim = outputPreviewTrim_.load(std::memory_order_relaxed);
+    const auto* tap = doc.preampTap();
+    const auto title = juce::String(playbackDoc.name).toLowerCase();
+    const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),
+        eqSheet = juce::String(playbackDoc.category).containsIgnoreCase("eq"),
+        gate = title.contains("gate") || title.contains("suppress") || title.contains("noise");
     {
         const auto lock = lockEngines();
-timercost::lapFrom = engineMutex_.from; timercost::lap("L01 locking+waitStandby");
         if (carry) {
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
@@ -2864,9 +2863,7 @@ timercost::lapFrom = engineMutex_.from; timercost::lap("L01 locking+waitStandby"
             newTremolo->bindFull(*newLeft);
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
-timercost::lap("L02 engine swap");
         const std::lock_guard tailLock(tailMutex_);
-timercost::lap("L03 tail lock");
         lightLeft_.swap(light);
         lightRight_.swap(lightRight);
         liteAdapt_.swap(adapt);
@@ -2900,7 +2897,6 @@ timercost::lap("L03 tail lock");
             sideLeft_.store(switchWaits() ? static_cast<int>(kSwitchWindow * sampleRate_) : 0, std::memory_order_relaxed);
             sideState_.store(1, std::memory_order_relaxed);
         }
-timercost::lap("L04 lite swap");
         dynamicsControl_ = dynamicsControl;
         rightFollowsLeft_ = dynamicsControl >= 0;
         eqDerived_ = false;
@@ -2920,7 +2916,6 @@ timercost::lap("L04 lite swap");
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         if (fullRefused())
             lastError_ = kFullRefused;
-timercost::lap("L05 eq state");
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
@@ -2939,16 +2934,13 @@ timercost::lap("L05 eq state");
         lfoFullOut_ = lfoFullOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
-timercost::lap("L06 modulation swap");
         const double mix = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
         // A circuit just loaded starts settled from its DC point, so Full needs no warm-up and fades in at once.
         for (auto& lane : modulationLanes_)
             lane = {mix, mix, lane.held, std::numeric_limits<int>::max(), 0, false};
         shadowStartedRight_ = false;
-        const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit && leftEngine_
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
-timercost::lap("L07 tap node");
         standbyEngine_.swap(newStandby);
         svStandby_ = std::move(standbySources);
         standbyIn_ = standbyIn;
@@ -2974,15 +2966,11 @@ timercost::lap("L07 tap node");
         previewControlRevision_ = refineLamp || !leftEngine_ ? -1 : leftEngine_->liveControlRevision();
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = outputOnly;
-timercost::lap("L08 standby");
         ++engineGeneration_;
-timercost::lap("L09 gen");
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();
         hasCircuit_.store(true, std::memory_order_release);
-        setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
-timercost::lap("L10 doc swap+setCost");
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         std::swap(midiCv_, midiCv);
@@ -2996,7 +2984,6 @@ timercost::lap("L10 doc swap+setCost");
             if (part.type == "scope" && part.properties.contains("jack") && leftEngine_)
                 sendNode_ = leftEngine_->nodeIndex(playbackDoc.probeNetFor(part.id));
         sendDc_ = std::numeric_limits<double>::quiet_NaN();
-timercost::lap("L11 voices+send");
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
         const auto* out = playbackDoc.terminal("out");
         makeupOffered_ = out && out->values.contains("offerLevelMatch") && out->values.at("offerLevelMatch") > 0.5;
@@ -3015,17 +3002,15 @@ timercost::lap("L11 voices+send");
         previewPadGain_.setCurrentAndTargetValue(compiledPreviewRequested() && pad->getValue() > 0.5f
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
-        lineLevel_.store(isLineLevel(playbackDoc), std::memory_order_relaxed);
-        dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        lineLevel_.store(lineLevel, std::memory_order_relaxed);
+        dynamicsCircuit_.store(dynamics, std::memory_order_relaxed);
         dropCurves();
-        eqCircuit_.store(juce::String(playbackDoc.category).containsIgnoreCase("eq"), std::memory_order_relaxed);
+        eqCircuit_.store(eqSheet, std::memory_order_relaxed);
         if (fitted && lightSection->type == "dynamics" && lightJson.find("\"whole\"") != std::string::npos) {
             compressorJson_ = lightJson;
             compressorCircuit_.store(true, std::memory_order_relaxed);
         }
-timercost::lap("L12 volts, category, curves");
-        const auto title = juce::String(playbackDoc.name).toLowerCase();
-        gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
+        gate_ = gate;
         gainReductionHeld_.store(false, std::memory_order_relaxed);
         staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
@@ -3043,7 +3028,6 @@ timercost::lap("L12 volts, category, curves");
             probeVoltages_.assign(probeNodes.size(), 0.0);
             probeNodes_ = std::move(probeNodes);
         }
-timercost::lap("L13 meters, sources, probes");
         currentOversamplingFactor_ = factor;
         useHalfBand_ = halfBand;
         int latency = 0;
@@ -3076,7 +3060,6 @@ timercost::lap("L13 meters, sources, probes");
         cutDelay_.reset();
         cutDelay_.setDelay(standInDelay_.getDelay());
 
-timercost::lap("L14 oversamplers");
         // **One control per label.** The editor writes a grouped value to the
         // whole group; the plugin builds a group from the same document and
         // drives every member with the one knob or switch. An unlabelled part
@@ -3109,7 +3092,6 @@ timercost::lap("L14 oversamplers");
             }
         }
 
-timercost::lap("L15 groups");
         potTargets_.clear();
         if (voices_)
             voices_->unmap();
@@ -3118,15 +3100,13 @@ timercost::lap("L15 groups");
         lfoSwitches_.clear();
         standbyVarRes_.clear();
         potControlCount_ = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
-timercost::lap("L16 none");
         const auto named = [](const auto& parts, const std::string& name) {
             const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; });
             return at == parts.end() ? -1 : static_cast<int>(at - parts.begin());
         };
         for (int i = 0; i < potControlCount_; ++i) {
             potControls_[static_cast<size_t>(i)].impedance = nullptr;
-            potControls_[static_cast<size_t>(i)].knob =
-                knobParameters().getRawParameterValue(potParameterId(i));
+            potControls_[static_cast<size_t>(i)].knob = knobValues_[static_cast<size_t>(i)];
             potControls_[static_cast<size_t>(i)].stops.clear();
             for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
                 const bool varRes = member.type == "varres";
@@ -3149,7 +3129,6 @@ timercost::lap("L16 none");
                     lfoPots_.emplace_back(i, lfo);
             }
         }
-timercost::lap("L17 pots");
         for (size_t i = 0; i < numPorts; ++i) {
             auto& port = ports_[i];
             port.range = std::move(portRanges[i]);
@@ -3174,7 +3153,6 @@ timercost::lap("L17 pots");
             standbyPotValues_.emplace_back(index, -1.);
         for (const auto& [group, index] : standbyVarRes_)
             standbyVarResValues_.emplace_back(index, -1.);
-timercost::lap("L18 ports");
         switchTargets_.clear();
         lfoColorGroup_ = -1;
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
@@ -3215,7 +3193,6 @@ timercost::lap("L18 ports");
         // not a sample-rate rebuild, so the saved `pos` becomes the knob value;
         // an oversampling change calls the private overload with `false` and
         // leaves the user's knob where it is.
-timercost::lap("L19 switches");
         if (initializePotParameters)
             syncPotParametersFromDocument(doc);
 
@@ -3228,14 +3205,12 @@ timercost::lap("L19 switches");
             const double value = control.targetPosition();
             control.position.setCurrentAndTargetValue(std::isfinite(value) ? value : 0.5);
         }
-timercost::lap("L20 knobs");
         applyLiveControlsToEngines(true, true);
         if (voices_)
             voices_->settle();
         for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
             if (engine)
                 engine->prepareLiveControls();
-timercost::lap("L21 applyLiveControls+prepareLiveControls");
         std::vector<int> contacts;
         contactGlides_.clear();
         for (const auto& target : switchTargets_) {
@@ -3253,9 +3228,9 @@ timercost::lap("L21 applyLiveControls+prepareLiveControls");
             if (engine)
                 engine->addLiveResistors(contacts);
         rightResistorMoves_.reserve(contacts.size());
-timercost::lap("L22 contacts");
         glideLeft_ = 0;
     }
+    setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
