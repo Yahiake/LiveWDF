@@ -3961,7 +3961,9 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
     return key;
 }
 
-LiveWDFPluginProcessor::EqKey LiveWDFPluginProcessor::eqKey(const wdf::LiveWDFDocument& doc, double rate, std::vector<double> knobs) const {
+LiveWDFPluginProcessor::EqKey LiveWDFPluginProcessor::eqKey(wdf::LiveWDFDocument doc, double rate, std::vector<double> knobs) const {
+    for (auto& part : doc.components)
+        part.properties.erase("drawnSelect"); // a restored sheet has it on every switch, the same sheet inserted does not
     return {wdf::unit_draw::fnv1a(std::to_string(EqLight::version) + doc.toJson() + playingUnits_[0].toJson() + playingUnits_[1].toJson()
                                   + std::to_string(static_cast<int>(mainsSupplyRequested())) + (attemptedStereoLink_ ? "linked" : "")
                                   + (attemptedPowerAmpProfile_ ? "lite" : "")), rate, std::move(knobs)};

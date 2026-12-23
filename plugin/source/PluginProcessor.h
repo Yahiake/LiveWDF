@@ -1325,7 +1325,7 @@ private:
     // The sheet and units it was derived from, the rate and the knobs: every instance and session with the same key plays the same Lite.
     using EqKey = std::tuple<std::uint64_t, double, std::vector<double>>;
     using KeptEq = std::pair<EqKey, std::shared_ptr<const EqDerivation>>;
-    EqKey eqKey(const wdf::LiveWDFDocument& doc, double rate, std::vector<double> knobs) const;
+    EqKey eqKey(wdf::LiveWDFDocument doc, double rate, std::vector<double> knobs) const;
     static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
     static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
