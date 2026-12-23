@@ -1194,6 +1194,17 @@
       "Volume"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "makeup": "Volume",
+        "drive": "Compression",
+        "in": {"id": "Bypass", "values": [1, 0]}
+      }
+    ]
+  },
   "name": "Diamond CPR-1 (Quartz Reference)",
   "outputNode": "out",
   "tolerances": {

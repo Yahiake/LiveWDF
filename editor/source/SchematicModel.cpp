@@ -625,7 +625,7 @@ NetList Schematic::extractNets() const {
     // that used to name nets, and reusing them as names would let a stale "n1"
     // claim whichever net the drawing numbers first -- silently merging two
     // nets into one.
-    const wdf::DerivedNets nets = wdf::deriveNets(parts_, routed, groundNode_, "in", "out");
+    const wdf::DerivedNets nets = wdf::deriveNets(parts_, routed, sheet_.groundNode, "in", "out");
 
     result.netOfPart = std::move(nets.netOfPin);
     result.netNames = std::move(nets.netNames);
@@ -694,20 +694,7 @@ void Schematic::clear() {
     wires_.clear();
     nextPartId_ = 1;
     nextWireId_ = 1;
-    name_ = "Untitled Circuit";
-    category_ = "Custom";
-    author_ = "LiveWDF User";
-    description_ = "";
-    allowPreviewInputPad_ = false;
-    previewPadDb_ = 0.;
-    oversampling_ = 1;
-    powerAmpProfile_.clear();
-    profileSections_.clear();
-    inputNode_ = "in";
-    outputNode_ = "out";
-    groundNode_ = "0";
-    potOrder_.clear();
-    switchOrder_.clear();
+    sheet_ = {};
 }
 
 juce::Rectangle<float> Schematic::contentBounds() const noexcept {
@@ -739,20 +726,11 @@ juce::Rectangle<float> Schematic::contentBounds() const noexcept {
 
 void Schematic::fromDocument(const wdf::LiveWDFDocument& doc) {
     clear();
-    name_ = doc.name;
-    category_ = doc.category;
-    author_ = doc.author;
-    description_ = doc.description;
-    allowPreviewInputPad_ = doc.allowPreviewInputPad;
-    previewPadDb_ = doc.previewPadDb;
-    oversampling_ = doc.oversampling;
-    powerAmpProfile_ = doc.powerAmpProfile;
-    profileSections_ = doc.profileSections;
-    inputNode_ = doc.inputNode;
-    outputNode_ = doc.outputNode;
-    groundNode_ = doc.groundNode;
-    potOrder_ = doc.potOrder;
-    switchOrder_ = doc.switchOrder;
+    sheet_ = doc;
+    sheet_.components.clear();
+    sheet_.wires.clear();
+    sheet_.probes.clear();
+    sheet_.loadWarnings.clear();
 
     for (const auto& comp : doc.components) {
         wdf::SchematicComponent part = comp;
@@ -790,19 +768,7 @@ void Schematic::fromDocument(const wdf::LiveWDFDocument& doc) {
 }
 
 wdf::LiveWDFDocument Schematic::toDocument() const {
-    wdf::LiveWDFDocument doc;
-    doc.name = name_;
-    doc.category = category_;
-    doc.author = author_;
-    doc.description = description_;
-    doc.allowPreviewInputPad = allowPreviewInputPad_;
-    doc.previewPadDb = previewPadDb_;
-    doc.oversampling = oversampling_;
-    doc.powerAmpProfile = powerAmpProfile_;
-    doc.profileSections = profileSections_;
-    doc.inputNode = inputNode_;
-    doc.outputNode = outputNode_;
-    doc.groundNode = groundNode_;
+    wdf::LiveWDFDocument doc = sheet_;
     doc.components = parts_;
 
     // **The drawing is written, and nothing else about connectivity.** Not one
@@ -873,8 +839,6 @@ wdf::LiveWDFDocument Schematic::toDocument() const {
     // terminal part at all, which the loader says so.
     doc.inputNode = doc.inputNet();
     doc.outputNode = doc.outputNet();
-    doc.potOrder = potOrder_;
-    doc.switchOrder = switchOrder_;
 
     return doc;
 }

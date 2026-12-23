@@ -234,6 +234,17 @@ static int uiSnapshot(int argc, char** argv) {
     return settled ? 0 : 1;
 }
 
+static int writeSheet(const juce::Image& sheet, const juce::File& out) {
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(sheet, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d\n", out.getFullPathName().toRawUTF8(), sheet.getWidth(), sheet.getHeight());
+    return 0;
+}
+
 static int deviceSheet(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
     juce::StringArray names;
@@ -276,14 +287,17 @@ static int deviceSheet(int argc, char** argv) {
             livewdf::editor::DevicePicture::draw(g, card, names[i]);
         }
     }
-    out.deleteFile();
-    juce::FileOutputStream stream(out);
-    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(sheet, stream)) {
-        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
-        return 1;
-    }
-    std::printf("%s %dx%d\n", out.getFullPathName().toRawUTF8(), sheet.getWidth(), sheet.getHeight());
-    return 0;
+    return writeSheet(sheet, out);
+}
+
+/** One picture by itself, `width` pixels wide: --device-picture <png> <width> <device>. */
+static int devicePicture(char** argv) {
+    const int width = juce::String(argv[3]).getIntValue();
+    juce::Image image(juce::Image::RGB, width, width * 11 / 15, true);
+    juce::Graphics g(image);
+    g.fillAll(juce::Colour(0xFF1D2A34));
+    livewdf::editor::DevicePicture::draw(g, image.getBounds().toFloat(), argv[4]);
+    return writeSheet(image, juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]));
 }
 
 namespace {
@@ -291,6 +305,7 @@ namespace {
 const BenchCommand commands[] = {
     {"--ui-snapshot", false, 5, std::numeric_limits<int>::max(), [](const juce::File&, int n, char** a) { return uiSnapshot(n, a); }},
     {"--device-sheet", false, 3, std::numeric_limits<int>::max(), [](const juce::File&, int n, char** a) { return deviceSheet(n, a); }},
+    {"--device-picture", false, 5, 5, [](const juce::File&, int, char** a) { return devicePicture(a); }},
 };
 
 }  // namespace

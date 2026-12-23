@@ -2,11 +2,14 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "HostDisplay.h"
 #include "spice/Circuit.h"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -75,6 +78,8 @@ public:
         if (grid_ == 0.) {  // only what the clip adds has a mean to take; the audio's rumble is not this stage's
             const double added = clip_(x) - x;
             out_ = pass_ * (out_ + added - in_), in_ = added;
+            if (const double held = added - out_, most = std::max(clip_.up, clip_.down); std::abs(held) > most)
+                out_ = added - std::copysign(most, held);  // the capacitor holds no more than the stage swings
             return x + out_;
         }
         const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);
@@ -161,6 +166,8 @@ public:
 
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
+    /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
+    std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
     void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,

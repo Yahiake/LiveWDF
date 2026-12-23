@@ -17,6 +17,16 @@
       "OTA Balance"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "makeup": "VR3",
+        "drive": "VR2"
+      }
+    ]
+  },
   "components": [
     {
       "id": "VDC1",

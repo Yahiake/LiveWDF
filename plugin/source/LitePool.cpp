@@ -100,6 +100,7 @@ struct PoolWorker {
         set("export_4x", 0);
         set("accurate_export", 1);
         set("oversampling", 0);
+        set("stereo", 0);
         set("solve_quality", 1);
         processor.setPlayConfigDetails(2, 2, 48000, block);
         processor.prepareToPlay(48000, block);

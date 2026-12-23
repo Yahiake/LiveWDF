@@ -2209,6 +2209,21 @@
    "LPF"
   ]
  },
+ "roles": {
+  "eq": {
+   "source": "circuit",
+   "bands": [
+    {
+     "shape": {"id": "SW_HPF", "values": ["high-pass-18", "off"]},
+     "freq": {"id": "HPF_A", "points": [[0, 15.4], [0.1, 16.9], [0.25, 26.5], [0.5, 84.1], [0.75, 253], [0.9, 384], [1, 420]]}
+    },
+    {
+     "shape": {"id": "SW_LPF", "values": ["low-pass-12", "off"]},
+     "freq": {"id": "LPF_A", "points": [[0, 3170], [0.1, 3470], [0.25, 4160], [0.5, 5970], [0.75, 10600], [0.9, 20000], [1, 49400]]}
+    }
+   ]
+  }
+ },
  "name": "SSL 4000 E 82E242 Channel Filters",
  "outputNode": "out",
  "oversampling": 4,

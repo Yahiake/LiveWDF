@@ -17,6 +17,17 @@
       "GAIN"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "THRESH",
+        "ratio": "RATIO",
+        "makeup": {"id": "GAIN", "points": [[0, -20], [0.5, 0], [1, 20]]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
