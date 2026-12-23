@@ -14758,6 +14758,74 @@
       "wave_sha256": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f",
       "reference_stride": 7
     },
+    "Harrison 32 Line Return PC1003-A/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 27573,
+      "line_trials": 7143,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 7143,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.05352844405588906,
+        "mean": -0.00013234126173781568,
+        "peak": 0.1575895508701941,
+        "max_step": 0.03902695957870339,
+        "band_375": 0.04939954319038871,
+        "band_1500": 0.029633567692997364,
+        "band_6000": 0.01968519096761424
+      },
+      "wave_bounds": {
+        "ac_rms": 0.05352844405588906,
+        "mean": -0.00013234126173781568,
+        "peak": 0.1575895508701941,
+        "max_step": 0.03902695957870339
+      },
+      "circuit_sha256": "725c6b69dd65aefb6fdf3027337ca645ed6cae6005c0edf1ee0e7ca3ca46cc39",
+      "case": "Harrison 32 Line Return PC1003-A",
+      "wave": "ad6a5aeee3318962cff14f7812eed3700b8160a5b4a1efd8f59bcc3301cec224.f32.gz",
+      "wave_sha256": "ad6a5aeee3318962cff14f7812eed3700b8160a5b4a1efd8f59bcc3301cec224",
+      "reference_stride": 7
+    },
+    "Harrison 32 Line Return PC1003-A/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.05352838524582141,
+        "mean": -0.0001323426356685044,
+        "peak": 0.15758931533765344,
+        "max_step": 0.03902692765623245,
+        "band_375": 0.049399539561270814,
+        "band_1500": 0.029633549868884283,
+        "band_6000": 0.0196850207614032
+      },
+      "wave_bounds": {
+        "ac_rms": 0.05352838524582141,
+        "mean": -0.0001323426356685044,
+        "peak": 0.15758931533765344,
+        "max_step": 0.03902692765623245
+      },
+      "circuit_sha256": "725c6b69dd65aefb6fdf3027337ca645ed6cae6005c0edf1ee0e7ca3ca46cc39",
+      "case": "Harrison 32 Line Return PC1003-A",
+      "wave": "88517510a3ceeab73171649dbc0cce0240aa9091578bef384ab2a98dd1fd50ca.f32.gz",
+      "wave_sha256": "88517510a3ceeab73171649dbc0cce0240aa9091578bef384ab2a98dd1fd50ca",
+      "reference_stride": 7
+    },
     "Neve 1073 Mic Preamp EH10023/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
