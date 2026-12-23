@@ -4349,6 +4349,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
+                const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
+                                                        : currentDoc_.toJson() != jsonStr;
                 // A capture saved with its own Input knob: TRIM plays that level now, and Output takes the Input's place.
                 if (doc.name == chain::namCapture && std::ranges::count(doc.components, "pot", &wdf::SchematicComponent::type) == 2) {
                     auto* input = knobParameters().getParameter(potParameterId(0));
@@ -4375,7 +4377,6 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
-                const bool documentChanged = currentDoc_.toJson() != doc.toJson();
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (missing)
                     lastError_ = "This version has no " + saved.toStdString() + ", which the session plays";
