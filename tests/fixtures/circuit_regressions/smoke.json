@@ -14825,6 +14825,74 @@
       "wave": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f.f32.gz",
       "wave_sha256": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f",
       "reference_stride": 7
+    },
+    "Trident A-Range Mic Preamp ED3162/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 18204,
+      "line_trials": 4020,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 4021,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10359669600017325,
+        "mean": -0.0008249479223793757,
+        "peak": 0.31000396893497195,
+        "max_step": 0.07644334470348402,
+        "band_375": 0.09563040282779876,
+        "band_1500": 0.05737414836192239,
+        "band_6000": 0.03796886803579333
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10359669600017325,
+        "mean": -0.0008249479223793757,
+        "peak": 0.31000396893497195,
+        "max_step": 0.07644334470348402
+      },
+      "circuit_sha256": "ec461fb7585e3b640bef987df504979a213052168f9eff59f57edc2c612cef1e",
+      "case": "Trident A-Range Mic Preamp ED3162",
+      "wave": "497b753b57de5428750b398fc6de1a01f07a2bd55e3f62a75a2ce60d362bf3b2.f32.gz",
+      "wave_sha256": "497b753b57de5428750b398fc6de1a01f07a2bd55e3f62a75a2ce60d362bf3b2",
+      "reference_stride": 7
+    },
+    "Trident A-Range Mic Preamp ED3162/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10359672640194455,
+        "mean": -0.0008240911769738736,
+        "peak": 0.31000303859916556,
+        "max_step": 0.07644335040763411,
+        "band_375": 0.09563046219380257,
+        "band_1500": 0.05737414845213536,
+        "band_6000": 0.03796883380515774
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10359672640194455,
+        "mean": -0.0008240911769738736,
+        "peak": 0.31000303859916556,
+        "max_step": 0.07644335040763411
+      },
+      "circuit_sha256": "ec461fb7585e3b640bef987df504979a213052168f9eff59f57edc2c612cef1e",
+      "case": "Trident A-Range Mic Preamp ED3162",
+      "wave": "0651c28619b839b1e7a7149a0bd2f65b60f29061dd96a4f575029699e302a0f1.f32.gz",
+      "wave_sha256": "0651c28619b839b1e7a7149a0bd2f65b60f29061dd96a4f575029699e302a0f1",
+      "reference_stride": 7
     }
   },
   "provenance": {
