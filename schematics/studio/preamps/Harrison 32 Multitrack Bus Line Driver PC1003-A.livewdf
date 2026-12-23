@@ -467,7 +467,7 @@
   {
    "id": "N_U22A_1",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -541,7 +541,7 @@
   {
    "id": "N_C500_0",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -641,7 +641,7 @@
   {
    "id": "N_R506_1",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -671,7 +671,7 @@
   {
    "id": "N_R507_0",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -855,7 +855,7 @@
   {
    "id": "N_U22B_1",
    "properties": {
-    "name": "N6"
+    "name": "NEG6"
    },
    "type": "net_label",
    "values": {},
@@ -929,7 +929,7 @@
   {
    "id": "N_C503_0",
    "properties": {
-    "name": "N6"
+    "name": "NEG6"
    },
    "type": "net_label",
    "values": {},
@@ -1029,7 +1029,7 @@
   {
    "id": "N_R509_1",
    "properties": {
-    "name": "N6"
+    "name": "NEG6"
    },
    "type": "net_label",
    "values": {},
@@ -1059,7 +1059,7 @@
   {
    "id": "N_R510_0",
    "properties": {
-    "name": "N6"
+    "name": "NEG6"
    },
    "type": "net_label",
    "values": {},
@@ -1741,7 +1741,7 @@
   {
    "id": "N_C508_1",
    "properties": {
-    "name": "N13"
+    "name": "NEG13"
    },
    "type": "net_label",
    "values": {},
@@ -1825,7 +1825,7 @@
   {
    "id": "N_U21D_1",
    "properties": {
-    "name": "N13"
+    "name": "NEG13"
    },
    "type": "net_label",
    "values": {},
@@ -2293,7 +2293,7 @@
   {
    "id": "N_R527_1",
    "properties": {
-    "name": "N13"
+    "name": "NEG13"
    },
    "type": "net_label",
    "values": {},
@@ -2335,7 +2335,7 @@
   {
    "id": "N_C515_1",
    "properties": {
-    "name": "N13"
+    "name": "NEG13"
    },
    "type": "net_label",
    "values": {},
@@ -2613,7 +2613,7 @@
   {
    "id": "N_C511_0",
    "properties": {
-    "name": "N9"
+    "name": "NEG9"
    },
    "type": "net_label",
    "values": {},
@@ -2753,7 +2753,7 @@
   {
    "id": "N_U21C_1",
    "properties": {
-    "name": "N9"
+    "name": "NEG9"
    },
    "type": "net_label",
    "values": {},
@@ -2841,7 +2841,7 @@
   {
    "id": "N_C512_1",
    "properties": {
-    "name": "N9"
+    "name": "NEG9"
    },
    "type": "net_label",
    "values": {},
@@ -2927,7 +2927,7 @@
   {
    "id": "N_R519_1",
    "properties": {
-    "name": "N9"
+    "name": "NEG9"
    },
    "type": "net_label",
    "values": {},
