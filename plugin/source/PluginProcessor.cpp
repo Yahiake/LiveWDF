@@ -2842,6 +2842,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         initialTransferPending_ = true;
         if (newTremolo && newLeft)
             newTremolo->bindFull(*newLeft);
+        if (side)
+            partLanes();
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
         const std::lock_guard tailLock(tailMutex_);
@@ -2879,7 +2881,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.store(1, std::memory_order_relaxed);
         }
         dynamicsControl_ = dynamicsControl;
-        rightFollowsLeft_ = dynamicsControl >= 0;
+        rightFollowsLeft_ = !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();

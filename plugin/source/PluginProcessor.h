@@ -1134,6 +1134,8 @@ private:
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
     };
+    // Ends the right lane's following of the left: it goes on from where the left one is.
+    void partLanes() noexcept;
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {

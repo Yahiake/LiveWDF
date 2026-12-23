@@ -772,6 +772,24 @@ void EqLight::play(double* volts, int frames) noexcept {
         volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
 }
 
+void EqLight::idle(int frames) noexcept {
+    for (int n = 0; frames > 0 && (n = ready(frames)) > 0; frames -= n)
+        if (fade_ > 0 && (fade_ -= n) == 0)
+            std::swap(current_, next_);
+}
+
+void EqLight::follow(const EqLight& heard) noexcept {
+    if (!current_ || !heard.current_)
+        return;
+    // An offer that has reached only the heard lane so far leaves no second model here to fade to.
+    const bool fades = heard.fade_ > 0 && next_;
+    *current_ = heard.fade_ > 0 && !fades ? *heard.next_ : *heard.current_;
+    if (fades)
+        *next_ = *heard.next_;
+    fade_ = fades ? heard.fade_ : 0;
+    leaving_ = heard.leaving_;
+}
+
 void EqLight::process(float* samples, int frames) noexcept {
     for (int at = 0; at < frames; at += chunk) {
         take();
