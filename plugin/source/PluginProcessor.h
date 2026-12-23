@@ -539,6 +539,7 @@ private:
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
+    friend bool checkKitLite(const juce::File& kit);
     friend bool checkPolyphony(const juce::File& voice);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;

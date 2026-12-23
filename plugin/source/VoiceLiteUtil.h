@@ -156,7 +156,7 @@ public:
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
-        sigma = p["sigma"].asDouble(), seed = static_cast<uint64_t>(p["seed"].asDouble(1.));
+        sigma = p["sigma"].asDouble(), seed = static_cast<uint64_t>(p["seed"].asDouble(1.)), flat = p["flat"].asBool();
         for (int o = 0; o < 3; ++o) {
             sos[o].clear();
             for (const auto& row : p[outputs()[o]].arrVal) sos[o].push_back(detail::vec(row));
@@ -177,8 +177,9 @@ public:
     }
 
     void step(const double*, const double*, double* out) noexcept override {
-        const double u1 = uniform(), u2 = uniform();
-        const double x = sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * u2);
+        // `flat` is the engine's own white source: evenly spread, the same rms
+        const double u1 = uniform();
+        const double x = flat ? sigma * std::sqrt(3.) * (2. * u1 - 1.) : sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * uniform());
         for (int o = 0; o < 3; ++o) {
             double y = x;
             for (size_t s = 0; s < sos[o].size(); ++s) {
@@ -203,6 +204,7 @@ private:
     std::vector<std::vector<double>> sos[3];
     std::vector<double> z[3];
     double sigma = 0.;
+    bool flat = false;
     uint64_t seed = 1, state = 1;
 };
 
