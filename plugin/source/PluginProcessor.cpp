@@ -2219,7 +2219,8 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     storeLiteFitted(doc);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
-        && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
+        && (lightSection->type == "power-amp" ? section != AmpSection::preamp
+            : attemptedPowerAmpProfile_ || (host_ && attemptedLiteFallback_ && lightSection->type == "dynamics"))
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
@@ -2492,8 +2493,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     };
     auto* newDynamics = lightLoaded && newLight.sidechain() != nullptr
         && switchedAsFitted(newLight.sidechain()->whole() ? lightSection->parts : newLight.sidechain()->removed, newLight.sidechain()) ? newLight.sidechain() : nullptr;
-    const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole();
-    const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
+    const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole() && attemptedPowerAmpProfile_;
+    const bool dynamicsCover = newDynamics != nullptr && newDynamics->whole() && !attemptedPowerAmpProfile_;
+    const bool dynamicsLight = newDynamics != nullptr && !newDynamics->whole() && attemptedPowerAmpProfile_
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
     // An instrument with voice sets plays its shared parts in the engine and each set in the voice pool.
@@ -2614,7 +2616,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             attemptedStereoLink_ && right != playbackDoc.components.end())
             dynamicsSenseRight = newLeft->nodeIndex(right->pins.at(net->first));
     }
-    if (dynamicsLight || dynamicsWhole) {
+    std::vector<CoverSwitch> coverSwitches;
+    if (dynamicsLight || dynamicsWhole || dynamicsCover) {
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
@@ -2622,7 +2625,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const int knob = switchLaw(*newDynamics, group); knob >= 0)
                 if (const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id); part != doc.components.end())
                     newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
-        newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
+        for (int group = 0; dynamicsCover && group < static_cast<int>(switchGroups.size()); ++group)
+            if (const int knob = switchLaw(*newDynamics, switchGroups[static_cast<size_t>(group)]); knob >= 0)
+                coverSwitches.push_back({knob, group, newDynamics->controls[static_cast<size_t>(knob)].throws});
+        newDynamics->prepare(newDynamics->whole() ? sampleRate_ : effectiveFs);
     }
     livewdf::voicelite::Voice newVoice;
     const bool voice = fitted && lightSection->type == "voice" && !setLites && factor == 1 && newVoice.load(lightJson, sampleRate_);
@@ -2933,6 +2939,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
+        dynamicsCover_ = dynamicsCover;
+        coverSwitches_.swap(coverSwitches);
         liteWhole_ = liteWhole;
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         if (fullRefused())
@@ -4167,6 +4175,16 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 // ==============================================================================
 // State Persistence
 // ==============================================================================
+/// The factory file a circuit's file is, or is a copy of; none for the user's own.
+static juce::File factorySheet(const juce::File& file) {
+    if (!file.existsAsFile() || file.isAChildOf(FactorySchematics::folder()))
+        return file.existsAsFile() ? file : juce::File();
+    for (const auto& entry : juce::RangedDirectoryIterator(FactorySchematics::folder(), true, file.getFileName()))
+        if (entry.getFile().hasIdenticalContentTo(file))
+            return entry.getFile();
+    return {};
+}
+
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
@@ -4182,15 +4200,19 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         state.setProperty("cabinet_follow_suggested", true, nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
 
-    // Save active LiveWDF JSON document
-    xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    // A factory circuit plays as its file ships when the state is read, so only what was chosen on it is saved. A build
+    // that knows only whole sheets gets an empty one and no file, which clear the place; without them it keeps its circuit.
+    const auto sheet = factorySheet(currentFile_);
+    const bool factory = sheet != juce::File();
+    xml->setAttribute("livewdf_json", juce::String((factory ? wdf::LiveWDFDocument() : currentDoc_).toJson()));
+    for (const auto* name : {"livewdf_chosen", "livewdf_factory", "livewdf_file"})
+        xml->removeAttribute(name); // a restored session's stay in the state
     // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
-    if (currentFile_.existsAsFile())
-        xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
-            ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
-            : currentFile_.getFullPathName());
-    else
-        xml->removeAttribute("livewdf_file"); // a restored session's file stays in the state after its circuit is removed
+    if (factory) {
+        xml->setAttribute("livewdf_chosen", juce::String(currentDoc_.chosenOnFactory().toJson()));
+        xml->setAttribute("livewdf_factory", sheet.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/'));
+    } else if (currentFile_.existsAsFile())
+        xml->setAttribute("livewdf_file", currentFile_.getFullPathName());
     if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
         xml->setAttribute("nam_name", namName_);
         xml->setAttribute("nam_hash", namHash_);
@@ -4366,17 +4388,26 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(xmlState->getStringAttribute("unit_right", unit).toStdString()));
         // Restore custom LiveWDF JSON document
         if (xmlState->hasAttribute("livewdf_json")) {
-            const std::string jsonStr = xmlState->getStringAttribute("livewdf_json").toStdString();
+            std::string jsonStr = xmlState->getStringAttribute("livewdf_json").toStdString();
             wdf::LiveWDFDocument doc;
             std::string err;
-            if (wdf::LiveWDFDocument::fromJson(jsonStr, doc, err)) {
+            bool read = wdf::LiveWDFDocument::fromJson(jsonStr, doc, err);
+            // An older build keeps `livewdf_chosen` beside the sheet it saves, so a sheet wins.
+            const bool chosenOnly = read && doc.components.empty() && xmlState->hasAttribute("livewdf_chosen");
+            if (chosenOnly) {
+                jsonStr = xmlState->getStringAttribute("livewdf_chosen").toStdString();
+                read = wdf::LiveWDFDocument::fromJson(jsonStr, doc, err);
+            }
+            if (read) {
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
-                const bool documentChanged = currentDoc_.toJson() != jsonStr;
-                const auto saved = xmlState->getStringAttribute("livewdf_file");
+                const char* place = chosenOnly ? "livewdf_factory" : "livewdf_file";
+                const auto saved = xmlState->getStringAttribute(place);
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
-                const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
+                const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
+                const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
+                                                        : currentDoc_.toJson() != jsonStr;
                 // A capture saved with its own Input knob: TRIM plays that level now, and Output takes the Input's place.
                 if (doc.name == chain::namCapture && std::ranges::count(doc.components, "pot", &wdf::SchematicComponent::type) == 2) {
                     auto* input = knobParameters().getParameter(potParameterId(0));
@@ -4385,9 +4416,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     input->setValueNotifyingHost(knobParameters().getParameter(potParameterId(1))->getValue());
                 }
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
+                bool missing = chosenOnly;
                 if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
                     && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err)) {
                     doc.followFactory(drawn);
+                    missing = false;
                     for (auto& part : doc.components)
                         if (const auto label = part.properties.find("label"); merged != std::end(mergedCircuits)
                             && merged->position != keepPosition && label != part.properties.end() && label->second == merged->control) {
@@ -4399,7 +4432,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
                     for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
+                if (missing)
+                    doc = {};
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
+                if (missing)
+                    lastError_ = "This version has no " + saved.toStdString() + ", which the session plays";
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
                 // The file it came from, so the editor steps on from it and Reload re-reads it.

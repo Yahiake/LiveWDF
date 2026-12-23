@@ -50,7 +50,11 @@ pultec-eqp-1a-program-equalizer.json
 pultec-meq-5-mid-range-equalizer.json
 roland-jc-120-whole.json
 spl-transient-designer-9842-det-model.json
+mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
+mci-jh-400b-channel-summing-amplifier-43e241.json
 ssl-4000-82e26-mix-amplifier.json
+trident-series-80b-group-mix-amplifier-ed3182.json
+mci-jh-400b-summing-amplifier-43d97.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-1.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-10.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-11.json
@@ -64,6 +68,8 @@ ssl-4000-e-82e291-mic-line-amplifier-mic-gain-8.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-9.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json
 ssl-4000-e-82e291-mic-line-amplifier.json
+mci-jh-400b-line-amplifier-43e241-input-0.json
+mci-jh-400b-line-amplifier-43e241.json
 trident-a-range-1038-four-band-eq-ed3001.json
 trident-series-80b-four-band-eq-s800.json
 vox-ac15-no-3-ef86-normal-whole.json
@@ -88,3 +94,4 @@ neve-1073-mic-preamp-eh10023-lo-mic-gain-13.json
 neve-1073-mic-preamp-eh10023-mic-gain-14.json
 neve-1073-mic-preamp-eh10023-mic-gain-6.json
 mxr-m108s-ten-band-eq-rev-e-reference-bypass.json
+trident-series-80b-fader-amplifier-ed3182.json

@@ -148,9 +148,11 @@ struct LitePlayer {
         std::array<float, layerControls> controlsAt(size_t at, const Signals& signals,
                                                     const std::array<float, knobControls>& knobs) const noexcept;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        template <size_t size> static void chain(Biquad* sections, Real* samples, int frames) noexcept;
         void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
+        bool readsControls() const noexcept { return !rail && (rect || (clip && clipTableSize == 0)); }
     };
 
     struct Control {
@@ -267,6 +269,26 @@ auto LitePlayer<Real, limits>::Layer::controlsAt(size_t at, const Signals& signa
     return controls;
 }
 
+// A few sections in a row over a block with their state in registers: one section's adds wait on each other, a few
+// sections' overlap.
+template <class Real, LiteLimits limits>
+template <size_t size>
+void LitePlayer<Real, limits>::Layer::chain(Biquad* sections, Real* samples, int frames) noexcept {
+    std::array<Biquad, size> group;
+    std::copy_n(sections, size, group.begin());
+    for (int frame = 0; frame < frames; ++frame) {
+        Real x = samples[frame];
+        for (auto& b : group) {
+            const Real out = b.b0 * x + b.z1;
+            b.z1 = b.b1 * x - b.a1 * out + b.z2;
+            b.z2 = b.b2 * x - b.a2 * out;
+            x = out;
+        }
+        samples[frame] = x;
+    }
+    std::copy_n(group.begin(), size, sections);
+}
+
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
@@ -281,9 +303,24 @@ void LitePlayer<Real, limits>::Layer::process(
         lite::fir(taps[0].data(), kernelSize, branchGain[0], line.data() + 1 + kept, samples, frames);
         std::copy_n(line.begin() + 1 + frames, kept, history.begin());
     }
-    if (biquad)
-        for (int section = 0; section < biquadCount; ++section)
-            biquads[static_cast<size_t>(section)].process(samples, frames);
+    if (biquad) {
+        std::array<Real, chunk> wide;
+        std::copy_n(samples, frames, wide.begin());
+        // In as few groups of up to four as hold them, of even size: a lone last section would wait on itself.
+        for (int first = 0, groups = (biquadCount + 3) / 4; groups > 0; --groups) {
+            const int size = (biquadCount - first + groups - 1) / groups;
+            Biquad* const sections = &biquads[static_cast<size_t>(first)];
+            switch (size) {
+                case 1: chain<1>(sections, wide.data(), frames); break;
+                case 2: chain<2>(sections, wide.data(), frames); break;
+                case 3: chain<3>(sections, wide.data(), frames); break;
+                case 4: chain<4>(sections, wide.data(), frames); break;
+            }
+            first += size;
+        }
+        for (int frame = 0; frame < frames; ++frame)
+            samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)]);
+    }
     if (rail) {
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = std::clamp(samples[frame] * outputGain, railLow, railHigh);
@@ -321,36 +358,57 @@ void LitePlayer<Real, limits>::Layer::process(
         const float r = std::sqrt(u);
         return kneeCurve.at(r / (1.f + r)) / (1.f + u);
     };
-    float last = previous, low = lowState, sagged = sagState;
-    for (int frame = 0; frame < frames; ++frame) {
-        const auto at = static_cast<size_t>(frame);
-        const auto controls = controlsAt(at, signals, knobs);
-        const float driveScale = std::max(.25f, 1.f + controls[0]);
-        const float driven = samples[frame] * inputGain * clipDrive * driveScale;
-        const float slope = driven - last;
-        const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * slope;
-        last = driven;
-        const float threshold = gateThreshold * std::max(.25f, 1.f + controls[1]);
-        float bias = rest;
-        if (biasEnv)
-            bias += controls[4];
-        if (sag)
-            bias -= sagAmount * lite::onePole(std::max(0.f, spiked), sagDecay, maxAlpha, sagged);
-        float biased = spiked + bias;
-        const float gateIn = (lite::smoothAbs(biased) - threshold) * sharpness;
-        const float gate = lite::sigmoid(gateIn);
-        float hardness = 1.f + controls[2] + texture * gate;
-        if (memory)
-            hardness += hysteresis * lite::sigmoid((lite::smoothAbs(signals[2][at] + controls[5]) - threshold) * sharpness);
-        const float dynamicShape = shape * std::max(.25f, hardness);
-        if (edge)
-            biased += edgeAmount * gate * std::tanh(edgeGain * slope);
-        const float clipped = knee == 1.f ? biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs)
-                                          : biased * gain(dynamicShape * lite::smoothAbs(biased)) - rest * gain(dynamicShape * restAbs);
-        const float restored = lite::onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, low);
-        samples[frame] = (clipped + leak * restored) * outputGain * clipLevel;
+    // In passes over the block, so that all but the detectors, exp and tanh run several samples at once.
+    using Block = std::array<float, chunk>;
+    std::array<Block, layerControls> controls;
+    for (size_t output = 0; output < layerControls; ++output) {
+        const auto& mix = controlMix[output];
+        float held = 0.f;
+        for (size_t source = 3; output < static_cast<size_t>(rows) && source < static_cast<size_t>(columns); ++source)
+            held += mix[source] * knobs[source - 3];
+        const std::array<float, 3> m = output < static_cast<size_t>(rows) ? std::array{mix[0], mix[1], mix[2]} : std::array{0.f, 0.f, 0.f};
+        for (int frame = 0; frame < frames; ++frame)
+            controls[output][frame] = m[0] * signals[0][frame] + m[1] * signals[1][frame] + m[2] * signals[2][frame] + held;
     }
-    previous = last, lowState = low, sagState = sagged;
+    Block driven, slope, spiked, bias, biased, threshold, gate, hardness, clipped;
+    for (int frame = 0; frame < frames; ++frame)
+        driven[frame] = samples[frame] * inputGain * clipDrive * std::max(.25f, 1.f + controls[0][frame]);
+    for (int frame = 0; frame < frames; ++frame) {
+        slope[frame] = driven[frame] - (frame ? driven[frame - 1] : previous);
+        spiked[frame] = driven[frame] + overshootBeta * std::max(0.f, 1.f + controls[3][frame]) * slope[frame];
+        bias[frame] = biasEnv ? rest + controls[4][frame] : rest;
+    }
+    if (frames)
+        previous = driven[frames - 1];
+    float sagged = sagState, low = lowState;
+    for (int frame = 0; sag && frame < frames; ++frame)
+        bias[frame] -= sagAmount * lite::onePole(std::max(0.f, spiked[frame]), sagDecay, maxAlpha, sagged);
+    for (int frame = 0; frame < frames; ++frame) {
+        biased[frame] = spiked[frame] + bias[frame];
+        threshold[frame] = gateThreshold * std::max(.25f, 1.f + controls[1][frame]);
+        gate[frame] = (lite::smoothAbs(biased[frame]) - threshold[frame]) * sharpness;
+    }
+    for (int frame = 0; frame < frames; ++frame)
+        gate[frame] = lite::sigmoid(gate[frame]);
+    for (int frame = 0; frame < frames; ++frame)
+        hardness[frame] = 1.f + controls[2][frame] + texture * gate[frame];
+    for (int frame = 0; memory && frame < frames; ++frame)
+        hardness[frame] += hysteresis * lite::sigmoid((lite::smoothAbs(signals[2][frame] + controls[5][frame]) - threshold[frame]) * sharpness);
+    for (int frame = 0; edge && frame < frames; ++frame)
+        biased[frame] += edgeAmount * gate[frame] * std::tanh(edgeGain * slope[frame]);
+    for (int frame = 0; knee == 1.f && frame < frames; ++frame) {
+        const float dynamicShape = shape * std::max(.25f, hardness[frame]);
+        clipped[frame] = biased[frame] / (1.f + dynamicShape * lite::smoothAbs(biased[frame])) - rest / (1.f + dynamicShape * restAbs);
+    }
+    for (int frame = 0; knee != 1.f && frame < frames; ++frame) {
+        const float dynamicShape = shape * std::max(.25f, hardness[frame]);
+        clipped[frame] = biased[frame] * gain(dynamicShape * lite::smoothAbs(biased[frame])) - rest * gain(dynamicShape * restAbs);
+    }
+    for (int frame = 0; frame < frames; ++frame) {
+        const float restored = lite::onePole((spiked[frame] - clipped[frame]) * lowInputGain, lowAlpha, maxAlpha, low);
+        samples[frame] = (clipped[frame] + leak * restored) * outputGain * clipLevel;
+    }
+    sagState = sagged, lowState = low;
 }
 
 // A knob drives its control through a fitted taper.
@@ -394,15 +452,18 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             if (zeroKnobs_[knob])
                 zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
     }
+    const bool controlled = history != nullptr || std::any_of(layers_.begin(), layers_.begin() + layerCount_, [](const Layer& layer) { return layer.readsControls(); });
     for (int at = 0; at < frames; at += chunk) {
         float* const block = samples + at;
         const int n = std::min(chunk, frames - at);
         if (bandLimited_)
             bandLimit_.process(block, n);
         std::array<float, chunk> input;
-        std::copy_n(block, n, input.begin());
+        if (skipKnob_ >= 0)
+            std::copy_n(block, n, input.begin());
         Signals signals;
-        control_.process(block, n, signals);
+        if (controlled)
+            control_.process(block, n, signals);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)

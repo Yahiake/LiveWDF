@@ -1,0 +1,1531 @@
+{
+ "author": "LiveWDF",
+ "category": "Preamp",
+ "components": [
+  {
+   "id": "IN1",
+   "properties": {},
+   "type": "in",
+   "values": {
+    "referenceMillivoltsRms": 7.74
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_IN1_0",
+   "properties": {
+    "name": "EMF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 12,
+    "y": 6
+   }
+  },
+  {
+   "id": "RS1",
+   "properties": {
+    "valueNote": "half of a 150R microphone, not on the drawing"
+   },
+   "type": "res",
+   "values": {
+    "value": 75.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RS1_0",
+   "properties": {
+    "name": "EMF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RS1_1",
+   "properties": {
+    "name": "MICP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 12
+   }
+  },
+  {
+   "id": "RS2",
+   "properties": {
+    "valueNote": "half of a 150R microphone, not on the drawing"
+   },
+   "type": "res",
+   "values": {
+    "value": 75.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 6
+   }
+  },
+  {
+   "id": "G_RS2_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 4
+   }
+  },
+  {
+   "id": "N_RS2_1",
+   "properties": {
+    "name": "MICN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 12
+   }
+  },
+  {
+   "id": "R102",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 6800.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R102_0",
+   "properties": {
+    "name": "MICP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R102_1",
+   "properties": {
+    "name": "PH"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 12
+   }
+  },
+  {
+   "id": "R103",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 6800.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R103_0",
+   "properties": {
+    "name": "MICN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R103_1",
+   "properties": {
+    "name": "PH"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 12
+   }
+  },
+  {
+   "id": "TXR1",
+   "properties": {
+    "label": "TXR1 GM 6701",
+    "model": "Real \u2014 Manual",
+    "valueNote": "the schedule names only the part and no data was found; 1:10 with the Jensen winding figures of the MCI JH-400B mic preamp"
+   },
+   "type": "transformer",
+   "values": {
+    "Lm": 3,
+    "dcrPrimary": 19.7,
+    "dcrSecondary": 2465,
+    "leakage": 5e-05,
+    "turnsPrimary": 1,
+    "turnsSecondary": 10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_TXR1_0",
+   "properties": {
+    "name": "MICP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 3
+   }
+  },
+  {
+   "id": "N_TXR1_1",
+   "properties": {
+    "name": "MICN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 9
+   }
+  },
+  {
+   "id": "N_TXR1_2",
+   "properties": {
+    "name": "SEC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 103,
+    "y": 3
+   }
+  },
+  {
+   "id": "G_TXR1_3",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 101,
+    "y": 11
+   }
+  },
+  {
+   "id": "R101",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R101_0",
+   "properties": {
+    "name": "SEC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R101_1",
+   "properties": {
+    "name": "P38"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 12
+   }
+  },
+  {
+   "id": "VR2A",
+   "properties": {
+    "label": "Mic Gain",
+    "taper": "Linear",
+    "taperNote": "schedule sheet 8: VR2 Pot-100K Lin 2 gang"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.9,
+    "totalR": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_VR2A_0",
+   "properties": {
+    "name": "P38"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_VR2A_1",
+   "properties": {
+    "name": "NI13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 139,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_VR2A_2",
+   "properties": {
+    "name": "P39"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 12
+   }
+  },
+  {
+   "id": "R100",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R100_0",
+   "properties": {
+    "name": "P39"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R100_1",
+   "properties": {
+    "name": "O13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 12
+   }
+  },
+  {
+   "id": "C39",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1.5e-11
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C39_0",
+   "properties": {
+    "name": "NI13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_C39_1",
+   "properties": {
+    "name": "O13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 12
+   }
+  },
+  {
+   "id": "IC13",
+   "properties": {
+    "label": "IC13 TL071",
+    "model": "TL071",
+    "valueNote": "swing 1.5 V inside the drawn +-20 V, the TL071 data sheet typical at 10K (+-13.5 V on +-15 V)"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 18.5,
+    "vRailMin": -18.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_IC13_0",
+   "properties": {
+    "name": "O13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 13,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_IC13_1",
+   "properties": {
+    "name": "NI13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": -1,
+    "y": 21
+   }
+  },
+  {
+   "id": "G_IC13_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 1,
+    "y": 25
+   }
+  },
+  {
+   "id": "V_IC13_3",
+   "properties": {
+    "label": "+20 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 20.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 17
+   }
+  },
+  {
+   "id": "V_IC13_4",
+   "properties": {
+    "label": "-20 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -20.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 27
+   }
+  },
+  {
+   "id": "C38",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 2.2e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C38_0",
+   "properties": {
+    "name": "O13"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C38_1",
+   "properties": {
+    "name": "X38"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 28
+   }
+  },
+  {
+   "id": "R99",
+   "properties": {
+    "valueNote": "no value in the schedule; 22K as R100 and R101 of the first stage, which gives the pair the 60 dB range of the block diagram"
+   },
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R99_0",
+   "properties": {
+    "name": "X38"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R99_1",
+   "properties": {
+    "name": "P44"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 28
+   }
+  },
+  {
+   "id": "VR2B",
+   "properties": {
+    "label": "Mic Gain",
+    "taper": "Linear",
+    "taperNote": "schedule sheet 8: VR2 Pot-100K Lin 2 gang"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.9,
+    "totalR": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_VR2B_0",
+   "properties": {
+    "name": "P44"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_VR2B_1",
+   "properties": {
+    "name": "NI12"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 67,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_VR2B_2",
+   "properties": {
+    "name": "P42"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 28
+   }
+  },
+  {
+   "id": "R98",
+   "properties": {
+    "valueNote": "no value in the schedule; 22K as R100 and R101 of the first stage, which gives the pair the 60 dB range of the block diagram"
+   },
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R98_0",
+   "properties": {
+    "name": "P42"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R98_1",
+   "properties": {
+    "name": "O12"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 28
+   }
+  },
+  {
+   "id": "IC12",
+   "properties": {
+    "label": "IC12 TL071",
+    "model": "TL071",
+    "valueNote": "swing 1.5 V inside the drawn +-20 V, the TL071 data sheet typical at 10K (+-13.5 V on +-15 V)"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 18.5,
+    "vRailMin": -18.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_IC12_0",
+   "properties": {
+    "name": "O12"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 103,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_IC12_1",
+   "properties": {
+    "name": "NI12"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 21
+   }
+  },
+  {
+   "id": "G_IC12_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 91,
+    "y": 25
+   }
+  },
+  {
+   "id": "V_IC12_3",
+   "properties": {
+    "label": "+20 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 20.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 17
+   }
+  },
+  {
+   "id": "V_IC12_4",
+   "properties": {
+    "label": "-20 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -20.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 27
+   }
+  },
+  {
+   "id": "C36",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 0.00047
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C36_0",
+   "properties": {
+    "name": "O12"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C36_1",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 28
+   }
+  },
+  {
+   "id": "R97",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R97_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 16
+   }
+  },
+  {
+   "id": "G_R97_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 28
+   }
+  },
+  {
+   "id": "OUT1",
+   "properties": {},
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 8.6215201
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_OUT1_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 144,
+    "y": 22
+   }
+  }
+ ],
+ "description": "Microphone amplifier of the Trident Series 80 input module, card CB9182, drawing ED3182 sheet 1 issue 2 (26-10-79), values from its component schedule. The GM 6701 input transformer feeds two inverting TL071 stages, each with one gang of the 100K linear Mic Gain between its input and feedback resistor, a range of about 60 dB. Runs from mic input B3/B2 to the mic side of the Mic/Line switch, on the +-20 V the drawing gives. No data was found for the transformer: it is played as 1:10, which puts the range at about -10 to +48 dB from the input terminals where the block diagram says 0 to 60 dB. R98 and R99 have no value in the schedule and are 22K like the first stage. Source 150R balanced. Phantom is off; the drawing has no pad.",
+ "groundNode": "0",
+ "inputNode": "in",
+ "layout": {
+  "pots": [
+   "Mic Gain"
+  ]
+ },
+ "name": "Trident Series 80B Mic Preamp ED3182",
+ "outputNode": "out",
+ "oversampling": 2,
+ "profileSections": [
+  {
+   "id": "eq",
+   "model": {
+    "file": "trident-series-80b-mic-preamp-ed3182.json"
+   },
+   "type": "eq"
+  }
+ ],
+ "tolerances": {
+  "cap": "20% unif",
+  "pot": "20% unif",
+  "res": "2% gauss3"
+ },
+ "version": 3,
+ "wires": [
+  {
+   "points": [
+    {
+     "x": 8,
+     "y": 6
+    },
+    {
+     "x": 10,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 4
+    },
+    {
+     "x": 24,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 8
+    },
+    {
+     "x": 24,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 4
+    },
+    {
+     "x": 42,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 8
+    },
+    {
+     "x": 42,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 4
+    },
+    {
+     "x": 60,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 8
+    },
+    {
+     "x": 60,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 4
+    },
+    {
+     "x": 78,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 8
+    },
+    {
+     "x": 78,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 3
+    },
+    {
+     "x": 91,
+     "y": 3
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 9
+    },
+    {
+     "x": 91,
+     "y": 9
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 3
+    },
+    {
+     "x": 101,
+     "y": 3
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 9
+    },
+    {
+     "x": 101,
+     "y": 9
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 4
+    },
+    {
+     "x": 114,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 8
+    },
+    {
+     "x": 114,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 4
+    },
+    {
+     "x": 132,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 135,
+     "y": 6
+    },
+    {
+     "x": 137,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 8
+    },
+    {
+     "x": 132,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 4
+    },
+    {
+     "x": 150,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 8
+    },
+    {
+     "x": 150,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 4
+    },
+    {
+     "x": 168,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 8
+    },
+    {
+     "x": 168,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 9,
+     "y": 22
+    },
+    {
+     "x": 11,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 3,
+     "y": 21
+    },
+    {
+     "x": 1,
+     "y": 21
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 3,
+     "y": 23
+    },
+    {
+     "x": 1,
+     "y": 23
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 19
+    },
+    {
+     "x": 6,
+     "y": 17
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 25
+    },
+    {
+     "x": 6,
+     "y": 27
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 20
+    },
+    {
+     "x": 24,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 24
+    },
+    {
+     "x": 24,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 20
+    },
+    {
+     "x": 42,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 24
+    },
+    {
+     "x": 42,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 20
+    },
+    {
+     "x": 60,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 22
+    },
+    {
+     "x": 65,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 24
+    },
+    {
+     "x": 60,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 20
+    },
+    {
+     "x": 78,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 24
+    },
+    {
+     "x": 78,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 22
+    },
+    {
+     "x": 101,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 21
+    },
+    {
+     "x": 91,
+     "y": 21
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 23
+    },
+    {
+     "x": 91,
+     "y": 23
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 19
+    },
+    {
+     "x": 96,
+     "y": 17
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 25
+    },
+    {
+     "x": 96,
+     "y": 27
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 20
+    },
+    {
+     "x": 114,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 24
+    },
+    {
+     "x": 114,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 20
+    },
+    {
+     "x": 132,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 24
+    },
+    {
+     "x": 132,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 148,
+     "y": 22
+    },
+    {
+     "x": 146,
+     "y": 22
+    }
+   ]
+  }
+ ]
+}
