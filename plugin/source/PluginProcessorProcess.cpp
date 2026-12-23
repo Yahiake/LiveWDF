@@ -112,12 +112,12 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
             steps(6, 1.0f) > 0.5f, steps(7, 1.0f) > 0.5f};
 }
 
-void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("processOutputEffects")
     if (!pipelineChunk_)
         finishOutput(buffer, loopEndAt_);
 }
 
-void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("playDsp")
     const auto lock = tryLockEngine();
     if (!lock.owns_lock())
         return lockMissed();
@@ -133,7 +133,7 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
 
 // A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Output spans
 // -24 to +24 dB. A new capture takes over from the old one across its first block.
-void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("playNam")
 #if LIVEWDF_NAM
     if (!nam_)
         return;
@@ -178,13 +178,13 @@ void playLayers(Left& left, Right& right, const std::vector<std::pair<int, const
 }
 } // namespace
 
-void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
+void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept { TIMERCOST("playPowerProfile")
     playLayers(*lightLeft_, *lightRight_, lightKnobs_, buffer, wantStereo);
     followRail(buffer.getReadPointer(0), buffer.getNumSamples());
 }
 
 // The whole amp's sag as fitted on its output: 1 ms mean square, an attack/release follower, then a smoothing pole.
-void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexcept {
+void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexcept { TIMERCOST("followRail")
     if (railFollow_.empty())
         return;
     for (auto& rail : railFollow_)
@@ -208,7 +208,7 @@ void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexce
 
 // The amp's Loop Send is its preamp at the cut. A cable into Power Amp In, else Loop Return, replaces what reaches the
 // power section; a device before the amp hands it volts that arrive as a loop device's would.
-void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept {
+void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept { TIMERCOST("loopJacks")
     auto& at = send ? blockAt_ : slots_[chain::ampSlot]->blockAt_;
     const int samples = buffer.getNumSamples();
     const auto tap = slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u;
@@ -226,7 +226,7 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
 }
 
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
-void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("finishSplitAmp")
     loopJacks(buffer, false);
     const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
     if (!tailLock.owns_lock()) {
@@ -246,7 +246,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
                 *sample = 0.0f;
 }
 
-void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("applyAmpMakeUp")
     if (!chain::rig || host_)
         return;
     const float from = std::exchange(ampMakeUpGain_, juce::Decibels::decibelsToGain(ampMakeUp_->load(std::memory_order_relaxed)));
@@ -255,7 +255,7 @@ void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) no
 
 // Each unit's right engine runs on its own worker; its time since the last block goes to the ring that plays the unit.
 // A right job the caller took back ran on that ring's thread and is not in the worker's time.
-void LiveWDFPluginProcessor::publishRightLoads() noexcept {
+void LiveWDFPluginProcessor::publishRightLoads() noexcept { TIMERCOST("publishRightLoads")
     std::array<long long, std::tuple_size_v<decltype(CpuMeter::thread)>> ns{};
     const int active = cpu_.active.load(std::memory_order_relaxed);
     const auto add = [&](LiveWDFPluginProcessor& p, int unit) {
@@ -275,7 +275,7 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
 }
 
 // Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
-void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
+void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept { TIMERCOST("publishLoads")
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
     long long circuitsNs = 0;
@@ -308,7 +308,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
 
 // The incoming side plays the full input and fades in after a warm-up; the outgoing side's input fades out so its
 // echo and reverb keep ringing, and once its circuits are quiet only its effects run, on silence, for their tail.
-void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
+void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept { TIMERCOST("playSwap")
     const auto swap = swap_.load(std::memory_order_acquire);
     from_->sidechain_ = sidechain_;
     if (swap == Swap::committing)
@@ -354,7 +354,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
     }
 }
 
-void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("ringOut")
     for (int i = 0; i < chain::unitCount; ++i) {
         if (const int unit = order_[static_cast<size_t>(i)]; unit == chain::cabUnit || unit == chain::reverbUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
@@ -366,7 +366,7 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
     }
 }
 
-void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
+void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept { TIMERCOST("finishOutput")
     const auto begin = std::chrono::steady_clock::now();
     playUnits(buffer, from, chain::unitCount);
     if (!chain::rig)
@@ -381,7 +381,7 @@ void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int 
 
 // Seconds after the block's start that its circuits may take: the fallback's share, less when the output effects
 // after them would not fit behind it with a reserve for their slow blocks.
-double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
+double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept { TIMERCOST("cutoffShare")
     const double block = blockSamples / sampleRate_, share = deadlineShare(kFallbackBudget) > 0. ? deadlineShare(kFallbackBudget) : kFallbackBudget;
     const auto* top = host_ ? host_ : this;
     return std::min(share * block, block - top->outputSampleCost_.load(std::memory_order_relaxed) * blockSamples - std::min(kOutputReserve, .25 * block));
@@ -389,7 +389,7 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 
 // A unit's own cutoff under the bound: besides the output effects, what the audio thread still plays after it comes off
 // the block's end too: its own Lite stand-in for the whole block and each later unit, at its stand-in's cost when it has a Lite.
-double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn) noexcept {
+double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn) noexcept { TIMERCOST("unitCutoffShare")
     auto* top = host_ ? host_ : this;
     if (!wdf::blockBound() || swapStartNs != 0)
         return cutoffShare(blockSamples);
@@ -425,7 +425,7 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
 // one and the output effects. The audio thread takes over a job no helper has claimed in time, and a claimed one only
 // past the block's cutoff.
-bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept {
+bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept { TIMERCOST("playChainPipelined")
     if (isNonRealtime())
         return false;
     // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
@@ -567,7 +567,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // A Full drive or preamp alone on the only helper has its stand-in played here on its input, chunk by chunk, so at
     // the cutoff the block goes on with it instead of waiting for the helper's chunk. Only this thread hears the unit.
     int standIn = outStage;
-    std::unique_lock<std::mutex> standInLock;
+    std::unique_lock<timercost::Held> standInLock;
     if (outStage >= 0 && !(standInLock = std::unique_lock(slot(outUnit_).tailMutex_, std::try_to_lock)).owns_lock())
         lockMissed();
     if (const int k = jobs[0].lo; outStage < 0 && workers == 1 && k == jobs[0].hi && k + 1 < count && stages[static_cast<size_t>(k)] != tailPlace
@@ -737,7 +737,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
 }
 
 // The held helper has stopped: its units and their stand-in flags are this thread's again, its context free.
-void LiveWDFPluginProcessor::chainBack() noexcept {
+void LiveWDFPluginProcessor::chainBack() noexcept { TIMERCOST("chainBack")
     for (size_t i = 0; i < slots_.size(); ++i)
         if (slots_[i] && chainOut_ >> i & 1u)
             slots_[i]->hostBlock_ = hostBlock_, slots_[i]->blockAt_ = 0;
@@ -745,7 +745,7 @@ void LiveWDFPluginProcessor::chainBack() noexcept {
     chainOut_ = 0, outUnit_ = -1;
 }
 
-void LiveWDFPluginProcessor::playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs) noexcept {
+void LiveWDFPluginProcessor::playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs) noexcept { TIMERCOST("playChainStage")
     const auto begin = std::chrono::steady_clock::now();
     const long long waited = CpuMeter::waitedNs();
     float* const* planes = block.plane.data() + 2 * k;
@@ -771,7 +771,7 @@ void LiveWDFPluginProcessor::playChainStage(ChainBlock& block, int k, int from, 
         *busyNs += (std::chrono::steady_clock::now() - begin).count() - (CpuMeter::waitedNs() - waited);
 }
 
-void LiveWDFPluginProcessor::playChainJob(ChainJob& job) noexcept {
+void LiveWDFPluginProcessor::playChainJob(ChainJob& job) noexcept { TIMERCOST("playChainJob")
     const int numSamples = job.block->samples;
     for (int from = 0, to, lo = job.lo, hi = job.hi; from < numSamples && lo <= hi; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
@@ -918,7 +918,7 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
 }
 
 // On Full a new throw's Lite takes over at once while unheard, and fades in when it covers a late circuit. The thread that plays the cover calls it.
-void LiveWDFPluginProcessor::takeThrowCover() noexcept {
+void LiveWDFPluginProcessor::takeThrowCover() noexcept { TIMERCOST("takeThrowCover")
     if (int ready = 1; throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
         preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_), preampAdapt_.swap(throwAdapt_);
         if (fallbackPhase_ > 0.f)
@@ -930,7 +930,7 @@ void LiveWDFPluginProcessor::takeThrowCover() noexcept {
 
 // A new throw's Lite fades in over the outgoing one, both played from the same input by `play(buffer, outgoing)`.
 template <typename Play>
-void LiveWDFPluginProcessor::playThrowFade(juce::AudioBuffer<float>& part, Play&& play) noexcept {
+void LiveWDFPluginProcessor::playThrowFade(juce::AudioBuffer<float>& part, Play&& play) noexcept { TIMERCOST("playThrowFade")
     for (int at = 0, count; at < part.getNumSamples(); at += count) {
         count = throwFade_ > 0 ? std::min(part.getNumSamples() - at, static_cast<int>(throwOld_[0].size())) : part.getNumSamples() - at;
         juce::AudioBuffer<float> now(part.getArrayOfWritePointers(), part.getNumChannels(), at, count);
@@ -954,7 +954,7 @@ void LiveWDFPluginProcessor::playThrowFade(juce::AudioBuffer<float>& part, Play&
 
 // The chain's audio thread plays a helper unit's stand-in on the unit's own input and blends what the helper has
 // published, so a late helper is never waited for: the samples it has not published are misses.
-void LiveWDFPluginProcessor::playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept {
+void LiveWDFPluginProcessor::playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept { TIMERCOST("playStandIn")
     const int numSamples = heard.getNumSamples();
     for (int i = 0; i < numSamples; ++i) {
         standInDelay_.pushSample(0, lite[i]);
@@ -979,7 +979,7 @@ void LiveWDFPluginProcessor::playStandIn(juce::AudioBuffer<float>& heard, float*
             sample = std::isfinite(sample * gain) ? sample * gain : 0.f;
 }
 
-void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept {
+void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept { TIMERCOST("playCutRest")
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     // The rest of a cut block plays the unit's input, times the gain it last applied for a compressor or gate, eased in
     // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
@@ -1025,7 +1025,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
         (host_ ? host_->cpu_ : cpu_).cut();
 }
 
-void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept {
+void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept { TIMERCOST("blendStandbyLite")
     if (preampLeft_->loaded()) {
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
@@ -1043,7 +1043,7 @@ void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* li
 }
 
 // Keeps the block's input for the Lites beside a switch, when they play; a dropped side is let go of here.
-bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept {
+bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept { TIMERCOST("takeSideInput")
     int state = sideState_.load(std::memory_order_acquire);
     if (state == 9)
         sideState_.compare_exchange_strong(state, 3, std::memory_order_release);
@@ -1056,7 +1056,7 @@ bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffe
 
 // The Lites beside a switch play its input as the Lite-only path does, in step with the main path's fallback delay, and
 // the mix moves to whichever side the switch has reached.
-void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept {
+void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept { TIMERCOST("playSide")
     auto& s = *side_;
     const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
     juce::AudioBuffer<float> lite(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
@@ -1083,7 +1083,7 @@ void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wan
 }
 
 // Moves the mix between the main path and the one beside it to where the switch is, equal gain, and steps the switch on.
-void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept {
+void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept { TIMERCOST("fadeSide")
     const int numSamples = buffer.getNumSamples(), state = sideState_.load(std::memory_order_relaxed), left = sideLeft_.load(std::memory_order_relaxed);
     const float target = state == 1 || (state >= 5 && state <= 7) ? 1.f : 0.f, step = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
     float mix = sideMix_;
@@ -1105,7 +1105,7 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
 
 // A slot switching in a rig plays a copy of itself loaded the other way beside it: unheard on the same input for the
 // window, then heard while the slot reloads and warms up under it, then the slot fades back and the copy goes.
-void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
+void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept { TIMERCOST("playWithCopy")
     int state = sideState_.load(std::memory_order_acquire);
     const int numSamples = buffer.getNumSamples(), lanes = buffer.getNumChannels();
     if (state == 9)
@@ -1125,7 +1125,7 @@ void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce
     fadeSide(buffer, other);
 }
 
-void LiveWDFPluginProcessor::publishProbes(const OutputSample& last, int outIdx) noexcept {
+void LiveWDFPluginProcessor::publishProbes(const OutputSample& last, int outIdx) noexcept { TIMERCOST("publishProbes")
     // From the last processed sample. **Do not step again here.** An extra step advances the engine's state and
     // makes the probe readout a different circuit from the one just heard.
     std::unique_lock<std::mutex> lock(probeMutex_, std::try_to_lock);
@@ -1535,7 +1535,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     }
 };
 
-void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
+void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) { TIMERCOST("processBlock")
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
     // subnormal magnitudes, and x86 then slows down by orders of magnitude
@@ -2023,7 +2023,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 }
 
 // Levels in and out of the circuit, without the DC its output may sit at.
-double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept {
+double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept { TIMERCOST("meanSquare")
     const int numSamples = buffer.getNumSamples();
     const double meterHighPass = 1. - 20. * juce::MathConstants<double>::pi / sampleRate_;
     const float* data = buffer.getReadPointer(0);
@@ -2306,7 +2306,7 @@ std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() con
     return voltages;
 }
 
-void LiveWDFPluginProcessor::runStandby() noexcept {
+void LiveWDFPluginProcessor::runStandby() noexcept { TIMERCOST("runStandby")
     const auto& job = standbyJob_;
     if (job.moved)
         standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);

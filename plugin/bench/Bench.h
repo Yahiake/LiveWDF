@@ -76,6 +76,8 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    static auto& slotsOf(LiveWDFPluginProcessor& processor) { return processor.slots_; }
+    static int missesOf(LiveWDFPluginProcessor& processor) { return processor.cpu_.thread[0].misses.load(); }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
         for (auto& slot : processor.slots_)

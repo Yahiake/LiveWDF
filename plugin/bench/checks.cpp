@@ -3670,9 +3670,11 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
+#include "timercost.inc"
 namespace {
 
 const BenchCommand commands[] = {
+    {"--timer-cost", false, 7, 99, [](const juce::File&, int n, char** a) { return livewdf::timerCost(n, a); }},
     {"--check-output-effect-controls", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectControls()); }},
     {"--check-reverb-first-use", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkReverbFirstUse()); }},
     {"--check-output-effects-state", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectsState()); }},

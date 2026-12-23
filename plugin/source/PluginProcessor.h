@@ -1,4 +1,5 @@
 #pragma once
+#include "TimerCost.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -193,7 +194,7 @@ public:
     void clearSlot(int slot);
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
-    juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
+    timercost::Apvts& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
     chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
     void setChainOrder(const chain::Order& order) noexcept {
         if (chain::valid(order)) {
@@ -458,7 +459,7 @@ public:
     /// While open the DI input feeds the tuner and the output fades to silence, as a pedal tuner does.
     void setTunerOpen(bool open) noexcept { tunerOpen_.store(open, std::memory_order_relaxed); }
 
-    juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    timercost::Apvts& getAPVTS() { return apvts_; }
     LiveMidi liveMidi;
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
@@ -514,7 +515,7 @@ private:
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     friend bool checkPolyphony(const juce::File& voice);
-    juce::AudioProcessorValueTreeState apvts_;
+    timercost::Apvts apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
     const std::atomic<float>* cabinetEnabled_ = apvts_.getRawParameterValue("cab_enabled");
@@ -664,7 +665,7 @@ private:
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
-    std::mutex tailMutex_;
+    timercost::Held tailMutex_{true};
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
@@ -737,7 +738,7 @@ private:
     // Engine instances (stereo pair)
     // Serialises loads from the timer, a bounce, prepareToPlay and the host state; recursive so a caller can hold it across its load.
     mutable std::recursive_mutex loadMutex_;
-    mutable std::mutex engineMutex_;
+    mutable timercost::Held engineMutex_{false};
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
@@ -1112,7 +1113,7 @@ private:
         size_t cabledCount = 0;
         std::array<std::pair<size_t, const float*>, kJacks> cabled{};
         std::span<const wdf::MidiCv::Port> cvPorts;
-        std::unique_lock<std::mutex> lock;
+        std::unique_lock<timercost::Held> lock;
         juce::dsp::Oversampling<float>* activeOversampler;
         juce::dsp::AudioBlock<float> block;
         std::chrono::steady_clock::time_point solveStart;
@@ -1131,18 +1132,21 @@ private:
     void publishProbes(const OutputSample& last, int outIdx) noexcept;
     // Audio thread: the timer holds the engine for microseconds, a load for much longer, so wait out only the first
     // instead of playing the block dry.
-    std::unique_lock<std::mutex> tryLockEngine() const noexcept {
+    std::unique_lock<timercost::Held> tryLockEngine() const noexcept {
         std::unique_lock lock(engineMutex_, std::defer_lock);
+        bool spun = false;
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
-             !lock.try_lock() && std::chrono::steady_clock::now() < until;) {}
+             !lock.try_lock() && std::chrono::steady_clock::now() < until;) spun = true;
+        if (!lock.owns_lock()) engineMutex_.miss(); else if (spun) engineMutex_.spun();
         return lock;
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
-    std::unique_lock<std::mutex> lockEngines() noexcept {
+    std::unique_lock<timercost::Held> lockEngines(std::source_location at = std::source_location::current()) noexcept {
         // Waited for unlocked, or the audio thread could not lock the engine for the whole hold.
         for (;;) {
             while (std::ranges::any_of(chainWorkers_, &BlockWorker::busy))
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
+            timercost::lockLine = int(at.line());
             std::unique_lock lock(engineMutex_);
             if (std::ranges::none_of(chainWorkers_, &BlockWorker::busy)) {
                 waitStandby();
