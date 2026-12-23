@@ -2,7 +2,7 @@
 
 Drawn part for part from Korg's MS-20 service notes (S: boards KLM-127, KLM-128C, KLM-129) and, for the inside of the two KORG35 filter
 hybrids, Korg's own hand-drawn circuit and test circuit (K). Panel names and laws from the owner's manual (O). Device:
-`schematics/synths/Korg MS-20.livewdf`, hidden from the factory list until its Lite exists. KLM-128 parts end in `_128`, KLM-129 parts in
+`schematics/synths/Korg MS-20.livewdf`, played by its voice Lite only (see "What plays"). KLM-128 parts end in `_128`, KLM-129 parts in
 `_129`; the parts inside the hybrids are `IC9_R1`.. (highpass) and `IC10_R1`.. (lowpass).
 
 ## Controls
@@ -26,8 +26,12 @@ hybrids, Korg's own hand-drawn circuit and test circuit (K). Panel names and law
 | ESP LOW CUT, HIGH CUT FREQUENCY | four-gang 100K reverse audio | 47 .. 2400 Hz, 104 .. 5300 Hz |
 | VOLUME, CONTROL WHEEL, MOMENTARY SWITCH | 10K, 10K centre-tapped, push | |
 
-The panel has 33 knobs and a host 24 slots; HPF MG/T.EXT, EG1 DELAY, EG2 HOLD, the wheel and the five ESP knobs come after slot 24 and keep
-their drawn place in a host.
+## What plays
+A voice Lite (`plugin/source/VoiceLiteMs20.h`) made from these part values, with the patch panel left unpatched: both oscillators and the ring
+modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both envelopes, the modulation generator and white noise. Not in it:
+- every jack, the sample and hold, pink noise and the external signal processor with its five knobs;
+- CONTROL WHEEL and MOMENTARY SWITCH, which reach nothing until they are patched;
+- the modulation VCA: its input has no normal, so nothing passes it on an unpatched panel.
 
 ## Keyboard
 Hz per volt: MIDI note 84 is the top C, 8.386 V at KBD CV OUT and 1046.5 Hz at 8'. The 37-key resistor ladder and its trimmer VR4 are the `KEY`
@@ -92,10 +96,12 @@ Potentiometers printed A are 15 % at half turn, C the reverse.
 VR1, VR6 (pitch), VR2, VR5 (oscillator offset, drawn as the offset source they leave), VR7, VR8 (filter cutoff), and VR2, VR3 of KLM-128 and VR2 of
 KLM-129 stand where S's adjustment procedure puts them; the ones without a procedure are set for the printed level of the jack.
 
-## What the engine does not play right yet
+## What the circuit engine does not play right yet
 - The whole sheet: the engine does not get through its first milliseconds. Every block was checked on its own.
 - VCO1 and VCO2: the reset of the core is not solved, so the pitch is wrong. ngspice on the engine's own export has it within a few cents.
 - EG2 HOLD above 0: the envelope falls back to its start when the hold voltage crosses the CMOS threshold.
+
+## Known differences
 - ESP F-V CV: about 5 % high, the edge pulses are shorter than a sample.
-- LPF oscillation at the top of the cutoff knob: 6.0 kHz for 5.65 at 8, 15 kHz for 35 at 10, where the filter runs past half the sample rate.
+- The filters oscillate up to 35 kHz at the top of the cutoff knob; at 48 kHz they stop near half the sample rate.
 - The VCA is louder than the printed 2 Vpp at SIGNAL OUT, in ngspice too: the 2SC945 card conducts better in reverse than the part must.
