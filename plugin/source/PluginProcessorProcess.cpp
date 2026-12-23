@@ -2042,7 +2042,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut && !dynamicsCover_)
         playCutRest(buffer, cutAt);
     // The card's own 1x plays it uncorrected; it moves without a reload.
-    const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
+    const bool warpCorrected = warps() && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
     if (warpCorrected) {
         const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
         if (numChannels > 1 && !oneWarp && std::exchange(warpFollows_, false))
@@ -2315,7 +2315,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
-    if ((eqLight_ || warpCorrected_) && isNonRealtime())
+    if ((eqLight_ || warps()) && isNonRealtime())
         deriveEqLight(true);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);

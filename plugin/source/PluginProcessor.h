@@ -1317,6 +1317,8 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
+    /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
+    bool warps() const noexcept { return warpCorrected_ && (leftEngine_ || eqLight_ || preampLeft_->fitWarped); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;

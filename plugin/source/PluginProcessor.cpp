@@ -1654,7 +1654,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         std::unique_ptr<wdf::Engine> left, right;
         const auto lock = lockEngines();
         left.swap(leftEngine_), right.swap(rightEngine_);
-        warpCorrected_ = warpCorrected_ && preampLeft_->fitWarped;
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
@@ -2933,8 +2932,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpLeft_.clear();
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
-        // A Lite fitted to the corrected circuit has the top end already.
-        warpCorrected_ = (!liteAlone || preampLeft_->fitWarped) && factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
+        warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
@@ -3918,10 +3916,10 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
         const auto& right = result.right ? *result.right : result;
-        if (warpCorrected_ && result.warp && right.warp) {
+        if (warps() && result.warp && right.warp) {
             warpLeft_.offer(*result.warp);
             warpRight_.offer(*right.warp);
-        } else if (warpCorrected_) {
+        } else if (warps()) {
             lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
             warpLeft_.drop();
             warpRight_.drop();
@@ -3941,7 +3939,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     };
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
         take(eqJob_.get());
-    if ((!eqLight_ && !warpCorrected_) || eqJob_.valid())
+    if ((!eqLight_ && !warps()) || eqJob_.valid())
         return;
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     auto key = controlMoves(pots, varRes, resistors);
@@ -3950,7 +3948,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     eqDerivedKey_ = std::move(key);
     auto job = [circuit = settledControlCircuit_, rightCircuit = settledRightCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
+                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warps()] {
         const auto derive = [&](const wdf::Circuit& unit) {
             EqDerivation result;
             if (eq)
@@ -4089,7 +4087,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
 void LiveWDFPluginProcessor::measureEqCurve() {
     if (!eqCurve_.due() || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
         return;
-    const bool warped = currentDoc_.oversampling > 1 && eqRate_ == sampleRate_ && *parameters_.cardOversampling < .5f;
+    const bool warped = warpCorrected_ && *parameters_.cardOversampling < .5f;
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
