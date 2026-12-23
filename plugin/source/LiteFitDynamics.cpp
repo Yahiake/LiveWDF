@@ -376,6 +376,17 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
         for (size_t c = 0; c < chunks.size(); ++c)
             for (size_t i = 0; i < chunks[c].size(); ++i)
                 level[chunks[c][i]] = toneAt(out[c].data() + i * dwell + dwell / 2, dwell / 2);
+        // a photocell is still on its way from the place before: such a place is played again from its own settled state
+        std::vector<size_t> drifting;
+        std::vector<std::vector<double>> alone;
+        for (size_t c = 0; c < chunks.size(); ++c)
+            for (size_t i = 1; i < chunks[c].size(); ++i)
+                if (const auto early = toneAt(out[c].data() + i * dwell + dwell / 2, dwell / 4), late = toneAt(out[c].data() + i * dwell + 3 * dwell / 4, dwell / 4);
+                    std::abs(late - early) > .003 * std::abs(late) + 1e-7)
+                    drifting.push_back(chunks[c][i]), alone.push_back(at[chunks[c][i]]);
+        const auto settled = rendered(alone, repeated(1), of);
+        for (size_t i = 0; i < settled.size(); ++i)
+            level[drifting[i]] = toneAt(settled[i].data() + dwell / 2, dwell / 2);
         return level;
     };
     const auto atControl = [&](const Doc& d) { return probeAt(d, controlPin); };
@@ -531,13 +542,14 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             if (i == 0 || controls[owner[i]].throws)
                 thrownAt.push_back(places[i]);
         const auto two = tones({{.003, 1000.}, {.003, 40.}}, dwell);
-        const auto heardAt = [&](const std::function<Doc(const Doc&)>& of) {
-            Vec db;
-            for (const auto& out : rendered(thrownAt, two, of))
-                for (const double hz : {40., 1000.})
-                    db.push_back(decibels(toneAt(out.data() + dwell / 2, dwell / 2, hz)));
-            return db;
-        };
+        std::vector<Doc> heardDocs;  // the output's, then each net's at every throw
+        for (size_t f = 0; f <= follows.size() && thrownAt.size() > 1; ++f)
+            for (const auto& position : thrownAt)
+                heardDocs.push_back(f ? probeAt(openCut(thrown(position)), follows[f - 1]) : openCut(thrown(position)));
+        Vec heardDb;
+        for (const auto& wave : throughEach(heardDocs, two))
+            for (const double hz : {40., 1000.})
+                heardDb.push_back(decibels(toneAt(wave.data() + dwell / 2, dwell / 2, hz)));
         // and where a knob that leaves Full's control alone (a level behind the loop) does not turn it
         auto outside = drawn;
         std::vector<std::vector<double>> farEnds;
@@ -548,7 +560,6 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
             if (apart(held[q], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
                 outside[q] = farEnds[q][q];
         sense = follows[0];
-        const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{};
         std::vector<Doc> turnedOut;  // each net with those knobs as drawn, then turned
         for (const auto& pin : follows)
             for (const auto* position : {&drawn, &outside}) {
@@ -564,9 +575,9 @@ static Result fitDynamics(const Doc& document, const wdf::ProfileSection& given,
         for (size_t f = 0; f < follows.size(); ++f) {
             const auto& pin = follows[f];
             double moves = 0;
-            if (const auto seen = out.empty() ? Vec{} : heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); }); !seen.empty())
-                for (size_t i = 2; i < seen.size(); ++i)
-                    moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
+            if (!heardDb.empty())
+                for (size_t i = 2, seen = 2 * (f + 1) * thrownAt.size(); i < 2 * thrownAt.size(); ++i)
+                    moves += std::abs(heardDb[i] - heardDb[seen + i] - heardDb[i % 2] + heardDb[seen + i % 2]);
             if (!levels.empty())
                 moves += 10 * std::abs(toneDb(levels[2 * f + 1].data() + rate / 8, rate / 8) - toneDb(levels[2 * f].data() + rate / 8, rate / 8));
             if (moves < least - .1)
