@@ -14146,6 +14146,74 @@
       "wave_sha256": "dc2d23f32ee53d2cfcf901f0d3e0f542697b059453b7d53b1f3229ac192769e3",
       "reference_stride": 7
     },
+    "Harrison 32 Multitrack Bus Line Driver PC1003-A/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 72936,
+      "line_trials": 6056,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 6056,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1709297973516497,
+        "mean": -0.0004626465904574919,
+        "peak": 0.5037217101344293,
+        "max_step": 0.1271087750755209,
+        "band_375": 0.15795069200202305,
+        "band_1500": 0.09468749221777438,
+        "band_6000": 0.06224859020170431
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1709297973516497,
+        "mean": -0.0004626465904574919,
+        "peak": 0.5037217101344293,
+        "max_step": 0.1271087750755209
+      },
+      "circuit_sha256": "0e1474ef25929eabd5e572e723d1bfd398355b2ddd88895b1fbe196626c55d6b",
+      "case": "Harrison 32 Multitrack Bus Line Driver PC1003-A",
+      "wave": "1cb6319b7566c55e901a9f13bfde6bd3eadeb58b73dfece40e1d7bf1f249938c.f32.gz",
+      "wave_sha256": "1cb6319b7566c55e901a9f13bfde6bd3eadeb58b73dfece40e1d7bf1f249938c",
+      "reference_stride": 7
+    },
+    "Harrison 32 Multitrack Bus Line Driver PC1003-A/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 39896,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 5364,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.17092979869856825,
+        "mean": -0.00046264662294444726,
+        "peak": 0.5037215984888641,
+        "max_step": 0.12710883056359698,
+        "band_375": 0.157950691314768,
+        "band_1500": 0.09468749270561835,
+        "band_6000": 0.06224859896431555
+      },
+      "wave_bounds": {
+        "ac_rms": 0.17092979869856825,
+        "mean": -0.00046264662294444726,
+        "peak": 0.5037215984888641,
+        "max_step": 0.12710883056359698
+      },
+      "circuit_sha256": "0e1474ef25929eabd5e572e723d1bfd398355b2ddd88895b1fbe196626c55d6b",
+      "case": "Harrison 32 Multitrack Bus Line Driver PC1003-A",
+      "wave": "b4ee55b6e93f416d90652fe6b4b52f563f5341fbf53fc5a6f6293c999b44d4c9.f32.gz",
+      "wave_sha256": "b4ee55b6e93f416d90652fe6b4b52f563f5341fbf53fc5a6f6293c999b44d4c9",
+      "reference_stride": 7
+    },
     "Trident Series 80B Group Mix Amplifier ED3182/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
