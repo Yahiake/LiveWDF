@@ -2614,6 +2614,7 @@ bool checkLateCompressor(const juce::File& device) {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         auto& unit = p.slot(0);
+        unit.setBlockLite(false, 0);
         if (!unit.loadCircuitFromFile(device) || !waitForBenchmarkPlan(unit, block, midi, true))
             return 0.;
         p.timedFallback_ = late;
