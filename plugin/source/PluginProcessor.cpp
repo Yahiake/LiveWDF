@@ -324,14 +324,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // parameters go after it, as hosts may save automation by index.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
-    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
-        addFloat("pot_" + juce::String(i), 8, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-    for (int place = 1; const auto& slot : chain::circuitSlots) {
-        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
-            continue;
-        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
-        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
-            addFloat(id + "_pot_" + juce::String(i), 8, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (const auto [from, to, version] : {std::array{potsBeforeTwentyFour, 24, 8}, std::array{24, kMaxPotKnobs, 9}}) {
+        for (int i = from; i < to; ++i)
+            addFloat("pot_" + juce::String(i), version, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+        for (int place = 1; const auto& slot : chain::circuitSlots) {
+            if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+                continue;
+            const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+            for (int i = from; i < to; ++i)
+                addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+        }
     }
 
     return { params.begin(), params.end() };
