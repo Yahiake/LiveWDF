@@ -5646,6 +5646,74 @@
       "wave_sha256": "9d70b85b5631fadcae696beec48673d4079ae3b4cd3fdecd8a5aafc672cd1494",
       "reference_stride": 7
     },
+    "MCI JH-400B Line Amplifier 43E241/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.12246578253869415,
+        "mean": -0.0007080079955106213,
+        "peak": 0.3626826958783378,
+        "max_step": 0.08861965538454668,
+        "band_375": 0.1130231353112687,
+        "band_1500": 0.06779964484709759,
+        "band_6000": 0.04501848418843093
+      },
+      "wave_bounds": {
+        "ac_rms": 0.12246578253869415,
+        "mean": -0.0007080079955106213,
+        "peak": 0.3626826958783378,
+        "max_step": 0.08861965538454668
+      },
+      "circuit_sha256": "3fa497741aee6d11abd5294a1fc57745c75270feeee0929f864b3650685a2edc",
+      "case": "MCI JH-400B Line Amplifier 43E241",
+      "wave": "e4f74705d4b835118b3dfde25e0b9f9f1d87472468229ef470bb63d583809ddc.f32.gz",
+      "wave_sha256": "e4f74705d4b835118b3dfde25e0b9f9f1d87472468229ef470bb63d583809ddc",
+      "reference_stride": 7
+    },
+    "MCI JH-400B Line Amplifier 43E241/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.12246578253871354,
+        "mean": -0.0007080079955118641,
+        "peak": 0.3626826958784215,
+        "max_step": 0.08861965538454616,
+        "band_375": 0.11302313531128658,
+        "band_1500": 0.06779964484711107,
+        "band_6000": 0.04501848418843374
+      },
+      "wave_bounds": {
+        "ac_rms": 0.12246578253871354,
+        "mean": -0.0007080079955118641,
+        "peak": 0.3626826958784215,
+        "max_step": 0.08861965538454616
+      },
+      "circuit_sha256": "3fa497741aee6d11abd5294a1fc57745c75270feeee0929f864b3650685a2edc",
+      "case": "MCI JH-400B Line Amplifier 43E241",
+      "wave": "e4f74705d4b835118b3dfde25e0b9f9f1d87472468229ef470bb63d583809ddc.f32.gz",
+      "wave_sha256": "e4f74705d4b835118b3dfde25e0b9f9f1d87472468229ef470bb63d583809ddc",
+      "reference_stride": 7
+    },
     "Sontec MES-432C-9 Circuit Model/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
