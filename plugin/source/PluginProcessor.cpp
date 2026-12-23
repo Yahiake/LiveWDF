@@ -389,6 +389,15 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         };
         gainReductionMeter_ = meter("gain-reduction", "Gain reduction", 0.f, 0.f, juce::AudioProcessorParameter::compressorLimiterGainReductionMeter);
         envelopeMeter_ = meter("envelope", "Envelope", 12.f, -60.f, juce::AudioProcessorParameter::inputMeter);
+        const auto playingLite = [&](int unit, const juce::String& prefix, const juce::String& name) {
+            addParameter(playingLiteReadouts_[static_cast<size_t>(unit)] = new juce::AudioParameterChoice(juce::ParameterID{prefix + "playing-lite", 1},
+                name + "Playing Lite", {"Full", "Lite", "Mixed"}, 0,
+                juce::AudioParameterChoiceAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
+        };
+        playingLite(chain::ampSlot, {}, {});
+        for (int unit = 0, place = 1; chain::rig && unit < chain::cabUnit; ++unit)
+            if (unit != chain::ampSlot)
+                playingLite(unit, slot(unit).slotPrefix_, "Slot " + juce::String(place++) + " ");
     }
     startTimerHz(10);
 
@@ -736,6 +745,35 @@ void LiveWDFPluginProcessor::storeLitePlaying() {
 bool LiveWDFPluginProcessor::litePlaying() const {
     return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || wholeLite_ || dynamicsWhole_ || dynamicsControl_ >= 0
         || (eqLight_ && eqDerived_) || ((lfoEngine_ || voiceLoaded_) && playsLite());
+}
+
+// Bit 0: Full is heard, bit 1: a Lite, both on an amp with a section on each; 0 without a circuit. During a switch the
+// path beside the main one is heard, as fadeSide mixes it.
+int LiveWDFPluginProcessor::heardPaths() const {
+    if (!hasCircuit() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
+        return 0;
+    const int side = sideState_.load(std::memory_order_relaxed);
+    const bool beside = side == 1 || (side >= 5 && side <= 7);
+    if (beside && copy_)
+        return copy_->heardPaths();
+    return beside || litePlaying() || liteOnly() ? 2 : playingLite() != 0 ? 3 : 1;
+}
+
+void LiveWDFPluginProcessor::showPlayingLite() {
+    int all = 0;
+    const auto show = [&](int unit, int paths) {
+        auto& readout = *playingLiteReadouts_[static_cast<size_t>(unit)];
+        if (const int value = std::max(paths - 1, 0); readout.getIndex() != value)
+            readout.setValueNotifyingHost(readout.convertTo0to1(static_cast<float>(value)));
+    };
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (unit == chain::ampSlot || chain::rig) {
+            const int paths = slot(unit).heardPaths();
+            all |= paths;
+            if (unit != chain::ampSlot)
+                show(unit, paths);
+        }
+    show(chain::ampSlot, all);
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
@@ -1460,6 +1498,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
+    if (!host_ && !quickRig_)
+        showPlayingLite();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
