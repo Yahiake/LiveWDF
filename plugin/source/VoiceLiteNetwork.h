@@ -45,9 +45,12 @@ public:
             } else {
                 branch.g = drum::conductance(part["r"].asDouble());
             }
-            if (branch.pot < 0 && branch.g <= 0.)
+            if (branch.pot < 0 ? branch.g <= 0. : pots_.back().ohms <= 0.)
                 return false;
             branches_.push_back(branch);
+            for (const int end : {branch.a, branch.b})
+                if (end >= 1 && end <= 4)
+                    wired_[static_cast<size_t>(end - 1)] = true;
         }
         out_[0] = node(p["out"]), out_[1] = p["out2"].type == wdf::json::Type::String ? node(p["out2"]) : 0;
         limit_ = p["limit"].asDouble(1e9), unknown_ = static_cast<int>(names.size()) - fixed;
@@ -72,19 +75,19 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        std::array<double, 4 + maxCaps> from{};
-        for (size_t i = 0; i < 4; ++i)
-            from[i] = in[i] - first_[i];
-        std::copy_n(state_.begin(), caps_, from.begin() + 4);
-        const auto row = [&](size_t r) {
-            double sum = 0.;
-            for (size_t i = 0; i < static_cast<size_t>(4 + caps_); ++i)
-                sum += solved_[r][i] * from[i];
-            return sum;
-        };
+        // By column, so the rows' sums run beside each other.
+        std::array<double, 3 + maxCaps> volts{};
+        const auto rows = static_cast<size_t>(3 + caps_);
+        for (size_t c = 0; c < static_cast<size_t>(4 + caps_); ++c) {
+            if (c < 4 && !wired_[c])
+                continue;
+            const double from = c < 4 ? in[c] - first_[c] : state_[c - 4];
+            for (size_t r = 0; r < rows; ++r)
+                volts[r] += solved_[c][r] * from;
+        }
         for (size_t c = 0; c < static_cast<size_t>(caps_); ++c)
-            state_[c] = 2. * row(3 + c) - state_[c];
-        out[0] = std::clamp(row(0), -limit_, limit_), out[1] = row(1), out[2] = row(2);
+            state_[c] = 2. * volts[3 + c] - state_[c];
+        out[0] = std::clamp(volts[0], -limit_, limit_), out[1] = volts[1], out[2] = volts[2];
     }
 
 private:
@@ -109,7 +112,7 @@ private:
                 moved |= std::exchange(branch.g, g) != g;
             } else if (branch.pot >= 0)
                 if (auto& pot = pots_[static_cast<size_t>(branch.pot)]; pot.moved(knob[branch.knob]))
-                    branch.g = 1. / std::max(branch.lower ? pot.lower() : pot.upper(), 1.), moved = true;
+                    branch.g = 1. / (branch.lower ? pot.lower() : pot.upper()), moved = true;
         if (!moved && solvedOnce_)
             return true;
         solvedOnce_ = true;
@@ -157,13 +160,13 @@ private:
                                  : node > 0 && static_cast<size_t>(node - 1) == column ? 1. : 0.;
         };
         for (size_t c = 0; c < static_cast<size_t>(4 + caps_); ++c) {
-            solved_[0][c] = volts(out_[0], c), solved_[1][c] = volts(out_[1], c), solved_[2][c] = 0.;
+            solved_[c][0] = volts(out_[0], c), solved_[c][1] = volts(out_[1], c), solved_[c][2] = 0.;
             for (const auto& b : branches_) {
                 const double across = volts(b.a, c) - volts(b.b, c), stored = b.state >= 0 && c == static_cast<size_t>(4 + b.state) ? 1. : 0.;
                 if (b.state >= 0)
-                    solved_[3 + static_cast<size_t>(b.state)][c] = across;
+                    solved_[c][3 + static_cast<size_t>(b.state)] = across;
                 if (b.a == 1 || b.b == 1)
-                    solved_[2][c] += (b.a == 1 ? b.g : -b.g) * (across - stored);
+                    solved_[c][2] += (b.a == 1 ? b.g : -b.g) * (across - stored);
             }
         }
         return true;
@@ -172,7 +175,8 @@ private:
     std::vector<Branch> branches_;
     std::vector<Amp> amps_;
     std::vector<drum::Pot> pots_;
-    std::array<std::array<double, columns>, 3 + maxCaps> solved_{};
+    std::array<std::array<double, 3 + maxCaps>, columns> solved_{}; // by column: an input or capacitor's share of each output and capacitor
+    std::array<bool, 4> wired_{};
     std::array<double, maxCaps> state_{};
     std::array<double, 4> first_{}; // the inputs' rest, from which everything is measured
     std::array<int, 2> out_{};
