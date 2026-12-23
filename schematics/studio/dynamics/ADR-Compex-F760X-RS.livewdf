@@ -51,7 +51,7 @@
       },
       {
         "source": "panel",
-        "kind": "expander",
+        "kind": {"id": "GATEKEY", "values": ["expander", "gate"]},
         "threshold": "XTH",
         "attack": {"id": "RX7", "values": [0.02, 2, 40]},
         "release": "XREL",
