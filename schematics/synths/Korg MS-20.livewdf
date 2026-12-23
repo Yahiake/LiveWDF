@@ -33923,7 +33923,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 1.0
+        "fullScaleVolts": 5.0
       },
       "properties": {},
       "visual": {
