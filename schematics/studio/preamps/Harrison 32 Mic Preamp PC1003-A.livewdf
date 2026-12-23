@@ -820,7 +820,7 @@
   {
    "id": "N_U20_1",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -894,7 +894,7 @@
   {
    "id": "N_C102_0",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -978,7 +978,7 @@
   {
    "id": "N_R107_0",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},
@@ -1040,7 +1040,7 @@
   {
    "id": "N_R109_1",
    "properties": {
-    "name": "N2"
+    "name": "NEG2"
    },
    "type": "net_label",
    "values": {},

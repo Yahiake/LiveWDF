@@ -14378,7 +14378,7 @@
         "peak": 0.1620317709971597,
         "max_step": 0.03963382550396766
       },
-      "circuit_sha256": "3da7a9264299f6df85b4aceb1b15bbfb0d2f065e671eb2c2f3fc64d299ed512a",
+      "circuit_sha256": "82a493f3171f6cddeb515bb7279fbf51c14da097ecb15df2e90af1b5e0c6d00a",
       "case": "Harrison 32 Mic Preamp PC1003-A",
       "wave": "35800f2290436826922899ed82878c5ef6840c050eee97e1aa26366b60ffdafb.f32.gz",
       "wave_sha256": "35800f2290436826922899ed82878c5ef6840c050eee97e1aa26366b60ffdafb",
@@ -14412,7 +14412,7 @@
         "peak": 0.16203177101521637,
         "max_step": 0.03963382553366346
       },
-      "circuit_sha256": "3da7a9264299f6df85b4aceb1b15bbfb0d2f065e671eb2c2f3fc64d299ed512a",
+      "circuit_sha256": "82a493f3171f6cddeb515bb7279fbf51c14da097ecb15df2e90af1b5e0c6d00a",
       "case": "Harrison 32 Mic Preamp PC1003-A",
       "wave": "066c8a96ec071da78d9be96b90106b5f4899bdf0ea567b026185d7370559423a.f32.gz",
       "wave_sha256": "066c8a96ec071da78d9be96b90106b5f4899bdf0ea567b026185d7370559423a",
