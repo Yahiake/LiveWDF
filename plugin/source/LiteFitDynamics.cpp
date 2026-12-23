@@ -216,7 +216,19 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         return member(p) && !linear.contains(p.type);
     };
     const auto netOf = [&](const std::string& id, const std::string& pin) { return std::ranges::find(parts, id, &wdf::SchematicComponent::id)->pins.at(pin); };
-    const auto controlNet = netOf(control->part, control->pin);
+    auto controlNet = netOf(control->part, control->pin);
+    // a FET's linearising resistor puts the audio on its gate too, so the cut is at the sidechain's end of the resistor that feeds the gate
+    const auto farEnd = [&](const auto& p) {
+        const auto end = std::ranges::find_if(p.pins, [&](const auto& pin) { return pin.second != controlNet; });
+        return p.pins.size() == 2 && (p.type == "res" || p.type == "cap") && end != p.pins.end() && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == controlNet; }) ? end->second : std::string();
+    };
+    if (std::ranges::any_of(parts, [&](const auto& p) { return !member(p) && !farEnd(p).empty() && farEnd(p) != doc.groundNode; }))
+        for (const auto& p : parts)
+            if (const auto net = member(p) && p.type == "res" ? farEnd(p) : std::string(); !net.empty() && std::ranges::any_of(parts, [&](const auto& driver) {
+                    return member(driver) && (driver.type == "vcvs" || driver.type == "opamp") && driver.pins.contains("out") && driver.pins.at("out") == net; })) {
+                controlNet = net;
+                break;
+            }
     std::vector<std::string> gone;
     for (const auto& p : parts)
         if (sidechain(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == controlNet; }))
@@ -1004,10 +1016,16 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             cell.attenuation.push_back(at[0]), cell.sense.push_back(at[1]);
         }
         const auto open = static_cast<size_t>(std::ranges::min_element(cell.attenuation) - cell.attenuation.begin());
-        for (size_t i = open + 1; i < points; ++i)  // past 40 dB Preview's tolerance is as loud as the tone: the share stays
-            cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i - 1] : cell.sense[i];
+        // past 40 dB Preview's tolerance is as loud as the tone: a share that undid the attenuation up to there (a sense in front of the element) goes on doing so
+        const auto beyond = [&](size_t i, size_t from) {
+            const double undone = std::log(cell.sense[from]) / std::max(std::log(cell.attenuation[from]), .1);
+            if (cell.attenuation[i] > 100)
+                cell.sense[i] = cell.sense[from] * (undone > .9 ? cell.attenuation[i] / cell.attenuation[from] : 1.);
+        };
+        for (size_t i = open + 1; i < points; ++i)
+            beyond(i, i - 1);
         for (size_t i = open; i-- > 0;)
-            cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i + 1] : cell.sense[i];
+            beyond(i, i + 1);
         cell.integrate();
         cells.push_back(std::move(cell));
         rows[r].cell = cells.size() - 1;
