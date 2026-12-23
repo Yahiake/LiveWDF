@@ -130,6 +130,7 @@ endif()
 # resources would flatten them and need a second manifest.
 file(GLOB_RECURSE LIVEWDF_FACTORY_SCHEMATICS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/device-looks.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles/*.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles-next/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/rigs/*.rig"

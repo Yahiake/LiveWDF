@@ -215,7 +215,8 @@ class DeviceRoleChecks(unittest.TestCase):
                        *(f'{side}-pass-{slope}' for side in ('high', 'low') for slope in (6, 12, 18, 24))},
              'kind': {'compressor', 'limiter', 'expander', 'gate', 'de-esser'},
              'source': {'circuit', 'panel'}}
-    MARK = re.compile(r'[+-]?[\d.]+ ?(k?Hz|dB|dBu|us|ms|s)|[\d.]+:1')
+    MARK = re.compile(r'[+-]?([\d.]+)(?: ?(k?Hz|dB|dBu|us|ms|s)|:1)')
+    UNIT = {'kHz': 1000, 's': 1000, 'us': .001}  # to Hz and ms
 
     def test_roles_name_real_controls_and_fit_their_steps(self):
         for path in sorted((ROOT / 'schematics').rglob('*.livewdf')):
@@ -244,11 +245,15 @@ class DeviceRoleChecks(unittest.TestCase):
                         self.assertEqual(len(entry['values']), throws)
                         if role in self.WORDS:
                             self.assertLessEqual(set(entry['values']), self.WORDS[role])
+                        elif role != 'scale':
+                            for mark, number in zip(map(self.MARK.fullmatch, steps), entry['values']):
+                                if mark:
+                                    self.assertAlmostEqual(abs(number), float(mark[1]) * self.UNIT.get(mark[2], 1))
                     elif 'points' in entry:
                         positions = [position for position, _ in entry['points']]
                         self.assertEqual(positions, sorted(set(positions)))
-                    elif part['type'] == 'switch_res' or steps:
-                        self.assertTrue(steps and all(map(self.MARK.fullmatch, steps)), 'marks without a number need values')
+                    else:
+                        self.assertFalse(part['type'] == 'switch_res' or steps, 'a stepped control needs values')
                     check('scale', entry.get('scale', []))
 
             with self.subTest(path.stem):

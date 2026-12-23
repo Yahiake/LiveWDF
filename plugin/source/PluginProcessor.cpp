@@ -174,6 +174,13 @@ struct SwitchThrow final : juce::AudioParameterInt {
     mutable juce::SpinLock lock;
 };
 
+// Knows whether the user, the host or a restored session has set it, so a device load only sets it while none has.
+struct StereoCircuits final : juce::AudioParameterBool {
+    StereoCircuits() : AudioParameterBool({"stereo", 1}, "Stereo circuits", false) {}
+    void valueChanged(bool) override { chosen = true; }
+    std::atomic<bool> chosen{false};
+};
+
 }  // namespace
 
 namespace liteFallback {
@@ -248,8 +255,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                                                   "2x (Halfband IIR)", "4x (Halfband IIR)"}, 0);
     addBool("grid_current", 1, "Grid Current", true);
     // Mono is the default because one engine is half the work of two and most
-    // guitar/amp chains are mono until the very end.
-    addBool("stereo", 1, "Stereo circuits", false);
+    // guitar/amp chains are mono until the very end; defaultStereo() turns it on for studio devices.
+    params.push_back(std::make_unique<StereoCircuits>());
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
@@ -921,7 +928,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
         const auto onAuto = [&](bool preamp) {
-            return preview && circuit.hasCircuit() && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) == 1 && (!preamp || circuit.liteFitted() & 2);
+            return preview && circuit.hasCircuit() && !circuit.liteOnlySheet_ && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) == 1 && (!preamp || circuit.liteFitted() & 2);
         };
         // An amp with both sections on Auto switches them together, between its Lites and Full, which its switch runs side by side.
         const bool together = onAuto(false) && onAuto(true);
@@ -2236,8 +2243,27 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
+// Until it is chosen, a stereo bus plays stereo circuits when every loaded device is line level.
+void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
+    auto& rig = host_ ? *host_ : *this;
+    auto& stereo = *dynamic_cast<StereoCircuits*>(rig.apvts_.getParameter("stereo"));
+    if (phoneSettings || stereo.chosen)
+        return;
+    bool line = rig.getMainBusNumOutputChannels() > 1 && isLineLevel(doc);
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (i == chain::ampSlot || rig.slots_[static_cast<size_t>(i)])
+            if (auto& unit = rig.slot(i); &unit != this && unit.hasCircuit())
+                line = line && unit.lineLevel_.load(std::memory_order_relaxed);
+    if (stereo.get() != line) {
+        stereo.setValueNotifyingHost(line ? 1.f : 0.f);
+        stereo.chosen = false;
+    }
+    rig.syncSlotSettings();
+}
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
+    defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
     if (cabinetFollowsSuggestion_)
@@ -2279,6 +2305,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             leftEngine_.reset();
             rightEngine_.reset();
             liteWhole_ = false;
+            liteOnlySheet_.store(false, std::memory_order_relaxed);
             lfoEngine_.reset();
             lfoRight_.reset();
             if (dsp != Dsp::nam || dsp_.load(std::memory_order_relaxed) != Dsp::nam) {
@@ -2431,7 +2458,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
         // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
         // A set's own Lite is the voice section with its net's name; a section named otherwise serves every set.
-        const bool voiceFitted = fitted && lightSection->type == "voice" && factor == 1;
+        // A set without a playing Full loads its Lite whatever is chosen, so an offline load still restores the device.
+        const bool noFull = !doc.instrument->fullReady, voiceFitted = fitted && lightSection->type == "voice" && (factor == 1 || noFull);
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;
             std::array<std::string, numPorts> voiceFixtures;
@@ -2446,8 +2474,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             livewdf::voicelite::Voice voice;
             if (!voice.load(voiceJson, effectiveFs))
                 voiceJson.clear();
-            const bool voiceLite = !voiceJson.empty() && attemptedPowerAmpProfile_;
+            const bool voiceLite = !voiceJson.empty() && (attemptedPowerAmpProfile_ || noFull);
             if (!voiceLite) {
+                if (noFull) {
+                    lastError_ = kFullRefused;
+                    return false;
+                }
                 buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voiceEngine, unused, voiceIn, voiceOut, voiceBias,
                                    voiceSources, voiceAc, voiceControl, voicePairs);
                 if (!voiceEngine || voiceOut < 0)
@@ -2792,6 +2824,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
         liteWhole_ = liteWhole;
+        liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
+        if (fullRefused())
+            lastError_ = kFullRefused;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
@@ -4061,6 +4096,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 state.appendChild(juce::ValueTree{"PARAM", {{"id", id}, {"value", value}}}, nullptr);
         };
         restoreMissing("preview_pad", 0.0f);
+        restoreMissing("stereo", 0.0f);
         state.removeChild(state.getChildWithProperty("id", "full_ready"), nullptr);
         // States from before the per-kind switches carry one power_amp_profile switch for every kind.
         const auto profile = state.getChildWithProperty("id", "power_amp_profile");
@@ -4113,6 +4149,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
+        dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen = true;
         // A host move not yet played belongs to the state being replaced, and the restored documents carry the throws.
         for (auto* parameter : getParameters())
             if (auto* own = dynamic_cast<SwitchThrow*>(parameter))
@@ -4282,7 +4319,11 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.setAttribute("trim_fixed", true);
     juce::MemoryBlock block;
     copyXmlToBinary(state, block);
+    // The switch is the player's, not the preset's.
+    auto& stereoChosen = dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen;
+    const bool chosen = stereoChosen;
     setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+    stereoChosen = chosen;
 
     for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
         const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(i)].id);
@@ -4420,8 +4461,8 @@ bool LiveWDFPluginProcessor::canPlay() const {
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
-        return unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
-            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly();
+        return (unit.isNonRealtime() && unit.fullRefused()) || (unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
+            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly());
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slotPlaying(i) && waits(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))

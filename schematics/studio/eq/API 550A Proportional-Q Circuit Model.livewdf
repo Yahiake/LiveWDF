@@ -5577,6 +5577,43 @@
       "EQ Bypass"
     ]
   },
+  "roles": {
+    "eq": {
+      "source": "circuit",
+      "in": {"id": "SW_EQ_BYPASS", "values": [1, 0]},
+      "bands": [
+        {
+          "shape": {"id": "SW_FILTER", "values": ["off", "high-pass-6"]},
+          "freq": 37
+        },
+        {
+          "shape": {"id": "Low_SW_MODE", "values": ["bell", "low-shelf"]},
+          "freq": {"id": "Low_SW_F1", "source": "panel", "values": [50, 100, 200, 300, 400]},
+          "gain": {"id": "Low_SW_GAIN", "source": "panel", "values": [0, 2, 4, 6, 9, 12],
+                   "scale": [{"id": "Low_SW_CUT", "values": [1, -1]}]},
+          "q": 0.52
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "Mid_SW_F1", "source": "panel", "values": [400, 800, 1500, 3000, 5000]},
+          "gain": {"id": "Mid_SW_GAIN", "source": "panel", "values": [0, 2, 4, 6, 9, 12],
+                   "scale": [{"id": "Mid_SW_CUT", "values": [1, -1]}]},
+          "q": 0.52
+        },
+        {
+          "shape": {"id": "High_SW_MODE", "values": ["bell", "high-shelf"]},
+          "freq": {"id": "High_SW_F1", "source": "panel", "values": [5000, 7000, 10000, 12500, 15000]},
+          "gain": {"id": "High_SW_GAIN", "source": "panel", "values": [0, 2, 4, 6, 9, 12],
+                   "scale": [{"id": "High_SW_CUT", "values": [1, -1]}]},
+          "q": 0.52
+        },
+        {
+          "shape": {"id": "SW_FILTER", "values": ["off", "low-pass-6"]},
+          "freq": 24100
+        }
+      ]
+    }
+  },
   "name": "API 550A Proportional-Q Circuit Model",
   "outputNode": "out",
   "oversampling": 4,
