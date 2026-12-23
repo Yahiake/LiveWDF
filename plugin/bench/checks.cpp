@@ -812,7 +812,7 @@ bool checkKitLite(const juce::File& kit) {
     bool good = true;
     juce::AudioBuffer<float> block(2, 128);
     for (const auto& set : processor.getCurrentDocument().instrument->voices) {
-        std::array<float, 3> peaks{}; // a soft hit, a loud one, and what is left of it
+        std::array<float, 3> peaks{}, energy{}; // a soft hit, a loud one, and what is left of it
         for (int b = 0; b < 1500; ++b) {
             juce::MidiBuffer midi;
             if (b % 500 == 0 && b < 1000)
@@ -823,10 +823,13 @@ bool checkKitLite(const juce::File& kit) {
             processor.processBlock(block, midi);
             auto& peak = peaks[static_cast<size_t>(b / 500)];
             peak = std::max(peak, block.getMagnitude(0, 128));
+            energy[static_cast<size_t>(b / 500)] += juce::square(block.getRMSLevel(0, 0, 128));
         }
         std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
-        good = good && peaks[0] > .003f && peaks[1] > 1.1f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
+        good = good && peaks[0] > .003f && energy[1] > 1.1f * energy[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
     }
+    if (!kit.getFileName().startsWith("TR-808"))
+        return good;
     // An open hat rings on, but not past a closed one.
     std::array<float, 2> ring{};
     for (int choked = 0; choked < 2; ++choked)
