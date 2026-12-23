@@ -79,7 +79,7 @@ void VoicePool::Voice::run() noexcept {
     }
 }
 
-VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs)
+VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite)
     : sets_(std::move(sets)), controls_(sets_.size()), lite_(std::ranges::none_of(sets_, [](const Set& set) { return set.engine != nullptr; })),
       easeDecay_(static_cast<float>(std::exp(-4. / (.005 * fs)))) {
     for (size_t k = 0; k < sets_.size(); ++k) {
@@ -105,6 +105,12 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
             }
             voice.block.resize(voice.feeds.size() * wdf::MidiCv::kMaxBlock);
         }
+    }
+    if (auto shared = std::make_unique<voicelite::Voice>(); lite_ && shared->load(sharedLite, fs)) {
+        shared_ = std::move(shared);
+        shared_->reset(sets_[0].rest * sets_[0].spec.count);
+        for (const auto& send : shared_->sends())
+            sent_.push_back(static_cast<size_t>(std::ranges::find(sharedNodes_, static_cast<size_t>(sharedEngine.nodeIndex(send.net))) - sharedNodes_.begin()));
     }
     own_.pool = this;
 }
@@ -390,6 +396,15 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
                 voice.idle = true;
         }
+    }
+    if (shared_) {
+        if (std::exchange(sharedRevision_, revision_) != revision_)
+            for (const auto& [label, position] : controls_[0].liteMoves)
+                shared_->setKnob(label, position);
+        shared_->process(sums.ports(), liteSum_.data(), samples);
+        for (size_t k = 0; k < sent_.size(); ++k)
+            if (sent_[k] < sharedIn_.size())
+                std::copy_n(shared_->sends()[k].volts.begin(), n, sharedIn_[sent_[k]].begin());
     }
     now_ += samples;
 }

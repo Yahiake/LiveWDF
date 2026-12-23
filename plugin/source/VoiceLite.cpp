@@ -2,6 +2,7 @@
 
 #include "VoiceLite909.h"
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteBbd.h"
 #include "VoiceLiteClap.h"
 #include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
@@ -56,6 +57,7 @@ std::map<std::string, Factory>& registry() {
         {"two-pole", [] { return std::make_unique<TwoPole>(); }},
         {"sum-amp", [] { return std::make_unique<SumAmp>(); }},
         {"clap-vca", [] { return std::make_unique<ClapVca>(); }},
+        {"bbd", [] { return std::make_unique<Bbd>(); }},
         {"network", [] { return std::make_unique<Network>(); }},
         {"high-pass", [] { return std::make_unique<HighPass>(); }},
         {"square-bank", [] { return std::make_unique<SquareBank>(); }},
@@ -171,6 +173,12 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
     if (out == signal.end())
         return false;
     next.output_ = out->second;
+    for (const auto& [net, from] : root["sends"].objVal) {
+        const auto found = signal.find(from.asString());
+        if (found == signal.end())
+            return false;
+        next.sends_.push_back({net, found->second, std::vector<float>(wdf::MidiCv::kMaxBlock)});
+    }
     next.signals_.assign(static_cast<size_t>(signals), 0.);
     size_t widest = 1;
     for (auto& slot : next.slots_)
@@ -201,10 +209,11 @@ void Voice::turn() noexcept {
     }
 }
 
-void Voice::reset() noexcept {
+void Voice::reset(double shared) noexcept {
     turn();
     // signals_ holds DC levels during the reset, in module order (the instrument's modules feed forward)
     std::fill(signals_.begin(), signals_.end(), 0.);
+    signals_[static_cast<size_t>(midiSignal_[9])] = signals_[static_cast<size_t>(midiDelayed_[9])] = shared;
     for (auto& line : delayLine_)
         line.fill(0.);
     at_ = 0;
@@ -221,13 +230,13 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     for (const auto& port : ports) {
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
-        else if (port.kind == Kind::lfo || port.kind == Kind::shared)
-            midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
+        else if (port.kind == Kind::lfo || port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white)
+            midi[port.kind == Kind::lfo ? 8 : port.kind == Kind::white ? 11 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
         const bool accent = port.kind == Kind::accent || (trigger && port.minVelocity > 0);
-        midi[port.kind == Kind::slide ? 11 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        midi[port.kind == Kind::slide ? 12 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);
@@ -253,6 +262,8 @@ void Voice::process(const float* const* midi, double* out, int samples) noexcept
             slot.module->step(inScratch_.data(), slot.turned.data(), &signals_[static_cast<size_t>(slot.out)]);
         }
         out[n] = signals_[static_cast<size_t>(output_)];
+        for (auto& send : sends_)
+            send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
 }
 

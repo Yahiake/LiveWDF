@@ -2671,7 +2671,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     std::unique_ptr<VoicePool> newVoices;
     if (!sets.empty()) {
-        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs);
+        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs,
+                                                 setLites && factor == 1 ? voiceLites_["shared"] : std::string{});
         newVoices->startHelpers(newVoices->lite() ? 0 : helperThreads());
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
@@ -2707,7 +2708,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         newDynamics->prepare(newDynamics->whole() ? sampleRate_ : effectiveFs);
     }
     livewdf::voicelite::Voice newVoice;
-    const bool voice = fitted && lightSection->type == "voice" && !setLites && factor == 1 && newVoice.load(lightJson, sampleRate_);
+    const bool voice = fitted && lightSection->type == "voice" && factor == 1
+        && (setLites ? newVoices && newVoices->whole() : newVoice.load(lightJson, sampleRate_));
     std::vector<double> voiceVolts(voice ? wdf::MidiCv::kMaxBlock : 0);
     ModulationLite newModulation;
     BbdLite newBbd;

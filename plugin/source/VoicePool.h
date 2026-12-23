@@ -35,10 +35,13 @@ public:
 
     /// `sets` from LiveWDFDocument::makeVoiceDocuments, each with its built engine; `shared` is the shared document's
     /// circuit, whose `voices` sources take the sums and whose nodes feed the voices' `shared` sources.
-    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs);
+    /// `sharedLite`, where the sheet has one, is the shared part's own Lite.
+    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite = {});
     ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
+    /// The shared part plays its Lite too, so `liteSum` is the instrument's output.
+    bool whole() const noexcept { return shared_ != nullptr; }
     /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
     bool covered() const noexcept { return !lite_ && !voices_.empty() && std::ranges::all_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
 
@@ -96,7 +99,7 @@ public:
             voice->cv.setKnob(label, position);
     }
 
-    /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
+    /// The voices' Lites summed over the last block, through the shared part's where that plays: the device's Lite in lite mode, and what covers a late Full block.
     const double* liteSum() const noexcept { return liteSum_.data(); }
     long long aborted() const noexcept { return aborted_; }
     int sounding() const noexcept { return sounding_; }
@@ -154,6 +157,9 @@ private:
     void takeControls(Voice& voice) noexcept;
 
     std::vector<Set> sets_;
+    std::unique_ptr<voicelite::Voice> shared_;
+    std::vector<size_t> sent_; // the column of sharedIn_ each of its sends fills
+    long long sharedRevision_ = -1;
     std::vector<std::unique_ptr<Voice>> voices_;
     std::vector<int> first_, next_;
     std::vector<size_t> sumSources_;
