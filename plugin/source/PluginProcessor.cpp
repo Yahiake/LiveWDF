@@ -4224,8 +4224,26 @@ juce::String LiveWDFPluginProcessor::mergedCircuitName(const juce::String& name)
     return merged != std::end(mergedCircuits) ? circuitName(merged->merged) : name;
 }
 
+// JUCE reads an attribute in time quadratic in its escaped characters, and every quote of the sheet is one. Element
+// text reads in linear time, so the sheet is parsed as that.
+std::unique_ptr<juce::XmlElement> LiveWDFPluginProcessor::readState(const void* data, int sizeInBytes) {
+    std::string state(static_cast<const char*>(data), static_cast<size_t>(std::max(sizeInBytes, 0)));
+    const std::string name = " livewdf_json=\"";
+    const auto at = state.find(name), text = at + name.size();
+    const auto end = at == std::string::npos ? at : state.find('"', text);
+    const auto sheet = end == std::string::npos ? nullptr
+        : juce::parseXML("<sheet>" + juce::String::fromUTF8(state.data() + text, static_cast<int>(end - text)) + "</sheet>");
+    if (!sheet)
+        return getXmlFromBinary(data, sizeInBytes);
+    state.erase(at, end + 1 - at);
+    auto xml = getXmlFromBinary(state.data(), static_cast<int>(state.size()));
+    if (xml)
+        xml->setAttribute("livewdf_json", sheet->getAllSubText());
+    return xml;
+}
+
 void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
-    std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
+    const auto xmlState = readState(data, sizeInBytes);
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
         // Reloading an earlier session into an existing instance must restore the settings it predates.
