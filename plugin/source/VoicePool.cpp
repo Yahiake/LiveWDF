@@ -23,6 +23,11 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
                                   true, 0., false, true, nullptr, nullptr);
         }
+    } else { // a Lite reads none of these, and each costs a calculation per sample, played or not
+        std::erase_if(cv.ports(), [](const wdf::MidiCv::Port& port) {
+            using Kind = wdf::MidiCv::Kind;
+            return port.kind == Kind::noise || port.kind == Kind::dco || port.kind == Kind::sub || port.kind == Kind::white;
+        });
     }
     sources.resize(src.size());
     for (size_t i = 0; i < src.size(); ++i)
