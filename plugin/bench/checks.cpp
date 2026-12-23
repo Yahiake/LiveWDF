@@ -2726,6 +2726,22 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
     onlyRed.powerAmpProfile.clear();
     const auto red = onRed(doc, true), orange = onRed(doc, false), none = onRed(noRedPower, true);
     const auto onlyOnRed = onRed(onlyRed, true), onlyOnOrange = onRed(onlyRed, false);
+    // On the choice Lite the host reads what is heard: Lite on Red, Full on Orange, which has none.
+    LiveWDFPluginProcessor chosen(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(chosen, id, 2.f);
+    chosen.prepareToPlay(kSampleRate, 128);
+    bool shown = chosen.loadCircuitDocument(onlyRed);
+    const auto groups = chosen.getSwitchGroups();
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (const int throwAt : {1, 0}) {
+        chosen.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin()), throwAt);
+        const auto reads = [&] { return chosen.playingLiteReadouts_[chain::ampSlot]->getIndex() == throwAt; };
+        for (int i = 0; i < 5000 && !reads(); ++i, std::this_thread::sleep_for(std::chrono::milliseconds(2)))
+            LikeApp::tick(chosen), block.clear(), chosen.processBlock(block, midi);
+        shown = shown && reads();
+    }
     LiveWDFPluginProcessor rig(false);
     rig.prepareToPlay(kSampleRate, 128);
     const bool korn = rig.rigPresetLoad(ampFile.getParentDirectory().getSiblingFile("rigs/Korn.rig"))();
@@ -2733,7 +2749,7 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
     const auto preset = std::to_string(korn) + (rig.profileLoaded_ ? " armed " : " none ") + rig.litePick_;
     std::printf("Red: %s\nOrange: %s\nRed without its power Lite: %s\nKorn preset: %s\nOnly Red Lites, Red: %s\nOnly Red Lites, Orange: %s\n",
                 red.c_str(), orange.c_str(), none.c_str(), preset.c_str(), onlyOnRed.c_str(), onlyOnOrange.c_str());
-    return red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0"
+    return shown && red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0"
         && preset == "1 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0"
         && onlyOnRed + "mesa-boogie-triple-rectifier-whole.json0" == red && onlyOnOrange == "0 none "
         && orange == "7 armed mesa-boogie-triple-rectifier.json1mesa-boogie-triple-rectifier-preamp.json1mesa-boogie-triple-rectifier-whole.json1"
