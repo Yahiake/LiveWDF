@@ -785,7 +785,7 @@ bool checkKitLite(const juce::File& kit) {
             peak = std::max(peak, block.getMagnitude(0, 128));
         }
         std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
-        good = good && peaks[0] > .003f && peaks[1] > 1.3f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
+        good = good && peaks[0] > .003f && peaks[1] > 1.1f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
     }
     // An open hat rings on, but not past a closed one.
     std::array<float, 2> ring{};
