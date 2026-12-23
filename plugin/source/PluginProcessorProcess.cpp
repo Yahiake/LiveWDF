@@ -833,7 +833,7 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     r.lanesShared = wantStereo && numChannels > 1 && rightFollowsLeft_ && !r.linked && !r.modulationPlays
         && (host_ || !powerAmpProfileActive_ || (ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true)))
         && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1));
-    r.processStereo = wantStereo && rightEngine_ != nullptr && !r.lightOnly && (!r.modulationPlays || (lfoRight_ && !r.modulationLite))
+    r.processStereo = wantStereo && (rightEngine_ != nullptr || eqLight_) && !r.lightOnly && (!r.modulationPlays || (lfoRight_ && !r.modulationLite))
         && !r.linked && !r.lanesShared;
     return r;
 }
@@ -1435,7 +1435,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     }
     // One lane over host samples [from, to): mono advances the controls before each host sample, stereo replays them.
     float runChannel(bool right, int from, int to) {
-        auto& engine = right ? *p.rightEngine_ : *p.leftEngine_;
+        auto* const engine = right ? p.rightEngine_.get() : p.leftEngine_.get(); // none beside an EQ Lite chosen by hand
         auto& sources = right ? p.svRight_ : p.svLeft_;
         long long& acSample = right ? rightAcSample : p.acSampleCounter_;
         float* data = right ? rightData : leftData;
@@ -1450,8 +1450,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 return;
             }
             const auto& step = p.controlLog_[static_cast<size_t>(at - chunkFrom)];
-            p.replayStep(engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
-                         right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
+            if (engine)
+                p.replayStep(*engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
+                             right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
             scale = step.scale;
             gainMakeup = step.makeup;
         };
@@ -1473,7 +1474,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
-            const auto result = right ? solveRight(engine, sources, x, scale) : solveLeft(engine, sources, x, scale);
+            const auto result = right ? solveRight(*engine, sources, x, scale) : solveLeft(*engine, sources, x, scale);
             if (right)
                 return result;
             lastLeft = result;
@@ -1486,7 +1487,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.send_[at] = static_cast<float>((volts - p.sendDc_) / scale);
             }
             if (fallbackTap)
-                watchTap(engine, result);
+                watchTap(*engine, result);
             return result;
         };
         // A linked unit's right output comes from the left lane's solve, and holds where that solve does.
@@ -1535,7 +1536,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (!right)
                 lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
         }
-        for (size_t s = static_cast<size_t>(from * oversampling); s < static_cast<size_t>(to * oversampling); ++s) {
+        for (size_t s = static_cast<size_t>(from * oversampling); engine && s < static_cast<size_t>(to * oversampling); ++s) {
             const int at = static_cast<int>(s) / oversampling;
             if (s % static_cast<size_t>(oversampling) == 0)
                 controls(at);
@@ -1872,7 +1873,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         leftEngine_->setDeadline(cutoff);
     if (lfoEngine_)
         lfoEngine_->setDeadline(cutoff);
-    if (rightTap || route.processStereo)
+    if (rightEngine_ && (rightTap || route.processStereo))
         rightEngine_->setDeadline(cutoff);
     if (lfoRight_)
         lfoRight_->setDeadline(cutoff);

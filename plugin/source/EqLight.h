@@ -26,12 +26,17 @@ class EqLight {
 public:
     static constexpr int chunk = SuperSimplePowerAmp::chunk;
     using Moves = std::vector<std::pair<int, double>>;
+    /// Raise it when a circuit derives differently, so no session plays a Lite saved before that.
+    static constexpr int version = 1;
     struct Model {
         SuperSimplePowerAmp layers;
         double inputDc = 0., outputDc = 0.;
         int fadeSamples = 1;
         /// Above 1 an op-amp off the series path (a gyrator) rails before the series ones, which Light cannot follow.
         double gyratorRatio = 0.;
+        /// All of the above, so a saved model is built again bit for bit; none when they make no model.
+        std::vector<double> numbers;
+        static std::unique_ptr<Model> from(std::vector<double> numbers);
     };
 
     /// The op-amps every path from the input to the output crosses, in signal order.
