@@ -15097,6 +15097,74 @@
       "wave": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f.f32.gz",
       "wave_sha256": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f",
       "reference_stride": 7
+    },
+    "Helios Type 69 Mic Preamp MCC1/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 18378,
+      "line_trials": 4078,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 4079,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10140421061727148,
+        "mean": -0.0006059595464748147,
+        "peak": 0.305873299995147,
+        "max_step": 0.0750301512823981,
+        "band_375": 0.09356730067441213,
+        "band_1500": 0.056160392668021246,
+        "band_6000": 0.03729279106758722
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10140421061727148,
+        "mean": -0.0006059595464748147,
+        "peak": 0.305873299995147,
+        "max_step": 0.0750301512823981
+      },
+      "circuit_sha256": "28119517cb0d5a277668048938428ed054b1ea950e3a501f4c1828535de1be0f",
+      "case": "Helios Type 69 Mic Preamp MCC1",
+      "wave": "6ad3c42c336ec0b34b7b94cc0c0aef5e523ded04553b63c80c7cfdf8fadc7e33.f32.gz",
+      "wave_sha256": "6ad3c42c336ec0b34b7b94cc0c0aef5e523ded04553b63c80c7cfdf8fadc7e33",
+      "reference_stride": 7
+    },
+    "Helios Type 69 Mic Preamp MCC1/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 17568,
+      "line_trials": 3808,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 3809,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10150291042432368,
+        "mean": -0.0006059343921023487,
+        "peak": 0.3063170087595406,
+        "max_step": 0.07502147504322032,
+        "band_375": 0.093656315674601,
+        "band_1500": 0.056214357678072924,
+        "band_6000": 0.03733532963197787
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10150291042432368,
+        "mean": -0.0006059343921023487,
+        "peak": 0.3063170087595406,
+        "max_step": 0.07502147504322032
+      },
+      "circuit_sha256": "28119517cb0d5a277668048938428ed054b1ea950e3a501f4c1828535de1be0f",
+      "case": "Helios Type 69 Mic Preamp MCC1",
+      "wave": "47a0946957cee5816da7d9489ed8ec4706ee410c5c3a57221261399ee8a0bdd9.f32.gz",
+      "wave_sha256": "47a0946957cee5816da7d9489ed8ec4706ee410c5c3a57221261399ee8a0bdd9",
+      "reference_stride": 7
     }
   },
   "provenance": {
