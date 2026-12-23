@@ -518,6 +518,7 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
+    friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
@@ -1321,11 +1322,20 @@ private:
     std::optional<DynamicsLight> compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
-    static std::shared_ptr<const EqDerivation> deriveEq(std::uint64_t sheet, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right,
-        double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources,
-        size_t input, int output, const std::vector<std::string>& series, bool eq, bool warp);
-    std::uint64_t eqSheet() const { return wdf::unit_draw::fnv1a(*cacheDocument_ + playingUnits_[0].toJson() + playingUnits_[1].toJson()); }
-    std::future<std::shared_ptr<const EqDerivation>> eqJob_;
+    // The sheet and units it was derived from, the rate and the knobs: every instance and session with the same key plays the same Lite.
+    using EqKey = std::tuple<std::uint64_t, double, std::vector<double>>;
+    using KeptEq = std::pair<EqKey, std::shared_ptr<const EqDerivation>>;
+    EqKey eqKey(const wdf::LiveWDFDocument& doc, double rate, std::vector<double> knobs) const;
+    static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
+    static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
+                           const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
+                           const std::vector<std::string>& series, bool eq, bool warp);
+    std::vector<double> eqKnobs() const;
+    void takeEq(KeptEq taken);
+    juce::String savedEq() const;
+    static void restoreEq(const juce::String& saved);
+    KeptEq eqTaken_;
+    std::future<KeptEq> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;

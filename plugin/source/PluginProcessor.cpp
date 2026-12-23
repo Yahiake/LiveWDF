@@ -509,7 +509,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 
     // Hosts prepare several times while they probe bus layouts. Engines no block has played are still as built; the
     // latency of an oversampled one needs a build after the oversamplers' first preparation.
-    const bool asBuilt = builtRate_ == sampleRate && !playedSinceBuild_ && !copy_ && dsp_.load(std::memory_order_relaxed) == Dsp::none
+    const bool asBuilt = builtRate_ == sampleRate && !playedSinceBuild_ && !copy_ && (!eqLight_ || eqDerived_) && dsp_.load(std::memory_order_relaxed) == Dsp::none
         && (oversamplersPrepared_ || currentOversamplingFactor_ == 1);
     oversampler2x_->initProcessing(static_cast<size_t>(samplesPerBlock));
     oversampler4x_->initProcessing(static_cast<size_t>(samplesPerBlock));
@@ -1650,7 +1650,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             sideLeft_.store(warming() ? kSideHeld : static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
     }
     // From Auto the same Lites play on, so only the engines go.
-    if (leftEngine_ && liteWhole_ && liteByChoice()) {
+    if (leftEngine_ && liteWhole_ && liteByChoice() && (!eqLight_ || eqDerived_)) {
         std::unique_ptr<wdf::Engine> left, right;
         const auto lock = lockEngines();
         left.swap(leftEngine_), right.swap(rightEngine_);
@@ -2355,6 +2355,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
+static double drawnKnob(const wdf::LiveWDFDocument& doc, const wdf::LiveControlGroup& group);
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
@@ -2534,7 +2536,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
     const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
-    const bool liteAlone = liteWhole && liteByChoice();
+    // An EQ's Lite needs its circuit only to be derived, so it holds no engine either.
+    const bool eqWhole = eqLight && factor == 1 && !attemptedStereoLink_;
+    bool liteAlone = (liteWhole || eqWhole) && liteByChoice();
     // A set with its own Lite feeds the shared parts, which then play Full; one Lite for every set is the whole device's.
     const bool setLites = doc.instrument && lightSection != nullptr && std::ranges::find(doc.instrument->voices, lightSection->id,
         &wdf::LiveWDFDocument::Instrument::Voices::out) != doc.instrument->voices.end();
@@ -2588,6 +2592,54 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
+    const bool warpCorrected = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
+    KeptEq eqReady;
+    bool eqPlays = false;
+    // An EQ's Lite is there before its first block. Before the host prepares, nothing plays and the rate is not known yet.
+    if (eqLight && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0 && !isNonRealtime()) {
+        std::vector<double> knobs;
+        for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+            knobs.push_back(initializePotParameters ? static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])) : knobValues_[static_cast<size_t>(i)]->load());
+        for (size_t i = 0; i < numPorts; ++i)
+            knobs.push_back(portRanges[i] ? static_cast<float>(portPositions[i]) : 0.);
+        eqReady.first = eqKey(doc, effectiveFs, knobs);
+        eqReady.second = keptEq(eqReady.first);
+        if (!eqReady.second && oversamplersPrepared_) {
+            const auto folded = wdf::foldDiodeStacks(newSettledControlCircuit); // as an engine numbers its controls
+            const auto add = [](EqLight::Moves& moves, const auto& parts, const std::string& name, double value) {
+                if (const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; }); at != parts.end())
+                    moves.emplace_back(static_cast<int>(at - parts.begin()), value);
+            };
+            EqLight::Moves pots, varRes, resistors;
+            for (size_t i = 0; i + numPorts < knobs.size(); ++i) {
+                const std::atomic<float> knob{static_cast<float>(knobs[i])};
+                PotControl control{&knob};
+                for (const auto& member : groups[i].members) {
+                    if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id); part != doc.components.end() && control.stops.empty())
+                        control.stops = wdf::potStops(*part);
+                    member.type == "varres" ? add(varRes, folded.varRes, member.id, control.targetPosition()) : add(pots, folded.pots, member.id, control.targetPosition());
+                }
+            }
+            for (size_t i = 0; i < numPorts; ++i)
+                if (!fixtureNames[i].empty())
+                    add(varRes, folded.varRes, fixtureNames[i], portRanges[i]->ohmsAt(static_cast<float>(portPositions[i])) / portRanges[i]->maxOhms);
+            for (const auto& group : switchGroups)
+                for (const auto& member : group.members)
+                    if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); part != controlDoc.components.end()) {
+                        const auto contact = [&](int position) { return member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position)); };
+                        for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
+                            add(resistors, folded.res, contact(position), contact(position) == contact(wdf::switchResPosition(*part)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+                    }
+            eqReady = deriveEq(std::move(eqReady.first), newSettledControlCircuit, newSettledRightCircuit, pots, varRes, resistors, baseSources,
+                               static_cast<size_t>(inSrcIdx), outIdx, eqSeries, true, warpCorrected);
+        }
+        eqPlays = !eqReady.second || (eqReady.second->model && (!eqReady.second->right || eqReady.second->right->model));
+    }
+    if (liteAlone && eqWhole && !eqPlays) {
+        liteAlone = false;
+        buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
+                           acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit);
+    }
     if (!liteAlone && (!newLeft || !newRight)) {
         return false;
     }
@@ -2785,11 +2837,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
     // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
     // values again under it rebuilds nothing.
-    std::vector<std::pair<int, double>> pots, rheostats;
     for (auto* engine : {newLeft.get(), newRight.get()}) {
         if (!engine || initializePotParameters)
             continue;
-        pots.clear(), rheostats.clear();
+        std::vector<std::pair<int, double>> pots, rheostats;
         for (size_t group = 0; group < std::min<size_t>(kMaxPotKnobs, groups.size()); ++group) {
             PotControl control{knobValues_[group]};
             for (const auto& member : groups[group].members) {
@@ -2829,18 +2880,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
     eqJob_ = {};
-    const bool eqDerives = eqLight && acSources.empty();
-    const bool warpCorrected = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
-    // Derived before the swap, so the first block plays the EQ's Lite and not the circuit.
-    if (eqDerives && newLeft && !isNonRealtime()) {
-        for (size_t i = 0; i < numPorts; ++i)
-            if (!fixtureNames[i].empty())
-                rheostats.emplace_back(newLeft->varResIndexByName(fixtureNames[i]), portRanges[i]->ohmsAt(portPositions[i]) / portRanges[i]->maxOhms);
-        std::promise<std::shared_ptr<const EqDerivation>> ready;
-        ready.set_value(deriveEq(eqSheet(), settledControlCircuit_, settledRightCircuit_, effectiveFs, pots, rheostats, {}, baseSources,
-                                 static_cast<size_t>(inSrcIdx), outIdx, eqSeries, true, warpCorrected));
-        eqJob_ = ready.get_future();
-    }
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(*preamp);
     auto tuneKeys = tuneUnitLites(doc, groups, {newLight.layers(), lightRight->layers(), preamp.get(), preampRight.get()},
@@ -2938,7 +2977,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqRight_.clear();
         warpLeft_.clear();
         warpRight_.clear();
-        eqLight_ = eqDerives;
+        eqLight_ = eqLight && acSources.empty();
         warpCorrected_ = warpCorrected;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
@@ -2946,7 +2985,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
-        liteWhole_ = liteWhole;
+        liteWhole_ = liteWhole || eqWhole;
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         if (fullRefused())
             lastError_ = kFullRefused;
@@ -3030,7 +3069,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outputAtSpeakerLevel_.store(hasPowerAmp && section != AmpSection::preamp, std::memory_order_relaxed);
         previewPadScale_ = playbackDoc.validPreviewPadDb(playbackDoc.previewPadDb)
             ? juce::Decibels::decibelsToGain(-playbackDoc.previewPadDb) : 1.;
-        previewPadOutputBias_ = outputBias;
+        previewPadOutputBias_ = liteAlone && eqReady.second ? eqReady.second->model->outputDc : outputBias;
         auto* pad = apvts_.getParameter("preview_pad");
         if ((initializePotParameters || previewPadScale_ == 1.) && pad->getValue() > 0.5f)
             pad->setValueNotifyingHost(0.f);
@@ -3265,12 +3304,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 engine->addLiveResistors(contacts);
         rightResistorMoves_.reserve(contacts.size());
         glideLeft_ = 0;
-        if (eqJob_.valid()) {
-            // A knob that differs from what the Lite was derived at, as after a rounding of a new device's, derives again.
-            std::vector<std::pair<int, double>> nowPots, nowVarRes, resistors;
-            if (auto key = controlMoves(nowPots, nowVarRes, resistors); nowPots == pots && nowVarRes == rheostats)
-                eqDerivedKey_ = std::move(key);
-            deriveEqLight(false);
+        if (eqReady.second) {
+            if (std::vector<std::pair<int, double>> pots, varRes, resistors; std::get<2>(eqReady.first) == eqKnobs())
+                eqDerivedKey_ = controlMoves(pots, varRes, resistors);
+            takeEq(std::move(eqReady));
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
@@ -3924,66 +3961,42 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
     return key;
 }
 
-// An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
-void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
-    const auto take = [&](const EqDerivation& result) {
-        const auto& right = result.right ? *result.right : result;
-        if (warpCorrected_ && result.warp && right.warp) {
-            warpLeft_.offer(*result.warp);
-            warpRight_.offer(*right.warp);
-        } else if (warpCorrected_) {
-            lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
-            warpLeft_.drop();
-            warpRight_.drop();
-        }
-        if (!eqLight_)
-            return;
-        eqDerived_ = result.model && right.model;
-        if (!eqDerived_) {
-            lastError_ = "The EQ plays Full: " + (result.model ? right : result).error;
-            eqLeft_.drop();
-            eqRight_.drop();
-            return;
-        }
-        eqLeft_.offer(*result.model);
-        eqRight_.offer(*right.model);
-        eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
-    };
-    if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
-        take(*eqJob_.get());
-    if ((!eqLight_ && !warpCorrected_) || eqJob_.valid())
-        return;
-    std::vector<std::pair<int, double>> pots, varRes, resistors;
-    auto key = controlMoves(pots, varRes, resistors);
-    if (key == eqDerivedKey_)
-        return;
-    eqDerivedKey_ = std::move(key);
-    auto job = [sheet = eqSheet(), circuit = settledControlCircuit_, right = settledRightCircuit_, rate = eqRate_, pots = std::move(pots),
-                varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        return deriveEq(sheet, circuit, right, rate, pots, varRes, resistors, sources, input, output, series, eq, warp);
-    };
-    if (wait)
-        take(*job());
-    else
-        eqJob_ = std::async(std::launch::async, std::move(job));
+LiveWDFPluginProcessor::EqKey LiveWDFPluginProcessor::eqKey(const wdf::LiveWDFDocument& doc, double rate, std::vector<double> knobs) const {
+    return {wdf::unit_draw::fnv1a(std::to_string(EqLight::version) + doc.toJson() + playingUnits_[0].toJson() + playingUnits_[1].toJson()
+                                  + std::to_string(static_cast<int>(mainsSupplyRequested())) + (attemptedStereoLink_ ? "linked" : "")
+                                  + (attemptedPowerAmpProfile_ ? "lite" : "")), rate, std::move(knobs)};
 }
 
-// The strips of a desk derive the same few EQs, so the process keeps each result; starting over after 64 bounds what
-// turning knobs leaves behind.
-std::shared_ptr<const LiveWDFPluginProcessor::EqDerivation> LiveWDFPluginProcessor::deriveEq(std::uint64_t sheet, const wdf::Circuit& circuit,
-    const std::optional<wdf::Circuit>& right, double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors,
-    const std::vector<double>& sources, size_t input, int output, const std::vector<std::string>& series, bool eq, bool warp) {
+std::vector<double> LiveWDFPluginProcessor::eqKnobs() const {
+    std::vector<double> knobs;
+    for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, potGroupsInCircuit_.size()); ++i)
+        knobs.push_back(knobValues_[i]->load(std::memory_order_relaxed));
+    for (const auto& port : ports_)
+        knobs.push_back(port.range ? port.parameter->load(std::memory_order_relaxed) : 0.);
+    return knobs;
+}
+
+// The strips of a desk play the same few EQs, so the process keeps each Lite; starting over after 64 bounds what turning
+// knobs leaves behind.
+std::shared_ptr<const LiveWDFPluginProcessor::EqDerivation> LiveWDFPluginProcessor::keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh) {
     static std::mutex mutex;
-    static std::map<std::tuple<std::uint64_t, double, EqLight::Moves, EqLight::Moves, EqLight::Moves, std::vector<double>, bool, bool>,
-                    std::shared_ptr<const EqDerivation>> kept;
-    const std::tuple key{sheet, rate, pots, varRes, resistors, sources, eq, warp};
-    {
-        const std::lock_guard lock(mutex);
-        if (const auto found = kept.find(key); found != kept.end())
-            return found->second;
+    static std::map<EqKey, std::shared_ptr<const EqDerivation>> kept;
+    const std::lock_guard lock(mutex);
+    if (fresh) {
+        if (kept.size() >= 64)
+            kept.clear();
+        return kept[key] = std::move(fresh);
     }
-    const auto derive = [&](const wdf::Circuit& unit) {
+    const auto found = kept.find(key);
+    return found == kept.end() ? nullptr : found->second;
+}
+
+LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right,
+    const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input,
+    int output, const std::vector<std::string>& series, bool eq, bool warp) {
+    if (auto kept = keptEq(key))
+        return {std::move(key), std::move(kept)};
+    const auto derive = [&, rate = std::get<1>(key)](const wdf::Circuit& unit) {
         EqDerivation result;
         if (eq)
             result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
@@ -3994,10 +4007,105 @@ std::shared_ptr<const LiveWDFPluginProcessor::EqDerivation> LiveWDFPluginProcess
     auto result = std::make_shared<EqDerivation>(derive(circuit));
     if (right)
         result->right = std::make_unique<EqDerivation>(derive(*right));
-    const std::lock_guard lock(mutex);
-    if (kept.size() >= 64)
-        kept.clear();
-    return kept[key] = std::move(result);
+    auto kept = keptEq(key, std::move(result));
+    return {std::move(key), std::move(kept)};
+}
+
+// The key and each model's numbers as raw bytes, so a restored Lite is the derived one to the bit.
+juce::String LiveWDFPluginProcessor::savedEq() const {
+    if (!hasCircuit() || !eqLight_ || !eqDerived_ || !eqTaken_.second)
+        return {};
+    juce::MemoryOutputStream out;
+    const auto write = [&](const std::vector<double>& numbers) {
+        out.writeInt(static_cast<int>(numbers.size()));
+        out.write(numbers.data(), numbers.size() * sizeof(double));
+    };
+    const auto& [sheet, rate, knobs] = eqTaken_.first;
+    out.writeInt64(static_cast<juce::int64>(sheet));
+    out.writeDouble(rate);
+    write(knobs);
+    for (const auto* lane : {eqTaken_.second.get(), static_cast<const EqDerivation*>(eqTaken_.second->right.get())})
+        for (const auto* model : {lane ? lane->model.get() : nullptr, lane ? lane->warp.get() : nullptr})
+            write(model ? model->numbers : std::vector<double>{});
+    return out.getMemoryBlock().toBase64Encoding();
+}
+
+void LiveWDFPluginProcessor::restoreEq(const juce::String& saved) {
+    juce::MemoryBlock bytes;
+    if (saved.isEmpty() || !bytes.fromBase64Encoding(saved))
+        return;
+    juce::MemoryInputStream in(bytes, false);
+    const auto read = [&] {
+        const auto count = static_cast<juce::int64>(in.readInt());
+        std::vector<double> numbers(count > 0 && count * 8 <= in.getNumBytesRemaining() ? static_cast<size_t>(count) : 0);
+        in.read(numbers.data(), numbers.size() * sizeof(double));
+        return numbers;
+    };
+    const auto sheet = static_cast<std::uint64_t>(in.readInt64());
+    const double rate = in.readDouble();
+    const EqKey key{sheet, rate, read()};
+    const auto lane = [&] {
+        auto result = std::make_unique<EqDerivation>();
+        result->model = EqLight::Model::from(read());
+        result->warp = EqLight::Model::from(read());
+        return result;
+    };
+    std::shared_ptr<EqDerivation> restored = lane();
+    if (auto right = lane(); right->model)
+        restored->right = std::move(right);
+    if (restored->model && !keptEq(key))
+        keptEq(key, std::move(restored));
+}
+
+void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
+    eqTaken_ = std::move(taken);
+    const auto& result = *eqTaken_.second;
+    const auto& right = result.right ? *result.right : result;
+    // Without an engine the last Lite plays on until the reload has built Full.
+    if (eqLight_ && !leftEngine_ && !(result.model && right.model))
+        return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    if (warpCorrected_ && result.warp && right.warp) {
+        warpLeft_.offer(*result.warp);
+        warpRight_.offer(*right.warp);
+    } else if (warpCorrected_) {
+        lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
+        warpLeft_.drop();
+        warpRight_.drop();
+    }
+    if (!eqLight_)
+        return;
+    eqDerived_ = result.model && right.model;
+    if (!eqDerived_) {
+        lastError_ = "The EQ plays Full: " + (result.model ? right : result).error;
+        eqLeft_.drop();
+        eqRight_.drop();
+        return;
+    }
+    eqLeft_.offer(*result.model);
+    eqRight_.offer(*right.model);
+    eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
+}
+
+// An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
+void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
+    if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
+        takeEq(eqJob_.get());
+    if ((!eqLight_ && !warpCorrected_) || eqJob_.valid() || !oversamplersPrepared_)
+        return;
+    std::vector<std::pair<int, double>> pots, varRes, resistors;
+    auto moves = controlMoves(pots, varRes, resistors);
+    if (moves == eqDerivedKey_)
+        return;
+    eqDerivedKey_ = std::move(moves);
+    auto job = [key = eqKey(currentDoc_, eqRate_, eqKnobs()), circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
+                varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
+                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
+        return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, eq, warp);
+    };
+    if (wait)
+        takeEq(job());
+    else
+        eqJob_ = std::async(std::launch::async, std::move(job));
 }
 
 void LiveWDFPluginProcessor::swapThrowLite() {
@@ -4224,6 +4332,10 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    if (const auto lite = savedEq(); lite.isNotEmpty())
+        xml->setAttribute("livewdf_eq_lite", lite);
+    else
+        xml->removeAttribute("livewdf_eq_lite");
     // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
     if (currentFile_.existsAsFile())
         xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
@@ -4439,6 +4551,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
                     for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
+                restoreEq(xmlState->getStringAttribute("livewdf_eq_lite"));
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
