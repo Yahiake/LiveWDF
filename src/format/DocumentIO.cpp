@@ -754,6 +754,20 @@ void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     *this = std::move(played);
 }
 
+LiveWDFDocument LiveWDFDocument::chosenOnFactory() const {
+    LiveWDFDocument chosen;
+    chosen.name = name;
+    if (instrument)
+        chosen.instrument.emplace();
+    std::ranges::copy_if(components, std::back_inserter(chosen.components),
+                         [](const SchematicComponent& part) {
+        return part.type == "in" || part.type == "out" || part.properties.contains("select");
+    });
+    std::ranges::copy_if(profileSections, std::back_inserter(chosen.profileSections),
+                         [](const ProfileSection& section) { return !section.modelInline.empty(); });
+    return chosen;
+}
+
 bool LiveWDFDocument::hasAcPowerSupply() const {
     return std::ranges::any_of(components, [](const auto& part) {
         return isPowerAmpPart(part) && (part.type == "src" || part.type == "rail") &&
