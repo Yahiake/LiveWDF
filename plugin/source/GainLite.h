@@ -101,6 +101,18 @@ template <class T, class S, class G> LITE_LANE_TARGET void sectionBackward(const
 /// y[t] = gain * sum taps[k] x[t - k] over a block, taps newest first; x holds `size` samples before x[0], y is not x.
 template <class T, class S> LITE_LANE_TARGET void fir(const T* taps, int size, T gain, const S* x, S* y, int n) {
     int t = 0;
+    // Scalars go tap by tap over a run of outputs: each output is still summed in tap order, and a run vectorises where a
+    // sum per output waits on its own adds.
+    if constexpr (std::is_arithmetic_v<T>)
+        for (constexpr int run = 64; t < n; t += run) {
+            const int m = std::min(run, n - t);
+            T sums[run]{};
+            for (int k = 0; k < size; ++k)
+                for (int i = 0; i < m; ++i)
+                    sums[i] += taps[k] * static_cast<T>(x[t + i - k]);
+            for (int i = 0; i < m; ++i)
+                y[t + i] = static_cast<S>(sums[i] * gain);
+        }
     // Four outputs per pass over the taps, each summed in tap order as one output at a time would be.
     for (; t + 4 <= n; t += 4) {
         const S* newest = x + t;
