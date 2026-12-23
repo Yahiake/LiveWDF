@@ -350,6 +350,46 @@ void DynamicsLight::end(float* samples, int frames) noexcept {
         reset(), std::fill_n(samples, frames, 0.f);
 }
 
+std::optional<CompressorCurve> DynamicsLight::curve(double input, double output, const std::atomic<bool>& cancelled) {
+    CompressorCurve curve;
+    // Rising levels, each on from the last until 50 ms of it no longer differ, so a slow detector has little left to charge.
+    std::vector<float> tone(static_cast<size_t>(std::lround(.05 * rate_)));
+    long sample = 0;
+    for (int i = 0; i < CompressorCurve::points; ++i) {
+        curve.inDb[i] = static_cast<float>(-60. + 72. * i / (CompressorCurve::points - 1));
+        const double peak = input * std::pow(10., curve.inDb[i] / 20.);
+        double last = 1e9, now = 0.;
+        for (int run = 0, still = 0; run < 60 && still < 3; ++run) {
+            if (cancelled)
+                return std::nullopt;
+            for (auto& s : tone)
+                s = static_cast<float>(peak * std::sin(2000. * std::numbers::pi * static_cast<double>(sample++) / rate_));
+            processWhole(tone.data(), static_cast<int>(tone.size()));
+            double sum = 0., square = 0.;
+            for (const double s : tone)
+                sum += s, square += s * s;
+            const double n = static_cast<double>(tone.size());
+            now = 10. * std::log10(2. * (square / n - sum / n * (sum / n)) + 1e-20);
+            still = std::abs(now - last) < .002 ? still + 1 : 0;
+            last = now;
+        }
+        curve.outDb[i] = static_cast<float>(now + 20. * std::log10(output));
+    }
+    // In each direction the detector's stages follow one another, so its slowest leads; a second cell or capacitor stretches it.
+    const auto seconds = [this](greybox::Param p) { return std::exp(parameters[p]); };
+    const double averaging = kind_ == greybox::Kind::rectifier || kind_ == greybox::Kind::pump ? 0. : seconds(greybox::average);
+    std::array attack{std::max(seconds(greybox::attack), averaging), 0.}, release{std::max(seconds(greybox::release), averaging), 0.};
+    attack[1] = attack[0], release[1] = std::max(release[0], parameters[greybox::coupling] > .05 ? seconds(greybox::memory) : 0.);
+    if (!photocells_.empty()) {
+        const auto [quick, slow] = std::ranges::minmax(photocells_, {}, [](const auto& cell) { return cell.part.releaseSeconds; });
+        attack = {std::max(attack[0], quick.part.attackSeconds), std::max(attack[1], slow.part.attackSeconds)};
+        release = {std::max(release[0], quick.part.releaseSeconds), std::max(release[1], slow.part.releaseSeconds)};
+    }
+    for (size_t i = 0; i < 2; ++i)
+        curve.attackMs[i] = static_cast<float>(1000. * attack[i]), curve.releaseMs[i] = static_cast<float>(1000. * release[i]);
+    return curve;
+}
+
 void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {
     begin();
     if (twin != nullptr)
