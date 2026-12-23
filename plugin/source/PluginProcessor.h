@@ -301,6 +301,7 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    static std::unique_ptr<juce::XmlElement> readState(const void* data, int sizeInBytes);
     /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview.
 #if JUCE_ANDROID
     static constexpr bool phoneSettings = true;
