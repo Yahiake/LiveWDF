@@ -1888,7 +1888,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (rightData && !run.rightLite && !route.linked)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
         if (rightFollowsLeft_ && eqLight_)
-            eqRight_.idle(numSamples);
+            eqRight_.idle(numSamples, eqLeft_);
     }
     float* const rightFlag = run.rightFlag = rightTap ? profileFallback_.getWritePointer(5) + kFallbackCheck : nullptr;
     if (rightFlag)
@@ -2047,7 +2047,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         warpLeft_.process(buffer.getWritePointer(0), numSamples);
         if (oneWarp) {
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-            warpRight_.idle(numSamples);
+            warpRight_.idle(numSamples, warpLeft_);
         } else if (numChannels > 1) {
             warpRight_.process(buffer.getWritePointer(1), numSamples);
         }

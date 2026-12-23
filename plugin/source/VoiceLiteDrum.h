@@ -54,7 +54,7 @@ public:
         plain_ = p["plain"].asDouble(), low_ = p["accent_low"].asDouble(), high_ = p["accent_high"].asDouble();
         gc_ = 2. * p["c"].asDouble() * sampleRate, gThrough_ = drum::conductance(p["r_through"].asDouble()), gGround_ = 1. / p["r_ground"].asDouble();
         gBeyond_ = drum::conductance(p["r_beyond"].asDouble());
-        gLoad_ = 1. / p["r_load"].asDouble(), gOff_ = 1. / p["r_off"].asDouble(), offVolts_ = p["off_volts"].asDouble();
+        gLoad_ = 1. / p["r_load"].asDouble(), gOff_ = drum::conductance(p["r_off"].asDouble()), offVolts_ = p["off_volts"].asDouble();
         is_ = p["diode_is"].asDouble(), nvt_ = p["diode_n"].asDouble() * drum::vt, most_ = p["most"].asDouble(15.);
         return width_ > 0 && gc_ > 0. && (is_ == 0. || nvt_ > 0.);
     }
@@ -471,9 +471,10 @@ private:
     double g_ = 0., damp_ = 0., solve_ = 0., gain_ = 1., band_ = 0., low_ = 0.;
 };
 
+// source1, source2: what drives the sum, in siemens; over 2 pi gbw it slows the op-amp like more c_feedback.
 class SumAmp final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"in1", "in2", "in3", "mute"}; }
+    std::vector<std::string> inputs() const override { return {"in1", "in2", "in3", "mute", "source1", "source2"}; }
     std::vector<std::string> knobs() const override { return {"blend", "level"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
@@ -486,6 +487,7 @@ public:
         for (size_t i = 0; i < legs; ++i)
             c_[i] = c[i].asDouble(), leg(i, r[i].asDouble());
         rBlend_ = p["r_blend"].asDouble(), blend_.load(p["blend"]), level_.load(p["level"]);
+        perGbw_ = drum::conductance(2. * std::numbers::pi * p["gbw"].asDouble());
         limit_ = p["limit"].asDouble(), beta_ = p["mute_beta"].asDouble(), pinch_ = p["mute_vto"].asDouble();
         return cFeedback_ > 0. && level_.ohms > 0. && limit_ > 0.;
     }
@@ -506,7 +508,7 @@ public:
                 current += (in[i] - v - state_[i]) * g_[i];
                 state_[i] += 2. * v;
             }
-        const double g = gFeedback_ + gLevel_ + 2. * beta_ * std::max(pinch_ - in[3], 0.), a = half_ / cFeedback_;
+        const double g = gFeedback_ + gLevel_ + 2. * beta_ * std::max(pinch_ - in[3], 0.), a = half_ / (cFeedback_ + (in[4] + in[5]) * perGbw_);
         const double y = std::clamp((out_ - a * current) / (1. + a * g), -limit_, limit_);
         out_ = 2. * y - out_;
         out[0] = y;
@@ -517,7 +519,7 @@ private:
     void leg(size_t i, double ohms) { g_[i] = drum::conductance(ohms), k_[i] = c_[i] > 0. ? half_ / (ohms * c_[i] + half_) : 0.; }
     drum::Pot blend_, level_;
     std::array<double, legs> c_{}, g_{}, k_{}, state_{};
-    double half_ = 0., rBlend_ = 0., gFeedback_ = 0., cFeedback_ = 0., gLevel_ = 0., limit_ = 0., beta_ = 0., pinch_ = 0., out_ = 0.;
+    double half_ = 0., rBlend_ = 0., gFeedback_ = 0., cFeedback_ = 0., gLevel_ = 0., perGbw_ = 0., limit_ = 0., beta_ = 0., pinch_ = 0., out_ = 0.;
 };
 
 } // namespace livewdf::voicelite
