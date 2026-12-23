@@ -131,10 +131,65 @@ struct Second {
     double far = 0;                            // volts it takes the element's control off rest
 };
 
-// `asSecond`: only the detector is wanted, into it; `second`: one that is already fitted
+/// The controls of a gate that shares the control net and is off as drawn (the 82E10's Range at 0, the Compex's Expander Off): one shuts the
+/// element at rest and leaves a loud tone alone, the others do nothing while it is off. Their laws would shut the Lite at every level.
+std::set<std::string> gateOffAsDrawn(const Doc& document, const wdf::ProfileSection& section, int threads, bool callTimers, const std::atomic<bool>& cancel) {
+    const auto control = std::ranges::find(section.ports, std::string("control"), &wdf::ProfileSection::Port::role);
+    if (control == section.ports.end())
+        return {};
+    std::vector<Doc> docs{document};
+    docs[0].powerAmpProfile.clear(), docs[0].profileSections.clear();
+    std::vector<std::string> names{""};
+    const auto turn = [&](const auto& group, const auto& set) {
+        docs.push_back(docs[0]), names.push_back(group.name);
+        for (auto& p : docs.back().components)
+            if (std::ranges::find(group.members, p.id, &wdf::LiveControlMember::id) != group.members.end())
+                set(p);
+    };
+    for (const auto& group : wdf::potControlGroups(docs[0]))
+        for (const double end : {0., 1.})
+            turn(group, [&](auto& p) { p.values["pos"] = end; });
+    for (const auto& group : wdf::switchControlGroups(docs[0]))
+        for (int t = 0; t < wdf::switchResThrowCount(*std::ranges::find(docs[0].components, group.members.front().id, &wdf::SchematicComponent::id)); ++t)
+            turn(group, [&](auto& p) { p.properties["select"] = std::to_string(t); });
+    constexpr int part = rate / 4;
+    std::vector<float> x(part);
+    for (const float v : tones({{4., 1000.}}, part))
+        x.push_back(v);
+    x.resize(4 * part);
+    std::vector<Doc> probes = docs;
+    for (const auto& doc : docs)
+        probes.push_back(probeAt(doc, control->part + ":" + control->pin));
+    std::vector<std::vector<float>> y(probes.size(), std::vector<float>(x.size()));
+    std::vector<RenderJob> jobs;
+    for (size_t i = 0; i < probes.size(); ++i)
+        jobs.push_back({&probes[i], {}, x.data(), y[i].data()});
+    if (!renderJobs(jobs, {}, static_cast<int>(x.size()), threads, callTimers, cancel))
+        return {};
+    const auto level = [&](size_t i) { return 10 * std::log10(meanSquare(y[i].data() + part * 3 / 2, part / 2) + 1e-20); };
+    const auto volts = [&](size_t i, int from) { return std::accumulate(y[docs.size() + i].begin() + from, y[docs.size() + i].begin() + from + part / 8, 0.) / (part / 8); };
+    const double rest = volts(0, 0), loud = volts(0, part * 7 / 4);
+    std::set<std::string> gate, others;
+    for (size_t i = 1; i < docs.size(); ++i) {
+        double most = std::abs(level(i) - level(0)) / 5;  // as a share of the control's swing; 1 dB of output counts as a fifth
+        for (size_t n = 0; n < x.size(); ++n)
+            most = std::max(most, std::abs(static_cast<double>(y[docs.size() + i][n]) - y[docs.size()][n]) / std::abs(loud - rest));
+        if ((volts(i, 0) - rest) / (loud - rest) > .25 && std::abs(volts(i, part * 7 / 4) - loud) < .1 * std::abs(loud - rest))
+            gate.insert(names[i]);
+        else if (most > .2)
+            others.insert(names[i]);
+    }
+    if (!gate.empty())
+        for (const auto& name : names)
+            if (!name.empty() && !others.contains(name))
+                gate.insert(name);
+    return gate;
+}
+
+// `asSecond`: only the detector is wanted, into it; `second`: one that is already fitted; `held`: controls that stay as drawn
 Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
                    const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
-                   const std::function<void(const std::string&)>& say, const Second* second, Second* asSecond) {
+                   const std::function<void(const std::string&)>& say, const Second* second, Second* asSecond, const std::set<std::string>& held = {}) {
     Result result;
     const auto began = std::chrono::steady_clock::now();
     const auto log = [&](const std::string& line) {
@@ -282,6 +337,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     std::vector<std::string> ids;
     std::vector<double> drawn;
     for (const auto& group : wdf::potControlGroups(doc)) {
+        if (held.contains(group.name))
+            continue;
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const double position = first.values.contains("pos") ? first.values.at("pos") : .5;
         controls.push_back({group.name, 0, position, static_cast<float>(position), first.properties.contains("taper") ? first.properties.at("taper") : "Linear",
@@ -292,6 +349,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     }
     const size_t knobs = controls.size();
     for (const auto& group : wdf::switchControlGroups(doc)) {
+        if (held.contains(group.name))
+            continue;
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const int throws = wdf::switchResThrowCount(first);
         const double position = static_cast<double>(wdf::switchResPosition(first)) / (throws - 1);
@@ -2073,8 +2132,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                            const std::function<void(const std::string&)>& say) {
     auto found = document.detectedSections();
     std::erase_if(found, [](const auto& section) { return section.type != "dynamics" || section.parts.empty(); });
-    if (found.size() < 2)
-        return fitDynamics(document, given, pool, threads, callTimers, cancel, report, say, nullptr, nullptr);
+    if (found.size() < 2) {
+        const auto held = found.empty() ? std::set<std::string>{} : gateOffAsDrawn(document, found[0], threads, callTimers, cancel);
+        if (say && !held.empty())
+            say("dynamics: a gate that is off as drawn stays out of the Lite, with" + std::accumulate(held.begin(), held.end(), std::string(), [](std::string all, const auto& name) { return all + " [" + name + "]"; }));
+        return fitDynamics(document, given, pool, threads, callTimers, cancel, report, say, nullptr, nullptr, held);
+    }
     // the second sidechain is fitted alone: the two-way switches thrown until its control moves and the first one's does not
     const auto tone = tones({{4., 1000.}}, rate / 4);
     const auto swings = [&](const std::vector<Doc>& docs) {
