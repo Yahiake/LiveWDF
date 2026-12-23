@@ -12,6 +12,7 @@
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteSem.h"
+#include "VoiceLiteTb303.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
 
@@ -65,6 +66,9 @@ std::map<std::string, Factory>& registry() {
         {"ads", [] { return std::make_unique<Ads>(); }},
         {"sem-mixer", [] { return std::make_unique<SemMixer>(); }},
         {"sem-select", [] { return std::make_unique<SemSelect>(); }},
+        {"tb303-vco", [] { return std::make_unique<Tb303Vco>(); }},
+        {"tb303-env", [] { return std::make_unique<Tb303Env>(); }},
+        {"tb303-vcf", [] { return std::make_unique<Tb303Vcf>(); }},
     };
     return types;
 }
@@ -205,7 +209,8 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
-        midi[trigger && choke_ >= 0 && port.note == choke_ ? 10 : trigger && port.minVelocity > 0 ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        const bool accent = port.kind == Kind::accent || (trigger && port.minVelocity > 0);
+        midi[port.kind == Kind::slide ? 11 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);

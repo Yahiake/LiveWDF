@@ -102,7 +102,8 @@ inline OpAmpType opAmpTypeFromString(std::string_view name) {
         {"lm3080", OpAmpType::Ca3080},   {"op07c", OpAmpType::Op07},     {"mci-2001", OpAmpType::Mci2001},
         {"lm324-n", OpAmpType::Lm324},   {"m5218a", OpAmpType::M5218Al}, {"m5218ap", OpAmpType::M5218Al},
         {"m5218afp", OpAmpType::M5218Al}, {"tl022c", OpAmpType::Tl022},  {"ba728", OpAmpType::Ba728N},
-        {"ba728f", OpAmpType::Ba728N},   {"tl061c", OpAmpType::Tl061}};
+        {"ba728f", OpAmpType::Ba728N},   {"tl061c", OpAmpType::Tl061},
+        {"an6562", OpAmpType::Lm358}};
     const std::string key = lower(name);
     for (const auto& [alias, type] : kAliases)
         if (key == alias)

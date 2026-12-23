@@ -411,6 +411,12 @@ inline const BjtEntry kBjtTable[] = {
               66.78e-3)},
     // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
     {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
+    // NEC 2SC945 (TB-303 main board), P grade: hFE 283 (middle of 200-400) and VBE 0.62 V at 1 mA, 6 V (typical).
+    {"2SC945",  makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false)},
+    // Mitsubishi 2SC1583 dual: hFE 447 (middle of 250-800); no VBE in the sheet, so the 2SC945's.
+    {"2SC1583", makeEM(3.841e-14, 447.0,  1.0,   1.0,   1.0,   false)},
+    // 2SC2291 (TB-303 filter top pair): no datasheet found, so the 2SC945.
+    {"2SC2291", makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false)},
 
     // Silicon PNP (LTspice standard.bjt)
     // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
@@ -419,6 +425,8 @@ inline const BjtEntry kBjtTable[] = {
                    makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true), 18.7, 2.513e-15, 1.318),
                0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
+    // NEC 2SA733, P grade: hFE 283 and VBE 0.62 V at -1 mA, -6 V (typical).
+    {"2SA733",  makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   true)},
     // GE 2N4058: the 2N3906 die, gain terms scaled to hFE 173 at 100 uA, 5 V, the middle of its
     // 100-300 grade.
     {"2N4058", withForwardRolloff(withLowCurrentCorrections(

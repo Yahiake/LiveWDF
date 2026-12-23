@@ -1,0 +1,2896 @@
+{
+ "author": "LiveWDF",
+ "category": "Preamp",
+ "components": [
+  {
+   "id": "IN1",
+   "properties": {},
+   "type": "in",
+   "values": {
+    "referenceMillivoltsRms": 1228.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_IN1_0",
+   "properties": {
+    "name": "IN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 12,
+    "y": 6
+   }
+  },
+  {
+   "id": "R112",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 4990.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R112_0",
+   "properties": {
+    "name": "IN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R112_1",
+   "properties": {
+    "name": "HCA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 12
+   }
+  },
+  {
+   "id": "C105",
+   "properties": {
+    "tol": "-10%/+50% gauss2"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0001
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C105_0",
+   "properties": {
+    "name": "PA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_C105_1",
+   "properties": {
+    "name": "HCA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 12
+   }
+  },
+  {
+   "id": "R113",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 4990.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 6
+   }
+  },
+  {
+   "id": "G_R113_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 4
+   }
+  },
+  {
+   "id": "N_R113_1",
+   "properties": {
+    "name": "LCA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 12
+   }
+  },
+  {
+   "id": "C106",
+   "properties": {
+    "tol": "-10%/+50% gauss2"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0001
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C106_0",
+   "properties": {
+    "name": "NA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_C106_1",
+   "properties": {
+    "name": "LCA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 12
+   }
+  },
+  {
+   "id": "C107",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 4.7e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C107_0",
+   "properties": {
+    "name": "PA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_C107_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 12
+   }
+  },
+  {
+   "id": "R114",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 1540.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R114_0",
+   "properties": {
+    "name": "PA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R114_1",
+   "properties": {
+    "name": "TA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 12
+   }
+  },
+  {
+   "id": "R115",
+   "properties": {
+    "label": "R115 100 CMRR trim",
+    "tol": "1% gauss3",
+    "valueNote": "set to match the other side"
+   },
+   "type": "res",
+   "values": {
+    "value": 40.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R115_0",
+   "properties": {
+    "name": "TA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_R115_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 12
+   }
+  },
+  {
+   "id": "U21A",
+   "properties": {
+    "label": "U21A HA4741",
+    "model": "RC4558",
+    "valueNote": "HA4605 or HA4741, handwritten on the drawing; no data sheet held, the RC4558 card stands in"
+   },
+   "type": "opamp",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_U21A_0",
+   "properties": {
+    "name": "OA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 157,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_U21A_1",
+   "properties": {
+    "name": "NA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 143,
+    "y": 5
+   }
+  },
+  {
+   "id": "N_U21A_2",
+   "properties": {
+    "name": "PA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 143,
+    "y": 7
+   }
+  },
+  {
+   "id": "V_U21A_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 1
+   }
+  },
+  {
+   "id": "V_U21A_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 11
+   }
+  },
+  {
+   "id": "R117",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 1580.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R117_0",
+   "properties": {
+    "name": "NA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R117_1",
+   "properties": {
+    "name": "QA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 12
+   }
+  },
+  {
+   "id": "C108",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 4.7e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C108_0",
+   "properties": {
+    "name": "NA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C108_1",
+   "properties": {
+    "name": "OA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 28
+   }
+  },
+  {
+   "id": "R116",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R116_0",
+   "properties": {
+    "name": "OA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R116_1",
+   "properties": {
+    "name": "QA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 28
+   }
+  },
+  {
+   "id": "R126",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 4990.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R126_0",
+   "properties": {
+    "name": "IN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R126_1",
+   "properties": {
+    "name": "HCB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 28
+   }
+  },
+  {
+   "id": "C111",
+   "properties": {
+    "tol": "-10%/+50% gauss2"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0001
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C111_0",
+   "properties": {
+    "name": "PB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C111_1",
+   "properties": {
+    "name": "HCB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 28
+   }
+  },
+  {
+   "id": "R127",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 4990.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 22
+   }
+  },
+  {
+   "id": "G_R127_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 20
+   }
+  },
+  {
+   "id": "N_R127_1",
+   "properties": {
+    "name": "LCB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 28
+   }
+  },
+  {
+   "id": "C112",
+   "properties": {
+    "tol": "-10%/+50% gauss2"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0001
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C112_0",
+   "properties": {
+    "name": "NB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C112_1",
+   "properties": {
+    "name": "LCB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 28
+   }
+  },
+  {
+   "id": "C113",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 4.7e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C113_0",
+   "properties": {
+    "name": "PB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 16
+   }
+  },
+  {
+   "id": "G_C113_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 28
+   }
+  },
+  {
+   "id": "R128",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 1540.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R128_0",
+   "properties": {
+    "name": "PB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R128_1",
+   "properties": {
+    "name": "TB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 28
+   }
+  },
+  {
+   "id": "R129",
+   "properties": {
+    "label": "R129 100 CMRR trim",
+    "tol": "1% gauss3",
+    "valueNote": "set to match the other side"
+   },
+   "type": "res",
+   "values": {
+    "value": 40.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R129_0",
+   "properties": {
+    "name": "TB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 16
+   }
+  },
+  {
+   "id": "G_R129_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 28
+   }
+  },
+  {
+   "id": "U21B",
+   "properties": {
+    "label": "U21B HA4741",
+    "model": "RC4558",
+    "valueNote": "HA4605 or HA4741, handwritten on the drawing; no data sheet held, the RC4558 card stands in"
+   },
+   "type": "opamp",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_U21B_0",
+   "properties": {
+    "name": "OB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 175,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_U21B_1",
+   "properties": {
+    "name": "NB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 21
+   }
+  },
+  {
+   "id": "N_U21B_2",
+   "properties": {
+    "name": "PB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 23
+   }
+  },
+  {
+   "id": "V_U21B_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 17
+   }
+  },
+  {
+   "id": "V_U21B_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 27
+   }
+  },
+  {
+   "id": "R131",
+   "properties": {
+    "tol": "1% gauss3"
+   },
+   "type": "res",
+   "values": {
+    "value": 1580.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R131_0",
+   "properties": {
+    "name": "NB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R131_1",
+   "properties": {
+    "name": "QB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 44
+   }
+  },
+  {
+   "id": "C114",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 4.7e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_C114_0",
+   "properties": {
+    "name": "NB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_C114_1",
+   "properties": {
+    "name": "OB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 44
+   }
+  },
+  {
+   "id": "R130",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R130_0",
+   "properties": {
+    "name": "OB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R130_1",
+   "properties": {
+    "name": "QB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 44
+   }
+  },
+  {
+   "id": "SEL",
+   "properties": {
+    "label": "Line",
+    "select": "0",
+    "steps": "A|B",
+    "stepsNote": "B SEL button, JFETs Q1 and Q2",
+    "throws": "2"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_SEL_0",
+   "properties": {
+    "name": "SW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 44
+   }
+  },
+  {
+   "id": "N_SEL_1",
+   "properties": {
+    "name": "QA"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 59,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_SEL_2",
+   "properties": {
+    "name": "QB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 61,
+    "y": 32
+   }
+  },
+  {
+   "id": "RON",
+   "properties": {
+    "label": "Q1 / Q2 2N5638, on",
+    "tol": "20% unif",
+    "valueNote": "on-resistance of the 2N5638 from its SPICE model, 1/(2 beta Vto) + Rd + Rs; the other JFET is off"
+   },
+   "type": "res",
+   "values": {
+    "value": 31.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_RON_0",
+   "properties": {
+    "name": "SW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_RON_1",
+   "properties": {
+    "name": "LSEL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 44
+   }
+  },
+  {
+   "id": "R141",
+   "properties": {
+    "tol": "1% gauss3",
+    "valueNote": "feed to the multitrack sum, taken as a virtual earth"
+   },
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R141_0",
+   "properties": {
+    "name": "LSEL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 32
+   }
+  },
+  {
+   "id": "G_R141_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 44
+   }
+  },
+  {
+   "id": "R121",
+   "properties": {
+    "label": "Line Trim",
+    "taper": "Linear",
+    "taperNote": "PC1003-A: 10K LIN, +/-6 dB TRIM"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R121_0",
+   "properties": {
+    "name": "LSEL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R121_1",
+   "properties": {
+    "name": "W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 121,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R121_2",
+   "properties": {
+    "name": "T"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 44
+   }
+  },
+  {
+   "id": "R122",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 3900.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R122_0",
+   "properties": {
+    "name": "LSEL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R122_1",
+   "properties": {
+    "name": "T"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 44
+   }
+  },
+  {
+   "id": "R123",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R123_0",
+   "properties": {
+    "name": "T"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 32
+   }
+  },
+  {
+   "id": "G_R123_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 44
+   }
+  },
+  {
+   "id": "R119",
+   "properties": {
+    "tol": "1% gauss3",
+    "valueNote": "printed T&C, chosen in test; 10-20K is written beside it. 10K puts 0 dB at the centre, 20K +0.9 dB"
+   },
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R119_0",
+   "properties": {
+    "name": "W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 32
+   }
+  },
+  {
+   "id": "G_R119_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 44
+   }
+  },
+  {
+   "id": "U22C",
+   "properties": {
+    "label": "U22C HA4741",
+    "model": "RC4558",
+    "valueNote": "HA4605 or HA4741, handwritten on the drawing; no data sheet held, the RC4558 card stands in"
+   },
+   "type": "opamp",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_U22C_0",
+   "properties": {
+    "name": "P8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 13,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_U22C_1",
+   "properties": {
+    "name": "N9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": -1,
+    "y": 53
+   }
+  },
+  {
+   "id": "N_U22C_2",
+   "properties": {
+    "name": "W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": -1,
+    "y": 55
+   }
+  },
+  {
+   "id": "V_U22C_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 49
+   }
+  },
+  {
+   "id": "V_U22C_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 59
+   }
+  },
+  {
+   "id": "C109",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_C109_0",
+   "properties": {
+    "name": "N9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_C109_1",
+   "properties": {
+    "name": "P8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 60
+   }
+  },
+  {
+   "id": "R120",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R120_0",
+   "properties": {
+    "name": "P8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R120_1",
+   "properties": {
+    "name": "LINE"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 60
+   }
+  },
+  {
+   "id": "R125",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R125_0",
+   "properties": {
+    "name": "LINE"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R125_1",
+   "properties": {
+    "name": "N9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 60
+   }
+  },
+  {
+   "id": "R124",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R124_0",
+   "properties": {
+    "name": "N9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R124_1",
+   "properties": {
+    "name": "K9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 60
+   }
+  },
+  {
+   "id": "C110",
+   "properties": {
+    "tol": "-10%/+50% gauss2"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_C110_0",
+   "properties": {
+    "name": "K9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 48
+   }
+  },
+  {
+   "id": "G_C110_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 60
+   }
+  },
+  {
+   "id": "R110",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 54
+   }
+  },
+  {
+   "id": "V_R110_0",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 50
+   }
+  },
+  {
+   "id": "N_R110_1",
+   "properties": {
+    "name": "LINE"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 60
+   }
+  },
+  {
+   "id": "RLOAD",
+   "properties": {
+    "label": "Filter input 20K",
+    "valueNote": "R337 and R336 of the filter that follows"
+   },
+   "type": "res",
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_RLOAD_0",
+   "properties": {
+    "name": "LINE"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 48
+   }
+  },
+  {
+   "id": "G_RLOAD_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 60
+   }
+  },
+  {
+   "id": "OUT1",
+   "properties": {},
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 4.3611
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_OUT1_0",
+   "properties": {
+    "name": "LINE"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 144,
+    "y": 54
+   }
+  }
+ ],
+ "description": "Tape and line returns of the Harrison 32 series input/output module, drawing PC1003-A Rev 3 (1977): balanced receivers A and B, 10 dB down to the level inside the desk, the A/B selector and the +/-6 dB line trim. Runs from the line connectors to the LINE wire at the mic/line swap. The one input feeds both receivers, its low side is at 0 V. The JFET selector plays as a switch with the on-resistance of the 2N5638. R119 has no printed value, 10K is used. The untrimmed buffer output is left out. The quad op-amps are marked HA4605 or HA4741 by hand and play the RC4558 card. The 100 ohm and .01 uF on each op-amp supply pin are left out, the cards draw no supply current.",
+ "groundNode": "0",
+ "inputNode": "in",
+ "layout": {
+  "pots": [
+   "Line Trim"
+  ],
+  "switches": [
+   "Line"
+  ]
+ },
+ "name": "Harrison 32 Line Return PC1003-A",
+ "outputNode": "out",
+ "oversampling": 2,
+ "profileSections": [
+  {
+   "id": "eq",
+   "type": "eq"
+  }
+ ],
+ "tolerances": {
+  "cap": "10% gauss3",
+  "pot": "20% unif",
+  "res": "5% gauss3"
+ },
+ "version": 3,
+ "wires": [
+  {
+   "points": [
+    {
+     "x": 8,
+     "y": 6
+    },
+    {
+     "x": 10,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 4
+    },
+    {
+     "x": 24,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 8
+    },
+    {
+     "x": 24,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 4
+    },
+    {
+     "x": 42,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 8
+    },
+    {
+     "x": 42,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 4
+    },
+    {
+     "x": 60,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 8
+    },
+    {
+     "x": 60,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 4
+    },
+    {
+     "x": 78,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 8
+    },
+    {
+     "x": 78,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 4
+    },
+    {
+     "x": 96,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 8
+    },
+    {
+     "x": 96,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 4
+    },
+    {
+     "x": 114,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 8
+    },
+    {
+     "x": 114,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 4
+    },
+    {
+     "x": 132,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 8
+    },
+    {
+     "x": 132,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 153,
+     "y": 6
+    },
+    {
+     "x": 155,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 147,
+     "y": 5
+    },
+    {
+     "x": 145,
+     "y": 5
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 147,
+     "y": 7
+    },
+    {
+     "x": 145,
+     "y": 7
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 3
+    },
+    {
+     "x": 150,
+     "y": 1
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 9
+    },
+    {
+     "x": 150,
+     "y": 11
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 4
+    },
+    {
+     "x": 168,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 8
+    },
+    {
+     "x": 168,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 20
+    },
+    {
+     "x": 6,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 24
+    },
+    {
+     "x": 6,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 20
+    },
+    {
+     "x": 24,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 24
+    },
+    {
+     "x": 24,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 20
+    },
+    {
+     "x": 42,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 24
+    },
+    {
+     "x": 42,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 20
+    },
+    {
+     "x": 60,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 24
+    },
+    {
+     "x": 60,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 20
+    },
+    {
+     "x": 78,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 24
+    },
+    {
+     "x": 78,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 20
+    },
+    {
+     "x": 96,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 24
+    },
+    {
+     "x": 96,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 20
+    },
+    {
+     "x": 114,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 24
+    },
+    {
+     "x": 114,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 20
+    },
+    {
+     "x": 132,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 24
+    },
+    {
+     "x": 132,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 20
+    },
+    {
+     "x": 150,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 24
+    },
+    {
+     "x": 150,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 171,
+     "y": 22
+    },
+    {
+     "x": 173,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 21
+    },
+    {
+     "x": 163,
+     "y": 21
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 23
+    },
+    {
+     "x": 163,
+     "y": 23
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 19
+    },
+    {
+     "x": 168,
+     "y": 17
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 25
+    },
+    {
+     "x": 168,
+     "y": 27
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 36
+    },
+    {
+     "x": 6,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 40
+    },
+    {
+     "x": 6,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 36
+    },
+    {
+     "x": 24,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 40
+    },
+    {
+     "x": 24,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 36
+    },
+    {
+     "x": 42,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 40
+    },
+    {
+     "x": 42,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 40
+    },
+    {
+     "x": 60,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 59,
+     "y": 36
+    },
+    {
+     "x": 59,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 61,
+     "y": 36
+    },
+    {
+     "x": 61,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 36
+    },
+    {
+     "x": 78,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 40
+    },
+    {
+     "x": 78,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 36
+    },
+    {
+     "x": 96,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 40
+    },
+    {
+     "x": 96,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 36
+    },
+    {
+     "x": 114,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 117,
+     "y": 38
+    },
+    {
+     "x": 119,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 40
+    },
+    {
+     "x": 114,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 36
+    },
+    {
+     "x": 132,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 40
+    },
+    {
+     "x": 132,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 36
+    },
+    {
+     "x": 150,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 40
+    },
+    {
+     "x": 150,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 36
+    },
+    {
+     "x": 168,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 40
+    },
+    {
+     "x": 168,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 9,
+     "y": 54
+    },
+    {
+     "x": 11,
+     "y": 54
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 3,
+     "y": 53
+    },
+    {
+     "x": 1,
+     "y": 53
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 3,
+     "y": 55
+    },
+    {
+     "x": 1,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 51
+    },
+    {
+     "x": 6,
+     "y": 49
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 57
+    },
+    {
+     "x": 6,
+     "y": 59
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 52
+    },
+    {
+     "x": 24,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 56
+    },
+    {
+     "x": 24,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 52
+    },
+    {
+     "x": 42,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 56
+    },
+    {
+     "x": 42,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 52
+    },
+    {
+     "x": 60,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 56
+    },
+    {
+     "x": 60,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 52
+    },
+    {
+     "x": 78,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 56
+    },
+    {
+     "x": 78,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 52
+    },
+    {
+     "x": 96,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 56
+    },
+    {
+     "x": 96,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 52
+    },
+    {
+     "x": 114,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 56
+    },
+    {
+     "x": 114,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 52
+    },
+    {
+     "x": 132,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 56
+    },
+    {
+     "x": 132,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 148,
+     "y": 54
+    },
+    {
+     "x": 146,
+     "y": 54
+    }
+   ]
+  }
+ ]
+}
