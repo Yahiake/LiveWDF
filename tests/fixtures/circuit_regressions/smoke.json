@@ -14010,6 +14010,74 @@
       "wave_sha256": "74500304fa35157d272696d714542285cbecc04975791d7a6478dda21dfbda88",
       "reference_stride": 7
     },
+    "Trident Series 80B Fader Amplifier ED3182/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 46895,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 6562,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1899023576284764,
+        "mean": -0.00020677654005024662,
+        "peak": 0.5597897846325126,
+        "max_step": 0.13679745837361768,
+        "band_375": 0.17520442550270193,
+        "band_1500": 0.10511398976709269,
+        "band_6000": 0.06998668313229596
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1899023576284764,
+        "mean": -0.00020677654005024662,
+        "peak": 0.5597897846325126,
+        "max_step": 0.13679745837361768
+      },
+      "circuit_sha256": "a86096ed7a3de1a2bc9183e21badcf749151f749451077f8b52775fe53d08c97",
+      "case": "Trident Series 80B Fader Amplifier ED3182",
+      "wave": "86e4e1eddb66603a87a00684b93962bc5bd21cf72d74c4b6eba181ad429faf37.f32.gz",
+      "wave_sha256": "86e4e1eddb66603a87a00684b93962bc5bd21cf72d74c4b6eba181ad429faf37",
+      "reference_stride": 7
+    },
+    "Trident Series 80B Fader Amplifier ED3182/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 39504,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 6522,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.18990236249363496,
+        "mean": -0.00020677655109182301,
+        "peak": 0.5597898273520726,
+        "max_step": 0.13679745809274038,
+        "band_375": 0.1752044258779307,
+        "band_1500": 0.1051139912671194,
+        "band_6000": 0.06998669701283416
+      },
+      "wave_bounds": {
+        "ac_rms": 0.18990236249363496,
+        "mean": -0.00020677655109182301,
+        "peak": 0.5597898273520726,
+        "max_step": 0.13679745809274038
+      },
+      "circuit_sha256": "a86096ed7a3de1a2bc9183e21badcf749151f749451077f8b52775fe53d08c97",
+      "case": "Trident Series 80B Fader Amplifier ED3182",
+      "wave": "1df3cbd7ca219d2548dc770b3c29b8182a76beca8b702805869158710972453e.f32.gz",
+      "wave_sha256": "1df3cbd7ca219d2548dc770b3c29b8182a76beca8b702805869158710972453e",
+      "reference_stride": 7
+    },
     "SSL 4000 82E26 Mix Amplifier/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,

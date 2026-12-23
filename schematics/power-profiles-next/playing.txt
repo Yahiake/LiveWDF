@@ -88,3 +88,4 @@ neve-1073-mic-preamp-eh10023-lo-mic-gain-13.json
 neve-1073-mic-preamp-eh10023-mic-gain-14.json
 neve-1073-mic-preamp-eh10023-mic-gain-6.json
 mxr-m108s-ten-band-eq-rev-e-reference-bypass.json
+trident-series-80b-fader-amplifier-ed3182.json
