@@ -3255,6 +3255,46 @@
       "EQ Bypass"
     ]
   },
+  "roles": {
+    "eq": {
+      "source": "circuit",
+      "in": {"id": "SW_EQ", "values": [1, 0]},
+      "bands": [
+        {
+          "shape": {"id": "SW_40_C1", "values": ["off", "high-pass-18"]},
+          "freq": 37.9
+        },
+        {
+          "shape": {"id": "SW_80", "values": ["off", "high-pass-18"]},
+          "freq": 81.9
+        },
+        {
+          "shape": "low-shelf",
+          "freq": 50,
+          "gain": {"buttons": [["SW_BC-2", -3], ["SW_BC-3", -6], ["SW_BC-4", -9], ["SW_BC-5", -12], ["SW_BC-6", -15]], "source": "panel"}
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "SW_BB", "source": "panel", "values": [null, 60, 100, 250, 400]},
+          "gain": {"id": "RV_BASS", "points": [[0, 0], [0.1, 0.2], [0.25, 0.6], [0.5, 1.6], [0.75, 3.6], [0.9, 6.5], [1, 11.4]]},
+          "q": 0.39
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "SW_MID", "source": "panel", "values": [700, 1000, 1400, 2000, 2800, 3500, 4500, 6000]},
+          "gain": {"id": "RV_MID", "points": [[0, 0], [0.1, 0.7], [0.25, 1.8], [0.5, 4.2], [0.75, 7.4], [0.9, 10.2], [1, 12.7]],
+                   "scale": [{"id": "SW_PK_A", "values": [1, -0.82]}]},
+          "q": 0.4
+        },
+        {
+          "shape": "high-shelf",
+          "freq": 4060,
+          "gain": {"id": "SW_TREBLE_B", "source": "panel", "values": [0, 2, 4, 6, 8, 10],
+                   "scale": [{"id": "SW_TREBLE_DIR", "values": [1, -1]}]}
+        }
+      ]
+    }
+  },
   "name": "Helios Type 69 Musicland EQ",
   "outputNode": "out",
   "oversampling": 4,

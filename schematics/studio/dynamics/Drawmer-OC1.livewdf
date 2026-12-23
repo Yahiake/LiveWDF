@@ -27,6 +27,21 @@
       "Bypass"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "VR_THRESH",
+        "ratio": "VR_RATIO",
+        "attack": "TIMING_ATTACK",
+        "release": "TIMING_RELEASE",
+        "makeup": {"id": "VR_OUTPUT", "points": [[0, -15], [0.5, 0], [1, 15]]},
+        "in": {"id": "SW_BYP", "values": [1, 0]},
+        "sidechain-filter": {"id": "SW_BIG", "values": [null, 100, null, 100]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

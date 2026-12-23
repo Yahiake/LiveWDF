@@ -680,6 +680,46 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A device whose Full does not play yet plays its Lite live, and an export of it is silent and says it cannot play.
+bool checkLiteOnlySheet(const juce::File& synth) {
+    std::string error;
+    wdf::LiveWDFDocument doc;
+    if (!doc.loadFromFile(synth.getFullPathName().toStdString(), error))
+        return false;
+    doc.instrument->fullReady = false;
+    const auto play = [](LiveWDFPluginProcessor& p) {
+        juce::AudioBuffer<float> block(2, 128);
+        float peak = 0.f;
+        for (int b = 0; b < 200; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            for (int c = 0; c < 2; ++c)
+                juce::FloatVectorOperations::fill(block.getWritePointer(c), .1f, 128);
+            p.processBlock(block, midi);
+            peak = std::max(peak, block.getMagnitude(0, 128));
+        }
+        return std::pair(peak, p.canPlay());
+    };
+    bool ok = true;
+    for (const bool offline : {false, true}) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.setNonRealtime(offline);
+        p.prepareToPlay(kSampleRate, 128);
+        p.setBlockLite(false, 2);
+        if (!p.loadCircuitDocument(doc))
+            return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
+        const bool said = p.lastError() == LiveWDFPluginProcessor::kFullRefused;
+        const auto [peak, ready] = play(p);
+        p.setNonRealtime(true);
+        const auto [exported, exports] = play(p);
+        std::printf("loaded %s: peak %.4f, can play %d, says so %d; exported peak %.4f, can play %d\n", offline ? "offline" : "live", peak, ready, said, exported, exports);
+        ok = ok && said == offline && ready != offline && (peak > .01f) != offline && exported == 0.f && !exports;
+    }
+    return ok;
+}
+
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -2373,6 +2413,45 @@ static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak
     return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
 }
 
+// A studio device on a stereo bus plays each side by itself until the switch is set, and a session stored with it off stays mono.
+bool checkStereoDefault(const juce::File& device) {
+    const auto play = [&](float lite, const juce::MemoryBlock* session) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        if (session)
+            p.setStateInformation(session->getData(), static_cast<int>(session->getSize()));
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(p, id, lite);
+        setParameter(p, "noise_hum", 0.f);
+        if (!p.loadCircuitFromFile(device))
+            return std::pair{0.f, 0.f};
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 750; ++b) {
+            LikeApp::tick(p);
+            block.clear();
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, static_cast<float>(.125 * std::sin(2. * kPi * 1000. * (128 * b + i) / kSampleRate)));
+            p.processBlock(block, midi);
+        }
+        return std::pair{juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128), -200.f), juce::Decibels::gainToDecibels(block.getRMSLevel(1, 0, 128), -200.f)};
+    };
+    LiveWDFPluginProcessor off(false);
+    off.loadCircuitFromFile(device);
+    setParameter(off, "stereo", 0.f);
+    juce::MemoryBlock session;
+    off.getStateInformation(session);
+    bool good = true;
+    for (const float lite : {0.f, 2.f}) {
+        const auto [left, right] = play(lite, nullptr);
+        const auto [monoLeft, monoRight] = play(lite, &session);
+        std::printf("%s, left input only: fresh %.1f / %.1f dBFS, stored off %.1f / %.1f dBFS\n", lite > 0.f ? "Lite" : "Full", left, right, monoLeft, monoRight);
+        good = good && left > -60.f && right < left - 60.f && monoLeft > -60.f && monoRight == monoLeft;
+    }
+    return good;
+}
+
 // A line-level device in front of another reads the gain it has alone.
 bool checkLineLevel(const juce::File& device, const juce::File& next) {
     const auto gain = [](const juce::File* slot, const juce::File& amp) {
@@ -3557,6 +3636,7 @@ const BenchCommand commands[] = {
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
+    {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
     {"--check-line-level", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLineLevel(f, juce::File(a[3]))); }},
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
@@ -3582,6 +3662,7 @@ const BenchCommand commands[] = {
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},

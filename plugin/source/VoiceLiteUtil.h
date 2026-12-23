@@ -208,24 +208,26 @@ private:
     uint64_t seed = 1, state = 1;
 };
 
-/// Integrator + Schmitt LFO: phase core on the RATE table, square steps and triangle corners band-limited (Blep).
+/// Integrator + Schmitt LFO: phase core on the RATE table, square steps and triangle corners band-limited (Blep); `sine` is
+/// the triangle through an OTA's tanh.
 class Lfo final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {}; }
     std::vector<std::string> knobs() const override { return {"rate"}; }
-    std::vector<std::string> outputs() const override { return {"tri", "square"}; }
+    std::vector<std::string> outputs() const override { return {"tri", "square", "sine"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         fs = sampleRate;
         rateK = detail::vec(p["rate_k"]), log2Period = detail::vec(p["log2_period"]);
         c = p["c"].asDouble(), hi = p["hi"].asDouble(), lo = p["lo"].asDouble(), thi = p["thi"].asDouble(), tlo = p["tlo"].asDouble();
+        sine = p["sine"].asDouble(), drive = p["sine_drive"].asDouble();
         if (!blep.load(block["tables"]["blep"]) || rateK.size() < 2 || rateK.size() != log2Period.size() || c <= 0 || c >= 1) return false;
         ring.assign(2 * static_cast<size_t>(blep.taps), 0.);
         return true;
     }
     void reset(const double*, const double*, double* out) noexcept override {
-        phase = 0., pos = 0, std::fill(ring.begin(), ring.end(), 0.), out[0] = out[1] = 0.;
+        phase = 0., pos = 0, std::fill(ring.begin(), ring.end(), 0.), out[0] = out[1] = out[2] = 0.;
     }
 
     void step(const double*, const double* knob, double* out) noexcept override {
@@ -251,6 +253,7 @@ public:
         pd -= std::floor(pd);
         out[0] = (pd < c ? thi + s1 * pd : tlo + s2 * (pd - c)) + rt[pos];
         out[1] = (pd < c ? hi : lo) + rq[pos];
+        out[2] = sine * std::tanh(drive * out[0]);
         rt[pos] = rq[pos] = 0.;
         pos = (pos + 1) % T;
     }
@@ -258,7 +261,7 @@ public:
 private:
     Blep blep;
     std::vector<double> rateK, log2Period, ring;
-    double fs = 48000., c = 0.5, hi = 0., lo = 0., thi = 0., tlo = 0., phase = 0.;
+    double fs = 48000., c = 0.5, hi = 0., lo = 0., thi = 0., tlo = 0., sine = 0., drive = 0., phase = 0.;
     int pos = 0;
 };
 

@@ -31,8 +31,13 @@ public:
 
     void prepare(double sampleRate) {
         rate_ = std::max(sampleRate, 1.0);
-        for (size_t i = 0; i < charge_.size(); ++i)
-            charge_[i] = chargeAmps(maxDrop * static_cast<double>(i) / static_cast<double>(charge_.size() - 1));
+        static const auto table = [] {
+            std::array<float, 1024> amps{};
+            for (size_t i = 0; i < amps.size(); ++i)
+                amps[i] = chargeAmps(maxDrop * static_cast<double>(i) / static_cast<double>(amps.size() - 1));
+            return amps;
+        }();
+        charge_ = table;
         coupling_ = ground_ = feedback_ = {};
         held_ = floorVolts;
         muted_ = 0.0f;

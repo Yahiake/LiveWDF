@@ -28,6 +28,21 @@
       "DUCK"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "gate",
+        "threshold": "THRESH",
+        "attack": "ATTACK",
+        "hold": "HOLD",
+        "release": "DECAY",
+        "range": "RANGE",
+        "in": {"id": "BYPASS", "values": [1, 0]},
+        "sidechain-filter": {"id": "HP1", "points": [[0, 25], [0.5, 320], [1, 4000]]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

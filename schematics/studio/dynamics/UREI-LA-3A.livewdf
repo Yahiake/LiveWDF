@@ -19,6 +19,17 @@
       "MODE"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "ratio": {"id": "MODE", "values": [null, null]},
+        "makeup": "GAIN",
+        "drive": "SENS"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

@@ -75,6 +75,8 @@ public:
         if (grid_ == 0.) {  // only what the clip adds has a mean to take; the audio's rumble is not this stage's
             const double added = clip_(x) - x;
             out_ = pass_ * (out_ + added - in_), in_ = added;
+            if (const double held = added - out_, most = std::max(clip_.up, clip_.down); std::abs(held) > most)
+                out_ = added - std::copysign(most, held);  // the capacitor holds no more than the stage swings
             return x + out_;
         }
         const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);

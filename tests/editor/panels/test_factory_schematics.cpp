@@ -2,6 +2,7 @@
 // the shared installer directly, so a change to the archive layout or the
 // version marker cannot silently leave the factory folder half-written.
 
+#include <BinaryData.h>
 #include <catch2.hpp>
 
 #include "FactorySchematics.h"
@@ -330,4 +331,33 @@ TEST_CASE("Every shipped synth preset sets only knobs its voice has") {
         ++presets;
     }
     CHECK(presets >= 6);
+}
+
+TEST_CASE("Every control a device picture names is a part of the device's circuit", "[factory]") {
+    const TempFolder temp;
+    REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
+    int size = 0;
+    const auto* data = ArtworkData::getNamedResource("devicelooks_json", size);
+    const auto looks = juce::JSON::parse(juce::String::fromUTF8(data, size));
+    int named = 0;
+    for (const auto& look : looks.getDynamicObject()->getProperties()) {
+        const auto file = temp.root.getChildFile("synths/" + look.name.toString() + ".livewdf");
+        if (!file.existsAsFile())
+            continue;
+        juce::StringArray labels;
+        const auto circuit = juce::JSON::parse(file);
+        for (const auto& part : *circuit["components"].getArray())
+            labels.add(part["properties"]["label"].toString());
+        for (const auto& item : *look.value["items"].getArray()) {
+            const auto& control = item["control"];
+            if (control.isVoid())
+                continue;
+            for (const auto& label : control.isArray() ? *control.getArray() : juce::Array<juce::var>{control}) {
+                INFO(look.name.toString() << ": " << label.toString());
+                CHECK(labels.contains(label.toString()));
+                ++named;
+            }
+        }
+    }
+    CHECK(named > 0);
 }
