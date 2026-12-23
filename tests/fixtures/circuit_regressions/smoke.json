@@ -5578,6 +5578,74 @@
       "wave_sha256": "a60dde7e9a4f88446c72969aed40fb45099a80f41b813cbfa748e4d61956ba59",
       "reference_stride": 7
     },
+    "MCI JH-400B Channel EQ 43E241/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 34020,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 5810,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.12142154825912585,
+        "mean": 0.0006796104438735458,
+        "peak": 0.3575270569712347,
+        "max_step": 0.08886650869659887,
+        "band_375": 0.11217931948345489,
+        "band_1500": 0.06724163683084532,
+        "band_6000": 0.04428623729147583
+      },
+      "wave_bounds": {
+        "ac_rms": 0.12142154825912585,
+        "mean": 0.0006796104438735458,
+        "peak": 0.3575270569712347,
+        "max_step": 0.08886650869659887
+      },
+      "circuit_sha256": "122cd529e3b5b8a8cd98d0599c90f75d313065cad4e64e2105c2276eba2d7069",
+      "case": "MCI JH-400B Channel EQ 43E241",
+      "wave": "74151b397c55ca2d06b66e21688032a844905496e3f44b060314277e1d7dcc94.f32.gz",
+      "wave_sha256": "74151b397c55ca2d06b66e21688032a844905496e3f44b060314277e1d7dcc94",
+      "reference_stride": 7
+    },
+    "MCI JH-400B Channel EQ 43E241/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 15770,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 3741,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1214216504929302,
+        "mean": 0.0006796087629110298,
+        "peak": 0.3575276582267987,
+        "max_step": 0.08886652715963689,
+        "band_375": 0.11217941306572132,
+        "band_1500": 0.0672416986460864,
+        "band_6000": 0.04428627687046716
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1214216504929302,
+        "mean": 0.0006796087629110298,
+        "peak": 0.3575276582267987,
+        "max_step": 0.08886652715963689
+      },
+      "circuit_sha256": "122cd529e3b5b8a8cd98d0599c90f75d313065cad4e64e2105c2276eba2d7069",
+      "case": "MCI JH-400B Channel EQ 43E241",
+      "wave": "9d70b85b5631fadcae696beec48673d4079ae3b4cd3fdecd8a5aafc672cd1494.f32.gz",
+      "wave_sha256": "9d70b85b5631fadcae696beec48673d4079ae3b4cd3fdecd8a5aafc672cd1494",
+      "reference_stride": 7
+    },
     "Sontec MES-432C-9 Circuit Model/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -14488,8 +14556,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "5e565fe7595aaf58881eab126017466b94d5b5f1",
-    "renderer_sha256": "8b13ca3523280b43a80fd47dfe3b0e1e816834c131ea28e8428b9e5dbb7ec4af",
+    "declared_core_revision": "efcb67c7470d7a0c519703a605bf234ac82094ed",
+    "renderer_sha256": "ebb795161ddc12df374dafb037e710d528810d3f0b0c7a38ef4d351a393e71ee",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
