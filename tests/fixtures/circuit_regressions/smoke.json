@@ -14350,6 +14350,74 @@
       "wave_sha256": "3033d2a59ece9a6ad9eecfc6ad58c74995552fefd52ccafc41017a2b5f3dcddc",
       "reference_stride": 7
     },
+    "Harrison 32 Mic Preamp PC1003-A/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.054203499689643934,
+        "mean": -0.00033392354484996925,
+        "peak": 0.1620317709971597,
+        "max_step": 0.03963382550396766,
+        "band_375": 0.05002386034026509,
+        "band_1500": 0.030017760999626306,
+        "band_6000": 0.019923881040358474
+      },
+      "wave_bounds": {
+        "ac_rms": 0.054203499689643934,
+        "mean": -0.00033392354484996925,
+        "peak": 0.1620317709971597,
+        "max_step": 0.03963382550396766
+      },
+      "circuit_sha256": "3da7a9264299f6df85b4aceb1b15bbfb0d2f065e671eb2c2f3fc64d299ed512a",
+      "case": "Harrison 32 Mic Preamp PC1003-A",
+      "wave": "35800f2290436826922899ed82878c5ef6840c050eee97e1aa26366b60ffdafb.f32.gz",
+      "wave_sha256": "35800f2290436826922899ed82878c5ef6840c050eee97e1aa26366b60ffdafb",
+      "reference_stride": 7
+    },
+    "Harrison 32 Mic Preamp PC1003-A/preview": {
+      "affine_hits": 2048,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 2048,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.05420349969038375,
+        "mean": -0.0003339235411429463,
+        "peak": 0.16203177101521637,
+        "max_step": 0.03963382553366346,
+        "band_375": 0.05002386034090225,
+        "band_1500": 0.030017761000602806,
+        "band_6000": 0.019923881040704014
+      },
+      "wave_bounds": {
+        "ac_rms": 0.05420349969038375,
+        "mean": -0.0003339235411429463,
+        "peak": 0.16203177101521637,
+        "max_step": 0.03963382553366346
+      },
+      "circuit_sha256": "3da7a9264299f6df85b4aceb1b15bbfb0d2f065e671eb2c2f3fc64d299ed512a",
+      "case": "Harrison 32 Mic Preamp PC1003-A",
+      "wave": "066c8a96ec071da78d9be96b90106b5f4899bdf0ea567b026185d7370559423a.f32.gz",
+      "wave_sha256": "066c8a96ec071da78d9be96b90106b5f4899bdf0ea567b026185d7370559423a",
+      "reference_stride": 7
+    },
     "Neve BA283 Mix Amplifier/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
