@@ -2648,14 +2648,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     bool eqPlays = false;
     // The shipped network is the drawn sheet's; another unit's values, a source or load, or an edited sheet make their own from the circuit.
     EqNetworks eqNetworks;
-    std::string error;
+    std::string refused;
     if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
         if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
             || !fixtureNames[0].empty() || !fixtureNames[1].empty())
-            shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, error);
+            shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused);
         if (shipped)
             eqNetworks[0] = std::make_shared<const EqNetwork>(*std::move(shipped));
-        if (auto right = newSettledRightCircuit ? EqNetwork::of(*newSettledRightCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, error) : std::nullopt)
+        if (auto right = newSettledRightCircuit ? EqNetwork::of(*newSettledRightCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused) : std::nullopt)
             eqNetworks[1] = std::make_shared<const EqNetwork>(*std::move(right));
     }
     const auto newEqSheet = eqLight || warpCorrected ? eqSheet(doc, fixtureNames, eqLight, warpCorrected) : 0;
