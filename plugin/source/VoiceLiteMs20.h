@@ -257,11 +257,17 @@ public:
         struct Edge { double at; size_t vco; bool reset; };
         std::array<Edge, 8> edges;
         size_t n = 0;
+        const auto add = [&](const Edge& edge) {
+            size_t i = n++;
+            for (; i > 0 && edges[i - 1].at > edge.at; --i)
+                edges[i] = edges[i - 1];
+            edges[i] = edge;
+        };
         for (size_t k = 0; k < 2; ++k) {
             double at = 0.;
             bool high = high_[k];
             if ((phase_[k] > rise_[k]) != high)
-                high = !high, edges[n++] = {1e-9, k, false};
+                high = !high, add({1e-9, k, false});
             for (;;) {
                 const double to = high || rise_[k] >= 1. ? 1. : rise_[k], next = at + (to - phase_[k]) / inc[k];
                 if (!(next <= 1.) || n == edges.size()) {
@@ -269,12 +275,10 @@ public:
                     break;
                 }
                 const bool reset = to == 1.;
-                edges[n++] = {at = std::max(next, 1e-9), k, reset}, phase_[k] = reset ? 0. : to;
+                at = std::max(next, 1e-9), add({at, k, reset}), phase_[k] = reset ? 0. : to;
                 high = !reset || rise_[k] <= 0.;
             }
         }
-        if (n > 1)
-            std::sort(edges.begin(), edges.begin() + static_cast<std::ptrdiff_t>(n), [](const Edge& a, const Edge& b) { return a.at < b.at; });
         for (size_t e = 0; e < n; ++e) {
             const auto [at, k, reset] = edges[e];
             const bool was = high_[k], ringWas = high_[0] != high_[1];
