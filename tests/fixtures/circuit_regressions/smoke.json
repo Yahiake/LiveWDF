@@ -14825,6 +14825,74 @@
       "wave": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f.f32.gz",
       "wave_sha256": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f",
       "reference_stride": 7
+    },
+    "Trident A-Range Line Amplifier ED3162/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 31605,
+      "line_trials": 4273,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 4273,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1156337721157019,
+        "mean": -0.0004348227242852304,
+        "peak": 0.3416836895632982,
+        "max_step": 0.08337092165445092,
+        "band_375": 0.10670068731014415,
+        "band_1500": 0.06400945991327281,
+        "band_6000": 0.04256549681880397
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1156337721157019,
+        "mean": -0.0004348227242852304,
+        "peak": 0.3416836895632982,
+        "max_step": 0.08337092165445092
+      },
+      "circuit_sha256": "faf8074b55cc48820c8b07931e8d48dff1f8d9008ec143a3d72285921822730e",
+      "case": "Trident A-Range Line Amplifier ED3162",
+      "wave": "180dfc4ec98513c5c30b648973708139721e1e2f18a18ba5c97dcb696e5d12bd.f32.gz",
+      "wave_sha256": "180dfc4ec98513c5c30b648973708139721e1e2f18a18ba5c97dcb696e5d12bd",
+      "reference_stride": 7
+    },
+    "Trident A-Range Line Amplifier ED3162/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 2048,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.11563377614682252,
+        "mean": -0.00043482271713205954,
+        "peak": 0.34168371911663153,
+        "max_step": 0.08337092460153461,
+        "band_375": 0.10670069027920413,
+        "band_1500": 0.06400946225094264,
+        "band_6000": 0.04256549849102937
+      },
+      "wave_bounds": {
+        "ac_rms": 0.11563377614682252,
+        "mean": -0.00043482271713205954,
+        "peak": 0.34168371911663153,
+        "max_step": 0.08337092460153461
+      },
+      "circuit_sha256": "faf8074b55cc48820c8b07931e8d48dff1f8d9008ec143a3d72285921822730e",
+      "case": "Trident A-Range Line Amplifier ED3162",
+      "wave": "1b0a059d3abc0c98210bffaa32aea628aef53e08ae6e0c710fb2386f210dd29a.f32.gz",
+      "wave_sha256": "1b0a059d3abc0c98210bffaa32aea628aef53e08ae6e0c710fb2386f210dd29a",
+      "reference_stride": 7
     }
   },
   "provenance": {
