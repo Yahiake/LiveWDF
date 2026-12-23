@@ -519,6 +519,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
+    friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
@@ -1327,14 +1328,17 @@ private:
     using KeptEq = std::pair<EqKey, std::shared_ptr<const EqDerivation>>;
     EqKey eqKey(const wdf::LiveWDFDocument& doc, double rate, std::vector<double> knobs) const;
     static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
+    // The left and right unit's.
+    using EqNetworks = std::array<std::shared_ptr<const EqNetwork>, 2>;
     static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                           const std::vector<std::string>& series, bool eq, bool warp);
+                           const std::vector<std::string>& series, const EqNetworks& networks, bool eq, bool warp);
     std::vector<double> eqKnobs() const;
     void takeEq(KeptEq taken);
     juce::String savedEq() const;
     static void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
+    EqNetworks eqNetworks_;
     std::future<KeptEq> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.

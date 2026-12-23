@@ -2595,6 +2595,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool warpCorrected = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
     KeptEq eqReady;
     bool eqPlays = false;
+    // The shipped network is the drawn sheet's; another unit's values or an edited sheet make their own from the circuit.
+    EqNetworks eqNetworks;
+    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
+        if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal())
+            shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, lastError_);
+        if (shipped)
+            eqNetworks[0] = std::make_shared<const EqNetwork>(*std::move(shipped));
+        if (auto right = newSettledRightCircuit ? EqNetwork::of(*newSettledRightCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, lastError_) : std::nullopt)
+            eqNetworks[1] = std::make_shared<const EqNetwork>(*std::move(right));
+    }
     // An EQ's Lite is there before its first block. Before the host prepares, nothing plays and the rate is not known yet.
     if (eqLight && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0 && !isNonRealtime()) {
         std::vector<double> knobs;
@@ -2602,8 +2612,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             knobs.push_back(initializePotParameters ? static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])) : knobValues_[static_cast<size_t>(i)]->load());
         for (size_t i = 0; i < numPorts; ++i)
             knobs.push_back(portRanges[i] ? static_cast<float>(portPositions[i]) : 0.);
-        eqReady.first = eqKey(doc, effectiveFs, knobs);
-        eqReady.second = keptEq(eqReady.first);
+        eqReady.first = eqNetworks[0] ? EqKey{0, effectiveFs, knobs} : eqKey(doc, effectiveFs, knobs);
+        eqReady.second = eqNetworks[0] ? nullptr : keptEq(eqReady.first);
         if (!eqReady.second && oversamplersPrepared_) {
             const auto folded = wdf::foldDiodeStacks(newSettledControlCircuit); // as an engine numbers its controls
             const auto add = [](EqLight::Moves& moves, const auto& parts, const std::string& name, double value) {
@@ -2631,7 +2641,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                             add(resistors, folded.res, contact(position), contact(position) == contact(wdf::switchResPosition(*part)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
                     }
             eqReady = deriveEq(std::move(eqReady.first), newSettledControlCircuit, newSettledRightCircuit, pots, varRes, resistors, baseSources,
-                               static_cast<size_t>(inSrcIdx), outIdx, eqSeries, true, warpCorrected);
+                               static_cast<size_t>(inSrcIdx), outIdx, eqSeries, eqNetworks, true, warpCorrected);
         }
         eqPlays = !eqReady.second || (eqReady.second->model && (!eqReady.second->right || eqReady.second->right->model));
     }
@@ -2981,6 +2991,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpCorrected_ = warpCorrected;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
+        eqNetworks_ = std::move(eqNetworks);
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
@@ -3993,27 +4004,29 @@ std::shared_ptr<const LiveWDFPluginProcessor::EqDerivation> LiveWDFPluginProcess
 
 LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right,
     const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input,
-    int output, const std::vector<std::string>& series, bool eq, bool warp) {
-    if (auto kept = keptEq(key))
+    int output, const std::vector<std::string>& series, const EqNetworks& networks, bool eq, bool warp) {
+    if (auto kept = networks[0] ? nullptr : keptEq(key))
         return {std::move(key), std::move(kept)};
-    const auto derive = [&, rate = std::get<1>(key)](const wdf::Circuit& unit) {
+    const auto derive = [&, rate = std::get<1>(key)](const wdf::Circuit& unit, const EqNetwork* network) {
         EqDerivation result;
         if (eq)
-            result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+            result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error, network);
         if (warp)
-            result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
+            result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError, nullptr, network);
         return result;
     };
-    auto result = std::make_shared<EqDerivation>(derive(circuit));
+    auto result = std::make_shared<EqDerivation>(derive(circuit, networks[0].get()));
     if (right)
-        result->right = std::make_unique<EqDerivation>(derive(*right));
+        result->right = std::make_unique<EqDerivation>(derive(*right, networks[1].get()));
+    if (networks[0])
+        return {std::move(key), std::move(result)};
     auto kept = keptEq(key, std::move(result));
     return {std::move(key), std::move(kept)};
 }
 
 // The key and each model's numbers as raw bytes, so a restored Lite is the derived one to the bit.
 juce::String LiveWDFPluginProcessor::savedEq() const {
-    if (!hasCircuit() || !eqLight_ || !eqDerived_ || !eqTaken_.second)
+    if (!hasCircuit() || !eqLight_ || !eqDerived_ || !eqTaken_.second || eqNetworks_[0])
         return {};
     juce::MemoryOutputStream out;
     const auto write = [&](const std::vector<double>& numbers) {
@@ -4097,10 +4110,10 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (moves == eqDerivedKey_)
         return;
     eqDerivedKey_ = std::move(moves);
-    auto job = [key = eqKey(currentDoc_, eqRate_, eqKnobs()), circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
+    auto job = [key = eqNetworks_[0] ? EqKey{0, eqRate_, eqKnobs()} : eqKey(currentDoc_, eqRate_, eqKnobs()), networks = eqNetworks_, circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
                 varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, eq, warp);
+        return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
     };
     if (wait)
         takeEq(job());
@@ -4235,10 +4248,10 @@ void LiveWDFPluginProcessor::measureEqCurve() {
         return;
     eqCurve_.start(
         [circuit = settledControlCircuit_, rate = eqRate_, sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-         output = outNodeIndex_, pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped](const std::atomic<bool>& cancelled) {
+         output = outNodeIndex_, network = eqNetworks_[0], pots = std::move(pots), varRes = std::move(varRes), resistors = std::move(resistors), warped](const std::atomic<bool>& cancelled) {
             std::string error;
-            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error, &cancelled) : nullptr;
-            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get(), cancelled);
+            const auto warp = warped ? EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, error, &cancelled, network.get()) : nullptr;
+            return EqLight::curve(circuit, rate, pots, varRes, resistors, sources, input, output, warp.get(), cancelled, network.get());
         });
 }
 
