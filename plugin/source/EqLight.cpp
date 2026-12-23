@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <set>
+#include <span>
 
 namespace livewdf {
 namespace {
@@ -265,10 +266,8 @@ struct Section {
     double b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
 };
 
-constexpr size_t maxSections = 32;
-
 // The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
-// the unit circle or there are too many. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
+// the unit circle. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
 // A complex root cancels together with its conjugate: factors() builds both from the one above the axis, so a real
 // root taking one of a nearly real pair, as the rounding of a nearly double root decides, doubled the other.
 std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
@@ -293,8 +292,6 @@ std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
     if (std::ranges::any_of(poles, [](Complex p) { return std::abs(p) >= 1.; }))
         return std::nullopt;
     auto denominators = factors(poles), numerators = factors(zeros);
-    if (std::max(denominators.size(), numerators.size()) > maxSections)
-        return std::nullopt;
     // Each pole factor takes the nearest zero factor, poles nearest the unit circle first.
     std::ranges::sort(denominators, std::greater{}, [](const Factor& f) { return std::abs(f.root); });
     std::vector<Section> out;
@@ -576,10 +573,15 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
             }
             continue;  // this op-amp's clamp goes, its layer joins the next
         }
-        numbers.insert(numbers.end(), {tap.clamp ? 1. : 0., gain.real(), static_cast<double>(tap.low), static_cast<double>(tap.high),
-                                       static_cast<double>(layer->size())});
-        for (const auto& section : *layer)
-            numbers.insert(numbers.end(), {section.b1, section.b2, section.a1, section.a2});
+        // A player layer holds only so many biquads; the last one of a split carries the gain and the clamp.
+        for (std::span<const Section> rest = *layer; !rest.empty();) {
+            const auto held = rest.first(std::min<size_t>(rest.size(), SuperSimplePowerAmp::maxBiquads));
+            rest = rest.subspan(held.size());
+            numbers.insert(numbers.end(), {tap.clamp && rest.empty() ? 1. : 0., rest.empty() ? gain.real() : 1., static_cast<double>(tap.low),
+                                           static_cast<double>(tap.high), static_cast<double>(held.size())});
+            for (const auto& section : held)
+                numbers.insert(numbers.end(), {section.b1, section.b2, section.a1, section.a2});
+        }
         derived.emplace_back(std::move(*layer), gain.real());
         from = std::move(zeros);
         fromAt = tapAt;
