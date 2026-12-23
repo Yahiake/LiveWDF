@@ -1654,7 +1654,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         std::unique_ptr<wdf::Engine> left, right;
         const auto lock = lockEngines();
         left.swap(leftEngine_), right.swap(rightEngine_);
-        warpCorrected_ = false;
+        warpCorrected_ = warpCorrected_ && preampLeft_->fitWarped;
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
@@ -2927,8 +2927,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpLeft_.clear();
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
-        // A Lite is fitted to the corrected circuit, so alone it has the top end already.
-        warpCorrected_ = !liteAlone && factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
+        // A Lite fitted to the corrected circuit has the top end already.
+        warpCorrected_ = (!liteAlone || preampLeft_->fitWarped) && factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
