@@ -13,6 +13,7 @@
 #include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
+#include "FollowedCurve.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -81,6 +82,35 @@ bool on();
 void load();
 void save(bool enabled);
 }
+
+// A lookup by name walks a string-keyed tree of some 450 parameters, so what a block or a timer tick reads is looked up once.
+struct CachedParameters {
+    const juce::AudioProcessorValueTreeState& apvts;
+    const std::atomic<float>* inputTrim = apvts.getRawParameterValue("input_trim");
+    const std::atomic<float>* outputMaster = apvts.getRawParameterValue("output_master");
+    const std::atomic<float>* stereo = apvts.getRawParameterValue("stereo");
+    const std::atomic<float>* solveQuality = apvts.getRawParameterValue("solve_quality");
+    const std::atomic<float>* accurateExport = apvts.getRawParameterValue("accurate_export");
+    const std::atomic<float>* export4x = apvts.getRawParameterValue("export_4x");
+    const std::atomic<float>* noiseHum = apvts.getRawParameterValue("noise_hum");
+    const std::atomic<float>* oversampling = apvts.getRawParameterValue("oversampling");
+    const std::atomic<float>* cardOversampling = apvts.getRawParameterValue("card_oversampling");
+    const std::atomic<float>* gridCurrent = apvts.getRawParameterValue("grid_current");
+    const std::atomic<float>* powerAmp = apvts.getRawParameterValue("power_amp");
+    const std::atomic<float>* reportLatency = apvts.getRawParameterValue("report_latency");
+    const std::atomic<float>* previewPad = apvts.getRawParameterValue("preview_pad");
+    const std::atomic<float>* chainInput = apvts.getRawParameterValue("chain_input");
+    const std::atomic<float>* matchOutput = apvts.getRawParameterValue("match_output");
+    const std::atomic<float>* circuitBypass = apvts.getRawParameterValue("circuit_bypass");
+    const std::atomic<float>* ampInputTrim = apvts.getRawParameterValue("amp_input_trim");
+    const std::atomic<float>* liteBlock = apvts.getRawParameterValue("lite_block");
+    const std::atomic<float>* liteBlockPreamp = apvts.getRawParameterValue("lite_block_preamp");
+    juce::RangedAudioParameter* fullReady = apvts.getParameter("full_ready");
+    juce::RangedAudioParameter* canPlay = apvts.getParameter("can_play");
+};
+
+class LiveWDFPluginProcessor;
+std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -255,6 +285,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
+    juce::VST3ClientExtensions* getVST3ClientExtensions() override { return hostDisplay_.get(); }
     bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -421,12 +452,18 @@ public:
     /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
     bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+    bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t eqCurve(EqCurve& curve) noexcept { return showsEqCurve() ? eqCurve_.read(curve) : 0; }
+    bool showsCompressorCurve() const noexcept { return compressorCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t compressorCurve(CompressorCurve& curve) noexcept { return showsCompressorCurve() ? compressorCurve_.read(curve) : 0; }
+    /// The first playing compressor's gain reduction and the level it hears, from any thread.
+    void meters(float& gainReductionDb, float& envelopeDb) noexcept;
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
     bool liteAllowed() const { return !isNonRealtime() && compiledPreviewRequested(); }
-    /// The device has only a Lite so far and Full is asked of it: live its Lite plays on, an export is silent.
-    bool fullRefused() const { return liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
+    /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
+    bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
     static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
@@ -518,6 +555,10 @@ private:
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
     const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
     const std::atomic<float>* ampMakeUp_ = apvts_.getRawParameterValue("amp_make_up");
+    const CachedParameters parameters_{apvts_};
+    std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
+    std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
+    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
@@ -527,6 +568,7 @@ private:
     double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    std::unique_ptr<juce::VST3ClientExtensions> hostDisplay_;
     LiveWDFPluginProcessor* host_ = nullptr;
     AdaptWorker adaptWorker_; // the chain's; outlives every slot's adapted Lite
     KeepAwake keepAwake_;
@@ -587,6 +629,8 @@ private:
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
     void storeLitePlaying();
+    int heardPaths() const;
+    void showPlayingLite();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
@@ -741,7 +785,7 @@ private:
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
-    std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
+    std::vector<std::pair<const std::atomic<float>*, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
     std::unique_ptr<SuperSimplePowerAmp> preampLeft_, preampRight_;
@@ -1246,7 +1290,9 @@ private:
     std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0};
     bool gate_ = false;
-    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
+    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
+    juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
+    std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
@@ -1254,11 +1300,20 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void measureEqCurve();
+    void measureCompressorCurve();
+    void dropCurves();
     void followSwitchParameters();
     void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
+    std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
+    FollowedCurve<EqCurve> eqCurve_;
+    FollowedCurve<CompressorCurve> compressorCurve_;
+    // Loaded from its text when a host first asks for the curve.
+    std::string compressorJson_;
+    std::optional<DynamicsLight> compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
@@ -1289,7 +1344,7 @@ private:
         std::vector<wdf::ProfileSection>::const_iterator preampSection;
         std::string lightJson;
         bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
-        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<const std::atomic<float>*, float>> profileControlDefaults;
         std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
         bool beforeExactPower, standIn, preampLoaded, preampLight;
     };
