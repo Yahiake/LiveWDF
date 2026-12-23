@@ -2182,6 +2182,32 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     return movedLite == freshLite && std::abs(moved - (movedLite ? fresh : play(0.f, 0).second)) < 1.f;
 }
 
+// An EQ whose circuit needs more biquads than one player layer holds plays its Lite.
+static bool checkEqLiteManySections(const juce::File& eqFile) {
+    livewdf::LiveWDFPluginProcessor eq;
+    setParameter(eq, "lite_eqs", 2.f);
+    eq.prepareToPlay(44100., 256);
+    if (!eq.loadCircuitFromFile(eqFile))
+        return false;
+    for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
+        setParameter(eq, eq.potParameterId(static_cast<int>(knob)).toRawUTF8(), .74f);
+    const auto switches = eq.getSwitchGroups();
+    for (int i = 0; i < static_cast<int>(switches.size()); ++i)
+        eq.setSwitchGroupPosition(i, switches[static_cast<size_t>(i)].name != "EQ Bypass");
+    juce::AudioBuffer<float> block(2, 256);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 600 && eq.lastError().empty(); ++i) {
+        livewdf::LikeApp::tick(eq);
+        block.clear();
+        eq.processBlock(block, midi);
+        if (livewdf::LikeApp::litePlays(eq))
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    std::fprintf(stderr, "%s\n", eq.lastError().c_str());
+    return false;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. In stereo (the right input lagging the left by 5 ms) each channel's Lite follows that channel's Full.
 namespace livewdf {
@@ -3792,6 +3818,7 @@ const BenchCommand commands[] = {
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
+    {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
