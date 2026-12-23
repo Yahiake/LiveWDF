@@ -47,7 +47,7 @@ public:
             branches_.push_back(branch);
         }
         out_[0] = node(p["out"]), out_[1] = p["out2"].type == wdf::json::Type::String ? node(p["out2"]) : 0;
-        unknown_ = static_cast<int>(names.size()) - fixed;
+        limit_ = p["limit"].asDouble(1e9), unknown_ = static_cast<int>(names.size()) - fixed;
         const int size = unknown_ + static_cast<int>(amps_.size());
         if (caps_ > maxCaps || size > maxNodes)
             return false;
@@ -81,7 +81,7 @@ public:
         };
         for (size_t c = 0; c < static_cast<size_t>(caps_); ++c)
             state_[c] = 2. * row(3 + c) - state_[c];
-        out[0] = row(0), out[1] = row(1), out[2] = row(2);
+        out[0] = std::clamp(row(0), -limit_, limit_), out[1] = row(1), out[2] = row(2);
     }
 
 private:
@@ -169,6 +169,7 @@ private:
     std::array<double, maxCaps> state_{};
     std::array<double, 4> first_{}; // the inputs' rest, from which everything is measured
     std::array<int, 2> out_{};
+    double limit_ = 0.; // the op-amp's swing at `out`
     int unknown_ = 0, caps_ = 0;
     bool solvedOnce_ = false;
 };
