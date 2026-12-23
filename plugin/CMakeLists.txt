@@ -127,6 +127,9 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/FittedRate.h
         source/EqLight.cpp
         source/EqLight.h
+        source/FollowedCurve.h
+        source/HostDisplay.cpp
+        source/HostDisplay.h
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
@@ -392,6 +395,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
+    add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-curve "Air Gain" .8 "160 Hz Gain" .3)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Trident A-Range 1038 Four-Band EQ ED3001.livewdf" --check-eq-lite-failed-move)
     add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench
@@ -456,6 +461,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-gain-reduction)
     add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
+    add_test(NAME livewdf_compressor_curve COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-compressor-curve .5)
     add_test(NAME livewdf_dynamics_lite_ratio_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf" --check-dynamics-lite -12 "Ratio=4,Input=0.6")
     add_test(NAME livewdf_next_lite COMMAND LiveWDF_PluginBench
