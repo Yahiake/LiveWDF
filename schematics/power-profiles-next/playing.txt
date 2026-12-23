@@ -50,6 +50,8 @@ pultec-eqp-1a-program-equalizer.json
 pultec-meq-5-mid-range-equalizer.json
 roland-jc-120-whole.json
 spl-transient-designer-9842-det-model.json
+mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
+mci-jh-400b-channel-summing-amplifier-43e241.json
 ssl-4000-82e26-mix-amplifier.json
 trident-series-80b-group-mix-amplifier-ed3182.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-1.json
