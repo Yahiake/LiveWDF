@@ -398,8 +398,11 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
-    add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
+    foreach(eq "SSL 4000 E 82E242 Black EQ" "SSL 4000 E 82E242 Channel Filters" "Harrison 32-Series 3232 Channel EQ" "Sontec MES-432C-9 Circuit Model"
+            "API 550A Proportional-Q Circuit Model" "API 560 Graphic EQ Gyrator Model" "Maag EQ4-500 Parallel Circuit Model")
+        add_test(NAME "livewdf_eq_network_${eq}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-network)
+    endforeach()
     add_test(NAME livewdf_eq_lite_many_sections COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-eq-lite-many-sections)
     add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench

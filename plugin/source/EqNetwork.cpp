@@ -166,14 +166,14 @@ std::string EqNetwork::json() const {
         line["low"] = from.low;
         line["high"] = from.high;
     });
-    list("sources", sources_, [&](const Source& from, Value& line) {
+    if (!sources_.empty()) list("sources", sources_, [&](const Source& from, Value& line) {
         port(from.out, line);
         line["positive"] = from.positive;
         line["negative"] = from.negative;
         line["gain"] = from.gain;
         line["ohms"] = from.ohms;
     });
-    list("couplings", couplings_, [](const Coupling& from, Value& line) {
+    if (!couplings_.empty()) list("couplings", couplings_, [](const Coupling& from, Value& line) {
         line["from"] = from.from;
         line["to"] = from.to;
         line["per_henry"] = from.perHenry;
