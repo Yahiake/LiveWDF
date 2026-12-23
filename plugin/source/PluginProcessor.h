@@ -83,6 +83,32 @@ void load();
 void save(bool enabled);
 }
 
+// A lookup by name walks a string-keyed tree of some 450 parameters, so what a block or a timer tick reads is looked up once.
+struct CachedParameters {
+    const juce::AudioProcessorValueTreeState& apvts;
+    const std::atomic<float>* inputTrim = apvts.getRawParameterValue("input_trim");
+    const std::atomic<float>* outputMaster = apvts.getRawParameterValue("output_master");
+    const std::atomic<float>* stereo = apvts.getRawParameterValue("stereo");
+    const std::atomic<float>* solveQuality = apvts.getRawParameterValue("solve_quality");
+    const std::atomic<float>* accurateExport = apvts.getRawParameterValue("accurate_export");
+    const std::atomic<float>* export4x = apvts.getRawParameterValue("export_4x");
+    const std::atomic<float>* noiseHum = apvts.getRawParameterValue("noise_hum");
+    const std::atomic<float>* oversampling = apvts.getRawParameterValue("oversampling");
+    const std::atomic<float>* cardOversampling = apvts.getRawParameterValue("card_oversampling");
+    const std::atomic<float>* gridCurrent = apvts.getRawParameterValue("grid_current");
+    const std::atomic<float>* powerAmp = apvts.getRawParameterValue("power_amp");
+    const std::atomic<float>* reportLatency = apvts.getRawParameterValue("report_latency");
+    const std::atomic<float>* previewPad = apvts.getRawParameterValue("preview_pad");
+    const std::atomic<float>* chainInput = apvts.getRawParameterValue("chain_input");
+    const std::atomic<float>* matchOutput = apvts.getRawParameterValue("match_output");
+    const std::atomic<float>* circuitBypass = apvts.getRawParameterValue("circuit_bypass");
+    const std::atomic<float>* ampInputTrim = apvts.getRawParameterValue("amp_input_trim");
+    const std::atomic<float>* liteBlock = apvts.getRawParameterValue("lite_block");
+    const std::atomic<float>* liteBlockPreamp = apvts.getRawParameterValue("lite_block_preamp");
+    juce::RangedAudioParameter* fullReady = apvts.getParameter("full_ready");
+    juce::RangedAudioParameter* canPlay = apvts.getParameter("can_play");
+};
+
 class LiveWDFPluginProcessor;
 std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
@@ -528,6 +554,10 @@ private:
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
     const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
     const std::atomic<float>* ampMakeUp_ = apvts_.getRawParameterValue("amp_make_up");
+    const CachedParameters parameters_{apvts_};
+    std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
+    std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
+    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
@@ -598,6 +628,8 @@ private:
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
     void storeLitePlaying();
+    int heardPaths() const;
+    void showPlayingLite();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
@@ -752,7 +784,7 @@ private:
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
-    std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
+    std::vector<std::pair<const std::atomic<float>*, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
     std::unique_ptr<SuperSimplePowerAmp> preampLeft_, preampRight_;
@@ -1259,6 +1291,7 @@ private:
     bool gate_ = false;
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
+    std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
@@ -1310,7 +1343,7 @@ private:
         std::vector<wdf::ProfileSection>::const_iterator preampSection;
         std::string lightJson;
         bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
-        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<const std::atomic<float>*, float>> profileControlDefaults;
         std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
         bool beforeExactPower, standIn, preampLoaded, preampLight;
     };
