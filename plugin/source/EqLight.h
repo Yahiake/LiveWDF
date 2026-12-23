@@ -24,6 +24,7 @@ namespace livewdf {
 /// audio thread, and the new layers fade in.
 class EqLight {
 public:
+    static constexpr int chunk = SuperSimplePowerAmp::chunk;
     using Moves = std::vector<std::pair<int, double>>;
     struct Model {
         SuperSimplePowerAmp layers;
@@ -56,6 +57,10 @@ public:
     double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
+    /// How many of the next `frames` play without Full or a change of model: `play` takes those, `process` a sample at 0.
+    int ready(int frames) noexcept;
+    /// `process` over what `ready` gave, in place.
+    void play(double* volts, int frames) noexcept;
     /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
     void process(float* samples, int frames) noexcept;
 

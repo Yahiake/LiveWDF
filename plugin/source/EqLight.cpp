@@ -752,8 +752,27 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
     return step(volts, fade_ > 0 ? play(*next_) : 0.);
 }
 
+int EqLight::ready(int frames) noexcept {
+    take();
+    return !current_ || leaving_ > 0 ? 0 : std::min({frames, chunk, fade_ > 0 ? fade_ : chunk});
+}
+
+void EqLight::play(double* volts, int frames) noexcept {
+    std::array<float, chunk> played, fresh{};
+    const auto run = [&](Model& model, std::array<float, chunk>& out) {
+        for (int i = 0; i < frames; ++i)
+            out[static_cast<size_t>(i)] = static_cast<float>(volts[i] - model.inputDc);
+        model.layers.process(out.data(), frames);
+    };
+    run(*current_, played);
+    if (fade_ > 0)
+        run(*next_, fresh);
+    const double dc = current_->outputDc, freshDc = fade_ > 0 ? next_->outputDc : 0.;
+    for (int i = 0; i < frames; ++i)
+        volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
+}
+
 void EqLight::process(float* samples, int frames) noexcept {
-    constexpr int chunk = SuperSimplePowerAmp::chunk;
     for (int at = 0; at < frames; at += chunk) {
         take();
         if (!current_)
