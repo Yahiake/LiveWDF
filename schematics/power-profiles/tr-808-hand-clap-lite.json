@@ -1,0 +1,26 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "modules": [
+    {"id": "strike", "type": "strike", "params": {"width_s": 0.001, "plain": 4.298, "accent_low": 4.26, "accent_high": 14.049, "c": 1e-12, "r_through": 0, "r_ground": 1000000.0, "r_load": 22000.0, "r_off": 2400, "off_volts": 0.5, "diode_is": 0}, "knobs": {"accent": "Accent"}},
+    {"id": "noise", "type": "noise", "params": {"sigma": 0.124, "seed": 63, "flat": true, "white": [], "pink": [], "red": []}, "knobs": {}},
+    {"id": "bandpass", "type": "network", "params": {"parts": [{"r": 27000.0, "a": "in1", "b": "g"}, {"c": 1.8e-09, "a": "in1", "b": "g"}, {"r": 10000.0, "a": "g", "b": ""}, {"c": 4.7e-09, "a": "g", "b": "o"}, {"c": 4.7e-09, "a": "g", "b": "n"}, {"r": 100000.0, "a": "n", "b": "o"}, {"opamp": "o", "minus": "n", "plus": ""}, {"c": 2.2e-08, "a": "o", "b": "x"}, {"r": 39000.0, "a": "x", "b": "v"}, {"r": 964.3, "a": "v", "b": ""}, {"r": 15000.0, "a": "o", "b": "q"}, {"r": 680, "a": "q", "b": ""}], "out": "v", "out2": "q"}, "knobs": {}},
+    {"id": "bursts", "type": "clap-vca", "params": {"r_window": 1000000.0, "c_window": 2.7e-08, "r_rise": 82000.0, "c_saw": 4.7e-07, "r_leak": 1000000.0, "r_drain": 485000.0, "r_fall": 333, "r_sense": 1000000.0, "c_sense": 2.2e-10, "kick_s": 0.0002, "r_tail": 330000.0, "c_tail": 1e-06, "r_feed": 2000000.0, "c_first": 1.8e-08, "r_bias": 1000000.0, "c_second": 4.7e-08, "offset": -0.31712, "steer": 0.006342, "share": 0.030928, "r_tail_base": 2093.02, "r_saw_base": 14536, "r_pair": 15000.0, "bf": 205, "nf": 1.012, "gain": -1564925}, "knobs": {}},
+    {"id": "tail", "type": "noise-gate", "params": {"is": 3.577e-14, "bf": 238.2, "br": 12.89, "nf": 1.01, "c_in": 3.3e-08, "r_in": 650, "r_bias": 1000000.0, "supply": 15, "rest_in": -0.167, "r_emitter": 319.5, "r_load": 10000.0, "c_load": 1.8e-08, "r_out": 47000.0, "c_out": 4.7e-09}, "knobs": {}},
+    {"id": "output", "type": "sum-amp", "params": {"r": [100000.0, 47000.0, 0], "c": [1e-09, 0, 0], "limit": 12.7, "r_feedback": 470000.0, "c_feedback": 2.2e-10, "level": {"ohms": 100000.0, "taper": "Log", "mid": 0.15}}, "knobs": {"level": "CP Level"}}
+  ],
+  "wires": [
+    {"from": "midi.trigger", "to": "strike.trigger"},
+    {"from": "midi.accent", "to": "strike.accent"},
+    {"from": "strike.pulse", "to": "bursts.pulse"},
+    {"from": "noise.white", "to": "bandpass.in1"},
+    {"from": "bandpass.out", "to": "bursts.in"},
+    {"from": "bandpass.out2", "to": "tail.in"},
+    {"from": "bursts.tail", "to": "tail.env"},
+    {"from": "bursts.out", "to": "output.in1"},
+    {"from": "tail.out", "to": "output.in2"}
+  ]
+}

@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteClap.h"
 #include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
@@ -51,6 +52,7 @@ std::map<std::string, Factory>& registry() {
         {"noise-gate", [] { return std::make_unique<NoiseGate>(); }},
         {"two-pole", [] { return std::make_unique<TwoPole>(); }},
         {"sum-amp", [] { return std::make_unique<SumAmp>(); }},
+        {"clap-vca", [] { return std::make_unique<ClapVca>(); }},
         {"network", [] { return std::make_unique<Network>(); }},
         {"high-pass", [] { return std::make_unique<HighPass>(); }},
         {"square-bank", [] { return std::make_unique<SquareBank>(); }},
