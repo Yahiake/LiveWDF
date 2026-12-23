@@ -2,6 +2,9 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+/// In schematics/device-looks.json an item's `control` is the label of the part it shows in the device's circuit file (a
+/// list when one switch moves several parts, null when the circuit lacks it), so other hosts can lay out a playable panel
+/// from the same data. Playing surfaces carry their range: `keys` its MIDI notes, `steps` its count `n`.
 namespace livewdf::editor::DevicePicture {
 
 /// Draws the device a factory circuit models into `area`. Output blocks name their kind first:

@@ -1,0 +1,1 @@
+{"branches": 1, "kernel_size": 1, "num_layers": 1, "layer_pattern": ["biquad"], "gain_scale": 1.0097942, "layers": [{"branch_gain": [1], "fir_taps": [[1]], "layer_mode": "biquad", "biquad_enabled": true, "biquad_sections": [{"type": "peak", "freq_hz": 1000, "gain_db": 0, "q": 0.7, "b0": 1, "b1": 0, "b2": 0, "a1": 0, "a2": 0}]}]}

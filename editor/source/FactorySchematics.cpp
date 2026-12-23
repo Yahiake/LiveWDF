@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <iterator>
+#include <mutex>
 #include <string_view>
 
 #ifndef LIVEWDF_FACTORY_SCHEMATICS_VERSION
@@ -134,7 +135,15 @@ juce::File FactorySchematics::folder() {
 }
 
 juce::Result FactorySchematics::ensureInstalled() {
-    return ensureInstalledAt(folder());
+    // Every plugin instance and every Lite lookup asks, and the check stats each factory file.
+    static std::mutex lock;
+    static bool installed = false;
+    const std::lock_guard guard(lock);
+    if (installed)
+        return juce::Result::ok();
+    const auto result = ensureInstalledAt(folder());
+    installed = result.wasOk();
+    return result;
 }
 
 std::vector<FactorySchematics::Preset> FactorySchematics::list(const juce::File& root) {

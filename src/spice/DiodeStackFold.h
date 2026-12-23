@@ -76,13 +76,15 @@ inline void describe(const StackLaw& law, std::string& key) {
 }
 
 inline std::shared_ptr<const DiodeStack> tabulate(const StackLaw& law) {
-    // Every engine and live-transfer snapshot of a circuit folds it again, so the same stack shares one table.
+    // Every engine, live-transfer snapshot and plugin instance of a circuit folds it again, and a table takes
+    // millions of diode evaluations, so the process keeps each one. Engines hold their own, so starting over
+    // after 256 laws only bounds what an editing session leaves behind.
     static std::mutex lock;
-    static std::map<std::string, std::weak_ptr<const DiodeStack>> tables;
+    static std::map<std::string, std::shared_ptr<const DiodeStack>> tables;
     std::string key;
     describe(law, key);
     std::lock_guard guard(lock);
-    if (auto known = tables[key].lock()) return known;
+    if (const auto known = tables.find(key); known != tables.end()) return known->second;
     // Up to an ampere each way, past which no circuit plays; the table continues on its end tangents.
     auto extent = [&](double sign) {
         double v = 0.25, i = 0.0, di;
@@ -102,6 +104,7 @@ inline std::shared_ptr<const DiodeStack> tabulate(const StackLaw& law) {
     stack->slope.resize(points);
     for (int k = 0; k < points; ++k)
         law.eval(stack->lo + k * stack->step, stack->current[k], stack->slope[k]);
+    if (tables.size() >= 256) tables.clear();
     tables[key] = stack;
     return stack;
 }

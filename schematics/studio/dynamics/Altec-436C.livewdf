@@ -17,6 +17,16 @@
       "P2"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "P3",
+        "release": "P2"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

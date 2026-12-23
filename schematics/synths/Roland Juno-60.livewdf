@@ -8041,7 +8041,7 @@
    "id": "OUT1",
    "type": "out",
    "values": {
-    "fullScaleVolts": 10.0
+    "fullScaleVolts": 14.0
    },
    "properties": {},
    "visual": {

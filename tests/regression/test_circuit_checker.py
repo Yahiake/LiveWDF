@@ -7,6 +7,7 @@ import io
 import json
 import math
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -206,6 +207,57 @@ class InventoryAndRecordingChecks(unittest.TestCase):
             self.assertEqual(len(saved['cases']), len(CHECKER.MODES))
             self.assertTrue(all(len(record['wave_sha256']) == 64 for record in saved['cases'].values()))
             self.assertEqual(saved['provenance']['renderer_sha256'], hashlib.sha256(b'recording renderer fixture').hexdigest())
+
+
+class DeviceRoleChecks(unittest.TestCase):
+    """The `roles` block: what a host's EQ and compressor displays read from a device file."""
+    WORDS = {'shape': {'off', 'bell', 'low-shelf', 'high-shelf', 'notch',
+                       *(f'{side}-pass-{slope}' for side in ('high', 'low') for slope in (6, 12, 18, 24))},
+             'kind': {'compressor', 'limiter', 'expander', 'gate', 'de-esser'},
+             'source': {'circuit', 'panel'}}
+    MARK = re.compile(r'[+-]?([\d.]+)(?: ?(k?Hz|dB|dBu|us|ms|s)|:1)')
+    UNIT = {'kHz': 1000, 's': 1000, 'us': .001}  # to Hz and ms
+
+    def test_roles_name_real_controls_and_fit_their_steps(self):
+        for path in sorted((ROOT / 'schematics').rglob('*.livewdf')):
+            sheet = json.loads(path.read_text())
+            controls = {part['id']: part for part in sheet['components'] if part['type'] in ('pot', 'varres', 'switch_res')}
+
+            def check(role, value):
+                if role == 'buttons':
+                    for button, _ in value:
+                        self.assertEqual(controls[button]['type'], 'switch_res')
+                elif isinstance(value, list):
+                    for entry in value:
+                        check(role, entry)
+                elif role in self.WORDS and isinstance(value, str):
+                    self.assertIn(value, self.WORDS[role])
+                elif isinstance(value, dict) and 'id' not in value:
+                    for key, entry in value.items():
+                        check(key, entry)
+                elif isinstance(value, (str, dict)):
+                    entry = {'id': value} if isinstance(value, str) else value
+                    self.assertIn(entry['id'], controls)
+                    part = controls[entry['id']]
+                    steps = [step for step in part['properties'].get('steps', '').split('|') if step]
+                    if 'values' in entry:
+                        throws = len(steps) or int(part['properties'].get('throws', 2))
+                        self.assertEqual(len(entry['values']), throws)
+                        if role in self.WORDS:
+                            self.assertLessEqual(set(entry['values']), self.WORDS[role])
+                        elif role != 'scale':
+                            for mark, number in zip(map(self.MARK.fullmatch, steps), entry['values']):
+                                if mark:
+                                    self.assertAlmostEqual(abs(number), float(mark[1]) * self.UNIT.get(mark[2], 1))
+                    elif 'points' in entry:
+                        positions = [position for position, _ in entry['points']]
+                        self.assertEqual(positions, sorted(set(positions)))
+                    else:
+                        self.assertFalse(part['type'] == 'switch_res' or steps, 'a stepped control needs values')
+                    check('scale', entry.get('scale', []))
+
+            with self.subTest(path.stem):
+                check('roles', sheet.get('roles', {}))
 
 
 class ControlBehaviorChecks(unittest.TestCase):

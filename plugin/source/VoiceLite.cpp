@@ -44,11 +44,11 @@ std::map<std::string, Factory>& registry() {
         {"sweep", [] { return std::make_unique<Sweep>(); }},
         {"bridged-t", [] { return std::make_unique<BridgedT>(); }},
         {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
+        {"gain-sum", [] { return std::make_unique<GainSum>(); }},
         {"sync-vco", [] { return std::make_unique<SyncVco>(); }},
         {"ads", [] { return std::make_unique<Ads>(); }},
         {"sem-mixer", [] { return std::make_unique<SemMixer>(); }},
         {"sem-select", [] { return std::make_unique<SemSelect>(); }},
-        {"gain-sum", [] { return std::make_unique<GainSum>(); }},
     };
     return types;
 }

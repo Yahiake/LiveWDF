@@ -5,6 +5,7 @@
   "author": "LiveWDF",
   "description": "Moog Minimoog Model D from the service manual: oscillator board below serial 10175 (CA3046 expo, E402 JFET core, discrete reset and shapers), filter board (transistor ladder, VCA), dual contour generator. Spec: research/minimoog-control-spec.md.",
   "instrument": {
+    "fullReady": false,
     "priority": "low",
     "retrigger": false,
     "voices": [
