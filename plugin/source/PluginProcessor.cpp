@@ -2593,46 +2593,67 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
     const bool warpCorrected = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
+    // The controls by their place in the circuit; without engines, as an engine numbers its folded one.
+    const auto folded = newLeft ? wdf::Circuit{} : wdf::foldDiodeStacks(newSettledControlCircuit);
+    const auto named = [](const auto& parts, const std::string& name) {
+        const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; });
+        return at == parts.end() ? -1 : static_cast<int>(at - parts.begin());
+    };
+    std::array<std::atomic<float>, kMaxPotKnobs + numPorts> knobs{};
+    decltype(potControls_) newControls;
+    std::vector<PotTarget> newPotTargets;
+    std::vector<SwitchTarget> newSwitchTargets;
+    std::vector<int> newSwitchStates(switchGroups.size());
+    size_t controls = std::min<size_t>(kMaxPotKnobs, groups.size());
+    for (size_t i = 0; i < controls; ++i) {
+        knobs[i] = initializePotParameters ? static_cast<float>(drawnKnob(doc, groups[i])) : knobValues_[i]->load();
+        newControls[i].knob = &knobs[i];
+        for (const auto& member : groups[i].members) {
+            const bool varRes = member.type == "varres";
+            const int index = !newLeft ? varRes ? named(folded.varRes, member.id) : named(folded.pots, member.id)
+                : varRes ? newLeft->varResIndexByName(member.id) : newLeft->potIndexByName(member.id);
+            if (index >= 0)
+                newPotTargets.push_back({static_cast<int>(i), index, varRes});
+            if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
+                part != doc.components.end() && newControls[i].stops.empty())
+                newControls[i].stops = wdf::potStops(*part);
+        }
+    }
+    for (size_t i = 0; i < numPorts; ++i)
+        if (!fixtureNames[i].empty()) {
+            const int index = newLeft ? newLeft->varResIndexByName(fixtureNames[i]) : named(folded.varRes, fixtureNames[i]);
+            jassert(portRanges[i] && index >= 0);
+            knobs[controls] = static_cast<float>(portPositions[i]);
+            newControls[controls].knob = &knobs[controls];
+            newControls[controls].impedance = &*portRanges[i];
+            newPotTargets.push_back({static_cast<int>(controls++), index, true});
+        }
+    for (size_t i = 0; i < switchGroups.size(); ++i)
+        for (const auto& member : switchGroups[i].members) {
+            const auto comp = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id);
+            if (comp == controlDoc.components.end())
+                continue;
+            // If a hand-edited file has members of one group disagreeing, the first member is the group's state.
+            if (&member == &switchGroups[i].members.front())
+                newSwitchStates[i] = wdf::switchResPosition(*comp);
+            std::vector<int> resistors;
+            for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position) {
+                const auto name = member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position));
+                resistors.push_back(newLeft ? newLeft->resIndexByName(name) : named(folded.res, name));
+            }
+            newSwitchTargets.push_back({i, std::move(resistors)});
+        }
     KeptEq eqReady;
     bool eqPlays = false;
+    const auto newEqSheet = eqLight || warpCorrected ? eqSheet(doc, fixtureNames, eqLight, warpCorrected) : 0;
     // An EQ's Lite is there before its first block. Before the host prepares, nothing plays and the rate is not known yet.
     if (eqLight && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0 && !isNonRealtime()) {
-        std::vector<double> knobs;
-        for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-            knobs.push_back(initializePotParameters ? static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])) : knobValues_[static_cast<size_t>(i)]->load());
-        for (size_t i = 0; i < numPorts; ++i)
-            knobs.push_back(portRanges[i] ? static_cast<float>(portPositions[i]) : 0.);
-        eqReady.first = eqKey(doc, effectiveFs, knobs);
+        EqLight::Moves pots, varRes, resistors;
+        eqReady.first = {newEqSheet, effectiveFs, controlMoves(newControls, newPotTargets, newSwitchTargets, newSwitchStates, pots, varRes, resistors)};
         eqReady.second = keptEq(eqReady.first);
-        if (!eqReady.second && oversamplersPrepared_) {
-            const auto folded = wdf::foldDiodeStacks(newSettledControlCircuit); // as an engine numbers its controls
-            const auto add = [](EqLight::Moves& moves, const auto& parts, const std::string& name, double value) {
-                if (const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; }); at != parts.end())
-                    moves.emplace_back(static_cast<int>(at - parts.begin()), value);
-            };
-            EqLight::Moves pots, varRes, resistors;
-            for (size_t i = 0; i + numPorts < knobs.size(); ++i) {
-                const std::atomic<float> knob{static_cast<float>(knobs[i])};
-                PotControl control{&knob};
-                for (const auto& member : groups[i].members) {
-                    if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id); part != doc.components.end() && control.stops.empty())
-                        control.stops = wdf::potStops(*part);
-                    member.type == "varres" ? add(varRes, folded.varRes, member.id, control.targetPosition()) : add(pots, folded.pots, member.id, control.targetPosition());
-                }
-            }
-            for (size_t i = 0; i < numPorts; ++i)
-                if (!fixtureNames[i].empty())
-                    add(varRes, folded.varRes, fixtureNames[i], portRanges[i]->ohmsAt(static_cast<float>(portPositions[i])) / portRanges[i]->maxOhms);
-            for (const auto& group : switchGroups)
-                for (const auto& member : group.members)
-                    if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); part != controlDoc.components.end()) {
-                        const auto contact = [&](int position) { return member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position)); };
-                        for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
-                            add(resistors, folded.res, contact(position), contact(position) == contact(wdf::switchResPosition(*part)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
-                    }
+        if (!eqReady.second && oversamplersPrepared_)
             eqReady = deriveEq(std::move(eqReady.first), newSettledControlCircuit, newSettledRightCircuit, pots, varRes, resistors, baseSources,
                                static_cast<size_t>(inSrcIdx), outIdx, eqSeries, true, warpCorrected);
-        }
         eqPlays = !eqReady.second || (eqReady.second->model && (!eqReady.second->right || eqReady.second->right->model));
     }
     if (liteAlone && eqWhole && !eqPlays) {
@@ -2861,8 +2882,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                         contacts.push_back(engine->resIndexByName(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position))));
         engine->addLiveResistors(contacts);
     }
-    // Without engines the controls are numbered as an engine numbers its folded circuit, for the filters derived from it.
-    const auto folded = newLeft ? wdf::Circuit{} : wdf::foldDiodeStacks(settledControlCircuit_);
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
     bool previewReady = false, refineLamp = false;
@@ -2982,10 +3001,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.reset();
+        eqSheet_ = newEqSheet;
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
-        liteWhole_ = liteWhole || eqWhole;
+        liteWhole_ = liteWhole || (eqWhole && eqLight_);
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         if (fullRefused())
             lastError_ = kFullRefused;
@@ -3149,25 +3169,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             potGroupsInCircuit_.swap(groups);
             switchGroupsInCircuit_.swap(switchGroups);
 
-            // The switch's starting throw is the one in the file. If a
-            // hand-edited file has members of one group disagreeing, the first
-            // member is the group's state.
-            switchGroupStates_.assign(switchGroupsInCircuit_.size(), 0);
-            for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
-                for (const auto& member : switchGroupsInCircuit_[i].members) {
-                    const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
-                                                   [&](const wdf::SchematicComponent& c) {
-                                                       return c.id == member.id;
-                                                   });
-                    if (comp != doc.components.end()) {
-                        switchGroupStates_[i] = wdf::switchResPosition(*comp);
-                        break;
-                    }
-                }
-            }
+            switchGroupStates_.swap(newSwitchStates);
         }
 
-        potTargets_.clear();
+        potTargets_.swap(newPotTargets);
         if (voices_)
             voices_->unmap();
         standbyPots_.clear();
@@ -3175,28 +3180,17 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoSwitches_.clear();
         standbyVarRes_.clear();
         potControlCount_ = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
-        const auto named = [](const auto& parts, const std::string& name) {
-            const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; });
-            return at == parts.end() ? -1 : static_cast<int>(at - parts.begin());
-        };
         for (int i = 0; i < potControlCount_; ++i) {
             potControls_[static_cast<size_t>(i)].impedance = nullptr;
             potControls_[static_cast<size_t>(i)].knob = knobValues_[static_cast<size_t>(i)];
-            potControls_[static_cast<size_t>(i)].stops.clear();
+            potControls_[static_cast<size_t>(i)].stops = std::move(newControls[static_cast<size_t>(i)].stops);
             for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
                 const bool varRes = member.type == "varres";
-                const int index = !leftEngine_ ? varRes ? named(folded.varRes, member.id) : named(folded.pots, member.id)
-                    : varRes ? leftEngine_->varResIndexByName(member.id) : leftEngine_->potIndexByName(member.id);
-                if (index >= 0)
-                    potTargets_.push_back({i, index, varRes});
                 if (voices_) {
                     voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
                     if (!voices_->lite())
                         voices_->mapControl(i, member.id, varRes);
                 }
-                if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
-                    part != doc.components.end() && potControls_[static_cast<size_t>(i)].stops.empty())
-                    potControls_[static_cast<size_t>(i)].stops = wdf::potStops(*part);
                 if (const int standby = !standbyEngine_ ? -1 : varRes ? standbyEngine_->varResIndexByName(member.id)
                                                                      : standbyEngine_->potIndexByName(member.id); standby >= 0)
                     (varRes ? standbyVarRes_ : standbyPots_).emplace_back(i, standby);
@@ -3212,15 +3206,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (initializePotParameters && port.parameter->load() != position)
                 apvts_.getParameter(portParameterIds[i])->setValueNotifyingHost(position);
             if (!port.enabled) continue;
-            const int index = leftEngine_ ? leftEngine_->varResIndexByName(fixtureNames[i]) : named(folded.varRes, fixtureNames[i]);
-            jassert(port.range && index >= 0);
             auto& control = potControls_[static_cast<size_t>(potControlCount_)];
             control.knob = port.parameter;
             control.impedance = &*port.range;
             control.position.setCurrentAndTargetValue(port.range->ohmsAt(portPositions[i]) / port.range->maxOhms);
             if (const int standby = standbyEngine_ ? standbyEngine_->varResIndexByName(fixtureNames[i]) : -1; standby >= 0)
                 standbyVarRes_.emplace_back(potControlCount_, standby);
-            potTargets_.push_back({potControlCount_++, index, true});
+            ++potControlCount_;
         }
         standbyPotValues_.clear();
         standbyVarResValues_.clear();
@@ -3228,7 +3220,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             standbyPotValues_.emplace_back(index, -1.);
         for (const auto& [group, index] : standbyVarRes_)
             standbyVarResValues_.emplace_back(index, -1.);
-        switchTargets_.clear();
+        switchTargets_.swap(newSwitchTargets);
         lfoColorGroup_ = -1;
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
             for (const auto& member : switchGroupsInCircuit_[i].members) {
@@ -3238,10 +3230,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     continue;
                 if (member.id == modulation_.colorSwitch)
                     lfoColorGroup_ = static_cast<int>(i);
-                std::vector<int> resistors, lfo;
+                std::vector<int> lfo;
                 for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position) {
                     const auto name = member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position));
-                    resistors.push_back(leftEngine_ ? leftEngine_->resIndexByName(name) : named(folded.res, name));
                     lfo.push_back(lfoEngine_ ? lfoEngine_->resIndexByName(name) : -1);
                 }
                 if (voices_) {
@@ -3251,7 +3242,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     voices_->mapSwitch(static_cast<int>(i), names);
                     voices_->mapLiteSwitch(static_cast<int>(i), switchGroupsInCircuit_[i].name, wdf::switchResThrowCount(*comp));
                 }
-                switchTargets_.push_back({i, std::move(resistors)});
                 if (std::ranges::any_of(lfo, [](int index) { return index >= 0; }))
                     lfoSwitches_.push_back({i, std::move(lfo)});
             }
@@ -3305,8 +3295,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         rightResistorMoves_.reserve(contacts.size());
         glideLeft_ = 0;
         if (eqReady.second) {
-            if (std::vector<std::pair<int, double>> pots, varRes, resistors; std::get<2>(eqReady.first) == eqKnobs())
-                eqDerivedKey_ = controlMoves(pots, varRes, resistors);
+            eqDerivedKey_ = std::get<2>(eqReady.first);
             takeEq(std::move(eqReady));
         }
     }
@@ -3787,7 +3776,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
 // The contacts glide from where they are to the new throws; the audio thread plays the glide with the pots.
 void LiveWDFPluginProcessor::glideContacts() {
     resistorMoves_.clear();
-    appendSwitchMoves(resistorMoves_, switchTargets_);
+    appendSwitchMoves(resistorMoves_, switchTargets_, switchGroupStates_);
     const double at = glideAt();
     for (auto& contact : contactGlides_) {
         const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first);
@@ -3811,8 +3800,7 @@ void LiveWDFPluginProcessor::appendContactMoves(std::vector<std::pair<int, doubl
         moves.emplace_back(contact.resistor, contactOhms(contact, at));
 }
 
-double LiveWDFPluginProcessor::PotControl::targetPosition() const {
-    const double value = knob->load(std::memory_order_relaxed);
+double LiveWDFPluginProcessor::PotControl::targetPosition(double value) const {
     if (!stops.empty())
         return stops[static_cast<size_t>(std::lround(std::clamp(value, 0.0, 1.0) * static_cast<double>(stops.size() - 1)))];
     if (impedance == nullptr) return value;
@@ -3895,7 +3883,7 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         }
     }
     if (switches) {
-        appendSwitchMoves(resistorMoves_, switchTargets_);
+        appendSwitchMoves(resistorMoves_, switchTargets_, switchGroupStates_);
         for (auto& contact : contactGlides_)
             if (const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first); move != resistorMoves_.end())
                 contact.from = contact.to = std::log(contact.ohms = move->second);
@@ -3926,16 +3914,16 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         if (pots)
             lfoPotMoves_.emplace_back(index, potControls_[static_cast<size_t>(group)].position.getCurrentValue());
     if (switches)
-        appendSwitchMoves(lfoResistorMoves_, lfoSwitches_);
+        appendSwitchMoves(lfoResistorMoves_, lfoSwitches_, switchGroupStates_);
     for (auto* lfo : {lfoEngine_.get(), lfoRight_.get()})
         if (lfo)
             apply(*lfo, lfoPotMoves_, std::vector<std::pair<int, double>>{}, lfoResistorMoves_);
 }
 
 void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double>>& moves,
-                                               const std::vector<SwitchTarget>& targets) const {
+                                               const std::vector<SwitchTarget>& targets, const std::vector<int>& states) {
     for (const auto& t : targets) {
-        const auto selected = static_cast<size_t>(switchGroupStates_[t.group]);
+        const auto selected = static_cast<size_t>(states[t.group]);
         const int closed = selected < t.resistors.size() ? t.resistors[selected] : -1;
         for (const int resistor : t.resistors)
             if (resistor >= 0)
@@ -3943,54 +3931,55 @@ void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double
     }
 }
 
-std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<int, double>>& pots,
-                                                       std::vector<std::pair<int, double>>& varRes,
-                                                       std::vector<std::pair<int, double>>& resistors) const {
+// The key and the moves come from one read of each knob, so what is derived from the moves is what the key names.
+std::vector<double> LiveWDFPluginProcessor::controlMoves(std::span<const PotControl> controls, const std::vector<PotTarget>& targets,
+    const std::vector<SwitchTarget>& switches, const std::vector<int>& states, EqLight::Moves& pots, EqLight::Moves& varRes, EqLight::Moves& resistors) {
     std::vector<double> key;
-    for (const auto& t : potTargets_) {
-        const auto& control = potControls_[static_cast<size_t>(t.group)];
+    for (const auto& t : targets) {
+        const auto& control = controls[static_cast<size_t>(t.group)];
         const double position = control.knob->load(std::memory_order_relaxed);
         key.push_back(position);
         if (control.impedance != nullptr && position <= 0.)
             continue;
-        (t.varRes ? varRes : pots).emplace_back(t.index, control.targetPosition());
+        (t.varRes ? varRes : pots).emplace_back(t.index, control.targetPosition(position));
     }
-    appendSwitchMoves(resistors, switchTargets_);
+    appendSwitchMoves(resistors, switches, states);
     for (const auto& move : resistors)
         key.push_back(move.second);
     return key;
 }
 
-LiveWDFPluginProcessor::EqKey LiveWDFPluginProcessor::eqKey(wdf::LiveWDFDocument doc, double rate, std::vector<double> knobs) const {
-    for (auto& part : doc.components)
+// What a derived EQ depends on beside the rate and its live controls, as loaded.
+std::uint64_t LiveWDFPluginProcessor::eqSheet(wdf::LiveWDFDocument doc, const std::array<std::string, numPorts>& fixtures, bool eq, bool warp) const {
+    for (auto& part : doc.components) {
         part.properties.erase("drawnSelect"); // a restored sheet has it on every switch, the same sheet inserted does not
-    return {wdf::unit_draw::fnv1a(std::to_string(EqLight::version) + doc.toJson() + playingUnits_[0].toJson() + playingUnits_[1].toJson()
-                                  + std::to_string(static_cast<int>(mainsSupplyRequested())) + (attemptedStereoLink_ ? "linked" : "")
-                                  + (attemptedPowerAmpProfile_ ? "lite" : "")), rate, std::move(knobs)};
+        // The live controls hold a throw, but one that gates parts makes another circuit.
+        if (part.type == "switch_res" && std::ranges::none_of(doc.components, [&](const auto& other) {
+                const auto gate = other.properties.find("enabledBy");
+                return gate != other.properties.end() && (gate->second == part.id || gate->second == "!" + part.id);
+            }))
+            part.properties.erase("select");
+    }
+    return wdf::unit_draw::fnv1a(std::to_string(EqLight::version) + doc.toJson() + playingUnits_[0].toJson() + playingUnits_[1].toJson() + fixtures[0] + "|"
+                                 + fixtures[1] + std::to_string(static_cast<int>(mainsSupplyRequested())) + (attemptedStereoLink_ ? "linked" : "")
+                                 + (attemptedPowerAmpProfile_ ? "lite" : "") + (eq ? "eq" : "") + (warp ? "warp" : ""));
 }
 
-std::vector<double> LiveWDFPluginProcessor::eqKnobs() const {
-    std::vector<double> knobs;
-    for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, potGroupsInCircuit_.size()); ++i)
-        knobs.push_back(knobValues_[i]->load(std::memory_order_relaxed));
-    for (const auto& port : ports_)
-        knobs.push_back(port.range ? port.parameter->load(std::memory_order_relaxed) : 0.);
-    return knobs;
-}
-
-// The strips of a desk play the same few EQs, so the process keeps each Lite; starting over after 64 bounds what turning
-// knobs leaves behind.
+// The strips of a desk play the same few EQs, so the process keeps each Lite. Over 64 the oldest that no instance holds
+// goes, which bounds what turning knobs leaves behind.
 std::shared_ptr<const LiveWDFPluginProcessor::EqDerivation> LiveWDFPluginProcessor::keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh) {
     static std::mutex mutex;
-    static std::map<EqKey, std::shared_ptr<const EqDerivation>> kept;
+    static std::vector<KeptEq> kept; // oldest first
     const std::lock_guard lock(mutex);
+    if (const auto found = std::ranges::find(kept, key, &KeptEq::first); found != kept.end())
+        return found->second;
     if (fresh) {
         if (kept.size() >= 64)
-            kept.clear();
-        return kept[key] = std::move(fresh);
+            if (const auto unused = std::ranges::find_if(kept, [](const auto& each) { return each.second.use_count() == 1; }); unused != kept.end())
+                kept.erase(unused);
+        kept.emplace_back(key, fresh);
     }
-    const auto found = kept.find(key);
-    return found == kept.end() ? nullptr : found->second;
+    return fresh;
 }
 
 LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right,
@@ -4015,7 +4004,7 @@ LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const
 
 // The key and each model's numbers as raw bytes, so a restored Lite is the derived one to the bit.
 juce::String LiveWDFPluginProcessor::savedEq() const {
-    if (!hasCircuit() || !eqLight_ || !eqDerived_ || !eqTaken_.second)
+    if (!hasCircuit() || !eqLight_ || !eqTaken_.second || !eqTaken_.second->model)
         return {};
     juce::MemoryOutputStream out;
     const auto write = [&](const std::vector<double>& numbers) {
@@ -4055,8 +4044,8 @@ void LiveWDFPluginProcessor::restoreEq(const juce::String& saved) {
     std::shared_ptr<EqDerivation> restored = lane();
     if (auto right = lane(); right->model)
         restored->right = std::move(right);
-    if (restored->model && !keptEq(key))
-        keptEq(key, std::move(restored));
+    if (restored->model)
+        eqTaken_ = {key, keptEq(key, std::move(restored))}; // held until the host's rate is known
 }
 
 void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
@@ -4099,7 +4088,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (moves == eqDerivedKey_)
         return;
     eqDerivedKey_ = std::move(moves);
-    auto job = [key = eqKey(currentDoc_, eqRate_, eqKnobs()), circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
+    auto job = [key = EqKey{eqSheet_, eqRate_, *eqDerivedKey_}, circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
                 varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
         return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, eq, warp);

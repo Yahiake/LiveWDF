@@ -36,6 +36,7 @@
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <memory>
 #include <map>
 #include <string>
@@ -1051,7 +1052,8 @@ private:
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
         std::vector<double> stops;
-        double targetPosition() const;
+        double targetPosition(double value) const;
+        double targetPosition() const { return targetPosition(knob->load(std::memory_order_relaxed)); }
     };
     struct PotTarget { int group; int index; bool varRes; };
     struct SwitchTarget { size_t group; std::vector<int> resistors; };
@@ -1311,8 +1313,11 @@ private:
     void dropCurves();
     void followSwitchParameters();
     void swapThrowLite();
-    std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
-                                     std::vector<std::pair<int, double>>& resistors) const;
+    static std::vector<double> controlMoves(std::span<const PotControl> controls, const std::vector<PotTarget>& targets, const std::vector<SwitchTarget>& switches,
+                                            const std::vector<int>& states, EqLight::Moves& pots, EqLight::Moves& varRes, EqLight::Moves& resistors);
+    std::vector<double> controlMoves(EqLight::Moves& pots, EqLight::Moves& varRes, EqLight::Moves& resistors) const {
+        return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
+    }
     void deriveEqLight(bool wait);
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
@@ -1325,15 +1330,15 @@ private:
     // The sheet and units it was derived from, the rate and the knobs: every instance and session with the same key plays the same Lite.
     using EqKey = std::tuple<std::uint64_t, double, std::vector<double>>;
     using KeptEq = std::pair<EqKey, std::shared_ptr<const EqDerivation>>;
-    EqKey eqKey(wdf::LiveWDFDocument doc, double rate, std::vector<double> knobs) const;
+    std::uint64_t eqSheet(wdf::LiveWDFDocument doc, const std::array<std::string, numPorts>& fixtures, bool eq, bool warp) const;
+    std::uint64_t eqSheet_ = 0;
     static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
     static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                            const std::vector<std::string>& series, bool eq, bool warp);
-    std::vector<double> eqKnobs() const;
     void takeEq(KeptEq taken);
     juce::String savedEq() const;
-    static void restoreEq(const juce::String& saved);
+    void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
     std::future<KeptEq> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
@@ -1395,7 +1400,7 @@ private:
     void readLivePotTargets(int rampSamples);
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
-    void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
+    static void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets, const std::vector<int>& states);
     wdf::Circuit unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs, const std::array<double, numPorts>& portPositions,
                              std::array<std::string, numPorts>* fixtureNames) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
