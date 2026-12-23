@@ -13,6 +13,7 @@
 #include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
+#include "FollowedCurve.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -81,6 +82,9 @@ bool on();
 void load();
 void save(bool enabled);
 }
+
+class LiveWDFPluginProcessor;
+std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -255,6 +259,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
+    juce::VST3ClientExtensions* getVST3ClientExtensions() override { return hostDisplay_.get(); }
     bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -421,10 +426,19 @@ public:
     /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
     bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+    bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t eqCurve(EqCurve& curve) noexcept { return showsEqCurve() ? eqCurve_.read(curve) : 0; }
+    bool showsCompressorCurve() const noexcept { return compressorCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t compressorCurve(CompressorCurve& curve) noexcept { return showsCompressorCurve() ? compressorCurve_.read(curve) : 0; }
+    /// The first playing compressor's gain reduction and the level it hears, from any thread.
+    void meters(float& gainReductionDb, float& envelopeDb) noexcept;
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
     bool liteAllowed() const { return !isNonRealtime() && compiledPreviewRequested(); }
+    /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
+    bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
+    static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
 
@@ -492,6 +506,7 @@ private:
     friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
     friend bool checkThrowCover(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
+    friend bool checkLiteOnlySheet(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
@@ -522,6 +537,7 @@ private:
     double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    std::unique_ptr<juce::VST3ClientExtensions> hostDisplay_;
     LiveWDFPluginProcessor* host_ = nullptr;
     AdaptWorker adaptWorker_; // the chain's; outlives every slot's adapted Lite
     KeepAwake keepAwake_;
@@ -582,6 +598,8 @@ private:
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
     void storeLitePlaying();
+    int heardPaths() const;
+    void showPlayingLite();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
@@ -725,6 +743,7 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    std::atomic<bool> liteOnlySheet_{false}; // its instrument's fullReady is false
     // The Lites play the whole device. Chosen by hand they hold no Full engine; what needs one reloads the device.
     bool liteWhole_ = false;
     bool liteByChoice() const { return liteAllowed() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2); }
@@ -1242,7 +1261,9 @@ private:
     std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0};
     bool gate_ = false;
-    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
+    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
+    juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
+    std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
@@ -1250,11 +1271,20 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void measureEqCurve();
+    void measureCompressorCurve();
+    void dropCurves();
     void followSwitchParameters();
     void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
+    std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
+    FollowedCurve<EqCurve> eqCurve_;
+    FollowedCurve<CompressorCurve> compressorCurve_;
+    // Loaded from its text when a host first asks for the curve.
+    std::string compressorJson_;
+    std::optional<DynamicsLight> compressorLite_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;

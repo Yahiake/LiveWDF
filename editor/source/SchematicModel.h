@@ -314,11 +314,11 @@ public:
     /// routed geometry rebuilt from the segments.
     wdf::LiveWDFDocument toDocument() const;
 
-    const std::vector<std::string>& potOrder() const { return potOrder_; }
-    void setPotOrder(std::vector<std::string> order) { potOrder_ = std::move(order); }
+    const std::vector<std::string>& potOrder() const { return sheet_.potOrder; }
+    void setPotOrder(std::vector<std::string> order) { sheet_.potOrder = std::move(order); }
 
-    const std::vector<std::string>& switchOrder() const { return switchOrder_; }
-    void setSwitchOrder(std::vector<std::string> order) { switchOrder_ = std::move(order); }
+    const std::vector<std::string>& switchOrder() const { return sheet_.switchOrder; }
+    void setSwitchOrder(std::vector<std::string> order) { sheet_.switchOrder = std::move(order); }
 
 private:
     int nextPartId_ = 1;
@@ -326,20 +326,7 @@ private:
 
     std::vector<wdf::SchematicComponent> parts_;
     std::vector<Wire> wires_;
-    std::string name_ = "Untitled Circuit";
-    std::string category_ = "Custom";
-    std::string author_ = "LiveWDF User";
-    std::string description_ = "";
-    bool allowPreviewInputPad_ = false;
-    double previewPadDb_ = 0.;
-    int oversampling_ = 1;
-    std::string powerAmpProfile_;
-    std::vector<wdf::ProfileSection> profileSections_;
-    std::string inputNode_ = "in";
-    std::string outputNode_ = "out";
-    std::string groundNode_ = "0";
-    std::vector<std::string> potOrder_;
-    std::vector<std::string> switchOrder_;
+    wdf::LiveWDFDocument sheet_;  // everything but the parts and wires above, kept as loaded
 
     friend class SchematicEditor;
 };

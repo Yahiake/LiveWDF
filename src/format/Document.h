@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "format/Json.h"
 #include "spice/Circuit.h"
 
 namespace wdf {
@@ -321,12 +322,15 @@ struct LiveWDFDocument {
             std::vector<std::string> parts;  // the voice's parts; rails, grounds and labels go to both sides
         };
         std::vector<Voices> voices;
+        bool fullReady = true;         // false: the drawn circuit does not play yet, so only its Lite may load
     };
     std::optional<Instrument> instrument;
 
     // Plugin Layout: Custom order of live controls (knobs & switches)
     std::vector<std::string> potOrder;
     std::vector<std::string> switchOrder;
+    /// Top-level blocks no code here reads, such as `roles` (which control is a band's frequency, for a host); saved as loaded.
+    std::map<std::string, json::Value> extra;
 
     /// What a load had to say about the drawing, in Celine's sense: not a
     /// refusal (the sheet loaded and means what it draws) and not silence (the

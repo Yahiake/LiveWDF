@@ -3428,6 +3428,7 @@
   {
    "id": "N_D18_1",
    "properties": {
+    "channel": "both",
     "name": "BUS8"
    },
    "type": "net_label",
@@ -6681,7 +6682,7 @@
    }
   }
  ],
- "description": "Channel dynamics of the SSL 4000 E, card 82E10 drawing T82010-71 issue 15 (611E/V dynamics section). Compressor: ratio, threshold, release and fast attack; expander/gate: threshold, range, release, fast attack and expand/gate. The side chain is fed from the audio input, as the motherboard does without a key. An AD536J in dB mode measures RMS level at 100 mV/dB after T2; precision rectifiers make dB over/under threshold, log-domain RC timing, and both sections diode-OR onto the pin 8 control bus at 10 dB = 2V5, which T4a and T8 scale onto the DBX 2151 audio VCA. The threshold and ratio second gangs add make-up gain. Stand-ins: THAT2180 for the DBX 2151, a log RMS detector and inverter for the AD536J, LM324 for the CA324E, TL072 for the TL074, NE5532 for the 5534N (compensation caps left out), BC182B for BC184, BC212A for BC212, 1N4148 for IS44, 1N34A for AAZ17. Left out: LED meter drivers (T5-T7, 82E16), the stereo link switch, the VCA symmetry trim and the regulators.",
+ "description": "Channel dynamics of the SSL 4000 E, card 82E10 drawing T82010-71 issue 15 (611E/V dynamics section). Compressor: ratio, threshold, release and fast attack; expander/gate: threshold, range, release, fast attack and expand/gate. The side chain is fed from the audio input, as the motherboard does without a key. An AD536J in dB mode measures RMS level at 100 mV/dB after T2; precision rectifiers make dB over/under threshold, log-domain RC timing, and both sections diode-OR onto the pin 8 control bus at 10 dB = 2V5, which T4a and T8 scale onto the DBX 2151 audio VCA. The threshold and ratio second gangs add make-up gain. Stand-ins: THAT2180 for the DBX 2151, a log RMS detector and inverter for the AD536J, LM324 for the CA324E, TL072 for the TL074, NE5532 for the 5534N (compensation caps left out), BC182B for BC184, BC212A for BC212, 1N4148 for IS44, 1N34A for AAZ17. Left out: LED meter drivers (T5-T7, 82E16), the stereo link switch (with Stereo circuits on, both channels meet on the pin 8 control bus, so the larger reduction drives both VCAs), the VCA symmetry trim and the regulators.",
  "groundNode": "0",
  "inputNode": "in",
  "layout": {
@@ -6711,7 +6712,7 @@
    },
    {
     "source": "panel",
-    "kind": "expander",
+    "kind": {"id": "SW_EG", "values": ["expander", "gate"]},
     "threshold": "ETHR",
     "attack": {"id": "SW_EATT", "values": [null, null]},
     "release": "EREL",

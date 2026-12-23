@@ -3,7 +3,7 @@
   "name": "Sequential Prophet-5",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Prophet-5 Rev 3 voice from the technical manual (SD431): two CEM3340 oscillators, CA3280 mixer, CEM3320 filter with poly-mod, two CEM3310 envelopes and the final CA3280 VCA. One voice; the shared LFO, noise and wheel-mod are not drawn.",
+  "description": "Prophet-5 Rev 3 voice from the technical manual (SD431): two CEM3340 oscillators, CA3280 mixer, CEM3320 filter with poly-mod, two CEM3310 envelopes and the final CA3280 VCA. Five voices; the shared LFO, noise and wheel-mod are not drawn.",
   "io": {
     "inputNode": "in",
     "outputNode": "out",
@@ -81,7 +81,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "fkbd"
+        "name": "fkbd0"
       },
       "visual": {
         "x": 18,
@@ -198,7 +198,7 @@
       "id": "TUNA",
       "type": "src",
       "values": {
-        "dc": 2.767
+        "dc": 2.784
       },
       "properties": {
         "label": "OSC A tune bias"
@@ -242,7 +242,7 @@
       "id": "TUNB",
       "type": "src",
       "values": {
-        "dc": 2.767
+        "dc": 2.784
       },
       "properties": {
         "label": "OSC B tune bias"
@@ -273,7 +273,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "fb"
+        "name": "bendb"
       },
       "visual": {
         "x": 82,
@@ -8857,7 +8857,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "u441_tri"
+        "name": "btri"
       },
       "visual": {
         "x": 35,
@@ -9162,7 +9162,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "mb_p"
+        "name": "mb_n"
       },
       "visual": {
         "x": 18,
@@ -9397,7 +9397,7 @@
       "id": "VMA_RE",
       "type": "res",
       "values": {
-        "value": 33000.0
+        "value": 165000.0
       },
       "properties": {},
       "visual": {
@@ -9635,7 +9635,7 @@
       "id": "VMB_RE",
       "type": "res",
       "values": {
-        "value": 33000.0
+        "value": 165000.0
       },
       "properties": {},
       "visual": {
@@ -10156,7 +10156,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5
+        "pos": 0.845
       },
       "properties": {
         "label": "F1 OFF",
@@ -23009,7 +23009,7 @@
       "id": "VFE_RE",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 25500.0
       },
       "properties": {},
       "visual": {
@@ -23891,7 +23891,7 @@
       "id": "VPE_RE",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 15000.0
       },
       "properties": {},
       "visual": {
@@ -24201,7 +24201,7 @@
       "id": "RTR1",
       "type": "res",
       "values": {
-        "value": 50000.0
+        "value": 1000.0
       },
       "properties": {},
       "visual": {
@@ -24245,7 +24245,7 @@
       "id": "RTR2",
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 500.0
       },
       "properties": {},
       "visual": {
@@ -24300,7 +24300,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "btri"
+        "name": "mbt"
       },
       "visual": {
         "x": 18,
@@ -24507,7 +24507,7 @@
       "id": "VPB_RE",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 28000.0
       },
       "properties": {},
       "visual": {
@@ -24929,7 +24929,7 @@
       "id": "R4172",
       "type": "res",
       "values": {
-        "value": 301000.0
+        "value": 30100.0
       },
       "properties": {},
       "visual": {
@@ -25996,7 +25996,7 @@
       "id": "ROUT",
       "type": "res",
       "values": {
-        "value": 100
+        "value": 39000.0
       },
       "properties": {},
       "visual": {
@@ -26038,7 +26038,7 @@
       "id": "RL",
       "type": "res",
       "values": {
-        "value": 1000000.0
+        "value": 10400.0
       },
       "properties": {},
       "visual": {
@@ -26078,7 +26078,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 10.0
+        "fullScaleVolts": 4.0
       },
       "properties": {},
       "visual": {
@@ -26093,11 +26093,310 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "x_out"
+        "name": "jack"
       },
       "visual": {
         "x": 48,
         "y": 1008,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "BENDB",
+      "type": "src",
+      "values": {
+        "dc": 0.0
+      },
+      "properties": {
+        "cv": "bend",
+        "label": "Pitch wheel, OSC B"
+      },
+      "visual": {
+        "x": 0,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "BENDB_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "bendb"
+      },
+      "visual": {
+        "x": 2,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "BENDB_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fb"
+      },
+      "visual": {
+        "x": 2,
+        "y": 1026,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "FKC",
+      "type": "src",
+      "values": {
+        "dc": 2.0
+      },
+      "properties": {
+        "label": "Filter keyboard CV at note 60"
+      },
+      "visual": {
+        "x": 16,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "FKC_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fkbd"
+      },
+      "visual": {
+        "x": 18,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "FKC_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fkbd0"
+      },
+      "visual": {
+        "x": 18,
+        "y": 1026,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R356",
+      "type": "res",
+      "values": {
+        "value": 261000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 32,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R356_a",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 32,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R356_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sn"
+      },
+      "visual": {
+        "x": 34,
+        "y": 1026,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4243P",
+      "type": "res",
+      "values": {
+        "value": 150000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 48,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4243P_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "mbs"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4243P_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "pb_p"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1026,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4251",
+      "type": "res",
+      "values": {
+        "value": 200000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 64,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4251_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "mbp"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R4251_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "pb_p"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1026,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RSUM",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1024,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RSUM_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "jack"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1022,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RSUM_b",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1028,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1064,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "x_out"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1062,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RJACK_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "jack"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1066,
         "rotation": 0,
         "flipped": false
       }
@@ -26129,7 +26428,540 @@
     "switches": []
   },
   "instrument": {
+    "fullReady": false,
     "priority": "last",
-    "retrigger": true
-  }
+    "retrigger": true,
+    "voices": [
+      {
+        "count": 5,
+        "assign": "rotate",
+        "notes": [],
+        "out": "x_out",
+        "in": [],
+        "parts": [
+          "KEY",
+          "KEYF",
+          "GATE",
+          "BEND",
+          "TUNA",
+          "TUNB",
+          "LOF",
+          "KFA",
+          "RFA",
+          "KFB",
+          "RFB",
+          "KPWA",
+          "KPWB",
+          "KMA",
+          "KMB",
+          "KCUT",
+          "KRES",
+          "KFEA",
+          "KFA_A",
+          "KFA_D",
+          "KFA_S",
+          "KFA_R",
+          "KAA",
+          "KAD",
+          "KAS",
+          "KAR",
+          "KPMF",
+          "KPMB",
+          "SBK",
+          "SBL",
+          "SFK",
+          "u454_RS",
+          "u454_RA",
+          "u454_R357",
+          "u454_R470",
+          "u454_C01",
+          "u454_RRF",
+          "u454_CRF",
+          "u454_CF",
+          "u454_RPD",
+          "u454_R163",
+          "u454_R162",
+          "u454_U432",
+          "u454_u_A1",
+          "u454_u_RZ",
+          "u454_u_SCALE",
+          "u454_u_AM",
+          "u454_u_RC",
+          "u454_u_RX",
+          "u454_u_RS",
+          "u454_u_Q1",
+          "u454_u_RR",
+          "u454_u_Q2",
+          "u454_u_Q3",
+          "u454_u_A2",
+          "u454_u_RA2",
+          "u454_u_CA2",
+          "u454_u_RT1",
+          "u454_u_RT2",
+          "u454_u_QT",
+          "u454_u_RE",
+          "u454_u_QM1",
+          "u454_u_QM2",
+          "u454_u_QM3",
+          "u454_u_QPA",
+          "u454_u_QPB",
+          "u454_u_RB1",
+          "u454_u_RB2",
+          "u454_u_RA1",
+          "u454_u_RA3",
+          "u454_u_AB",
+          "u454_u_RO",
+          "u454_u_RI",
+          "u454_u_RFB",
+          "u454_u_RR1",
+          "u454_u_RR2",
+          "u454_u_AC",
+          "u454_u_RU1",
+          "u454_u_RU2",
+          "u454_u_RU3",
+          "u454_u_AU",
+          "u454_u_RP1",
+          "u454_u_RP2",
+          "u454_u_RP3",
+          "u454_u_AP",
+          "u454_u_JS",
+          "u454_u_DJ",
+          "u454_u_RJ",
+          "u454_u_RO1",
+          "u454_u_RO2",
+          "u454_u_RO3",
+          "u454_u_AO",
+          "u454_u_RSO",
+          "u454_u_RW1",
+          "u454_u_RW2",
+          "u454_u_RWI",
+          "u454_u_RWH",
+          "u454_u_AW",
+          "u454_u_QW",
+          "u441_RS",
+          "u441_RA",
+          "u441_R357",
+          "u441_R470",
+          "u441_C01",
+          "u441_RRF",
+          "u441_CRF",
+          "u441_CF",
+          "u441_RPD",
+          "u441_R163",
+          "u441_R162",
+          "u441_U432",
+          "u441_u_A1",
+          "u441_u_RZ",
+          "u441_u_SCALE",
+          "u441_u_AM",
+          "u441_u_RC",
+          "u441_u_RX",
+          "u441_u_RS",
+          "u441_u_Q1",
+          "u441_u_RR",
+          "u441_u_Q2",
+          "u441_u_Q3",
+          "u441_u_A2",
+          "u441_u_RA2",
+          "u441_u_CA2",
+          "u441_u_RT1",
+          "u441_u_RT2",
+          "u441_u_QT",
+          "u441_u_RE",
+          "u441_u_QM1",
+          "u441_u_QM2",
+          "u441_u_QM3",
+          "u441_u_QPA",
+          "u441_u_QPB",
+          "u441_u_RB1",
+          "u441_u_RB2",
+          "u441_u_RA1",
+          "u441_u_RA3",
+          "u441_u_AB",
+          "u441_u_RO",
+          "u441_u_RI",
+          "u441_u_RFB",
+          "u441_u_RR1",
+          "u441_u_RR2",
+          "u441_u_AC",
+          "u441_u_RU1",
+          "u441_u_RU2",
+          "u441_u_RU3",
+          "u441_u_AU",
+          "u441_u_RP1",
+          "u441_u_RP2",
+          "u441_u_RP3",
+          "u441_u_AP",
+          "u441_u_JS",
+          "u441_u_DJ",
+          "u441_u_RJ",
+          "u441_u_RO1",
+          "u441_u_RO2",
+          "u441_u_RO3",
+          "u441_u_AO",
+          "u441_u_RSO",
+          "u441_u_RW1",
+          "u441_u_RW2",
+          "u441_u_RWI",
+          "u441_u_RWH",
+          "u441_u_AW",
+          "u441_u_QW",
+          "SAS",
+          "SAP",
+          "SBS",
+          "SBT",
+          "SBP",
+          "R4364",
+          "R4363",
+          "R4366",
+          "R4365",
+          "R4243",
+          "R4241",
+          "R4310",
+          "R4250",
+          "R4371",
+          "U464A_OTA",
+          "VMA_RE",
+          "VMA_Q",
+          "VMA_RC",
+          "U464B_OTA",
+          "VMB_RE",
+          "VMB_Q",
+          "VMB_RC",
+          "R4144",
+          "U433",
+          "R4133",
+          "R4145",
+          "C464",
+          "R4458",
+          "R4459",
+          "R4502",
+          "R4501",
+          "R4414",
+          "R4410",
+          "R4413",
+          "R4412",
+          "R4411",
+          "R4409",
+          "R4408",
+          "R4456",
+          "R4453",
+          "R4454",
+          "R4455",
+          "C4164",
+          "R4460",
+          "U474",
+          "R4499",
+          "R4500",
+          "R4416",
+          "R4415",
+          "C4145",
+          "U469_RV1",
+          "U469_RV2",
+          "U469_AV",
+          "U469_RREFD",
+          "U469_AX",
+          "U469_RXE",
+          "U469_QX",
+          "U469_QD1c0",
+          "U469_QD2c0",
+          "U469_RSc0",
+          "U469_QAc0",
+          "U469_QBc0",
+          "U469_QTc0",
+          "U469_QP1c0",
+          "U469_QP2c0",
+          "U469_Cc0",
+          "U469_ABc0",
+          "U469_RBc0",
+          "U469_QD1c1",
+          "U469_QD2c1",
+          "U469_RSc1",
+          "U469_QAc1",
+          "U469_QBc1",
+          "U469_QTc1",
+          "U469_QP1c1",
+          "U469_QP2c1",
+          "U469_Cc1",
+          "U469_ABc1",
+          "U469_RBc1",
+          "U469_QD1c2",
+          "U469_QD2c2",
+          "U469_RSc2",
+          "U469_QAc2",
+          "U469_QBc2",
+          "U469_QTc2",
+          "U469_QP1c2",
+          "U469_QP2c2",
+          "U469_Cc2",
+          "U469_ABc2",
+          "U469_RBc2",
+          "U469_QD1c3",
+          "U469_QD2c3",
+          "U469_RSc3",
+          "U469_QAc3",
+          "U469_QBc3",
+          "U469_QTc3",
+          "U469_QP1c3",
+          "U469_QP2c3",
+          "U469_Cc3",
+          "U469_ABc3",
+          "U469_RBc3",
+          "U469_RQIN",
+          "U469_AR",
+          "U469_QR1",
+          "U469_RRE1",
+          "U469_QR2",
+          "U469_RRE2",
+          "U469_QG1",
+          "U469_RG1",
+          "U469_QG2",
+          "U469_RG2",
+          "U469_QP5",
+          "U469_QP6",
+          "U412_atk1",
+          "U412_atk2",
+          "U412_atk3",
+          "U412_dec1",
+          "U412_dec2",
+          "U412_dec3",
+          "U412_rel1",
+          "U412_rel2",
+          "U412_rel3",
+          "U412_s1",
+          "U412_s2",
+          "U412_TRIG_CAP",
+          "U412_RX",
+          "U412_CX",
+          "U412_RT",
+          "U412_RG1",
+          "U412_RG2",
+          "U412_CG_RI",
+          "U412_CG_RH",
+          "U412_CG",
+          "U412_CNG_RI",
+          "U412_CNG_RH",
+          "U412_CNG",
+          "U412_RP1",
+          "U412_RP2",
+          "U412_CT_RI",
+          "U412_CT_RH",
+          "U412_CT",
+          "U412_RT1",
+          "U412_RT2",
+          "U412_CP_RI",
+          "U412_CP_RH",
+          "U412_CP",
+          "U412_AL",
+          "U412_RL",
+          "U412_DS",
+          "U412_RS",
+          "U412_DR1",
+          "U412_RR1",
+          "U412_DR2",
+          "U412_RR2",
+          "U412_CNA",
+          "U412_RZ1",
+          "U412_RZ2",
+          "U412_JTA",
+          "U412_JTA_RG",
+          "U412_JTA_D0",
+          "U412_JTD",
+          "U412_JTD_RG",
+          "U412_JTD_D0",
+          "U412_JTD_D1",
+          "U412_JTR",
+          "U412_JTR_RG",
+          "U412_JTR_D0",
+          "U412_RTG",
+          "U412_JCA",
+          "U412_JCA_RG",
+          "U412_JCA_D0",
+          "U412_JCD",
+          "U412_JCD_RG",
+          "U412_JCD_D0",
+          "U412_JCD_D1",
+          "U412_JCR",
+          "U412_JCR_RG",
+          "U412_JCR_D0",
+          "U412_RVC",
+          "U412_AT1",
+          "U412_RK",
+          "U412_RE0",
+          "U412_AE",
+          "U412_REE",
+          "U412_QE1",
+          "U412_QE2",
+          "U412_QM1",
+          "U412_QM2",
+          "U412_OTA",
+          "U412_AB",
+          "U412_RB",
+          "U417_atk1",
+          "U417_atk2",
+          "U417_atk3",
+          "U417_dec1",
+          "U417_dec2",
+          "U417_dec3",
+          "U417_rel1",
+          "U417_rel2",
+          "U417_rel3",
+          "U417_s1",
+          "U417_s2",
+          "U417_TRIG_CAP",
+          "U417_RX",
+          "U417_CX",
+          "U417_RT",
+          "U417_RG1",
+          "U417_RG2",
+          "U417_CG_RI",
+          "U417_CG_RH",
+          "U417_CG",
+          "U417_CNG_RI",
+          "U417_CNG_RH",
+          "U417_CNG",
+          "U417_RP1",
+          "U417_RP2",
+          "U417_CT_RI",
+          "U417_CT_RH",
+          "U417_CT",
+          "U417_RT1",
+          "U417_RT2",
+          "U417_CP_RI",
+          "U417_CP_RH",
+          "U417_CP",
+          "U417_AL",
+          "U417_RL",
+          "U417_DS",
+          "U417_RS",
+          "U417_DR1",
+          "U417_RR1",
+          "U417_DR2",
+          "U417_RR2",
+          "U417_CNA",
+          "U417_RZ1",
+          "U417_RZ2",
+          "U417_JTA",
+          "U417_JTA_RG",
+          "U417_JTA_D0",
+          "U417_JTD",
+          "U417_JTD_RG",
+          "U417_JTD_D0",
+          "U417_JTD_D1",
+          "U417_JTR",
+          "U417_JTR_RG",
+          "U417_JTR_D0",
+          "U417_RTG",
+          "U417_JCA",
+          "U417_JCA_RG",
+          "U417_JCA_D0",
+          "U417_JCD",
+          "U417_JCD_RG",
+          "U417_JCD_D0",
+          "U417_JCD_D1",
+          "U417_JCR",
+          "U417_JCR_RG",
+          "U417_JCR_D0",
+          "U417_RVC",
+          "U417_AT1",
+          "U417_RK",
+          "U417_RE0",
+          "U417_AE",
+          "U417_REE",
+          "U417_QE1",
+          "U417_QE2",
+          "U417_QM1",
+          "U417_QM2",
+          "U417_OTA",
+          "U417_AB",
+          "U417_RB",
+          "R452",
+          "R450",
+          "U422B_OTA",
+          "U422B_RID",
+          "U422B_QI1",
+          "U422B_QI2",
+          "U422B_QI3",
+          "U422B_QDA",
+          "U422B_QDB",
+          "U422B_QP0A",
+          "U422B_QP0B",
+          "U422B_QP1",
+          "U422B_QP2",
+          "VFE_RE",
+          "VFE_Q",
+          "VFE_RC",
+          "R445",
+          "R447",
+          "U422A_OTA",
+          "U422A_RID",
+          "U422A_QI1",
+          "U422A_QI2",
+          "U422A_QI3",
+          "U422A_QDA",
+          "U422A_QDB",
+          "U422A_QP0A",
+          "U422A_QP0B",
+          "U422A_QP1",
+          "U422A_QP2",
+          "VPE_RE",
+          "VPE_Q",
+          "VPE_RC",
+          "U451",
+          "R4255",
+          "R4254",
+          "RTR1",
+          "RTR2",
+          "R4280",
+          "R4105",
+          "R4106",
+          "U428_OTA",
+          "VPB_RE",
+          "VPB_Q",
+          "VPB_RC",
+          "R4108",
+          "U431",
+          "SPF",
+          "R4357",
+          "SPP",
+          "R4172",
+          "SPL",
+          "R4181",
+          "R4548",
+          "R4547",
+          "U477_OTA",
+          "U477_RID",
+          "U477_QI1",
+          "U477_QI2",
+          "U477_QI3",
+          "U477_QDA",
+          "U477_QDB",
+          "U477_QP0A",
+          "U477_QP0B",
+          "U477_QP1",
+          "U477_QP2",
+          "Q410_RE",
+          "Q410_Q",
+          "Q410_RC",
+          "R4529",
+          "ROUT",
+          "RL",
+          "BENDB",
+          "FKC",
+          "R356",
+          "R4243P",
+          "R4251"
+        ]
+      }
+    ]
+  },
+  "profileSections": [
+    {
+      "id": "x_out",
+      "type": "voice",
+      "model": {
+        "file": "sequential-prophet-5-lite.json"
+      }
+    }
+  ]
 }
