@@ -191,7 +191,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
             midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         const bool slide = port.kind == Kind::slide, accent = port.kind == Kind::accent;
-        if ((port.kind >= Kind::noise && !slide && !accent) || (trigger && port.volts < port.low))
+        if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
         midi[slide ? 10 : accent || (trigger && port.minVelocity > 0) ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {

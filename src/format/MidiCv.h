@@ -26,7 +26,7 @@ public:
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise, dco, sub, adsr, white, lfo, voices, shared, slide, accent };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -86,7 +86,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "slide", "accent"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
