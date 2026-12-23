@@ -29,7 +29,13 @@ struct Pot {
 };
 
 /// A control voltage through `r` into a grounded-base PNP: an OTA's bias current.
-inline double bias(double volts, double r, double is) noexcept { return vt / r * wdf::wrightOmega(volts / vt + std::log(is * r / vt)); }
+struct Bias {
+    Held log, amps;
+    double operator()(double volts, double r, double is) noexcept {
+        const double offset = log(is * r / vt, [](double x) { return std::log(x); });
+        return amps(volts, [&](double v) { return vt / r * wdf::wrightOmega(v / vt + offset); });
+    }
+};
 
 inline bool read(const wdf::json::Value& p, std::initializer_list<std::pair<const char*, double*>> to) {
     return std::ranges::all_of(to, [&](const auto& entry) { return filters::read(p[entry.first], *entry.second); });
@@ -70,7 +76,7 @@ public:
         const double series = tune_ + in[1] + prophet::on(knob[3]) * low_;
         const double sum = freq_.volts(knob[0]) + series * rSum_ / (rSum_ + source) + prophet::on(knob[2]) * in[0]
                              + prophet::on(knob[4]) * in[2] * rSum_ / rModFreq_;
-        const double inc = std::min(hz0_ * std::exp2(octaves_ * sum), .45), w = width(knob, in[2]);
+        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = width(knob, in[2]);
         const auto jump = [&](size_t wave, double when, double height, double slope) { blep_.add(rings_[wave].data(), pos_, std::max(when, 1e-9), height, slope); };
         for (double at = 0.;;) {
             if (const bool up = phase_ < w; up != up_)
@@ -103,6 +109,7 @@ private:
     prophet::Pot freq_, width_;
     std::array<std::vector<double>, 3> rings_;
     double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
+    Held speed_;
     int delay_ = 0, pos_ = 0;
     bool up_ = true;
 };
@@ -171,15 +178,17 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         const auto fed = [&](size_t i) { return prophet::on(knob[i + 2]) * weights_[i] * (in[i] - (i == 3 ? triOffset_ : 0.)); };
-        const auto ota = [&](double position, double volts) {
-            return prophet::bias(pot_.volts(position), pot_.load, is_) * std::tanh(volts / (2. * prophet::vt));
+        const auto ota = [&](size_t osc, double volts) {
+            const double x = volts / (2. * prophet::vt);
+            return bias_[osc](pot_.volts(knob[osc]), pot_.load, is_) * x * filters::gain(x);
         };
-        out[0] = rFilter_ * prophet::transport * (ota(knob[0], fed(0) + fed(1)) + ota(knob[1], fed(2) + fed(3) + fed(4)));
+        out[0] = rFilter_ * prophet::transport * (ota(0, fed(0) + fed(1)) + ota(1, fed(2) + fed(3) + fed(4)));
     }
 
 private:
     prophet::Pot pot_;
     std::vector<double> weights_;
+    std::array<prophet::Bias, 2> bias_;
     double is_ = 0., rFilter_ = 0., triOffset_ = 0.;
 };
 
@@ -201,17 +210,18 @@ public:
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        const auto amps = [&](double position, double r) { return prophet::transport * prophet::bias(prophet::Pot{supply_, pot_, r}.volts(position), r, is_); };
+        const auto amps = [&](size_t k, double r) { return prophet::transport * bias_[k - 1](prophet::Pot{supply_, pot_, r}.volts(knob[k]), r, is_); };
         const double osc = prophet::on(knob[6]) * weights_[0] * in[2] + prophet::on(knob[7]) * weights_[1] * (in[3] - triOffset_)
-                           + prophet::on(knob[8]) * weights_[2] * in[4];
-        const double bus = amps(knob[2], rModEnv_) * std::min(in[1] / modEnvFull_, 1.) + amps(knob[3], rModOsc_) * std::tanh(osc / (2. * prophet::vt));
+                           + prophet::on(knob[8]) * weights_[2] * in[4], x = osc / (2. * prophet::vt);
+        const double bus = amps(2, rModEnv_) * std::min(in[1] / modEnvFull_, 1.) + amps(3, rModOsc_) * x * filters::gain(x);
         out[0] = std::clamp(rBus_ * bus, -prophet::rail, prophet::rail);
         out[1] = offset_ + prophet::Pot{supply_, pot_, rSum_}.volts(knob[0]) + prophet::on(knob[4]) * (in[0] + keyboardOffset_)
-                 + rSum_ * (amps(knob[1], rEnv_) * std::min(in[1] / envFull_, 1.) + prophet::on(knob[5]) * out[0] / rModFilter_);
+                 + rSum_ * (amps(1, rEnv_) * std::min(in[1] / envFull_, 1.) + prophet::on(knob[5]) * out[0] / rModFilter_);
     }
 
 private:
     std::vector<double> weights_;
+    std::array<prophet::Bias, 3> bias_; // of the env amount, mod env and mod osc knobs
     double supply_ = 0., pot_ = 0., is_ = 0., rEnv_ = 0., rModEnv_ = 0., rModOsc_ = 0., envFull_ = 0., modEnvFull_ = 0., rBus_ = 0., rSum_ = 0., rModFilter_ = 0.;
     double offset_ = 0., keyboardOffset_ = 0., triOffset_ = 0.;
 };
@@ -241,13 +251,14 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         const double tail = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
-        const double g = std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(in[1]), 1., .45 * fs_) / fs_), held = loop_.sh;
+        const double g = g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), held = loop_.sh;
         heard_ = (loop_.step(in[0], g, rFilter_ * gm * filters::gain(gm * heard_ / tail)) - held) / (1. + loop_.gh);
         out[0] = std::clamp(gain_ * heard_, -prophet::rail, prophet::rail);
     }
 
 private:
     filters::Tpt4 loop_;
+    Held g_;
     prophet::Pot pot_;
     double fs_ = 48000., hz_ = 0., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., heard_ = 0.;
 };
@@ -262,11 +273,12 @@ public:
     }
     void reset(const double*, const double*, double* out) noexcept override { out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
-        const double volts = rOut_ * prophet::transport * prophet::bias(in[1], rBias_, is_) * std::clamp(in[0] / full_, -1., 1.);
+        const double volts = rOut_ * prophet::transport * bias_(in[1], rBias_, is_) * std::clamp(in[0] / full_, -1., 1.);
         out[0] = summer_ * std::clamp(volts, -prophet::rail, prophet::rail);
     }
 
 private:
+    prophet::Bias bias_;
     double full_ = 1., rBias_ = 1., is_ = 0., rOut_ = 0., summer_ = 0.;
 };
 

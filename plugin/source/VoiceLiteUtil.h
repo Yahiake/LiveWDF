@@ -49,15 +49,14 @@ public:
             if (timer < 0 && (target == 1 || stage != 0)) stage = target;
         }
         if (stage == 1) {
-            c = va + (c - va) * std::exp(-1. / (ca * (detail::logRheostat(knob[0], 1e6) + ra) * fs));
+            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6) + ra) * fs)); });
             if (c >= vth) stage = 2;
         } else if (stage == 2) {
             const double tgt = s0 + s1 * knob[2] + s2 * knob[2] * knob[2];
-            c = tgt + (c - tgt) * std::exp(-1. / (cd * (detail::logRheostat(knob[1], 1e6) + rd) * fs));
+            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6) + rd) * fs)); });
         } else if (stage == 3) {
-            const double tau = knob[3] > 0.5 ? cr * (detail::logRheostat(knob[1], 1e6) + rr) : tauOff;
             const double r = rest(knob);
-            c = r + (c - r) * std::exp(-1. / (tau * fs));
+            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6) + rr)) * fs)); });
         } else {
             c = rest(knob);
         }
@@ -65,9 +64,11 @@ public:
     }
 
 private:
-    double rest(const double* knob) const noexcept {
-        return vr[0] + vr[1] * knob[2] + vr[2] * std::log10(detail::logRheostat(knob[0], 1e6)) + vr[3] * std::log10(detail::logRheostat(knob[1], 1e6));
+    double rest(const double* knob) noexcept {
+        const auto decades = [](double k) { return std::log10(detail::logRheostat(k, 1e6)); };
+        return vr[0] + vr[1] * knob[2] + vr[2] * attackLog(knob[0], decades) + vr[3] * decayLog(knob[1], decades);
     }
+    Held up, down, off, attackLog, decayLog;
     std::vector<double> vr, map;
     double fs = 48000., ca = 0., ra = 0., va = 0., vth = 0., cd = 0., rd = 0., cr = 0., rr = 0., s0 = 0., s1 = 0., s2 = 0.;
     double onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
@@ -95,11 +96,11 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         const bool on = !hold && knob[1] > 0.5;
-        const double r = on ? detail::logRheostat(knob[0], 5e6) : 0.;
+        const double ohms = on ? rheostat(knob[0], [](double k) { return detail::logRheostat(k, 5e6); }) : -1.;
         if (in[1] > 0 && in[0] >= c) {
-            c = in[0] + (c - in[0]) * std::exp(-1. / ((on ? cu * (r + r0) : tauOff) * fs));
+            c = in[0] + (c - in[0]) * up(ohms, [&](double r) { return std::exp(-1. / ((r >= 0. ? cu * (r + r0) : tauOff) * fs)); });
         } else if (in[1] > 0) {
-            c = std::max(in[0], vd + (c - vd) * std::exp(-1. / ((on ? cdn * (r + r0d) : tauOffD) * fs)));
+            c = std::max(in[0], vd + (c - vd) * down(ohms, [&](double r) { return std::exp(-1. / ((r >= 0. ? cdn * (r + r0d) : tauOffD) * fs)); }));
         } else {
             if (g0 > 0) c += holdStep;
             c += droop / fs;
@@ -112,6 +113,7 @@ private:
     bool hold;
     double fs = 48000., cu = 0., r0 = 0., tauOff = 0., cdn = 0., r0d = 0., vd = 0., tauOffD = 0., gain = 1., offset = 0., holdStep = 0., droop = 0.;
     double c = 0., g0 = 0.;
+    Held rheostat, up, down;
 };
 
 /// Millman sum of four sources through their VOLUME pots and mix resistors into the filter input, then the odd curve.
@@ -231,7 +233,7 @@ public:
     }
 
     void step(const double*, const double* knob, double* out) noexcept override {
-        const double inc = std::exp2(-table(rateK, log2Period, knob[0])) / fs;
+        const double inc = speed(knob[0], [&](double k) { return std::exp2(-table(rateK, log2Period, k)) / fs; });
         const double s1 = (tlo - thi) / c, s2 = (thi - tlo) / (1 - c);
         const int T = blep.taps;
         double* rt = ring.data();
@@ -261,6 +263,7 @@ public:
 private:
     Blep blep;
     std::vector<double> rateK, log2Period, ring;
+    Held speed;
     double fs = 48000., c = 0.5, hi = 0., lo = 0., thi = 0., tlo = 0., sine = 0., drive = 0., phase = 0.;
     int pos = 0;
 };

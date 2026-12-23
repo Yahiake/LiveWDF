@@ -209,7 +209,11 @@ private:
 
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
-        for (auto& port : ports_)
+        for (auto& port : ports_) {
+            if (port.kind < Kind::noise && port.pulse == 0) {
+                std::fill(port.buffer.begin() + at_, port.buffer.begin() + to, static_cast<float>(port.kind == Kind::trigger ? port.low : port.value));
+                continue;
+            }
             for (int s = at_; s < to && port.kind < Kind::voices; ++s) {
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
@@ -218,6 +222,7 @@ private:
                     : port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
+        }
         at_ = to;
     }
 

@@ -362,6 +362,12 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 continue;
             const bool live = !voice.idle && !frozen(voice), ran = live && voice.engine;
             const int done = ran ? voice.done.load(std::memory_order_acquire) : 0;
+            if (voice.idle && voice.ease == 0.f) {
+                voice.from = 0;
+                for (size_t s = 0; s < n; ++s)
+                    sum[s] += voice.held, liteSum_[s] += voice.held;
+                continue;
+            }
             float lo = voice.held, hi = voice.held;
             for (size_t s = 0; s < n; ++s) {
                 float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;

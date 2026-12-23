@@ -110,6 +110,9 @@ public:
             weights_[k] = residue / all[k];
             groupDelay_ -= 2.0 * std::real(1.0 / all[k]);
         }
+        for (std::size_t i = 0; i < decays_.size(); ++i)
+            for (std::size_t k = 0; k < kPoles; ++k)
+                decays_[i][k] = std::exp(poles_[k] * (static_cast<double>(i) * kDecayStep));
         reset(model_.inputBias);
     }
 
@@ -164,8 +167,9 @@ public:
                 break;
             advance(std::max(at, filterTime_), cutoff, period, tickSpan_);
             double charge = 0.0;
+            const std::size_t slot = filtered_ % ring_.size();
             for (std::size_t k = 0; k < taps_.size(); ++k)
-                charge += taps_[k] * stored(filtered_ - k);
+                charge += taps_[k] * (filtered_ - k < written_ ? history_[(filtered_ - k) % history_.size()] : ring_[slot >= k ? slot - k : slot + ring_.size() - k]);
             if (period != retainedPeriod_) {
                 retainedPeriod_ = period;
                 retained_ = std::pow(10.0, -0.05 * model_.slowClockLossDb * std::sqrt(1.0e3 * period));
@@ -185,6 +189,7 @@ public:
 private:
     static constexpr std::size_t kPoles = 4, kTaps = 16, kPhases = 512;
     static constexpr int kInputDelay = kTaps / 2 - 1;
+    static constexpr double kDecayStep = 2.0 * std::numbers::pi * 0.35 / 256;
 
     // Kaiser-windowed sinc at the host Nyquist rate, beta 7: about -70 dB
     // from 0.65 of the host rate, where the images of the host samples start.
@@ -231,8 +236,13 @@ private:
         return sum;
     }
 
-    double stored(std::size_t edge) const noexcept {
-        return edge < written_ ? history_[edge % history_.size()] : ring_[edge % ring_.size()];
+    // exp(pole * x): from the nearest entry within 2e-14 for a span up to a host sample, as a swept clock asks for two a sample.
+    std::complex<double> decay(std::size_t k, double x) const noexcept {
+        const auto i = static_cast<std::size_t>(x / kDecayStep + 0.5);
+        if (i >= decays_.size())
+            return std::exp(poles_[k] * x);
+        const auto r = poles_[k] * (x - static_cast<double>(i) * kDecayStep);
+        return decays_[i][k] * (1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r / 24.0))));
     }
 
     // exp(p x) for the last x asked: x changes with the clock period or a tick's span.
@@ -250,7 +260,7 @@ private:
         if (const double x = cutoff * (onePeriod ? period : span); x != d.x) {
             d.x = x;
             for (std::size_t k = 0; k < kPoles; ++k)
-                d.e[k] = std::exp(poles_[k] * x);
+                d.e[k] = decay(k, x);
         }
         for (std::size_t k = 0; k < kPoles; ++k)
             state_[k] = d.e[k] * (state_[k] + weights_[k] * level_) - weights_[k] * level_;
@@ -265,6 +275,7 @@ private:
     std::array<double, 32> inputs_{};
     std::size_t newest_ = 0;
     std::array<std::complex<double>, kPoles> poles_{}, weights_{}, state_{};
+    std::vector<std::array<std::complex<double>, kPoles>> decays_ = std::vector<std::array<std::complex<double>, kPoles>>(257);
     double groupDelay_ = 0.0;
     std::size_t written_ = 0, filtered_ = 0;
     double phase_ = 0.0, filterTime_ = 0.0;
