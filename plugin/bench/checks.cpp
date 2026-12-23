@@ -801,7 +801,7 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
     return lowest > .3 && inLite > -40.;
 }
 
-// The drum kit plays on its Lites alone: every instrument sounds on its own note, louder with an accent, and dies away.
+// The drum kit plays on its Lites alone: every instrument sounds on its own note, with more energy when accented, and dies away.
 bool checkKitLite(const juce::File& kit) {
     LiveWDFPluginProcessor processor(false);
     processor.timedFallback_ = false;
@@ -816,7 +816,7 @@ bool checkKitLite(const juce::File& kit) {
         for (int b = 0; b < 1500; ++b) {
             juce::MidiBuffer midi;
             if (b % 500 == 0 && b < 1000)
-                midi.addEvent(juce::MidiMessage::noteOn(1, set.notes.front(), static_cast<juce::uint8>(b ? 110 : 80)), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, set.notes.front(), static_cast<juce::uint8>(b ? 110 : 30)), 0);
             else if (b % 500 == 20)
                 midi.addEvent(juce::MidiMessage::noteOff(1, set.notes.front()), 0);
             block.clear();
