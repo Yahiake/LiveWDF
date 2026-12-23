@@ -1501,6 +1501,25 @@ struct LiveWDFPluginProcessor::ChunkRun {
             }
             return peak;
         }
+        // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
+        auto& eq = right ? p.eqRight_ : p.eqLeft_;
+        const bool eqAlone = p.eqLight_ && oversampling == 1 && !linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
+        for (int n = 0; eqAlone && from < to && (n = eq.ready(to - from)) > 0; from += n) {
+            std::array<double, EqLight::chunk> volts, makeups;
+            for (int i = 0; i < n; ++i) {
+                controls(from + i);
+                volts[static_cast<size_t>(i)] = data[from + i] * scale;
+                makeups[static_cast<size_t>(i)] = gainMakeup;
+            }
+            eq.play(volts.data(), n);
+            for (int i = 0; i < n; ++i) {
+                const auto at = static_cast<size_t>(i);
+                data[from + i] = static_cast<float>(compensate(volts[at], makeups[at])) * setup.outputScale;
+                peak = std::max(peak, std::abs(data[from + i]));
+            }
+            if (!right)
+                lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
+        }
         for (size_t s = static_cast<size_t>(from * oversampling); s < static_cast<size_t>(to * oversampling); ++s) {
             const int at = static_cast<int>(s) / oversampling;
             if (s % static_cast<size_t>(oversampling) == 0)
