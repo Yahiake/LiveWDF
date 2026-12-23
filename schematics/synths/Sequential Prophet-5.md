@@ -60,10 +60,17 @@ speed; the Prophet's autotune corrects the offset per voice, not the droop. The 
 
 ## Engine
 Not yet: the CEM3310 macro is rejected at load (no DC operating point, two attempts) and the CEM3320 macro does not finish its
-DC search, so the voice does not load. One CEM3340 alone plays: 4.4 ms per 128-sample block p50 on Accurate (1.7x the block).
+DC search, so the voice does not load. Its Lite does not need it. One CEM3340 alone plays: 4.4 ms per 128-sample block p50 on Accurate (1.7x the block).
 
 ## Assumed
+The filter's pitch is set as the manual tunes it (T 4-20): 440 Hz at FILT CV 2.000 V and key A3, by the F1 OFF trimmer and
+R356 of the FILT MSUM (SD334, drawn into U433 from -15 V). Middle C is 2 V of keyboard, as on a 61-key board.
+The tune biases put note 60 on 261.6 Hz at the knobs' centre. TRI REF is 5 V (SD431).
+The 2N4250 emitter resistors of SD333 (33K mixer, 5.1K FILT ENV AMT, 3K PMOD ENV, 5.6K PMOD OSC B) feed all five voices, so
+each voice is drawn with five times the value. R4569 39K and the other voices at the summer load each voice; the volume VCA after
+the summer is not drawn, and the 4 V full scale is chosen for a five-note chord. RJACK 1K stands at the output for the
+same reason: the summed voices need a part between them and the jack.
+
 Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
-CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). Not printed on the voice sheet: the V-to-I emitter resistors of Figure 2-4
-Detail B (33K mixer, 100K amounts), the TRI REF level (2.5 V), the 2N4250 drawn with the 2N3906 card. Not drawn: shared LFO,
+CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: shared LFO,
 noise, wheel-mod, glide, OSC sync, OSC B FINE and INIT FREQ doubling.

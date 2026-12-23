@@ -81,8 +81,9 @@
         },
         {
           "shape": "bell",
-          "freq": 44200,
-          "gain": {"id": "SP10", "points": [[0, -13.5], [0.1, -4], [0.25, -1.5], [0.5, 0], [0.75, 1.5], [0.9, 4], [1, 13.1]]}
+          "source": "panel",
+          "freq": 16000,
+          "gain": {"id": "SP10", "source": "circuit", "points": [[0, -13.5], [0.1, -4], [0.25, -1.5], [0.5, 0], [0.75, 1.5], [0.9, 4], [1, 13.1]]}
         }
       ]
     }
@@ -2037,7 +2038,7 @@
       "properties": {
         "label": "16 kHz",
         "taper": "Linear",
-        "taperNote": "Apollo M-108 Rev E: 20k slider 16 kHz, linear, up = boost, flat at 0.5"
+        "taperNote": "Apollo M-108 Rev E: 20k slider 16 kHz, linear, up = boost, flat at 0.5; the drawn circuit peaks at 44.2 kHz"
       },
       "type": "pot",
       "values": {

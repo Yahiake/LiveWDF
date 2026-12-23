@@ -382,8 +382,8 @@ protected:
     };
     struct AffineRootScratch {
         explicit AffineRootScratch(int n) :
-            full(n*n), baseTranspose(n*n), comparison(n*n), factors(n*n), column(n), pivots(n) {}
-        std::vector<double> full, baseTranspose, comparison, factors, column;
+            full(n*n), baseTranspose(n*n), comparison(n*n), factors(n*n), column(n), minors(n*n*n/3 + n), pivots(n) {}
+        std::vector<double> full, baseTranspose, comparison, factors, column, minors;
         std::vector<int> pivots;
     };
     struct AffineMotion {

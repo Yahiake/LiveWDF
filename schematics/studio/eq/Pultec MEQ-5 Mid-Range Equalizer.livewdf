@@ -2475,6 +2475,32 @@
       "EQ Bypass"
     ]
   },
+  "roles": {
+    "eq": {
+      "source": "circuit",
+      "in": {"id": "SW_E_L", "values": [1, 0]},
+      "bands": [
+        {
+          "shape": "bell",
+          "freq": {"id": "SW_L", "source": "panel", "values": [200, 300, 500, 700, 1000]},
+          "gain": {"id": "VR1", "points": [[0, 0], [0.1, 0.6], [0.25, 1.8], [0.5, 4.2], [0.75, 7.4], [0.9, 10.2], [1, 12.7]]},
+          "q": 0.71
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "SW_M", "source": "panel", "values": [200, 300, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000, 7000]},
+          "gain": {"id": "VR3", "points": [[0, 0], [0.1, -0.3], [0.25, -2.1], [0.5, -7], [0.75, -10.5], [0.9, -11.3], [1, -11.5]]},
+          "q": 1.2
+        },
+        {
+          "shape": "bell",
+          "freq": {"id": "SW_H", "source": "panel", "values": [1500, 2000, 3000, 4000, 5000]},
+          "gain": {"id": "VR2", "points": [[0, 0], [0.1, 0.5], [0.25, 1.5], [0.5, 3.2], [0.75, 5.5], [0.9, 7.2], [1, 8.5]]},
+          "q": 1.7
+        }
+      ]
+    }
+  },
   "name": "Pultec MEQ-5 Mid-Range Equalizer",
   "outputNode": "out",
   "oversampling": 4,

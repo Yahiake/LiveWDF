@@ -40,7 +40,8 @@ pot (0.3 -> 1.39 s, 0.6 -> 2.74 s), sustain 1.75 / 3.09 / 4.66 / 7.12 V at 1/4 .
 ## Engine
 Not yet: main rejects the VCO at load ("no DC operating point") because its reset is a discrete transistor latch
 (Q5/Q6 -> Q7), which the engine neither starts nor times. The unmerged engine work in `fix/minimoog-loads` loads the VCO
-but resets it early and costs about 50x real time per block, so there is no cost or Lite yet.
+but resets it early and costs about 50x real time per block. The device plays its Lite,
+`power-profiles/oberheim-sem-lite.json`: one voice computed from the part values and the ngspice checks above, never fitted.
 
 ## Assumed
 CA3086 pin reading on VCO 1 as on VCO 2; saw-core JFETs 2N5457; LM301A drawn with the LM741 card (pulse duty drifts with

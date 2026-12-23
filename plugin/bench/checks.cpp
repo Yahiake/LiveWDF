@@ -680,6 +680,46 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A device whose Full does not play yet plays its Lite live, and an export of it is silent and says it cannot play.
+bool checkLiteOnlySheet(const juce::File& synth) {
+    std::string error;
+    wdf::LiveWDFDocument doc;
+    if (!doc.loadFromFile(synth.getFullPathName().toStdString(), error))
+        return false;
+    doc.instrument->fullReady = false;
+    const auto play = [](LiveWDFPluginProcessor& p) {
+        juce::AudioBuffer<float> block(2, 128);
+        float peak = 0.f;
+        for (int b = 0; b < 200; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            for (int c = 0; c < 2; ++c)
+                juce::FloatVectorOperations::fill(block.getWritePointer(c), .1f, 128);
+            p.processBlock(block, midi);
+            peak = std::max(peak, block.getMagnitude(0, 128));
+        }
+        return std::pair(peak, p.canPlay());
+    };
+    bool ok = true;
+    for (const bool offline : {false, true}) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.setNonRealtime(offline);
+        p.prepareToPlay(kSampleRate, 128);
+        p.setBlockLite(false, 2);
+        if (!p.loadCircuitDocument(doc))
+            return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
+        const bool said = p.lastError() == LiveWDFPluginProcessor::kFullRefused;
+        const auto [peak, ready] = play(p);
+        p.setNonRealtime(true);
+        const auto [exported, exports] = play(p);
+        std::printf("loaded %s: peak %.4f, can play %d, says so %d; exported peak %.4f, can play %d\n", offline ? "offline" : "live", peak, ready, said, exported, exports);
+        ok = ok && said == offline && ready != offline && (peak > .01f) != offline && exported == 0.f && !exports;
+    }
+    return ok;
+}
+
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -3578,6 +3618,7 @@ const BenchCommand commands[] = {
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},

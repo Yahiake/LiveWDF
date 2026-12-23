@@ -38,9 +38,28 @@ void applyCircuitTangent(const double* LIVEWDF_RESTRICT lu, const int* pivots,
 // diagonal and can be scaled to strict row dominance, every one of these
 // intermediate matrices is nonsingular. Subtracting any two putative
 // solutions gives one such homogeneous system, hence the solution is unique.
+// The determinant of I + diag(s) D is affine in each s, so it keeps one sign over the cube exactly when every
+// principal minor of I + D is positive. That holds when the first entry is positive and both the matrix without
+// its first row and column and its Schur complement have it (Tsatsomeros and Li 2000); 2^n work at worst.
+bool principalMinorsPositive(const double* a, int n, double* scratch) noexcept {
+    if (!(a[0] > 1e-10))
+        return false;
+    if (n == 1)
+        return true;
+    const int k = n - 1;
+    const auto rest = [&](bool schur) {
+        for (int r = 0; r < k; ++r)
+            for (int c = 0; c < k; ++c)
+                scratch[r * k + c] = a[(r + 1) * n + c + 1] - (schur ? a[(r + 1) * n] * a[c + 1] / a[0] : 0.0);
+        return principalMinorsPositive(scratch, k, scratch + k * k);
+    };
+    const bool coupled = std::any_of(a + 1, a + n, [](double x) { return x != 0.0; });
+    return rest(false) && (!coupled || rest(true));
+}
+
 bool uniqueClippedRoot(const std::vector<double>& full, std::vector<double>& baseTranspose,
                        std::vector<double>& comparison, std::vector<double>& factors,
-                       std::vector<int>& pivots, std::vector<double>& weights, int n) {
+                       std::vector<int>& pivots, std::vector<double>& weights, std::vector<double>& minors, int n) {
     for (int r = 0; r < n; ++r)
         for (int c = 0; c < n; ++c)
             comparison[size_t(r) * n + c] = full[size_t(r) * n + c] - baseTranspose[size_t(c) * n + r];
@@ -49,21 +68,26 @@ bool uniqueClippedRoot(const std::vector<double>& full, std::vector<double>& bas
     for (int r = 0; r < n; ++r) {
         double* row = comparison.data() + size_t(r) * n;
         detail::solveLUData(baseTranspose.data(), pivots.data(), row, n);
-        for (int c = 0; c < n; ++c)
+        for (int c = 0; c < n; ++c) {
+            factors[size_t(r) * n + c] = row[c] + (r == c);
             row[c] = r == c ? row[c] + 1.0 : -std::abs(row[c]);
+        }
         if (!(row[r] > 0.0))
             return false;
     }
+    // Row dominance below is the cheap proof; stages that feed each other with gain need the exact one.
+    std::copy(factors.begin(), factors.end(), baseTranspose.begin());
+    const auto exact = [&] { return n <= 16 && principalMinorsPositive(baseTranspose.data(), n, minors.data()); };
     // Find weights and then independently verify the inequalities. Allows
     // one-way feed-forward coupling of arbitrary gain between stages.
     std::copy(comparison.begin(), comparison.end(), factors.begin());
     std::fill(weights.begin(), weights.end(), 1.0);
     if (!detail::factorLUData(factors.data(), pivots.data(), n))
-        return false;
+        return exact();
     detail::solveLUData(factors.data(), pivots.data(), weights.data(), n);
     for (int r = 0; r < n; ++r) {
         if (!(weights[r] > 0) || !std::isfinite(weights[r]))
-            return false;
+            return exact();
         const double* row = comparison.data() + size_t(r) * n;
         double offDiagonal = 0.0;
         for (int c = 0; c < n; ++c)
@@ -71,7 +95,7 @@ bool uniqueClippedRoot(const std::vector<double>& full, std::vector<double>& bas
                 offDiagonal += std::abs(row[c] * weights[c]);
         const double diagonal = row[r] * weights[r];
         if (!(diagonal - offDiagonal > 1e-10 * std::max({diagonal, offDiagonal, 1.0})))
-            return false;
+            return exact();
     }
     return true;
 }
@@ -205,7 +229,7 @@ bool EngineStep::buildAffineRoot(AffineRootPlan& result) const {
 
 bool EngineStep::factorAffineRoot(AffineRootPlan& plan, AffineRootScratch& scratch) const noexcept {
     const int m = static_cast<int>(plan.rows.size());
-    auto& [lu, baseTranspose, comparison, factors, column, pivots] = scratch;
+    auto& [lu, baseTranspose, comparison, factors, column, minors, pivots] = scratch;
     for (int r = 0; r < K_; ++r)
         for (int j = 0; j < m; ++j)
             plan.impedance[size_t(r) * m + j] = Z_[size_t(r) * K_ + plan.rows[j].port];
@@ -221,7 +245,7 @@ bool EngineStep::factorAffineRoot(AffineRootPlan& plan, AffineRootScratch& scrat
             lu[size_t(r) * m + j] = value;
         }
     }
-    if (!uniqueClippedRoot(lu, baseTranspose, comparison, factors, pivots, column, m) ||
+    if (!uniqueClippedRoot(lu, baseTranspose, comparison, factors, pivots, column, minors, m) ||
         !detail::factorLUData(lu.data(), pivots.data(), m))
         return false;
 
