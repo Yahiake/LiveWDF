@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <set>
+#include <span>
 
 namespace livewdf {
 namespace {
@@ -265,10 +266,8 @@ struct Section {
     double b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
 };
 
-constexpr size_t maxSections = 32;
-
 // The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
-// the unit circle or there are too many. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
+// the unit circle. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
 // A complex root cancels together with its conjugate: factors() builds both from the one above the axis, so a real
 // root taking one of a nearly real pair, as the rounding of a nearly double root decides, doubled the other.
 std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
@@ -293,8 +292,6 @@ std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
     if (std::ranges::any_of(poles, [](Complex p) { return std::abs(p) >= 1.; }))
         return std::nullopt;
     auto denominators = factors(poles), numerators = factors(zeros);
-    if (std::max(denominators.size(), numerators.size()) > maxSections)
-        return std::nullopt;
     // Each pole factor takes the nearest zero factor, poles nearest the unit circle first.
     std::ranges::sort(denominators, std::greater{}, [](const Factor& f) { return std::abs(f.root); });
     std::vector<Section> out;
@@ -518,26 +515,31 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
             }
             continue;  // this op-amp's clamp goes, its layer joins the next
         }
-        wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
-        for (const auto& s : *layer) {
-            wdf::json::Value biquad(wdf::json::Type::Object);
-            biquad["b0"] = 1.;
-            biquad["b1"] = s.b1;
-            biquad["b2"] = s.b2;
-            biquad["a1"] = s.a1;
-            biquad["a2"] = s.a2;
-            biquads.arrVal.push_back(std::move(biquad));
+        // A player layer holds only so many biquads; the last one of a split carries the gain and the clamp.
+        for (std::span<const Section> rest = *layer; !rest.empty();) {
+            const auto held = rest.first(std::min<size_t>(rest.size(), SuperSimplePowerAmp::maxBiquads));
+            rest = rest.subspan(held.size());
+            wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
+            for (const auto& s : held) {
+                wdf::json::Value biquad(wdf::json::Type::Object);
+                biquad["b0"] = 1.;
+                biquad["b1"] = s.b1;
+                biquad["b2"] = s.b2;
+                biquad["a1"] = s.a1;
+                biquad["a2"] = s.a2;
+                biquads.arrVal.push_back(std::move(biquad));
+            }
+            json["layer_mode"] = tap.clamp && rest.empty() ? "rail" : "biquad";
+            json["branch_gain"] = std::vector<wdf::json::Value>{0.};
+            json["branch_bias"] = std::vector<wdf::json::Value>{0.};
+            // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
+            json["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::vector<wdf::json::Value>{0.})};
+            json["biquad_sections"] = std::move(biquads);
+            json["output_gain"] = rest.empty() ? gain.real() : 1.;
+            json["rail_low"] = static_cast<double>(tap.low);
+            json["rail_high"] = static_cast<double>(tap.high);
+            layers.arrVal.push_back(std::move(json));
         }
-        json["layer_mode"] = tap.clamp ? "rail" : "biquad";
-        json["branch_gain"] = std::vector<wdf::json::Value>{0.};
-        json["branch_bias"] = std::vector<wdf::json::Value>{0.};
-        // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
-        json["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::vector<wdf::json::Value>{0.})};
-        json["biquad_sections"] = std::move(biquads);
-        json["output_gain"] = gain.real();
-        json["rail_low"] = static_cast<double>(tap.low);
-        json["rail_high"] = static_cast<double>(tap.high);
-        layers.arrVal.push_back(std::move(json));
         derived.emplace_back(std::move(*layer), gain.real());
         from = std::move(zeros);
         fromAt = tapAt;

@@ -2182,6 +2182,32 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     return movedLite == freshLite && std::abs(moved - (movedLite ? fresh : play(0.f, 0).second)) < 1.f;
 }
 
+// An EQ whose circuit needs more biquads than one player layer holds plays its Lite.
+static bool checkEqLiteManySections(const juce::File& eqFile) {
+    livewdf::LiveWDFPluginProcessor eq;
+    setParameter(eq, "lite_eqs", 2.f);
+    eq.prepareToPlay(44100., 256);
+    if (!eq.loadCircuitFromFile(eqFile))
+        return false;
+    for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
+        setParameter(eq, eq.potParameterId(static_cast<int>(knob)).toRawUTF8(), .74f);
+    const auto switches = eq.getSwitchGroups();
+    for (int i = 0; i < static_cast<int>(switches.size()); ++i)
+        eq.setSwitchGroupPosition(i, switches[static_cast<size_t>(i)].name != "EQ Bypass");
+    juce::AudioBuffer<float> block(2, 256);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 600 && eq.lastError().empty(); ++i) {
+        livewdf::LikeApp::tick(eq);
+        block.clear();
+        eq.processBlock(block, midi);
+        if (livewdf::LikeApp::litePlays(eq))
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    std::fprintf(stderr, "%s\n", eq.lastError().c_str());
+    return false;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. In stereo (the right input lagging the left by 5 ms) each channel's Lite follows that channel's Full.
 namespace livewdf {
@@ -2578,6 +2604,30 @@ bool checkStereoDefault(const juce::File& device) {
         good = good && left > -60.f && right < left - 60.f && monoLeft > -60.f && monoRight == monoLeft;
     }
     return good;
+}
+
+// A Full compressor in a slot that runs late in every block still compresses, as it does in time.
+bool checkLateCompressor(const juce::File& device) {
+    const auto gain = [&](bool late) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        auto& unit = p.slot(0);
+        unit.setBlockLite(false, 0);
+        if (!unit.loadCircuitFromFile(device) || !waitForBenchmarkPlan(unit, block, midi, true))
+            return 0.;
+        p.timedFallback_ = late;
+        unit.forcedAbort_ = [](int) { return true; };
+        long long sample = 0;
+        double power = 0.;
+        for (int b = 0; b < 750; ++b)
+            power += playTone(p, sample, 1., 1000.) * (b >= 375);
+        return 10. * std::log10(power / 375. / .5);
+    };
+    const double full = gain(false), late = gain(true);
+    std::printf("0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", full, late);
+    return full < -3. && std::abs(late - full) < 2.;
 }
 
 // A line-level device in front of another reads the gain it has alone.
@@ -3792,6 +3842,7 @@ const BenchCommand commands[] = {
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
+    {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
@@ -3829,6 +3880,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
+    {"--check-late-compressor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCompressor(f)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
