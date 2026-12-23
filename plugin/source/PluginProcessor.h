@@ -1337,7 +1337,7 @@ private:
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                            const std::vector<std::string>& series, bool eq, bool warp);
     void takeEq(KeptEq taken);
-    juce::String savedEq() const;
+    juce::String savedEq();
     void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
     std::future<KeptEq> eqJob_;

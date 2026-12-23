@@ -2622,7 +2622,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     for (size_t i = 0; i < numPorts; ++i)
         if (!fixtureNames[i].empty()) {
             const int index = newLeft ? newLeft->varResIndexByName(fixtureNames[i]) : named(folded.varRes, fixtureNames[i]);
-            jassert(portRanges[i] && index >= 0);
+            if (index < 0)
+                return false; // the sheet was rejected
             knobs[controls] = static_cast<float>(portPositions[i]);
             newControls[controls].knob = &knobs[controls];
             newControls[controls].impedance = &*portRanges[i];
@@ -4003,19 +4004,22 @@ LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const
 }
 
 // The key and each model's numbers as raw bytes, so a restored Lite is the derived one to the bit.
-juce::String LiveWDFPluginProcessor::savedEq() const {
-    if (!hasCircuit() || !eqLight_ || !eqTaken_.second || !eqTaken_.second->model)
+juce::String LiveWDFPluginProcessor::savedEq() {
+    auto lock = isNonRealtime() ? lockEngines() : std::unique_lock<std::mutex>(); // only an export takes one off this thread
+    const auto taken = eqTaken_;
+    lock = {};
+    if (!hasCircuit() || !eqLight_ || !taken.second || !taken.second->model || (taken.second->right && !taken.second->right->model))
         return {};
     juce::MemoryOutputStream out;
     const auto write = [&](const std::vector<double>& numbers) {
         out.writeInt(static_cast<int>(numbers.size()));
         out.write(numbers.data(), numbers.size() * sizeof(double));
     };
-    const auto& [sheet, rate, knobs] = eqTaken_.first;
+    const auto& [sheet, rate, knobs] = taken.first;
     out.writeInt64(static_cast<juce::int64>(sheet));
     out.writeDouble(rate);
     write(knobs);
-    for (const auto* lane : {eqTaken_.second.get(), static_cast<const EqDerivation*>(eqTaken_.second->right.get())})
+    for (const auto* lane : {taken.second.get(), static_cast<const EqDerivation*>(taken.second->right.get())})
         for (const auto* model : {lane ? lane->model.get() : nullptr, lane ? lane->warp.get() : nullptr})
             write(model ? model->numbers : std::vector<double>{});
     return out.getMemoryBlock().toBase64Encoding();
@@ -4044,8 +4048,10 @@ void LiveWDFPluginProcessor::restoreEq(const juce::String& saved) {
     std::shared_ptr<EqDerivation> restored = lane();
     if (auto right = lane(); right->model)
         restored->right = std::move(right);
-    if (restored->model)
-        eqTaken_ = {key, keptEq(key, std::move(restored))}; // held until the host's rate is known
+    if (!restored->model)
+        return;
+    const auto lock = lockEngines();
+    eqTaken_ = {key, keptEq(key, std::move(restored))}; // held until the host's rate is known
 }
 
 void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
