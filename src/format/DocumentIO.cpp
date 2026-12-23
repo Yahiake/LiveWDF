@@ -567,8 +567,12 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
             if (std::ranges::none_of(components, [&](const SchematicComponent& part) {
                     const auto member = part.properties.find("section");
                     return member != part.properties.end() && member->second == drawn->id;
-                }))
-                drawn->parts = found.parts;
+                })) {
+                if (found.id == found.type)
+                    drawn->parts = found.parts;
+                else  // a second sidechain
+                    drawn->parts.insert(drawn->parts.end(), found.parts.begin(), found.parts.end());
+            }
             if (drawn->ports.empty())
                 drawn->ports = found.ports;
         }
