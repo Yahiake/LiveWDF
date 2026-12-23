@@ -2655,8 +2655,9 @@ bool checkThrowCover(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
+    bool shown = true;
     const auto play = [&](bool move, bool full) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
@@ -2687,12 +2688,14 @@ bool checkVoiceSwitches(const juce::File& synth) {
         }
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
+        p.timerCallback();
+        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full);
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
     std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz\n", still.first, still.second,
                 moved.first, moved.second, wanted.first, wanted.second);
-    return moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+    return shown && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
         && moved.second == wanted.second;
 }
 
