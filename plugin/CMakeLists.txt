@@ -463,6 +463,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
+    add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-compressor)
     add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
     add_test(NAME livewdf_compressor_curve COMMAND LiveWDF_PluginBench
