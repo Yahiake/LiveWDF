@@ -1637,7 +1637,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     // element hands on. The open cut would overdrive the stage as no reduced signal does, and the knee it asks for distorts at every level.
     bool clipFirst = false;
     int clipOrder = 0, clipGrid = 0, inputOrder = 0;
-    bool inputClipFirst = false;  // in front of the knob that sets the level into the element
+    enum class Place { element, knob, behind };  // the clip in front of the element, in front of the knob that sets its level, or behind the element
+    auto inputPlace = Place::element;
     double gridSwing = 0;  // of a valve, volts per unit in front of it
     {
         std::vector<float> x;
@@ -1702,7 +1703,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             std::vector<Vec> ahead(tops.size(), Vec(x.begin(), x.end()));
             for (auto& wave : ahead)
                 through(pre, wave);
-            const auto offInput = [&](bool front, int knee, const Vec& ceilings, Vec& residual) {
+            const auto offInput = [&](Place place, int knee, const Vec& ceilings, Vec& residual) {
                 const gb::OutputClip clip{std::exp(ceilings[0]), std::exp(ceilings[1]), knee};
                 for (size_t t = 0; t < tops.size(); ++t) {
                     double energy = 1e-20;
@@ -1714,8 +1715,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                         const size_t begin = residual.size();
                         double cc = 1e-20, cf = 0;
                         for (size_t i = from; i < to; i += stride) {
-                            const double in = front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t]);
-                            const double c = in / shares[t][i] * (gridSwing > 0 ? cells[0].bend(axes[t][i], gridSwing * in) : 1);
+                            const double in = place == Place::knob ? pres[t] * clip(ahead[t][i]) : place == Place::element ? clip(ahead[t][i] * pres[t]) : ahead[t][i] * pres[t];
+                            const double handed = in / shares[t][i] * (gridSwing > 0 ? cells[0].bend(axes[t][i], gridSwing * in) : 1), c = place == Place::behind ? clip(handed) : handed;
                             cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
                         }
                         for (size_t i = from, at = begin; i < to; i += stride, ++at)
@@ -1723,44 +1724,56 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     }
                 }
             };
-            const auto lossAt = [&](bool front, int knee, const Vec& ceilings) {
+            const auto lossAt = [&](Place place, int knee, const Vec& ceilings) {
                 Vec residual;
-                offInput(front, knee, ceilings, residual);
+                offInput(place, knee, ceilings, residual);
                 return std::inner_product(residual.begin(), residual.end(), residual.begin(), 0.);
             };
-            const double linear = lossAt(false, 1, {20, 20});
-            double unclipped = linear;
-            if (valve) {
-                double best = 0, top = 0;
+            const double linear = lossAt(Place::element, 1, {20, 20});
+            const auto swung = [&](Place place, int knee, const Vec& ceilings, double step) {  // the audio on the grids, no larger than the control
+                double best = gridSwing, top = 0, loss = lossAt(place, knee, ceilings);
                 for (size_t t = 0; t < tops.size(); ++t)
                     for (const double v : ahead[t])
                         top = std::max(top, std::abs(v) * pres[t]);
-                for (double volts = 1e-4 * swing / top; volts < swing / top; volts *= 1.1) {  // the audio on the grids no larger than the control
+                for (double volts = 1e-4 * swing / top; volts < swing / top; volts *= step) {
                     gridSwing = volts;
-                    if (const double loss = lossAt(false, 1, {20, 20}); loss < unclipped)
-                        unclipped = loss, best = volts;
+                    if (const double now = lossAt(place, knee, ceilings); now < loss)
+                        loss = now, best = volts;
                 }
                 gridSwing = best;
+                return loss;
+            };
+            const double unclipped = valve ? swung(Place::element, 1, {20, 20}, 1.1) : linear;
+            if (valve)
                 log("dynamics: the valves' grids swing " + std::to_string(gridSwing) + " V per unit in front of them: " + std::to_string(10 * std::log10(linear / static_cast<double>(tops.size()))) + " -> " +
                     std::to_string(10 * std::log10(unclipped / static_cast<double>(tops.size()))) + " dB under what Full's hand on");
-            }
-            double least = .8 * unclipped;
-            for (const auto& [front, knee] : unclipped < 1e-6 * static_cast<double>(tops.size()) ? std::vector<std::pair<bool, int>>{} : std::vector<std::pair<bool, int>>{{false, 1}, {false, 2}, {false, 4}, {true, 1}, {true, 2}, {true, 4}}) {
-                double top = 0;
-                for (size_t t = 0; t < tops.size(); ++t)
-                    for (const double v : ahead[t])
-                        top = std::max(top, std::abs(v) * (front ? 1 : pres[t]));
-                std::pair<double, double> start{INFINITY, 0};
-                for (double down = 0; down < 60; down += 3)
-                    start = std::min(start, {lossAt(front, knee, Vec(2, std::log(top) - down / 20 * std::numbers::ln10)), std::log(top) - down / 20 * std::numbers::ln10});
-                double loss = 0;
-                const auto v = leastSquares([&](const Vec& w, Vec& residual) { offInput(front, knee, w, residual); }, Vec(2, start.second), Vec(2, start.second - 4), Vec(2, start.second + 4), 25,
-                                            threads, cancel, &loss);
-                if (loss < least)
-                    least = loss, inputOrder = knee, inputClipFirst = front, base[gb::inputUp] = v[0], base[gb::inputDown] = v[1];
-            }
+            double least = .8 * unclipped, clipSwing = 0;
+            const double swings = gridSwing;
+            for (const auto place : {Place::element, Place::knob, Place::behind})
+                for (const int knee : {1, 2, 4}) {
+                    if (unclipped < 1e-6 * static_cast<double>(tops.size()))
+                        break;
+                    gridSwing = swings;
+                    double top = 0;
+                    for (size_t t = 0; t < tops.size(); ++t)
+                        for (size_t i = 0; i < x.size(); ++i)
+                            top = std::max(top, std::abs(ahead[t][i]) * (place == Place::knob ? 1 : pres[t]) / (place == Place::behind ? shares[t][i] : 1));
+                    std::pair<double, double> start{INFINITY, 0};
+                    for (double down = 0; down < 60; down += 3)
+                        start = std::min(start, {lossAt(place, knee, Vec(2, std::log(top) - down / 20 * std::numbers::ln10)), std::log(top) - down / 20 * std::numbers::ln10});
+                    double loss = 0;
+                    Vec v(2, start.second);
+                    for (int round = 0; round < (valve ? 2 : 1); ++round) {  // a clip changes how far the grids seem to swing
+                        v = leastSquares([&](const Vec& w, Vec& residual) { offInput(place, knee, w, residual); }, v, Vec(2, start.second - 4), Vec(2, start.second + 4), 25, threads, cancel, &loss);
+                        if (valve)
+                            loss = swung(place, knee, v, 1.3);
+                    }
+                    if (loss < least)
+                        least = loss, inputOrder = knee, inputPlace = place, clipSwing = gridSwing, base[gb::inputUp] = v[0], base[gb::inputDown] = v[1];
+                }
+            gridSwing = inputOrder ? clipSwing : swings;
             log("dynamics: the element's input, the difference under what Full's hands on " + std::to_string(10 * std::log10(unclipped / static_cast<double>(tops.size()))) + " dB unclipped, " +
-                (inputOrder ? std::to_string(10 * std::log10(least / static_cast<double>(tops.size()))) + " dB " + (inputClipFirst ? "in front of" : "behind") + " the level knob with knee " + std::to_string(inputOrder) + ", ceilings " +
+                (inputOrder ? std::to_string(10 * std::log10(least / static_cast<double>(tops.size()))) + " dB " + (inputPlace == Place::knob ? "in front of the level knob" : inputPlace == Place::element ? "in front of the element" : "behind the element") + ", grids swinging " + std::to_string(gridSwing) + ", knee " + std::to_string(inputOrder) + ", ceilings " +
                                   std::to_string(std::exp(base[gb::inputUp])) + " and " + std::to_string(std::exp(base[gb::inputDown]))
                             : "left linear"));
         }
@@ -1850,7 +1863,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         s << "]";
     };
     s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
-      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputClipFirst ? "true" : "false")
+      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false")
       << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
     for (size_t q = 0; q < controls.size(); ++q)
         s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
