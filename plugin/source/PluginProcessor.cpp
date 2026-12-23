@@ -2881,7 +2881,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.store(1, std::memory_order_relaxed);
         }
         dynamicsControl_ = dynamicsControl;
+<<<<<<< HEAD
         rightFollowsLeft_ = std::getenv("TWO_LANES") == nullptr && !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
+=======
+        warpFollows_ = std::getenv("TWO_LANES") == nullptr && !unitsSplit_;
+        rightFollowsLeft_ = !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
+>>>>>>> perf/one-lane-for-mono
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();

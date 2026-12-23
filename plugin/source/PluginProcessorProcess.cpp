@@ -2040,8 +2040,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         playCutRest(buffer, run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample);
     // The card's own 1x plays it uncorrected; it moves without a reload.
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
-    for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
-        (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
+    if (warpCorrected) {
+        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+        if (numChannels > 1 && !oneWarp && std::exchange(warpFollows_, false))
+            warpRight_.follow(warpLeft_);
+        warpLeft_.process(buffer.getWritePointer(0), numSamples);
+        if (oneWarp) {
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+            warpRight_.idle(numSamples);
+        } else if (numChannels > 1) {
+            warpRight_.process(buffer.getWritePointer(1), numSamples);
+        }
+    }
     // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.
     if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); heard != engineGeneration_ && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
