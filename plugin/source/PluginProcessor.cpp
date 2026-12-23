@@ -2765,21 +2765,40 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
+    // The new engines take the knobs and switch contacts here: setting the same values under the swap's lock rebuilds nothing.
+    if (!initializePotParameters)
+        for (auto* engine : {newLeft.get(), newRight.get(), newLfo.get(), newLfoRight.get()}) {
+            if (!engine)
+                continue;
+            const bool lfo = engine == newLfo.get() || engine == newLfoRight.get();
+            std::vector<std::pair<int, double>> pots, rheostats;
+            for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
+                PotControl control{knobParameters().getRawParameterValue(potParameterId(group))};
+                for (const auto& member : groups[static_cast<size_t>(group)].members) {
+                    if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
+                        part != doc.components.end() && control.stops.empty())
+                        control.stops = wdf::potStops(*part);
+                    const bool rheostat = member.type == "varres";
+                    if (const int index = rheostat ? engine->varResIndexByName(member.id) : engine->potIndexByName(member.id); index >= 0 && !(lfo && rheostat))
+                        (rheostat ? rheostats : pots).emplace_back(index, control.targetPosition());
+                }
+            }
+            engine->setParametersByIndex(pots, rheostats, {});
+            engine->prepareLiveControls();
+            std::vector<int> contacts;
+            for (const auto& group : switchGroups)
+                for (const auto& member : group.members)
+                    if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); !lfo && part != controlDoc.components.end())
+                        for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
+                            contacts.push_back(engine->resIndexByName(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position))));
+            engine->addLiveResistors(contacts);
+        }
+    // Without engines the controls are numbered as an engine numbers its folded circuit, for the filters derived from it.
+    const auto folded = newLeft ? wdf::Circuit{} : wdf::foldDiodeStacks(settledControlCircuit_);
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
     bool previewReady = false, refineLamp = false;
     if (readyBeforeSwap && newLeft && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
-        std::vector<std::pair<int, double>> pots, rheostats;
-        for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
-            for (const auto& member : groups[static_cast<size_t>(group)].members) {
-                const bool rheostat = member.type == "varres";
-                if (const int index = rheostat ? newLeft->varResIndexByName(member.id) : newLeft->potIndexByName(member.id); index >= 0)
-                    (rheostat ? rheostats : pots).emplace_back(index, knobParameters().getRawParameterValue(potParameterId(group))->load());
-            }
-        for (auto* engine : {newLeft.get(), newRight.get()}) {
-            engine->setParametersByIndex(pots, rheostats, {});
-            engine->prepareLiveControls();
-        }
         SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
@@ -3096,9 +3115,7 @@ timercost::lap("L15 groups");
         lfoSwitches_.clear();
         standbyVarRes_.clear();
         potControlCount_ = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
-        // Without engines the controls are numbered as an engine numbers its folded circuit, for the filters derived from it.
-        const auto folded = leftEngine_ ? wdf::Circuit{} : wdf::foldDiodeStacks(settledControlCircuit_);
-timercost::lap("L16 foldDiodeStacks");
+timercost::lap("L16 none");
         const auto named = [](const auto& parts, const std::string& name) {
             const auto at = std::ranges::find_if(parts, [&](const auto& part) { return part.name == name; });
             return at == parts.end() ? -1 : static_cast<int>(at - parts.begin());
