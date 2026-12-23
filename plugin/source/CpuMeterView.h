@@ -10,11 +10,12 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace livewdf {
 
-// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block, an amber one a helper take-over.
+// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block or a dropout the audio device reports, an amber one a helper take-over.
 // Every ring is the time its core worked on the devices under it, waits for other cores left out; a thin ring around it
 // is their right engines in stereo, each on a core of its own. Only the chip's share is the whole block, waits included,
 // as that decides a late block.
@@ -25,6 +26,8 @@ public:
     std::function<juce::String(int unit)> deviceName;
     /// A unit's short tag, the kind of device it plays; the slot's own when unset.
     std::function<juce::String(int unit)> tag;
+    /// The audio device's own dropout count, -1 when it has none.
+    std::function<int()> deviceDropouts;
     static constexpr std::array<const char*, chain::cabUnit + 1> tags{"COMP", "DRV", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DLY", "PWR"};
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
@@ -67,7 +70,7 @@ public:
                 g.setFont(editor::Fonts::monoSemiBold(size * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
-            // Red for a late callback or a Lite fallback; a helper's dot is the audio thread taking its stage back, in time.
+            // Red for a late callback, a Lite fallback or a device dropout; a helper's dot is the audio thread taking its stage back, in time.
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(i == 0 ? 0xFFE77870 : 0xFFE3B85E));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
@@ -92,7 +95,8 @@ public:
     juce::String getTooltip() override {
         const float x = static_cast<float>(getMouseXYRelative().x) - ringsLeft;
         const int i = static_cast<int>(x / column());
-        return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : devices(i, true) + ": " + shares(i);
+        return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : devices(i, true) + ": " + shares(i)
+            + (i == 0 && juce::Time::getMillisecondCounterHiRes() - dropoutAt_ < 60000.0 ? "; the audio device dropped a block in the last minute" : "");
     }
 
 private:
@@ -134,6 +138,11 @@ private:
         const double now = juce::Time::getMillisecondCounterHiRes();
         shown_ = meter_.active.load();
         whole_ = std::max(meter_.whole.load(), whole_ * 0.9f);
+        const int dropouts = deviceDropouts ? deviceDropouts() : -1;
+        if (const int seen = std::exchange(seenDropouts_, dropouts); seen >= 0 && dropouts > seen) {
+            state_[0].missTimes.insert(state_[0].missTimes.end(), static_cast<size_t>(dropouts - seen), now);
+            state_[0].missAt = dropoutAt_ = now;
+        }
         for (int i = 0; i < shown_; ++i) {
             auto& t = meter_.thread[static_cast<size_t>(i)];
             auto& s = state_[static_cast<size_t>(i)];
@@ -160,6 +169,8 @@ private:
     std::array<State, std::tuple_size_v<decltype(CpuMeter::thread)>> state_;
     int shown_ = 1;
     float whole_ = 0;
+    int seenDropouts_ = -1;
+    double dropoutAt_ = -1.0e9;
 };
 
 } // namespace livewdf
