@@ -726,11 +726,11 @@
  "oversampling": 2,
  "profileSections": [
   {
-   "id": "drive",
+   "id": "eq",
    "model": {
     "file": "trident-series-80b-line-amplifier-ed3182.json"
    },
-   "type": "drive"
+   "type": "eq"
   }
  ],
  "tolerances": {

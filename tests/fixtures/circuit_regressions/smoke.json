@@ -5986,6 +5986,74 @@
       "wave_sha256": "f0ea3251e797e53902471abce83f9f3e15fd2ba6f78b58090a7cec3977cadd28",
       "reference_stride": 7
     },
+    "Trident Series 80B Line Amplifier ED3182/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10593359353543799,
+        "mean": 0.0002902992530645733,
+        "peak": 0.31237961096942274,
+        "max_step": 0.07634816199088502,
+        "band_375": 0.0978066862644666,
+        "band_1500": 0.05865717309173195,
+        "band_6000": 0.038827176210955494
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10593359353543799,
+        "mean": 0.0002902992530645733,
+        "peak": 0.31237961096942274,
+        "max_step": 0.07634816199088502
+      },
+      "circuit_sha256": "d1b3648a6d04597d0581861ecf07953d75339cac907a7edf5769b68a2a8b654a",
+      "case": "Trident Series 80B Line Amplifier ED3182",
+      "wave": "cb5dd25c8b6dbcbc51162dce7a1612ce7972fd769ff9b8f8b537a7669e124717.f32.gz",
+      "wave_sha256": "cb5dd25c8b6dbcbc51162dce7a1612ce7972fd769ff9b8f8b537a7669e124717",
+      "reference_stride": 7
+    },
+    "Trident Series 80B Line Amplifier ED3182/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10593359353555948,
+        "mean": 0.00029029925306818776,
+        "peak": 0.31237961096968897,
+        "max_step": 0.07634816199145267,
+        "band_375": 0.09780668626456414,
+        "band_1500": 0.05865717309179813,
+        "band_6000": 0.038827176211034084
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10593359353555948,
+        "mean": 0.00029029925306818776,
+        "peak": 0.31237961096968897,
+        "max_step": 0.07634816199145267
+      },
+      "circuit_sha256": "d1b3648a6d04597d0581861ecf07953d75339cac907a7edf5769b68a2a8b654a",
+      "case": "Trident Series 80B Line Amplifier ED3182",
+      "wave": "cb5dd25c8b6dbcbc51162dce7a1612ce7972fd769ff9b8f8b537a7669e124717.f32.gz",
+      "wave_sha256": "cb5dd25c8b6dbcbc51162dce7a1612ce7972fd769ff9b8f8b537a7669e124717",
+      "reference_stride": 7
+    },
     "UREI 545 Parametric Equalizer/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -14556,8 +14624,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "efcb67c7470d7a0c519703a605bf234ac82094ed",
-    "renderer_sha256": "ebb795161ddc12df374dafb037e710d528810d3f0b0c7a38ef4d351a393e71ee",
+    "declared_core_revision": "2a76f4b76abdf353d4659829bf28410a8df68fc7",
+    "renderer_sha256": "d64386a2ee756ef5d8118aff0361f636ff467300912088dc93321fb766b3d8ba",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
