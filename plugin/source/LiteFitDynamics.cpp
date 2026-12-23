@@ -263,7 +263,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         const auto end = std::ranges::find_if(p.pins, [&](const auto& pin) { return pin.second != controlNet; });
         return p.pins.size() == 2 && (p.type == "res" || p.type == "cap") && end != p.pins.end() && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == controlNet; }) ? end->second : std::string();
     };
-    if (std::ranges::any_of(parts, [&](const auto& p) { return !member(p) && !farEnd(p).empty() && farEnd(p) != doc.groundNode; }))
+    if (std::ranges::any_of(parts, [&](const auto& p) { return p.type == "jfet" && p.pins.at("gate") == controlNet; }) &&
+        std::ranges::any_of(parts, [&](const auto& p) { return !member(p) && !farEnd(p).empty() && farEnd(p) != doc.groundNode; }))
         for (const auto& p : parts)
             if (const auto net = member(p) && p.type == "res" ? farEnd(p) : std::string(); !net.empty() && std::ranges::any_of(parts, [&](const auto& driver) {
                     return member(driver) && (driver.type == "vcvs" || driver.type == "opamp") && driver.pins.contains("out") && driver.pins.at("out") == net; })) {
