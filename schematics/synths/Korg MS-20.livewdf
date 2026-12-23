@@ -3,7 +3,7 @@
   "name": "Korg MS-20",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Korg MS-20 (KORG35 filters) from the factory service notes: two Hz/V oscillators with ring modulator, highpass and lowpass filters with diode-limited peak, transistor VCA, two envelopes, modulation generator, noise, sample and hold, modulation VCA, the patch panel with its normals and the external signal processor. The sound is a voice Lite of the unpatched panel, so the jacks, the wheel and the external signal processor's knobs do nothing yet. Spec: schematics/synths/Korg MS-20.md.",
+  "description": "Korg MS-20 (KORG35 filters) from the factory service notes: two Hz/V oscillators with ring modulator, highpass and lowpass filters with diode-limited peak, transistor VCA, two envelopes, modulation generator, noise, sample and hold, modulation VCA, the patch panel with its normals and the external signal processor. The sound is a voice Lite of the unpatched panel, so the input jacks, the wheel and the external signal processor's knobs do nothing yet. Spec: schematics/synths/Korg MS-20.md.",
   "instrument": {
     "priority": "high",
     "retrigger": false,
@@ -12,7 +12,7 @@
       {
         "count": 1,
         "notes": [],
-        "out": "sigout",
+        "out": "ic11bo",
         "in": [],
         "parts": [
           "KEY",
@@ -318,25 +318,11 @@
           "IC11b",
           "R118",
           "C34",
-          "C33",
-          "R119",
-          "VR35",
           "R124",
           "R125",
           "R122",
           "J22",
           "D22",
-          "J35",
-          "R42_128",
-          "R41_128",
-          "IC5a_128",
-          "R43_128",
-          "R47_128",
-          "R45_128",
-          "IC5b_128",
-          "R46_128",
-          "J34",
-          "RPH_128",
           "J27",
           "J27_N",
           "D31",
@@ -34009,7 +33995,7 @@
   },
   "profileSections": [
     {
-      "id": "sigout",
+      "id": "ic11bo",
       "type": "voice",
       "model": {
         "file": "korg-ms-20-lite.json"

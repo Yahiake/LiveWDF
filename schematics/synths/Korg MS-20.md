@@ -28,8 +28,8 @@ hybrids, Korg's own hand-drawn circuit and test circuit (K). Panel names and law
 
 ## What plays
 A voice Lite (`plugin/source/VoiceLiteMs20.h`) made from these part values, with the patch panel left unpatched: both oscillators and the ring
-modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both envelopes, the modulation generator and white noise. Not in it:
-- every jack, the sample and hold, pink noise and the external signal processor with its five knobs;
+modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both envelopes, the modulation generator and white noise. VOLUME and the phones amplifier behind it run as the circuit. Not in it:
+- every jack but SIGNAL OUT and PHONES, the sample and hold, pink noise and the external signal processor with its five knobs;
 - CONTROL WHEEL and MOMENTARY SWITCH, which reach nothing until they are patched;
 - the modulation VCA: its input has no normal, so nothing passes it on an unpatched panel.
 

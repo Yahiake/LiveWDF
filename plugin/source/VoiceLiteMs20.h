@@ -5,7 +5,7 @@
 // sweep, the two filters' openings and the VCA's base current.
 // `ms20-vco`: portamento, both falling sawtooths, the waveforms and ring modulator sliced from them, and the mixer.
 // `ms20-vcf`: the two KORG35 filters, each two transistors as current-steered resistors with its feedback through diodes
-// across the amplifier, then the transistor VCA and VOLUME with the phones amplifier's load.
+// across the amplifier, then the transistor VCA and its output amplifier.
 
 #include "VoiceLiteTb303.h"
 
@@ -363,12 +363,12 @@ private:
 class Ms20Vcf final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"in", "hpf", "lpf", "gain"}; }
-    std::vector<std::string> knobs() const override { return {"hpf_peak", "lpf_peak", "volume"}; }
+    std::vector<std::string> knobs() const override { return {"hpf_peak", "lpf_peak"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         double c1, c2, c34;
-        if (!ms20::read(block["params"], {{"C26", &c1}, {"C15", &c2}, {"C35", &c35_}, {"C34", &c34}, {"C33", &c33_}, {"R118", &r118_}, {"beta_f", &forward_}, {"beta_r", &reverse_}}))
+        if (!ms20::read(block["params"], {{"C26", &c1}, {"C15", &c2}, {"C35", &c35_}, {"C34", &c34}, {"R118", &r118_}, {"beta_f", &forward_}, {"beta_r", &reverse_}}))
             return false;
         for (auto& filter : filter_)
             filter.set(sampleRate, c1, c2);
@@ -382,7 +382,7 @@ public:
     void reset(const double*, const double*, double* out) noexcept override {
         for (auto& filter : filter_)
             filter.reset();
-        high_ = low_ = emitter_ = amps_ = held_ = coupled_ = out[0] = 0.;
+        high_ = low_ = emitter_ = amps_ = held_ = out[0] = 0.;
         std::ranges::fill(turned_, NAN);
     }
 
@@ -393,8 +393,6 @@ public:
                 const double p = std::clamp(knob[k], 1e-4, 1. - 1e-4), low = ms20::parallel(10e3 * p, 5.82e3);
                 peak_[k] = low / (low + ms20::parallel(10e3 * (1. - p), 2.2e3)) * 220. / 5820.;
             }
-            const double p = std::clamp(knob[2], 1e-4, 1. - 1e-4), low = ms20::parallel(10e3 * p, 2.35e3), all = 1e3 + 10e3 * (1. - p) + low;
-            volume_ = low / all, couple_ = dt_ / (c33_ * all);
         }
         // Each stage takes the one before it a sample late, so a processor works on all three at once
         out[0] = amplify(low_, in[3]);
@@ -414,15 +412,14 @@ private:
         emitter_ += through * dt_ / c35_;
         const double wanted = std::clamp(-r118_ * through, -ms20::kSwing, ms20::kSwing), v = (wanted - held_) * smooth_, y = v + held_;
         held_ = y + v;
-        coupled_ += (y - coupled_) * couple_;
-        return (y - coupled_) * volume_;
+        return y;
     }
 
     std::array<Korg35, 2> filter_;
-    std::array<double, 3> turned_{};
+    std::array<double, 2> turned_{};
     std::array<double, 2> peak_{};
-    double c35_ = 1., c33_ = 1., r118_ = 0., forward_ = 1., reverse_ = 1., dt_ = 0., smooth_ = 1., volume_ = 0., couple_ = 0.;
-    double high_ = 0., low_ = 0., emitter_ = 0., amps_ = 0., held_ = 0., coupled_ = 0.;
+    double c35_ = 1., r118_ = 0., forward_ = 1., reverse_ = 1., dt_ = 0., smooth_ = 1.;
+    double high_ = 0., low_ = 0., emitter_ = 0., amps_ = 0., held_ = 0.;
 };
 
 } // namespace livewdf::voicelite
