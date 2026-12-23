@@ -306,13 +306,17 @@ void LitePlayer<Real, limits>::Layer::process(
     if (biquad) {
         std::array<Real, chunk> wide;
         std::copy_n(samples, frames, wide.begin());
-        int first = 0;
-        for (; first + 4 <= biquadCount; first += 4)
-            chain<4>(&biquads[static_cast<size_t>(first)], wide.data(), frames);
-        switch (biquadCount - first) {
-            case 3: chain<3>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
-            case 2: chain<2>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
-            case 1: chain<1>(&biquads[static_cast<size_t>(first)], wide.data(), frames); break;
+        // In as few groups of up to four as hold them, of even size: a lone last section would wait on itself.
+        for (int first = 0, groups = (biquadCount + 3) / 4; groups > 0; --groups) {
+            const int size = (biquadCount - first + groups - 1) / groups;
+            Biquad* const sections = &biquads[static_cast<size_t>(first)];
+            switch (size) {
+                case 1: chain<1>(sections, wide.data(), frames); break;
+                case 2: chain<2>(sections, wide.data(), frames); break;
+                case 3: chain<3>(sections, wide.data(), frames); break;
+                case 4: chain<4>(sections, wide.data(), frames); break;
+            }
+            first += size;
         }
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)]);
@@ -376,8 +380,9 @@ void LitePlayer<Real, limits>::Layer::process(
     }
     if (frames)
         previous = driven[frames - 1];
+    float sagged = sagState, low = lowState;
     for (int frame = 0; sag && frame < frames; ++frame)
-        bias[frame] -= sagAmount * lite::onePole(std::max(0.f, spiked[frame]), sagDecay, maxAlpha, sagState);
+        bias[frame] -= sagAmount * lite::onePole(std::max(0.f, spiked[frame]), sagDecay, maxAlpha, sagged);
     for (int frame = 0; frame < frames; ++frame) {
         biased[frame] = spiked[frame] + bias[frame];
         threshold[frame] = gateThreshold * std::max(.25f, 1.f + controls[1][frame]);
@@ -400,9 +405,10 @@ void LitePlayer<Real, limits>::Layer::process(
         clipped[frame] = biased[frame] * gain(dynamicShape * lite::smoothAbs(biased[frame])) - rest * gain(dynamicShape * restAbs);
     }
     for (int frame = 0; frame < frames; ++frame) {
-        const float restored = lite::onePole((spiked[frame] - clipped[frame]) * lowInputGain, lowAlpha, maxAlpha, lowState);
+        const float restored = lite::onePole((spiked[frame] - clipped[frame]) * lowInputGain, lowAlpha, maxAlpha, low);
         samples[frame] = (clipped[frame] + leak * restored) * outputGain * clipLevel;
     }
+    sagState = sagged, lowState = low;
 }
 
 // A knob drives its control through a fitted taper.
