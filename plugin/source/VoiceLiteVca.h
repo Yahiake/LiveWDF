@@ -60,6 +60,7 @@ private:
         }
     };
     std::vector<double> knots_, gain_, bleed_;
+    Held gainAt_, bleedAt_;
     double rest_ = 0., limit_ = 1e9;
     Highpass in_, out_;
 };
