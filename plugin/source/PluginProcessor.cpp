@@ -1353,6 +1353,8 @@ LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested
 
 int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const {
     constexpr int polyphase4x = 2;
+    if (doc.instrument && !doc.instrument->fullReady)
+        return 0; // only its Lite plays, which is fitted at the host's rate
     if (isNonRealtime() && *parameters_.export4x > 0.5f)
         return polyphase4x;
     const int chain = static_cast<int>(*parameters_.oversampling);
@@ -2491,8 +2493,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
         // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
         // A set's own Lite is the voice section with its net's name; a section named otherwise serves every set.
-        // A set without a playing Full loads its Lite whatever is chosen, so an offline load still restores the device.
-        const bool noFull = !doc.instrument->fullReady, voiceFitted = fitted && lightSection->type == "voice" && (factor == 1 || noFull);
+        // A set without a playing Full loads its Lite whatever is chosen, so an export plays that too.
+        const bool noFull = !doc.instrument->fullReady, voiceFitted = fitted && lightSection->type == "voice" && factor == 1;
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;
             std::array<std::string, numPorts> voiceFixtures;
@@ -4566,8 +4568,8 @@ bool LiveWDFPluginProcessor::canPlay() const {
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
-        return (unit.isNonRealtime() && unit.fullRefused()) || (unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
-            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly());
+        return unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
+            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly();
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slotPlaying(i) && waits(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))
