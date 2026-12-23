@@ -123,7 +123,7 @@ bool semiModularPlays(const char* path) {
             resets.push_back(static_cast<double>(n) - out[n] / (out[n] - out[n - 1]));
     const double hz = resets.size() < 2 ? 0. : 48000. * static_cast<double>(resets.size() - 1) / (resets.back() - resets.front());
     std::printf("MS-20 middle C: %.2f Hz, %.4f V before, %.4f V held, %.4f V after\n", hz, top(0, key), top(up - 4800, up), top(total - 4800, total));
-    return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-2;
+    return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
 }
 
 } // namespace

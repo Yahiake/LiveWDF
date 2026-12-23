@@ -390,7 +390,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
                                     .getChildFile("LiveWDF").getChildFile("DC starts").getFullPathName().toStdString());
     if (!host) {
         hostDisplay_ = makeHostDisplay(*this);
-        // Not in the state tree: every change there runs its copy timer. New parameters go after these.
+        // Not in the state tree: every change there runs its copy timer. Their index may shift: read-only, they hold no automation.
         const auto meter = [&](const char* id, const char* name, float max, float start, juce::AudioProcessorParameter::Category category) {
             auto* parameter = new juce::AudioParameterFloat(juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(-60.f, max), start,
                 juce::AudioParameterFloatAttributes().withLabel("dB").withAutomatable(false).withCategory(category));
@@ -4348,7 +4348,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         state.removeProperty("cabinet_follow_suggested", nullptr);
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
-        laterKnobsSaved_ = legacy("pot_16") != nullptr;
+        savedParameters_.clear();
+        for (const auto* saved : xmlState->getChildWithTagNameIterator("PARAM"))
+            savedParameters_.add(saved->getStringAttribute("id"));
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
@@ -4422,9 +4424,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
-                // Sessions from before the 24 knobs hold the later ones on their sheet alone.
-                if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
-                    for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                // A session from a build with fewer knobs holds the rest on its sheet alone.
+                const auto groups = wdf::potControlGroups(doc);
+                for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
