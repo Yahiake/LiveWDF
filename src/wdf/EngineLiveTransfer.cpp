@@ -364,11 +364,20 @@ void EngineStep::prepareSlowLag() {
     std::vector<int> pivots(K_);
     auto newton = makeNewtonContext();
     constexpr double sweep[] = {-50, -20, -5, -2, -1, -0.5, 0, 0.5, 1, 2, 5, 10, 20, 50, 200, 400};
+    // An amp's inputs act only between its slew and rail clamps, a window the offsets miss once
+    // it rests on a rail: sweep every amp from mid-rail with its inputs balanced there.
+    const std::vector<double> rest = opAmpVp_;
+    for (const auto& d : rootDevices_)
+        if (d.kind == DeviceKind::OpAmp)
+            opAmpVp_[d.compIndex] = 0.5 * (opAmps_[d.compIndex].railHigh() + opAmps_[d.compIndex].railLow());
     const auto at = [&](int point) {
         v = vv_;
-        for (const auto& d : rootDevices_)
+        for (const auto& d : rootDevices_) {
             for (int q = 0; q < std::min(d.numPorts, 3); ++q)
                 v[d.portBase + q] += sweep[(point >> (4 * q)) & 15];
+            if (d.kind == DeviceKind::OpAmp)
+                v[d.portBase + 1] = v[d.portBase + 2] + opAmpVp_[d.compIndex] / opAmps_[d.compIndex].openLoopGain;
+        }
         solver::RootNewton::currentsInto(newton, v, i, J_);
     };
     for (int point = 0; point < 4096; ++point) {
@@ -461,6 +470,7 @@ void EngineStep::prepareSlowLag() {
             retry = worst >= 0;
         }
     }
+    opAmpVp_ = rest;
     lagHeld_.assign(K_, 0.0);
     lagRevision_ = linearRebuilds();
 }
