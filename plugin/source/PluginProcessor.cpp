@@ -501,7 +501,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 
     // Hosts prepare several times while they probe bus layouts. Engines no block has played are still as built; the
     // latency of an oversampled one needs a build after the oversamplers' first preparation.
-    const bool asBuilt = builtRate_ == sampleRate && !playedSinceBuild_ && dsp_.load(std::memory_order_relaxed) == Dsp::none
+    const bool asBuilt = builtRate_ == sampleRate && !playedSinceBuild_ && !copy_ && dsp_.load(std::memory_order_relaxed) == Dsp::none
         && (oversamplersPrepared_ || currentOversamplingFactor_ == 1);
     oversampler2x_->initProcessing(static_cast<size_t>(samplesPerBlock));
     oversampler4x_->initProcessing(static_cast<size_t>(samplesPerBlock));
