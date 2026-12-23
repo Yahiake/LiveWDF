@@ -2335,15 +2335,17 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
         }
     if (unitBound && dynamicsCover_) {
-        auto *left = lightLeft_->sidechain(), *right = route.linked && wantStereo ? lightRight_->sidechain() : nullptr;
+        auto *left = lightLeft_->sidechain(), *right = wantStereo && numChannels > 1 ? lightRight_->sidechain() : nullptr, *linked = route.linked ? right : nullptr;
         for (const auto& [knob, group, throws] : coverSwitches_)
             for (auto* lite : {left, right})
                 if (lite)
-                    lite->setKnob(knob, static_cast<float>(switchGroupStates_[static_cast<size_t>(group)]) / static_cast<float>(throws - 1));
+                    lite->setKnob(knob, static_cast<float>(switchGroupStates_[static_cast<size_t>(group)]) / static_cast<float>(std::max(1, throws - 1)));
         cutInput_.applyGain(0, numSamples, static_cast<float>(inputScale / presetInput));
-        left->processWhole(cutInput_.getWritePointer(0), numSamples, right, right ? cutInput_.getWritePointer(1) : nullptr);
+        left->processWhole(cutInput_.getWritePointer(0), numSamples, linked, linked ? cutInput_.getWritePointer(1) : nullptr);
         if (!right)
             cutInput_.copyFrom(1, 0, cutInput_, 0, 0, numSamples);
+        else if (!linked)
+            right->processWhole(cutInput_.getWritePointer(1), numSamples);
     }
     // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
