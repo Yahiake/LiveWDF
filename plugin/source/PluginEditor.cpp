@@ -2163,6 +2163,11 @@ void LiveWDFPluginEditor::timerCallback() {
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     tuner_.setSampleRate(processor_.getHostSampleRate());
+    if (const bool refused = processor_.slot(circuitSlot_).fullRefused(); std::exchange(fullRefused_, refused) != refused) {
+        refreshCircuitView();
+        if (refused)
+            presetStepper_.setName(LiveWDFPluginProcessor::kFullRefused);
+    }
     for (size_t i = 0; i < blockLite_.size(); ++i) {
         auto& circuit = processor_.slot(circuitSlot_);
         const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1);

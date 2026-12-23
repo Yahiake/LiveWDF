@@ -25,7 +25,7 @@
 namespace wdf {
 
 std::string LiveWDFDocument::toJson() const {
-    json::Value root(json::Type::Object);
+    json::Value root(extra);
         root["version"] = version;
         root["name"] = name;
         root["category"] = category;
@@ -84,6 +84,8 @@ std::string LiveWDFDocument::toJson() const {
         if (instrument) {
             root["instrument"]["priority"] = instrument->priority;
             root["instrument"]["retrigger"] = instrument->retrigger;
+            if (!instrument->fullReady)
+                root["instrument"]["fullReady"] = false;
             std::vector<json::Value> sets;
             for (const auto& set : instrument->voices) {
                 json::Value entry;
@@ -229,6 +231,14 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         if (!json::Value::parse(jsonStr, root, error))
             return false;
 
+        static const std::set<std::string> known{"version", "name", "category", "author", "description", "powerAmpProfile", "profileSections",
+            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "tolerances", "io", "inputNode", "outputNode", "groundNode",
+            "probes", "components", "wires", "layout"};
+        doc.extra.clear();
+        for (const auto& [key, block] : root.objVal)
+            if (!known.contains(key))
+                doc.extra[key] = block;
+
         doc.version = root["version"].asInt(1);
         doc.name = root["name"].asString("Untitled Circuit");
         doc.category = root["category"].asString("Custom");
@@ -239,7 +249,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.instrument.reset();
         if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
         {
-            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}};
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}, instrument["fullReady"].asBool(true)};
             for (const auto& entry : instrument["voices"].arrVal) {
                 auto& set = doc.instrument->voices.emplace_back();
                 set.count = std::max(1, entry["count"].asInt(1));
