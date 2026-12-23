@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "manley-variable-mu.json",
   "author": "LiveWDF",
-  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley’s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. Stereo linking and metering are excluded.",
+  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley’s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. With Stereo circuits on, both channels link: their recovery networks are tied together, so either side turns both down. The link switch and metering are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1164,6 +1164,7 @@
       "id": "NL_RECOVERY_A0",
       "type": "net_label",
       "properties": {
+        "channel": "both",
         "name": "RECOVERY_A"
       },
       "values": {},
