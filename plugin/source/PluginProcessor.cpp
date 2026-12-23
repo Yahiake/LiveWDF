@@ -2219,7 +2219,8 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     storeLiteFitted(doc);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
-        && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
+        && (lightSection->type == "power-amp" ? section != AmpSection::preamp
+            : attemptedPowerAmpProfile_ || (host_ && attemptedLiteFallback_ && lightSection->type == "dynamics"))
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
@@ -2494,8 +2495,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     };
     auto* newDynamics = lightLoaded && newLight.sidechain() != nullptr
         && switchedAsFitted(newLight.sidechain()->whole() ? lightSection->parts : newLight.sidechain()->removed, newLight.sidechain()) ? newLight.sidechain() : nullptr;
-    const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole();
-    const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
+    const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole() && attemptedPowerAmpProfile_;
+    const bool dynamicsCover = newDynamics != nullptr && newDynamics->whole() && !attemptedPowerAmpProfile_;
+    const bool dynamicsLight = newDynamics != nullptr && !newDynamics->whole() && attemptedPowerAmpProfile_
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
     // An instrument with voice sets plays its shared parts in the engine and each set in the voice pool.
@@ -2700,7 +2702,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             attemptedStereoLink_ && right != playbackDoc.components.end())
             dynamicsSenseRight = newLeft->nodeIndex(right->pins.at(net->first));
     }
-    if (dynamicsLight || dynamicsWhole) {
+    std::vector<CoverSwitch> coverSwitches;
+    if (dynamicsLight || dynamicsWhole || dynamicsCover) {
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
@@ -2708,7 +2711,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const int knob = switchLaw(*newDynamics, group); knob >= 0)
                 if (const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id); part != doc.components.end())
                     newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
-        newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
+        for (int group = 0; dynamicsCover && group < static_cast<int>(switchGroups.size()); ++group)
+            if (const int knob = switchLaw(*newDynamics, switchGroups[static_cast<size_t>(group)]); knob >= 0)
+                coverSwitches.push_back({knob, group, newDynamics->controls[static_cast<size_t>(knob)].throws});
+        newDynamics->prepare(newDynamics->whole() ? sampleRate_ : effectiveFs);
     }
     livewdf::voicelite::Voice newVoice;
     const bool voice = fitted && lightSection->type == "voice" && !setLites && factor == 1 && newVoice.load(lightJson, sampleRate_);
@@ -3019,6 +3025,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
+        dynamicsCover_ = dynamicsCover;
+        coverSwitches_.swap(coverSwitches);
         liteWhole_ = liteWhole || (eqWhole && eqLight_);
         liteOnlySheet_.store(doc.instrument && !doc.instrument->fullReady, std::memory_order_relaxed);
         if (fullRefused())
