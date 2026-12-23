@@ -1001,7 +1001,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
     // fallback's fade-out while its state catches up on the real signal.
     const int fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
     const std::string_view kind = chain::circuitSlots[static_cast<size_t>(kind_.load(std::memory_order_relaxed))].id;
-    const bool dynamics = kind == "compressor" || kind == "gate";
+    const bool dynamics = !dynamicsCover_ && (kind == "compressor" || kind == "gate");
     // Before any gain is measured a gate stays closed and a compressor passes its input.
     if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
         cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {}, cutSums_ = {};
@@ -2023,6 +2023,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
+    const int cutAt = run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample;
+    if (unitCut && dynamicsCover_)
+        playCutRest(buffer, cutAt);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
@@ -2036,8 +2039,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             channelData[i] = std::isfinite(outSample) ? outSample : 0.f;
         }
     }
-    if (unitCut)
-        playCutRest(buffer, run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample);
+    if (unitCut && !dynamicsCover_)
+        playCutRest(buffer, cutAt);
     // The card's own 1x plays it uncorrected; it moves without a reload.
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
     if (warpCorrected) {
@@ -2327,10 +2330,23 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
         && !route.linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
-        if (dynamicsControl_ >= 0 || dynamicsWhole_) {
+        if (dynamicsControl_ >= 0 || dynamicsWhole_ || dynamicsCover_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
             lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
         }
+    if (unitBound && dynamicsCover_) {
+        auto *left = lightLeft_->sidechain(), *right = wantStereo && numChannels > 1 ? lightRight_->sidechain() : nullptr, *linked = route.linked ? right : nullptr;
+        for (const auto& [knob, group, throws] : coverSwitches_)
+            for (auto* lite : {left, right})
+                if (lite)
+                    lite->setKnob(knob, static_cast<float>(switchGroupStates_[static_cast<size_t>(group)]) / static_cast<float>(std::max(1, throws - 1)));
+        cutInput_.applyGain(0, numSamples, static_cast<float>(inputScale / presetInput));
+        left->processWhole(cutInput_.getWritePointer(0), numSamples, linked, linked ? cutInput_.getWritePointer(1) : nullptr);
+        if (!right)
+            cutInput_.copyFrom(1, 0, cutInput_, 0, 0, numSamples);
+        else if (!linked)
+            right->processWhole(cutInput_.getWritePointer(1), numSamples);
+    }
     // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
