@@ -71,10 +71,39 @@ bool drumRings(const char* path) {
     return peaks[1] > 1.5 * peaks[0];
 }
 
+// A slid TB-303 note is still on its way up one time constant (100K into 0.22 uF) after the key: 0.63 octave of the one asked.
+bool bassSlides(const char* path) {
+    std::ifstream file(path);
+    wdf::json::Value profile;
+    std::string error;
+    if (!wdf::json::Value::parse({std::istreambuf_iterator<char>(file), {}}, profile, error))
+        return false;
+    profile["out"] = wdf::json::Value("vco.wave");
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(profile, 48000.))
+        return false;
+    constexpr size_t key = 4800, total = 9600;
+    std::vector<float> pitch(total, 2.75f), slide(total, 6.f);
+    std::fill(pitch.begin() + key, pitch.end(), 3.75f);
+    std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> midi{pitch.data()};
+    midi.back() = slide.data();
+    std::vector<double> out(total);
+    voice.process(midi.data(), out.data(), static_cast<int>(total));
+    double last = 0., octaves = 0., asked = 1.;
+    for (size_t n = key; n < total && last < key + 1056.; ++n)
+        if (out[n - 1] < 8. && out[n] >= 8.) {
+            const double at = static_cast<double>(n) - (out[n] - 8.) / (out[n] - out[n - 1]);
+            octaves = std::log2(48000. / (at - last) / 110.), asked = -std::expm1(-((at + last) / 2. - key) / 1056.);
+            last = at;
+        }
+    std::printf("TB-303 slide: %.2f of %.2f octave\n", octaves, asked);
+    return std::abs(octaves - asked) < .03;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

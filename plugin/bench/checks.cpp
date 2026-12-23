@@ -2182,6 +2182,32 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     return movedLite == freshLite && std::abs(moved - (movedLite ? fresh : play(0.f, 0).second)) < 1.f;
 }
 
+// An EQ whose circuit needs more biquads than one player layer holds plays its Lite.
+static bool checkEqLiteManySections(const juce::File& eqFile) {
+    livewdf::LiveWDFPluginProcessor eq;
+    setParameter(eq, "lite_eqs", 2.f);
+    eq.prepareToPlay(44100., 256);
+    if (!eq.loadCircuitFromFile(eqFile))
+        return false;
+    for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
+        setParameter(eq, eq.potParameterId(static_cast<int>(knob)).toRawUTF8(), .74f);
+    const auto switches = eq.getSwitchGroups();
+    for (int i = 0; i < static_cast<int>(switches.size()); ++i)
+        eq.setSwitchGroupPosition(i, switches[static_cast<size_t>(i)].name != "EQ Bypass");
+    juce::AudioBuffer<float> block(2, 256);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 600 && eq.lastError().empty(); ++i) {
+        livewdf::LikeApp::tick(eq);
+        block.clear();
+        eq.processBlock(block, midi);
+        if (livewdf::LikeApp::litePlays(eq))
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    std::fprintf(stderr, "%s\n", eq.lastError().c_str());
+    return false;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. In stereo (the right input lagging the left by 5 ms) each channel's Lite follows that channel's Full.
 namespace livewdf {
@@ -2256,12 +2282,12 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
 // An EQ on Lite holds no engine, and one restored from its state plays the saved Lite, bit for bit as an instance on Auto
 // that keeps its engine, from the first block and through a knob move.
 bool checkEqLiteRestored(const juce::File& device) {
-    std::array<std::unique_ptr<LiveWDFPluginProcessor>, 3> units; // Auto, Lite, and Lite restored
     juce::MemoryBlock state;
-    for (size_t i = 0; i < units.size(); ++i) {
-        auto& p = *(units[i] = std::make_unique<LiveWDFPluginProcessor>(false));
+    std::vector<float> expected;
+    for (int unit = 0; unit < 3; ++unit) { // Auto, Lite, and Lite restored
+        LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
-        if (i == 2) {
+        if (unit == 2) {
             for (int other = 0; other < 64; ++other) // leaves only the state to bring the Lite
                 LiveWDFPluginProcessor::keptEq({static_cast<std::uint64_t>(other), 0., {}}, std::make_shared<LiveWDFPluginProcessor::EqDerivation>());
             p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
@@ -2269,37 +2295,44 @@ bool checkEqLiteRestored(const juce::File& device) {
                 return std::fprintf(stderr, "the state brought no Lite\n"), false;
             p.prepareToPlay(kSampleRate, 128);
         } else {
-            setParameter(p, "lite_eqs", i == 0 ? 1.f : 2.f);
+            setParameter(p, "lite_eqs", unit == 0 ? 1.f : 2.f);
             setParameter(p, "stereo", 1.f);
             p.prepareToPlay(kSampleRate, 128);
             if (!p.loadCircuitFromFile(device))
                 return false;
             p.getStateInformation(state);
         }
-        if (!p.eqDerived_ || (p.leftEngine_ != nullptr) != (i == 0))
-            return std::fprintf(stderr, "unit %d: Lite %d, engine %d\n", static_cast<int>(i), p.eqDerived_, p.leftEngine_ != nullptr), false;
-    }
-    std::array<juce::AudioBuffer<float>, 3> blocks;
-    juce::Random random(1);
-    juce::MidiBuffer midi;
-    for (int b = 0; b < 200; ++b) {
-        blocks[0].setSize(2, 128);
-        for (int i = 0; i < 256; ++i)
-            blocks[0].setSample(i / 128, i % 128, .2f * (random.nextFloat() - .5f));
-        blocks[1] = blocks[2] = blocks[0];
-        for (size_t i = 0; i < units.size(); ++i) {
+        juce::Random random(1);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> block(2, 128);
+        std::vector<float> played;
+        for (int b = 0; b < 200; ++b) {
+            if (!p.eqDerived_ || (p.leftEngine_ != nullptr) != (unit == 0))
+                return std::fprintf(stderr, "unit %d block %d: Lite %d, engine %d\n", unit, b, p.eqDerived_, p.leftEngine_ != nullptr), false;
+            for (int i = 0; i < 256; ++i)
+                block.setSample(i / 128, i % 128, .2f * (random.nextFloat() - .5f));
             if (b == 100)
-                setParameter(*units[i], "pot_0", .8f);
+                setParameter(p, "pot_0", .8f);
             if (b > 0)
-                units[i]->deriveEqLight(true);
-            units[i]->processBlock(blocks[i], midi);
-        }
-        for (size_t i = 1; i < units.size(); ++i)
+                p.deriveEqLight(true);
+            p.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
-                if (!std::equal(blocks[0].getReadPointer(ch), blocks[0].getReadPointer(ch) + 128, blocks[i].getReadPointer(ch)))
-                    return std::fprintf(stderr, "unit %d differs in block %d\n", static_cast<int>(i), b), false;
+                played.insert(played.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        if (unit == 0)
+            expected = played;
+        else if (played != expected)
+            return std::fprintf(stderr, "unit %d plays something else\n", unit), false;
     }
-    return !units[1]->leftEngine_ && !units[2]->leftEngine_;
+    // Both run the circuit at 96 kHz, but only the second needs its top end corrected.
+    for (const bool oversampled : {true, false}) {
+        LiveWDFPluginProcessor p(false);
+        setParameter(p, "oversampling", oversampled ? 1.f : 0.f);
+        p.prepareToPlay(oversampled ? 48000. : 96000., 128);
+        if (!p.loadCircuitFromFile(device) || !p.eqTaken_.second || (p.eqTaken_.second->warp != nullptr) != (p.warpCorrected_ && !oversampled))
+            return std::fprintf(stderr, "the correction does not follow the oversampling\n"), false;
+    }
+    return true;
 }
 
 // An EQ's shipped network is the one its sheet makes now, and at any knobs and switches it steps as the engine does.
@@ -3887,6 +3920,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
+    {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
