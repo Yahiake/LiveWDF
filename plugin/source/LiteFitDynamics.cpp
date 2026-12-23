@@ -713,8 +713,11 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
             const auto loud = [&](size_t i) { return toneDb(levels[i].data() + rate / 8, rate / 8); };
             moves += 10 * std::abs(loud(2 * f + 1) - loud(2 * f));
-            if (loudOut.size() == 2)  // nor does an amplifier of the sidechain clip in front of it
-                moves += 10 * std::max(0., std::abs(loud(2 * f) - quietAt[pin] - toneDb(loudOut[0].data() + rate / 8, rate / 8) + toneDb(loudOut[1].data() + dwell / 2, dwell / 2)) - .2);
+            if (loudOut.size() == 2) {  // nor does an amplifier of the sidechain clip in front of it: it grows as the output does, or the input
+                const double grows = loud(2 * f) - quietAt[pin];
+                const double output = toneDb(loudOut[0].data() + rate / 8, rate / 8) - toneDb(loudOut[1].data() + dwell / 2, dwell / 2);
+                moves += 10 * std::max(0., std::min(std::abs(grows - output), std::abs(grows - 20 * std::log10(.7 * drive / .003))) - .2);
+            }
             log("dynamics: a sense at " + pin.first + "." + std::to_string(pin.second) + ", " + std::to_string(moves) + " dB apart from the output");
             if (moves < least - .1)
                 least = moves, sense = pin;
