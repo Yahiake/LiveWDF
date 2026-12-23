@@ -20,6 +20,38 @@ namespace {
 using Complex = std::complex<double>;
 using Roots = std::vector<Complex>;
 
+// The row-major n x n matrix in Hessenberg form (EISPACK elmhes), with an input column and an output row carried along.
+void hessenberg(std::vector<double>& matrix, int n, std::vector<double>* in = nullptr, std::vector<double>* out = nullptr) {
+    const auto a = [&](int i, int j) -> double& { return matrix[static_cast<size_t>(i * n + j)]; };
+    for (int m = 1; m < n - 1; ++m) {
+        double x = 0.;
+        int pivot = m;
+        for (int j = m; j < n; ++j)
+            if (std::abs(a(j, m - 1)) > std::abs(x)) {
+                x = a(j, m - 1);
+                pivot = j;
+            }
+        if (pivot != m) {
+            for (int j = m - 1; j < n; ++j) std::swap(a(pivot, j), a(m, j));
+            for (int j = 0; j < n; ++j) std::swap(a(j, pivot), a(j, m));
+            if (in) std::swap((*in)[static_cast<size_t>(pivot)], (*in)[static_cast<size_t>(m)]);
+            if (out) std::swap((*out)[static_cast<size_t>(pivot)], (*out)[static_cast<size_t>(m)]);
+        }
+        if (std::abs(x) <= 0.)
+            continue;
+        for (int i = m + 1; i < n; ++i) {
+            const double y = a(i, m - 1) / x;
+            a(i, m - 1) = 0.;
+            if (std::abs(y) <= 0.)
+                continue;
+            for (int j = m; j < n; ++j) a(i, j) -= y * a(m, j);
+            for (int j = 0; j < n; ++j) a(j, m) += y * a(j, i);
+            if (in) (*in)[static_cast<size_t>(i)] -= y * (*in)[static_cast<size_t>(m)];
+            if (out) (*out)[static_cast<size_t>(m)] += y * (*out)[static_cast<size_t>(i)];
+        }
+    }
+}
+
 // Eigenvalues of the row-major n x n matrix: balance, reduce to Hessenberg form, then shifted QR
 // (EISPACK balanc, elmhes and hqr, as in Numerical Recipes). Empty when QR does not converge.
 Roots eigenvalues(std::vector<double> matrix, int n) {
@@ -46,29 +78,7 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
             }
         }
     }
-    for (int m = 1; m < n - 1; ++m) {
-        double x = 0.;
-        int pivot = m;
-        for (int j = m; j < n; ++j)
-            if (std::abs(a(j, m - 1)) > std::abs(x)) {
-                x = a(j, m - 1);
-                pivot = j;
-            }
-        if (pivot != m) {
-            for (int j = m - 1; j < n; ++j) std::swap(a(pivot, j), a(m, j));
-            for (int j = 0; j < n; ++j) std::swap(a(j, pivot), a(j, m));
-        }
-        if (std::abs(x) <= 0.)
-            continue;
-        for (int i = m + 1; i < n; ++i) {
-            const double y = a(i, m - 1) / x;
-            a(i, m - 1) = 0.;
-            if (std::abs(y) <= 0.)
-                continue;
-            for (int j = m; j < n; ++j) a(i, j) -= y * a(m, j);
-            for (int j = 0; j < n; ++j) a(j, m) += y * a(j, i);
-        }
-    }
+    hessenberg(matrix, n);
 
     Roots roots(static_cast<size_t>(n));
     const auto root = [&](int i) -> Complex& { return roots[static_cast<size_t>(i)]; };
@@ -231,6 +241,38 @@ struct Tap {
         for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
         return sum;
     }
+};
+
+// A tap's response at many frequencies: one reduction to Hessenberg form, then a solve along its one subdiagonal each.
+class Sweep {
+public:
+    Sweep(std::vector<double> a, std::vector<double> b, Tap tap) : h_(std::move(a)), b_(std::move(b)), tap_(std::move(tap)) {
+        hessenberg(h_, static_cast<int>(b_.size()), &b_, &tap_.c);
+    }
+    Complex at(Complex z) const {
+        const size_t n = b_.size(), w = n + 1;
+        std::vector<Complex> m(n * w), x(n);
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = i > 0 ? i - 1 : 0; j < n; ++j) m[i * w + j] = (i == j ? z : Complex{}) - h_[i * n + j];
+            m[i * w + n] = b_[i];
+        }
+        for (size_t k = 0; k + 1 < n; ++k) {
+            if (std::norm(m[(k + 1) * w + k]) > std::norm(m[k * w + k]))
+                for (size_t j = k; j <= n; ++j) std::swap(m[k * w + j], m[(k + 1) * w + j]);
+            const Complex f = m[(k + 1) * w + k] / m[k * w + k];
+            for (size_t j = k; j <= n; ++j) m[(k + 1) * w + j] -= f * m[k * w + j];
+        }
+        for (size_t i = n; i-- > 0;) {
+            Complex sum = m[i * w + n];
+            for (size_t j = i + 1; j < n; ++j) sum -= m[i * w + j] * x[j];
+            x[i] = sum / m[i * w + i];
+        }
+        return tap_.at(x);
+    }
+
+private:
+    std::vector<double> h_, b_;
+    Tap tap_;
 };
 
 // Structural roots sit exactly on -1 (a bilinear capacitor), +1 (a coupling capacitor) or 0; QR only lands near
@@ -644,14 +686,12 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
         return nullptr;
     constexpr size_t bins = 256, size = 1024, taps = 128;
     const double cap = std::log(4.);
-    const auto gain = [](const Linear& linear, double w) {
-        return std::abs(linear.row(linear.n).at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w))));
-    };
+    const Sweep coarseSweep(coarse->a, coarse->b, coarse->row(coarse->n)), fineSweep(fine->a, fine->b, fine->row(fine->n));
     std::vector<double> ratio(bins + 1);
     for (size_t k = 0; k <= bins; ++k) {
         // A coupling capacitor zeroes both at DC, so the lowest bin is read half a bin up.
         const double w = std::numbers::pi * std::max(.5, static_cast<double>(k)) / bins;
-        const double log = std::log(gain(*fine, w / over) / gain(*coarse, w));
+        const double log = std::log(std::abs(fineSweep.at(std::polar(1., w / over))) / std::abs(coarseSweep.at(std::polar(1., w))));
         ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
     }
     std::vector<Complex> spectrum(size), twiddle(size);
@@ -663,10 +703,22 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
         spectrum[k] = spectrum[(size - k) % size] = ratio[low] + (at - static_cast<double>(low)) * (ratio[low + 1] - ratio[low]);
     }
     const auto transform = [&](const std::vector<Complex>& x, bool inverse) {
+        // Radix-2 (Cooley and Tukey), the inputs in bit-reversed order.
         std::vector<Complex> y(size);
-        for (size_t k = 0; k < size; ++k)
-            for (size_t j = 0; j < size; ++j)
-                y[k] += x[j] * (inverse ? twiddle[k * j % size] : std::conj(twiddle[k * j % size]));
+        for (size_t k = 0, reversed = 0; k < size; ++k) {
+            y[reversed] = x[k];
+            size_t bit = size / 2;
+            for (; reversed & bit; bit /= 2) reversed ^= bit;
+            reversed ^= bit;
+        }
+        for (size_t half = 1; half < size; half *= 2)
+            for (size_t k = 0; k < size; ++k)
+                if (!(k & half)) {
+                    const auto turn = twiddle[k % half * (size / 2 / half)];
+                    const Complex odd = y[k + half] * (inverse ? turn : std::conj(turn));
+                    y[k + half] = y[k] - odd;
+                    y[k] += odd;
+                }
         if (inverse)
             for (auto& v : y) v /= static_cast<double>(size);
         return y;
@@ -702,6 +754,7 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     std::array<float, 256> impulse{1.f};
     if (warp)
         SuperSimplePowerAmp(warp->layers).process(impulse.data(), static_cast<int>(impulse.size()));
+    const Sweep sweep(linear->a, linear->b, linear->row(linear->n));
     EqCurve curve;
     for (int i = 0; i < EqCurve::points; ++i) {
         const double hz = 20. * std::pow(1000., i / (EqCurve::points - 1.));
@@ -709,7 +762,7 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
         Complex correction = 0.;
         for (size_t n = impulse.size(); n-- > 0;)
             correction = correction / z + static_cast<double>(impulse[n]);
-        const Complex h = correction * linear->row(linear->n).at(resolvent(linear->a, linear->b, linear->n, z));
+        const Complex h = correction * sweep.at(z);
         curve.hz[i] = static_cast<float>(hz);
         curve.db[i] = static_cast<float>(20. * std::log10(std::max(std::abs(h), 1e-10)));
         curve.degrees[i] = static_cast<float>(std::arg(h) * 180. / std::numbers::pi);
