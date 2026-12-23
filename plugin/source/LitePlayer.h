@@ -151,6 +151,7 @@ struct LitePlayer {
         void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
+        bool readsControls() const noexcept { return !rail && (rect || (clip && clipTableSize == 0)); }
     };
 
     struct Control {
@@ -394,15 +395,18 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             if (zeroKnobs_[knob])
                 zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
     }
+    const bool controlled = history != nullptr || std::any_of(layers_.begin(), layers_.begin() + layerCount_, [](const Layer& layer) { return layer.readsControls(); });
     for (int at = 0; at < frames; at += chunk) {
         float* const block = samples + at;
         const int n = std::min(chunk, frames - at);
         if (bandLimited_)
             bandLimit_.process(block, n);
         std::array<float, chunk> input;
-        std::copy_n(block, n, input.begin());
+        if (skipKnob_ >= 0)
+            std::copy_n(block, n, input.begin());
         Signals signals;
-        control_.process(block, n, signals);
+        if (controlled)
+            control_.process(block, n, signals);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
