@@ -413,7 +413,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     {
         const auto swings = [&](double amplitude, double hz) {
             const auto moves = rendered({drawn}, tones({{amplitude, hz}}, rate / 4), atControl);
-            return moves.empty() ? 0. : static_cast<double>(std::ranges::max(moves[0]) - std::ranges::min(moves[0]));
+            // settled: the click a low tone starts with is high too
+            return moves.empty() ? 0. : std::abs(std::accumulate(moves[0].end() - rate / 8, moves[0].end(), 0.) / (rate / 8) - moves[0][0]);
         };
         if (const double high = swings(.3, 6300); high > 3 * swings(.3, 100))
             pitch = 6300, banded = std::abs(high - swings(.05, 6300)) < .2 * high;
