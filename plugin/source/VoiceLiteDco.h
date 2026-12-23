@@ -45,7 +45,7 @@ public:
         return !terms_.empty();
     }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         for (auto& term : terms_) {
             term.passes = term.on < 0 || std::abs(knob[term.on] - term.at) <= .25;
             term.turned = term.invert >= 0 && knob[term.invert] > .5;

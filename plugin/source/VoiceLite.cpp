@@ -193,7 +193,7 @@ void Voice::turn() noexcept {
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.knob.size(); ++i)
             slot.turned[i] = knobs_[static_cast<size_t>(slot.knob[i])];
-        slot.module->turn(slot.turned.data());
+        slot.module->setKnobs(slot.turned.data());
     }
 }
 

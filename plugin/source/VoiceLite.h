@@ -30,7 +30,7 @@ public:
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
     /// What only the knobs set, worked out when one has moved and before the first reset.
-    virtual void turn(const double*) noexcept {}
+    virtual void setKnobs(const double*) noexcept {}
     /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;

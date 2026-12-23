@@ -63,7 +63,7 @@ public:
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         // The sources in series with the wiper push their current through the pot too.
         const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
         freqVolts_ = freq_.volts(knob[0]), sumLoad_ = rSum_ + source, lowVolts_ = prophet::on(knob[3]) * low_;
@@ -136,7 +136,7 @@ public:
 
     void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., gate_ = attacking_ = false; }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         for (size_t i = 0; i < share_.size(); ++i)
             share_[i] = share(knob[i]);
         sustain_ = prophet::Pot{supply_, pot_, 2. * rSustain_}.volts(knob[3]) / 2.;
@@ -182,7 +182,7 @@ public:
                && filters::read(p["weights"], weights_, 5);
     }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         for (size_t osc = 0; osc < amps_.size(); ++osc)
             amps_[osc] = prophet::Bias{}(pot_.volts(knob[osc]), pot_.load, is_);
         for (size_t i = 0; i < fed_.size(); ++i)
@@ -223,7 +223,7 @@ public:
                && filters::read(p["weights"], weights_, 3);
     }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         const auto amps = [&](size_t k, double r) { return prophet::transport * prophet::Bias{}(prophet::Pot{supply_, pot_, r}.volts(knob[k]), r, is_); };
         env_ = amps(1, rEnv_), modEnv_ = amps(2, rModEnv_), modOsc_ = amps(3, rModOsc_);
         for (size_t i = 0; i < fed_.size(); ++i)
@@ -266,7 +266,7 @@ public:
         return hz_ > 0. && loop_.vs > 0.;
     }
 
-    void turn(const double* knob) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
         tail_ = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm_ = feedback_ / (rEmitter_ + 2. * prophet::vt / tail_);
     }
 
