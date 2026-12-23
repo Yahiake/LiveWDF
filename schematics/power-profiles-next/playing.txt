@@ -65,6 +65,8 @@ ssl-4000-e-82e291-mic-line-amplifier-mic-gain-8.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-9.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json
 ssl-4000-e-82e291-mic-line-amplifier.json
+mci-jh-400b-line-amplifier-43e241-input-0.json
+mci-jh-400b-line-amplifier-43e241.json
 trident-a-range-1038-four-band-eq-ed3001.json
 trident-series-80b-four-band-eq-s800.json
 vox-ac15-no-3-ef86-normal-whole.json
