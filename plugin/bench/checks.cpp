@@ -2279,6 +2279,62 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
 
+// An EQ on Lite holds no engine, and one restored from its state plays the saved Lite, bit for bit as an instance on Auto
+// that keeps its engine, from the first block and through a knob move.
+bool checkEqLiteRestored(const juce::File& device) {
+    juce::MemoryBlock state;
+    std::vector<float> expected;
+    for (int unit = 0; unit < 3; ++unit) { // Auto, Lite, and Lite restored
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        if (unit == 2) {
+            for (int other = 0; other < 64; ++other) // leaves only the state to bring the Lite
+                LiveWDFPluginProcessor::keptEq({static_cast<std::uint64_t>(other), 0., {}}, std::make_shared<LiveWDFPluginProcessor::EqDerivation>());
+            p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            if (!p.eqDerived_)
+                return std::fprintf(stderr, "the state brought no Lite\n"), false;
+            p.prepareToPlay(kSampleRate, 128);
+        } else {
+            setParameter(p, "lite_eqs", unit == 0 ? 1.f : 2.f);
+            setParameter(p, "stereo", 1.f);
+            p.prepareToPlay(kSampleRate, 128);
+            if (!p.loadCircuitFromFile(device))
+                return false;
+            p.getStateInformation(state);
+        }
+        juce::Random random(1);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> block(2, 128);
+        std::vector<float> played;
+        for (int b = 0; b < 200; ++b) {
+            if (!p.eqDerived_ || (p.leftEngine_ != nullptr) != (unit == 0))
+                return std::fprintf(stderr, "unit %d block %d: Lite %d, engine %d\n", unit, b, p.eqDerived_, p.leftEngine_ != nullptr), false;
+            for (int i = 0; i < 256; ++i)
+                block.setSample(i / 128, i % 128, .2f * (random.nextFloat() - .5f));
+            if (b == 100)
+                setParameter(p, "pot_0", .8f);
+            if (b > 0)
+                p.deriveEqLight(true);
+            p.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                played.insert(played.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        if (unit == 0)
+            expected = played;
+        else if (played != expected)
+            return std::fprintf(stderr, "unit %d plays something else\n", unit), false;
+    }
+    // Both run the circuit at 96 kHz, but only the second needs its top end corrected.
+    for (const bool oversampled : {true, false}) {
+        LiveWDFPluginProcessor p(false);
+        setParameter(p, "oversampling", oversampled ? 1.f : 0.f);
+        p.prepareToPlay(oversampled ? 48000. : 96000., 128);
+        if (!p.loadCircuitFromFile(device) || !p.eqTaken_.second || (p.eqTaken_.second->warp != nullptr) != (p.warpCorrected_ && !oversampled))
+            return std::fprintf(stderr, "the correction does not follow the oversampling\n"), false;
+    }
+    return true;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -3842,6 +3898,7 @@ const BenchCommand commands[] = {
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
+    {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},

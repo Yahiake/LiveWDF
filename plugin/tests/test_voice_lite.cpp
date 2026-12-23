@@ -100,10 +100,36 @@ bool bassSlides(const char* path) {
     return std::abs(octaves - asked) < .03;
 }
 
+// The MS-20's middle C: silent before the key, at pitch while it is held, gone after it.
+bool semiModularPlays(const char* path) {
+    std::ifstream file(path);
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(std::string{std::istreambuf_iterator<char>(file), {}}, 48000.))
+        return false;
+    voice.setKnob("VCO MIXER VCO2 LEVEL", 0.);
+    constexpr size_t key = 4800, up = 52800, total = 72000;
+    std::vector<float> pitch(total, 3.54f), gate(total);
+    std::fill(gate.begin() + key, gate.begin() + up, 5.f);
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data(), gate.data()};
+    std::vector<double> out(total);
+    voice.process(midi, out.data(), static_cast<int>(total));
+    const auto top = [&](size_t from, size_t to) {
+        const auto [low, high] = std::minmax_element(out.begin() + static_cast<std::ptrdiff_t>(from), out.begin() + static_cast<std::ptrdiff_t>(to));
+        return *high - *low;
+    };
+    std::vector<double> resets;
+    for (size_t n = key + 4800; n < up; ++n)
+        if (out[n - 1] < 0. && out[n] >= 0.)
+            resets.push_back(static_cast<double>(n) - out[n] / (out[n] - out[n - 1]));
+    const double hz = resets.size() < 2 ? 0. : 48000. * static_cast<double>(resets.size() - 1) / (resets.back() - resets.front());
+    std::printf("MS-20 middle C: %.2f Hz, %.4f V before, %.4f V held, %.4f V after\n", hz, top(0, key), top(up - 4800, up), top(total - 4800, total));
+    return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
