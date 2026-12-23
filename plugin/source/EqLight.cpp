@@ -709,11 +709,13 @@ void EqLight::drop() {
     drop_.store(true, std::memory_order_release);
 }
 
-void EqLight::take() noexcept {
-    if (drop_.exchange(false, std::memory_order_acquire) && current_)
+void EqLight::take(const EqLight* heard) noexcept {
+    if (drop_.load(std::memory_order_acquire) && !(heard && heard->drop_.load(std::memory_order_acquire))
+        && drop_.exchange(false, std::memory_order_acquire) && current_)
         leaving_ = current_->fadeSamples;
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
-        if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)) {
+        if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)
+            && !(heard && heard->hasPending_.load(std::memory_order_acquire))) {
             const bool first = !current_;
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
@@ -752,8 +754,8 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
     return step(volts, fade_ > 0 ? play(*next_) : 0.);
 }
 
-int EqLight::ready(int frames) noexcept {
-    take();
+int EqLight::ready(int frames, const EqLight* heard) noexcept {
+    take(heard);
     return !current_ || leaving_ > 0 ? 0 : std::min({frames, chunk, fade_ > 0 ? fade_ : chunk});
 }
 
@@ -772,12 +774,34 @@ void EqLight::play(double* volts, int frames) noexcept {
         volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
 }
 
+void EqLight::idle(int frames, const EqLight& heard) noexcept {
+    for (int n = 0; frames > 0 && (n = ready(frames, &heard)) > 0; frames -= n)
+        if (fade_ > 0 && (fade_ -= n) == 0)
+            std::swap(current_, next_);
+}
+
+void EqLight::follow(const EqLight& heard) noexcept {
+    if (!current_)
+        return;
+    if (!heard.current_) {
+        leaving_ = 1;
+        return;
+    }
+    // An offer that has reached only the heard lane so far leaves no second model here to fade to.
+    const bool fades = heard.fade_ > 0 && next_;
+    *current_ = heard.fade_ > 0 && !fades ? *heard.next_ : *heard.current_;
+    if (fades)
+        *next_ = *heard.next_;
+    fade_ = fades ? heard.fade_ : 0;
+    leaving_ = heard.leaving_;
+}
+
 void EqLight::process(float* samples, int frames) noexcept {
-    for (int at = 0; at < frames; at += chunk) {
+    for (int at = 0, n; at < frames; at += n) {
         take();
         if (!current_)
             return;
-        const int n = std::min(chunk, frames - at);
+        n = std::min({chunk, frames - at, fade_ > 0 ? fade_ : chunk});
         float* const block = samples + at;
         std::array<float, chunk> dry, played, fresh;
         std::copy_n(block, n, dry.begin());

@@ -3,7 +3,7 @@
   "name": "TR-808 Maracas",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "TR-808 hand clap / maracas (service notes p.9), this sheet set to maracas by SW12: hand clap as AN6912 comparators making the trigger window and the sawtooth bursts (Q73) that steer the Q71/Q72 pair into the BA662 VCA on band-passed white noise (IC21), plus the Q70 tail; maracas as white noise through Q65 gated by the Q67/Q66 envelope and the Q68 high-pass; LEVEL in IC19's feedback. TM3 C.P. OFFSET at mid. Noise generator, common trigger and accent (p.8), mixer and master out (p.13).",
+  "description": "TR-808 hand clap / maracas (service notes p.9), this sheet set to maracas by SW12: hand clap as AN6912 comparators making the trigger window and the sawtooth bursts (Q73) that steer the Q71/Q72 pair into the BA662 VCA on band-passed white noise (IC21), plus the Q70 tail; maracas as white noise through Q65 gated by the Q67/Q66 envelope and the Q68 high-pass; LEVEL in IC19's feedback. TM3 C.P. OFFSET at mid. C140 is read as .027 uF: the printed .0027 gives one burst where the service notes' scope picture (p.14) shows several. Noise generator, common trigger and accent (p.8), mixer and master out (p.13).",
   "instrument": {
     "priority": "last",
     "retrigger": true
@@ -1890,7 +1890,7 @@
       "id": "C140",
       "type": "cap",
       "values": {
-        "value": 2.7e-09
+        "value": 2.7e-08
       },
       "properties": {},
       "visual": {
@@ -6748,11 +6748,11 @@
       "type": "src",
       "values": {
         "dc": 0.0,
-        "rmsVolts": 0.002
+        "volts": 0.002
       },
       "properties": {
         "label": "Noise Junction",
-        "noise": "white"
+        "cv": "white"
       },
       "visual": {
         "x": 64,
