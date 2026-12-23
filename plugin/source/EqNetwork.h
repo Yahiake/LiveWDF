@@ -42,9 +42,13 @@ private:
     struct Port { int a = -1, b = -1; double offset = 0., input = 0.; };
     struct Part { std::string name; Port port; double value; };
     struct OpAmp { std::string name; int out; Port pins; double gain, bandwidth, ohms, low, high; };
+    struct Source { std::string name; Port out; int positive, negative; double gain, ohms; };
+    struct Coupling { int from, to; double perHenry; }; // between two inductors, off the inverse inductance matrix
     int nodes_ = 0, output_ = 0;
     std::vector<Part> resistors_, capacitors_, inductors_;
     std::vector<OpAmp> opAmps_;
+    std::vector<Source> sources_;
+    std::vector<Coupling> couplings_;
     std::vector<wdf::Pot> pots_;
     std::vector<wdf::VarRes> varRes_;
 };
