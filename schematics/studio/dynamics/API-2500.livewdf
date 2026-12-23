@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "api-2500.json",
   "author": "LiveWDF",
-  "description": "One API 2500 lane reconstructed from the published signal-flow diagrams and control descriptions. It uses a Blackmer VCA, log RMS detector and RC timing, with switchable ahead-of-cell and feedback detection, three analog knee selections and two Thrust filter curves. The 2520 signal amplifiers and proprietary tone networks use equivalent stages. Stereo linking and the external detector input are outside this model.",
+  "description": "One API 2500 lane reconstructed from the published signal-flow diagrams and control descriptions. It uses a Blackmer VCA, log RMS detector and RC timing, with switchable ahead-of-cell and feedback detection, three analog knee selections and two Thrust filter curves. The 2520 signal amplifiers and proprietary tone networks use equivalent stages. With Stereo circuits on, both channels link at 100%: each keeps its own detector, and the louder one charges the one timing network that drives both VCAs. The partial link settings, the link filters and the external detector input are outside this model.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1484,7 +1484,7 @@
     {
       "id": "RATK0",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 10
       },
@@ -1499,6 +1499,7 @@
       "id": "CENV",
       "type": "cap",
       "properties": {
+        "channel": "both",
         "tol": "20% gauss3"
       },
       "values": {
@@ -1514,7 +1515,7 @@
     {
       "id": "RREL0",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 11000
       },
@@ -2256,6 +2257,7 @@
       "id": "ATTACK",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Attack",
         "steps": "0.03 ms|0.1 ms|0.3 ms|1 ms|3 ms|10 ms|30 ms",
         "select": "4",
@@ -2400,6 +2402,7 @@
       "id": "RELEASE_VAR",
       "type": "varres",
       "properties": {
+        "channel": "both",
         "label": "Var Release",
         "taper": "Log",
         "taperNote": "API 2500 manual p.12: Var release 50 ms-3 s, R = time / 4.7 uF less RREL0"
@@ -2433,6 +2436,7 @@
       "id": "RELEASE",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Release",
         "steps": "0.05 s|0.1 s|0.2 s|0.5 s|1 s|2 s|Var",
         "select": "3",
