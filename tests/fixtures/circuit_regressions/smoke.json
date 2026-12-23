@@ -14622,6 +14622,74 @@
       "wave_sha256": "3019b400f9bf37991de43bdc26745a89112f60430bf0974514248621db9582da",
       "reference_stride": 7
     },
+    "Trident A-Range Channel Amplifier ED3162/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 177498,
+      "line_trials": 6870,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 6184,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.31942875444627616,
+        "mean": -0.0020139699708443754,
+        "peak": 0.948136683593924,
+        "max_step": 0.23084220634980168,
+        "band_375": 0.29464551595472277,
+        "band_1500": 0.17680124357490964,
+        "band_6000": 0.11786749898141446
+      },
+      "wave_bounds": {
+        "ac_rms": 0.31942875444627616,
+        "mean": -0.0020139699708443754,
+        "peak": 0.948136683593924,
+        "max_step": 0.23084220634980168
+      },
+      "circuit_sha256": "abc512c6c15ee87c3107bb0a86999ce015bcf622d3b0968b47d572539b066cc8",
+      "case": "Trident A-Range Channel Amplifier ED3162",
+      "wave": "01d7e987ee15f268ebbcfe8e22cd3db50b8c9b2ea876f46303da9c4277005909.f32.gz",
+      "wave_sha256": "01d7e987ee15f268ebbcfe8e22cd3db50b8c9b2ea876f46303da9c4277005909",
+      "reference_stride": 7
+    },
+    "Trident A-Range Channel Amplifier ED3162/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 2048,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.3194289267842872,
+        "mean": -0.0020140640525181347,
+        "peak": 0.9481407636797593,
+        "max_step": 0.2308412849700347,
+        "band_375": 0.29464564129684206,
+        "band_1500": 0.17680134482787255,
+        "band_6000": 0.11786757127711227
+      },
+      "wave_bounds": {
+        "ac_rms": 0.3194289267842872,
+        "mean": -0.0020140640525181347,
+        "peak": 0.9481407636797593,
+        "max_step": 0.2308412849700347
+      },
+      "circuit_sha256": "abc512c6c15ee87c3107bb0a86999ce015bcf622d3b0968b47d572539b066cc8",
+      "case": "Trident A-Range Channel Amplifier ED3162",
+      "wave": "ddfd7176d264699ab5b1685e411f787c8a66f1233d31f541503be75714a358ee.f32.gz",
+      "wave_sha256": "ddfd7176d264699ab5b1685e411f787c8a66f1233d31f541503be75714a358ee",
+      "reference_stride": 7
+    },
     "SSL 4000 E 82E291 Mic Line Amplifier/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
