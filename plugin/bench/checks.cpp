@@ -2436,6 +2436,7 @@ bool checkSlotQuality(const juce::File& eq) {
         }
         return false;
     };
+    LikeApp::tick(p); // the slots tick empty first, as in a rig the user fills
     if (!p.slot(1).loadCircuitFromFile(eq) || !p.slot(6).loadCircuitFromFile(eq) || !settles() || !p.slot(6).litePlaying())
         return false;
     setParameter(p, "eq_quality", 1.f);

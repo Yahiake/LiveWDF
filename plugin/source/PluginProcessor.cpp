@@ -1478,6 +1478,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     followSwitchParameters();
+    // Loads into an empty slot run on the rig, and what a cleared device left behind waits for the next one.
+    if (host_ && currentDoc_.components.empty() && dsp_.load(std::memory_order_relaxed) == Dsp::none && !copy_)
+        return;
     swapThrowLite();
     // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
     if (helpers && profileLoaded_ && !powerAmpProfileActive_)
