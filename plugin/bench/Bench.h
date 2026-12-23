@@ -76,6 +76,9 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    // An instrument has no input to compile a plan for, so full_ready stays 0 while it plays as chosen.
+    static bool instrumentPlays(const LiveWDFPluginProcessor& unit) { return unit.voices_ && !unit.liteSwitched() && unit.sideState_ == 0; }
+    static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
         for (auto& slot : processor.slots_)
