@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 // Time-domain WDF engine: R-type root network, bilinear reactive elements.
 //
@@ -30,6 +31,7 @@ namespace wdf {
 // never; 0 races them on CPU time, which load can swing, so two renders of a piece may play different plans. Per thread.
 extern thread_local int fixedPlanScreen;
 
+inline std::atomic<int> engineBuilds{0};
 class Engine : public EngineStep {
     static constexpr size_t planLimit = 5;
 public:
@@ -40,6 +42,7 @@ public:
     /// with the plate-only law.
     Engine(const Circuit& circuit, double fs, bool gridCurrent = true)
         : EngineStep(circuit, fs, gridCurrent), gridCurrent_(gridCurrent) {
+        ++engineBuilds;
         // A floating group's last pivot cancels to zero or to rounding depending on the rate, so its nodes decide, not the pivot.
         const auto builds = [this] { return floatingNodes(net_.elems, N_, &net_.rp).empty() && rebuildLinear(); };
         if (!builds() && !(embedOpAmpOutputResistance() && builds()) && !(keepFloatingNodes() && rebuildLinear()))

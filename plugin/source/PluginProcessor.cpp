@@ -2651,7 +2651,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // The shipped network is the drawn sheet's; another unit's values, a source or load, or an edited sheet make their own from the circuit.
     EqNetworks eqNetworks;
     std::string refused;
-    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
+    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 && !std::getenv("NO_EQ_NETWORK") ? EqNetwork::load(lightJson) : std::nullopt) {
         if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
             || !fixtureNames[0].empty() || !fixtureNames[1].empty())
             shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused);
@@ -4048,7 +4048,7 @@ juce::String LiveWDFPluginProcessor::savedEq() {
 
 void LiveWDFPluginProcessor::restoreEq(const juce::String& saved) {
     juce::MemoryBlock bytes;
-    if (saved.isEmpty() || !bytes.fromBase64Encoding(saved))
+    if (std::getenv("NO_SAVED") || saved.isEmpty() || !bytes.fromBase64Encoding(saved))
         return;
     juce::MemoryInputStream in(bytes, false);
     const auto read = [&] {

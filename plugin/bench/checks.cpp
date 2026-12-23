@@ -2378,6 +2378,104 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6;
 }
 
+// DIAG: the shipped network against the engine's linearisation at N spread settings.
+bool proveEqNetwork(const juce::File& eq, int count, double seconds) {
+    LiveWDFPluginProcessor p(false);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq)) return false;
+    const auto input = static_cast<size_t>(p.inSourceIndex_);
+    const auto& circuit = p.settledControlCircuit_;
+    std::string error;
+    auto network = EqNetwork::of(circuit, p.baseSourceValues_, input, p.outNodeIndex_, error);
+    if (!network) return std::fprintf(stderr, "of: %s\n", error.c_str()), false;
+    if (!(network = EqNetwork::load(network->json()))) return std::fprintf(stderr, "load\n"), false;
+    const auto ms = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
+    const auto now = [] { return std::chrono::steady_clock::now(); };
+    { const auto text = network->json(); auto t = now(); for (int i = 0; i < 100; ++i) (void)EqNetwork::load(text); std::printf("file %zu bytes, load %.3f ms", text.size(), ms(t) / 100);
+      t = now(); for (int i = 0; i < 100; ++i) (void)EqNetwork::of(circuit, p.baseSourceValues_, input, p.outNodeIndex_, error); std::printf(", from the circuit %.3f ms", ms(t) / 100);
+      t = now(); for (int i = 0; i < 100; ++i) (void)p.currentDoc_.sectionFingerprint(p.currentDoc_.sections().front()); std::printf(", fingerprint %.3f ms\n", ms(t) / 100); }
+    const int over = std::max(1, p.currentDoc_.oversampling);
+    EqLight::Moves pots, varRes, resistors;
+    p.controlMoves(pots, varRes, resistors);
+    // One knob per control group: its ganged sections move together, as on the panel.
+    std::map<int, int> groupOf; int knobs = 0;
+    for (const auto& t : p.potTargets_) groupOf.try_emplace(t.group, 0);
+    for (auto& [g, k] : groupOf) k = knobs++;
+    juce::Random random(20261223);
+    std::vector<std::vector<double>> spread(static_cast<size_t>(knobs));
+    for (auto& column : spread) {
+        for (int i = 0; i < count; ++i) column.push_back((i + random.nextDouble()) / count);
+        for (int i = count - 1; i > 0; --i) std::swap(column[static_cast<size_t>(i)], column[static_cast<size_t>(random.nextInt(i + 1))]);
+    }
+    const int length = static_cast<int>(seconds * kSampleRate);
+    std::vector<float> pink(static_cast<size_t>(length));
+    { double b0 = 0, b1 = 0, b2 = 0, sum = 0; std::vector<double> w; for (int i = 0; i < length; ++i) { const double x = 2. * random.nextDouble() - 1.;
+        b0 = .99765 * b0 + x * .0990460; b1 = .96300 * b1 + x * .2965164; b2 = .57000 * b2 + x * 1.0526913; w.push_back(b0 + b1 + b2 + x * .1848); sum += w.back() * w.back(); }
+      const double scale = p.currentDoc_.inputVoltsPerFullScale() * std::pow(10., -18. / 20.) / std::sqrt(sum / length); for (int i = 0; i < length; ++i) pink[static_cast<size_t>(i)] = static_cast<float>(w[static_cast<size_t>(i)] * scale); }
+    double worstStep = 0., worstRelative = 0., worstNull = -999., worstDc = 0.; std::array<double, 5> bandOld{}, bandNew{}, bandBetween{}; const std::array<double, 5> tops{100., 1000., 5000., 12000., 20001.};
+    std::array<double, 6> time{}; int played = 0, disagree = 0;
+    std::printf("setting,step_abs,step_rel,dc_diff,null_db,old_vs_full_db,new_vs_full_db,old,new\n");
+    for (int setting = 0; setting < count; ++setting) {
+        for (size_t k = 0; k < pots.size() + varRes.size(); ++k) (k < pots.size() ? pots[k] : varRes[k - pots.size()]).second = 0.;
+        size_t atPot = 0, atRes = 0;
+        for (const auto& t : p.potTargets_) {
+            const auto column = static_cast<size_t>(groupOf[t.group]);
+            // Two corners, eight with every knob at a random end, ten with a few at an end, the rest spread.
+            double x = spread[column][static_cast<size_t>(setting)];
+            const auto coin = juce::Random(setting * 1000 + static_cast<int>(column)).nextInt(1 << 16);
+            if (setting < 2) x = setting; else if (setting < 10) x = coin & 1; else if (setting < 20 && (coin & 6) == 0) x = coin >> 3 & 1;
+            const auto& control = p.potControls_[static_cast<size_t>(t.group)];
+            if (control.impedance != nullptr && control.knob->load() <= 0.) continue;
+            auto& move = t.varRes ? varRes[atRes++] : pots[atPot++]; move.second = control.impedance ? .5 : x;
+        }
+        resistors.clear(); int combination = setting;
+        for (const auto& t : p.switchTargets_) { const int throws = static_cast<int>(t.resistors.size()); juce::Random pick(setting * 77 + static_cast<int>(t.group)); (void)combination; pick.nextInt(9);
+            const int closed = t.resistors[static_cast<size_t>(setting < 4 ? (setting >> (t.group % 2) & 1) % throws : pick.nextInt(throws))];
+            for (const int r : t.resistors) if (r >= 0) resistors.emplace_back(r, r == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms); }
+        std::string oldError, newError;
+        auto t0 = now(); const auto exact = EqLight::engineStep(circuit, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, oldError); time[0] += ms(t0);
+        t0 = now(); const auto step = network->at(kSampleRate, pots, varRes, resistors, newError); time[1] += ms(t0);
+        if (!exact || !step) { std::printf("%d no step: engine '%s' network '%s'\n", setting, oldError.c_str(), newError.c_str()); ++disagree; continue; }
+        double abs = 0., relative = 0.; const size_t m = step->n + 1;
+        for (size_t r = 0; r < m; ++r) { double diff = 0., size = 0.; for (size_t c = 0; c < m; ++c) { diff = std::max(diff, std::abs(step->jacobian[r * m + c] - exact->jacobian[r * m + c])); size = std::max(size, std::abs(exact->jacobian[r * m + c])); }
+            abs = std::max(abs, diff); if (size > 0.) relative = std::max(relative, diff / size); }
+        worstStep = std::max(worstStep, abs); worstRelative = std::max(worstRelative, relative); const double dc = std::abs(step->outputDc - exact->outputDc); worstDc = std::max(worstDc, dc);
+        t0 = now(); auto was = EqLight::derive(circuit, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, p.eqSeries_, oldError); time[2] += ms(t0);
+        t0 = now(); auto is = EqLight::derive(circuit, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, p.eqSeries_, newError, &*network); time[3] += ms(t0);
+        if (!was != !is) ++disagree;
+        if (!was || !is) { std::printf("%d,%.2e,%.2e,%.2e no Lite: engine '%s' network '%s'\n", setting, abs, relative, dc, oldError.c_str(), newError.c_str()); continue; }
+        t0 = now(); auto wasWarp = over > 1 ? EqLight::warpCorrection(circuit, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, oldError) : nullptr; time[4] += ms(t0);
+        t0 = now(); auto isWarp = over > 1 ? EqLight::warpCorrection(circuit, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, newError, nullptr, &*network) : nullptr; time[5] += ms(t0);
+        const auto play = [&](EqLight::Model& a, EqLight::Model* b, std::vector<float> x) { a.layers.reset(); if (b) b->layers.reset(); for (size_t i = 0; i < x.size(); i += 128) { const int n = static_cast<int>(std::min<size_t>(128, x.size() - i)); a.layers.process(x.data() + i, n); if (b) b->layers.process(x.data() + i, n); } return x; };
+        const auto a = play(*was, wasWarp.get(), pink), b = play(*is, isWarp.get(), pink);
+        double difference = 0., size = 0.; for (size_t i = 0; i < a.size(); ++i) { const double d = double(a[i]) - b[i]; difference += d * d; size += double(a[i]) * a[i]; }
+        const double null = 10. * std::log10(std::max(difference, 1e-300) / std::max(size, 1e-300)); worstNull = std::max(worstNull, null);
+        { // Where the two part: the layers alone and the correction alone, loud and 40 dB down, the clamps each holds, and each against the circuit stepped at this rate.
+            const auto nullOf = [](const std::vector<float>& u, const std::vector<float>& v) { double d = 0., z = 0.; for (size_t i = 0; i < u.size(); ++i) { d += (double(u[i]) - v[i]) * (double(u[i]) - v[i]); z += double(u[i]) * u[i]; } return 10. * std::log10(std::max(d, 1e-300) / std::max(z, 1e-300)); };
+            const auto clamps = [](const EqLight::Model& m) { int c = 0; for (size_t at = 5; at + 5 <= m.numbers.size(); at += 5 + 4 * static_cast<size_t>(m.numbers[at + 4])) c += m.numbers[at] > 0.; return c; };
+            auto quiet = pink; for (auto& v : quiet) v *= .01f;
+            const auto la = play(*was, nullptr, pink), lb = play(*is, nullptr, pink), qa = play(*was, nullptr, quiet), qb = play(*is, nullptr, quiet);
+            const auto ca = wasWarp ? play(*wasWarp, nullptr, pink) : pink, cb = isWarp ? play(*isWarp, nullptr, pink) : pink;
+            const auto engineRun = [&](const std::vector<float>& x) { wdf::Engine e(circuit, kSampleRate); e.setParametersByIndex(pots, varRes, resistors); e.reset(); auto v = p.baseSourceValues_; const double rest = v[input]; const double dc = e.step(v, 100, 1e-10)[static_cast<size_t>(p.outNodeIndex_)]; std::vector<float> y(x.size()); for (size_t i = 0; i < x.size(); ++i) { v[input] = rest + x[i]; y[i] = static_cast<float>(e.step(v, 100, 1e-10)[static_cast<size_t>(p.outNodeIndex_)] - dc); } return y; };
+            const auto fl = engineRun(pink), fq = engineRun(quiet);
+            std::printf("PARTS %d clamps %d %d | old-new loud %.1f quiet %.1f correction %.1f | vs circuit loud old %.1f new %.1f quiet old %.1f new %.1f\n", setting, clamps(*was), clamps(*is), nullOf(la, lb), nullOf(qa, qb), nullOf(ca, cb), nullOf(fl, la), nullOf(fl, lb), nullOf(fq, qa), nullOf(fq, qb));
+        }
+        const std::atomic<bool> never{false};
+        const auto full = EqLight::curve(circuit, kSampleRate * over, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, nullptr, never);
+        std::vector<float> click(1 << 17); click[0] = .1f; const auto ha = play(*was, wasWarp.get(), click), hb = play(*is, isWarp.get(), click);
+        double old = 0., fresh = 0.;
+        if (full) for (int i = 0; i < EqCurve::points; ++i) { const auto w = std::polar(1., -2. * kPi * full->hz[i] / kSampleRate); std::complex<double> x, y; for (size_t n = ha.size(); n-- > 0;) x = x * w + double(ha[n]), y = y * w + double(hb[n]);
+            const double da = 20. * std::log10(std::abs(x) / .1) - full->db[i], db = 20. * std::log10(std::abs(y) / .1) - full->db[i]; const size_t band = static_cast<size_t>(std::ranges::upper_bound(tops, full->hz[i]) - tops.begin());
+            if (band < 5) { if (full->db[i] > -60.) bandOld[band] = std::max(bandOld[band], std::abs(da)), bandNew[band] = std::max(bandNew[band], std::abs(db)); bandBetween[band] = std::max(bandBetween[band], std::abs(da - db)); }
+            if (full->db[i] > -60.) old = std::max(old, std::abs(da)), fresh = std::max(fresh, std::abs(db)); }
+        std::printf("%d,%.2e,%.2e,%.2e,%.1f,%.4f,%.4f,%zu,%zu\n", setting, abs, relative, dc, null, old, fresh, was->numbers.size(), is->numbers.size()); ++played; std::fflush(stdout);
+    }
+    std::printf("SUMMARY %s n=%d played %d disagree %d step abs %.2e rel %.2e dc %.2e null %.1f dB\n", eq.getFileNameWithoutExtension().toRawUTF8(), count, played, disagree, worstStep, worstRelative, worstDc, worstNull);
+    std::printf("bands <100 <1k <5k <12k <20k | old vs full"); for (double v : bandOld) std::printf(" %.3f", v); std::printf(" | new vs full"); for (double v : bandNew) std::printf(" %.3f", v); std::printf(" | old vs new"); for (double v : bandBetween) std::printf(" %.5f", v);
+    std::printf("\nms per setting: step engine %.2f network %.3f, derive engine %.2f network %.3f, warp engine %.2f network %.3f\n", time[0] / count, time[1] / count, time[2] / count, time[3] / count, time[4] / count, time[5] / count);
+    return true;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -3899,6 +3997,98 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
+// DIAG: per-block CPU of the first blocks after a restore, N instances in one process, timers on their own thread.
+namespace livewdf {
+static int firstBlocks(int argc, char** argv) {
+    constexpr double rate = 44100.; constexpr int frames = 256, blocks = 500;
+    const int count = std::atoi(argv[2]), prepares = std::atoi(argv[3]);
+    juce::MemoryBlock state;
+    const bool freshInsert = std::getenv("FRESH") != nullptr;
+    if (const auto* in = std::getenv("STATE_IN")) juce::File(in).loadFileAsData(state);
+    else if (!freshInsert) {
+        LiveWDFPluginProcessor built(false);
+        built.prepareToPlay(rate, frames);
+        built.getAPVTS().getParameter("stereo")->setValueNotifyingHost(1.f);
+        for (int i = 4; i + 1 < argc; i += 2) {
+            const int slot = std::atoi(argv[i]);
+            if (!built.slot(slot).loadCircuitFromFile(juce::File::getCurrentWorkingDirectory().getChildFile(argv[i + 1]))) return 1;
+            built.slot(slot).setBlockLite(false, 2), built.slot(slot).setBlockLite(true, 2);
+        }
+        LikeApp::tick(built);
+        for (int i = 4; i + 1 < argc; i += 2) while (!LikeApp::litePlays(built.slot(std::atoi(argv[i])))) std::this_thread::sleep_for(std::chrono::milliseconds(20)), LikeApp::tick(built);
+        built.getStateInformation(state);
+        std::printf("state %d bytes\n", static_cast<int>(state.getSize()));
+        if (const auto* out = std::getenv("STATE_OUT")) return juce::File(out).replaceWithData(state.getData(), state.getSize()) ? 0 : 1;
+    }
+    std::mutex tickLock;
+    std::vector<std::unique_ptr<LiveWDFPluginProcessor>> all;
+    std::atomic<bool> run{true};
+    std::thread timer([&] { while (run) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); const std::lock_guard lock(tickLock); for (auto& rig : all) LikeApp::tick(*rig); } });
+    const auto ms = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
+    for (int n = 1; n <= count; ++n) {
+        double loaded = 0.; LiveWDFPluginProcessor* rig;
+        {
+            const std::lock_guard lock(tickLock);
+            const auto from = std::chrono::steady_clock::now(); const int engines = wdf::engineBuilds;
+            auto fresh = std::make_unique<LiveWDFPluginProcessor>(false);
+            if (freshInsert) {
+                fresh->getAPVTS().getParameter("stereo")->setValueNotifyingHost(1.f);
+                fresh->prepareToPlay(rate, frames);
+                for (int i = 4; i + 1 < argc; i += 2) {
+                    auto& slot = fresh->slot(std::atoi(argv[i]));
+                    setParameter(*fresh, "lite_eqs", 2.f), setParameter(*fresh, "lite_drives", 2.f); LikeApp::tick(*fresh);
+                    if (!slot.loadCircuitFromFile(juce::File::getCurrentWorkingDirectory().getChildFile(argv[i + 1]))) return 1;
+                }
+            } else
+                fresh->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            const double restored = ms(from);
+            for (int i = 0; i < prepares; ++i) fresh->prepareToPlay(rate, frames);
+            loaded = ms(from);
+            std::printf("inst %d load %.1f ms (construct+restore %.1f) engines %d", n, loaded, restored, wdf::engineBuilds - engines);
+            rig = fresh.get(); all.push_back(std::move(fresh));
+        }
+        for (int i = 4; i + 1 < argc; i += 2) std::printf(" lite[%s]=%d", argv[i], LikeApp::litePlays(rig->slot(std::atoi(argv[i]))));
+        juce::Random random(1); juce::AudioBuffer<float> block(2, frames); juce::MidiBuffer midi;
+        std::vector<double> us, faults, allocs;
+        auto due = std::chrono::steady_clock::now();
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < frames; ++i) for (int ch = 0; ch < 2; ++ch) block.setSample(ch, i, .1f * (random.nextFloat() * 2.f - 1.f));
+            const auto a = threadUsage(); rig->processBlock(block, midi); const auto z = threadUsage();
+            us.push_back((z.cpuNs - a.cpuNs) * 1e-3), faults.push_back(double(z.faults - a.faults)), allocs.push_back(double(z.allocs - a.allocs));
+            due += std::chrono::microseconds(static_cast<int>(1e6 * frames / rate)); std::this_thread::sleep_until(due);
+        }
+        auto tail = std::vector(us.end() - 300, us.end()); std::ranges::sort(tail); const double steady = tail[150];
+        int over = 0, last = -1; for (int b = 0; b < 100; ++b) if (us[size_t(b)] > 2. * steady) ++over, last = b;
+        std::printf(" steady %.0f us p99 %.0f, first 100: max %.0f us, over 2x %d (last %d) :", steady, tail[297], *std::max_element(us.begin(), us.begin() + 100), over, last);
+        for (int b = 0; b < 12; ++b) std::printf(" %.0f/%.0f/%.0f", us[size_t(b)], faults[size_t(b)], allocs[size_t(b)]);
+        std::printf("\n"); std::fflush(stdout);
+    }
+    run = false; timer.join();
+    return 0;
+}
+// DIAG: hash of 3 s: <file> <lite 0|2> <solve_quality> <offline>; live plays silence for 60 ticked blocks first.
+static int eqNull(const juce::File& file, char** argv) {
+    LiveWDFPluginProcessor eq(false); eq.timedFallback_ = false;
+    const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
+    const bool offline = std::atoi(argv[5]) != 0; eq.setNonRealtime(offline);
+    set("lite_eqs", std::strtof(argv[3], nullptr)), set("solve_quality", std::strtof(argv[4], nullptr)), set("stereo", 1.f);
+    eq.prepareToPlay(44100., 256); if (!eq.loadCircuitFromFile(file)) return 1;
+    juce::Random random(1); juce::AudioBuffer<float> block(2, 256); juce::MidiBuffer midi; std::uint64_t hash = 14695981039346656037ull; double sum = 0.;
+    for (int b = -60; b < 520; ++b) {
+        if (b < 0 && offline) continue;
+        if (b < 0) { std::this_thread::sleep_for(std::chrono::milliseconds(30)); LikeApp::tick(eq); }
+        if (b == 260) set("pot_0", .8f), set("pot_1", .3f);
+        if (b >= 260 && b < 320 && !offline) { LikeApp::tick(eq); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        for (int i = 0; i < 256; ++i) for (int ch = 0; ch < 2; ++ch) block.setSample(ch, i, b < 0 || (b >= 230 && b < 400 && !offline) ? 0.f : .1f * (random.nextFloat() * 2.f - 1.f));
+        eq.processBlock(block, midi);
+        if (b < 0 || (!offline && b >= 230 && b < 400)) continue;
+        for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < 256; ++i) { const float v = block.getSample(ch, i); sum += v * v; hash = (hash ^ std::bit_cast<std::uint32_t>(v)) * 1099511628211ull; }
+    }
+    std::printf("null %s lite %s quality %s offline %s: %016llx rms^2 %.6g litePlays %d err '%s'\n", file.getFileName().toRawUTF8(), argv[3], argv[4], argv[5], static_cast<unsigned long long>(hash), sum, LikeApp::litePlays(eq), eq.lastError().c_str());
+    return 0;
+}
+}
+
 namespace {
 
 const BenchCommand commands[] = {
@@ -3941,7 +4131,10 @@ const BenchCommand commands[] = {
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
+    {"--diag-first-blocks", false, 6, 30, [](const juce::File&, int argc, char** argv) { return livewdf::firstBlocks(argc, argv); }},
+    {"--diag-eq-null", true, 6, 6, [](const juce::File& f, int, char** argv) { return livewdf::eqNull(f, argv); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--prove-eq-network", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::proveEqNetwork(f, n > 3 ? std::atoi(a[3]) : 40, n > 4 ? std::atof(a[4]) : 10.)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},

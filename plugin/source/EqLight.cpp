@@ -1,4 +1,11 @@
 #include "EqLight.h"
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+namespace { struct DiagTimer { const char* what; std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now(); double cpu = now();
+    static double now() { timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return double(t.tv_sec) * 1e3 + double(t.tv_nsec) * 1e-6; }
+    ~DiagTimer() { std::fprintf(stderr, "DIAG %s wall %.2f cpu %.2f ms\n", what, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(), now() - cpu); } }; }
+
 
 #include "format/Document.h"
 #include "format/Json.h"
@@ -552,6 +559,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
                                                const std::vector<std::string>& series, std::string& error, const EqNetwork* network) try {
+    const DiagTimer diag{"derive"};
     double gyratorRatio = 0.;
     const auto linear = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error);
     if (!linear)
@@ -678,6 +686,7 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
                                                         const std::vector<double>& sources, size_t input, int output,
                                                         std::string& error, const std::atomic<bool>* cancelled,
                                                         const EqNetwork* network) try {
+    const DiagTimer diag{"warp"};
     const int over = std::max(2, static_cast<int>(std::lround(192000. / rate)));
     const auto coarse = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error, cancelled);
     const auto fine = coarse ? linearise(circuit, rate * over, pots, varRes, resistors, sources, input, output, network, error, cancelled)
