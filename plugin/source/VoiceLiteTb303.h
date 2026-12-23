@@ -18,6 +18,7 @@ namespace livewdf::voicelite {
 namespace tb303 {
 constexpr double kVt = .02585, kIs = 3.841e-14, kBeta = 283., kBetaDual = 447.;
 constexpr double kP12 = 12., kRef = 5.333;
+constexpr double kIsOta = 5.95e-16, kOtaSense = 100., kOtaInput = 26e3; // the sheet's OTA part
 constexpr double kDiodeIs = 2.37e-9, kDiodeVt = 1.905 * kVt;
 
 inline double audioTaper(double position) noexcept { return std::clamp((std::pow(10., position) - 1.) / 9., 1e-4, 1. - 1e-4); }
@@ -157,7 +158,7 @@ public:
     }
 
     void reset(const double*, const double* knob, double* out) noexcept override {
-        drive_ = meg_ = n36_ = 0., mega_ = 1.4, veg_ = tb303::kP12 - 1., sweep_ = q9_ = 3.3, vbe_ = .55, pulse_ = 0., gate_ = false, wait_ = 0;
+        drive_ = meg_ = n36_ = bias_ = 0., mega_ = 1.4, veg_ = tb303::kP12 - 1., sweep_ = q9_ = 3.3, vbe_ = .55, pulse_ = 0., gate_ = false, wait_ = 0;
         decay_ = {}, sweepDiode_ = {}, accentDiode_ = {};
         gateDiode_ = {std::exp((tb303::kDiodeVt * std::log(tb303::kDiodeIs) + tb303::kVt * std::log(tb303::kIs)) / (tb303::kDiodeVt + tb303::kVt)),
                       tb303::kDiodeVt + tb303::kVt, 0.};
@@ -218,12 +219,15 @@ private:
         const double sweepIn = sweepDiode_.current(wiper - rest, toDiode + 1. / load), accent = wiper - track / divide * sweepIn;
         wiper_ = rest + sweepIn / load;
         charge(sweep_, (base10 / r72_ + sweepIn) * r72_, (toCap + r72_) * c13_);
-        const double pushed = accentDiode_.current(n36_ - 1.2, r120_);
+        const double pin = kVt * std::log(std::max(bias_, 1e-9) / kIsOta) + kOtaSense * bias_, pushed = accentDiode_.current(n36_ - pin, r120_);
         n36_ += (dt_ / c36_) * ((accent - n36_) / r119_ - pushed) / (1. + dt_ / c36_ * (1. / r119_ + 1. / r120_));
 
         // the volume envelope: C42 recharging through R123 closes Q31, which feeds the VCA while the gate driver is on
         const double held = gateDiode_.current(driver - veg_, r133_ + r131_);
-        veg_ += dt_ / c42_ * ((kP12 - veg_) / r123_ + held / kBeta);
+        // and with C42 near empty Q31 saturates: its collector junction takes part of both currents back into C42
+        const double back = kIs / kIsOta * std::exp((kOtaSense * bias_ - veg_) / kVt);
+        bias_ = (held + pushed) / (1. + back);
+        veg_ += dt_ / c42_ * ((kP12 - veg_) / r123_ + held / kBeta + bias_ * back);
 
         // Q9 sets the emitters, CUT OFF FREQ gives Q10 its current, ENV MOD and the sweep its base: Q11 is their exponential
         const double x = audioTaper(knob[2]), up = vr5_ * (1. - x), down = vr5_ * x + r61_, m = meg_ - q9_;
@@ -237,14 +241,14 @@ private:
         vbe_ = kVt * std::log(tail_ / kIs + 1.);
         const double sunk = tail_ + supply / (above + below) + m / (up + down) + (wiper_ - q9_) / r72_;
         q9_ += .5 * (kRef * r64_ / (r64_ + r65_) + kVt * std::log(std::max(sunk, 1e-6) / kIs) + std::max(sunk, 0.) / kBeta * parallel(r64_, r65_) - q9_);
-        to_ = {tail_, held + pushed};
+        to_ = {tail_, bias_};
     }
 
     double r142_ = 0., r143_ = 0., c72_ = 0., r147_ = 0., r145_ = 0., r150_ = 0., r152_ = 0., c62_ = 0., r138_ = 0., vr6_ = 0., r117_ = 0., vr7_ = 0.;
     double r119_ = 0., c36_ = 0., r120_ = 0., r133_ = 0., r131_ = 0., c42_ = 0., r123_ = 0., r130_ = 0., r132_ = 0., r46_ = 0., vr4_ = 0., c13_ = 0.;
     double r72_ = 0., vr5_ = 0., r61_ = 0., r63_ = 0., r71_ = 0., vr3_ = 0., r47_ = 0., r73_ = 0., tm3_ = 0., r64_ = 0., r65_ = 0., r69_ = 0.;
     double dt_ = 0., trigger_ = 0., pulse_ = 0., drive_ = 0., emitter36_ = 0., mega_ = 0., meg_ = 0., veg_ = 0., n36_ = 0., sweep_ = 0., wiper_ = 0.;
-    double q9_ = 3.3, node10_ = 0., vbe_ = .55, tail_ = 0.;
+    double q9_ = 3.3, node10_ = 0., vbe_ = .55, tail_ = 0., bias_ = 0.;
     tb303::Junction decay_, sweepDiode_, accentDiode_, gateDiode_;
     std::array<double, 2> now_{}, to_{}, slope_{};
     bool gate_ = false;
@@ -277,11 +281,13 @@ public:
         for (int i = 0; i < 20; ++i)
             tail = (divider - tb303::kVt * std::log(tail / tb303::kIs)) / r108;
         amp_ = r110 * tail / 2.;
-        pair_.g = pole(parallel(r113, 2. * tb303::kBetaDual * tb303::kVt / tail), c25);
+        const double input = parallel(r113, 2. * tb303::kBetaDual * tb303::kVt / tail);
+        pair_.g = pole(input, c25), drain_ = 2. * step_[3] / input;
         output_.g = pole(1. / (1. / vr4_ + 1. / r121 + 1. / r122), c14);
         return_.g = pole(r97 + r98, c23), returnGain_ = r98 / (r97 + r98);
         vca_[0].g = pole(r121 + r124, c21), vca_[1].g = pole(r122 + r124, c22);
-        vcaGain_ = {r124 / (r121 + r124), r124 / (r122 + r124)};
+        const double across = tb303::kOtaInput / (tb303::kOtaInput + 2. * r124);
+        vcaGain_ = {across * r124 / (r121 + r124), across * r124 / (r122 + r124)};
         load_ = parallel(r129 + r127, r128);
         return true;
     }
@@ -312,8 +318,10 @@ public:
             for (size_t k = 0; k < 4; ++k) {
                 const double h = step_[k] * warp, g = unit * gain(last_[k + 1]), gBelow = k ? unit * gain(last_[k]) : 0.;
                 // C dw/dt = (g (w[k+1] - w[k]) - below) / 2, below = gBelow (w[k] - w[k-1]) or the input pair's current
-                const double d = 1. + h * g + h * gBelow * (1. - eBelow);
-                a[k] = (state_[k] + h * gBelow * aBelow) / d;
+                // and Q21's input takes its share from the top
+                const double taken = k == 3 ? drain_ * warp * pair_.gain() : 0.;
+                const double d = 1. + h * g + h * gBelow * (1. - eBelow) + taken;
+                a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) / d;
                 b[k] = (k ? h * gBelow * bBelow : -h) / d;
                 e[k] = h * g / d;
                 aBelow = a[k], bBelow = b[k], eBelow = e[k];
@@ -363,7 +371,7 @@ private:
     std::array<double, 2> vcaGain_{};
     std::array<double, 4> step_{}, state_{};
     std::array<double, 6> last_{};
-    double rate_ = 48000., scale_ = 1., inGain_ = 0., amp_ = 0., vr4_ = 0., c15_ = 0., r67_ = 0., r99_ = 0., returnGain_ = 0., load_ = 0.;
+    double rate_ = 48000., scale_ = 1., inGain_ = 0., amp_ = 0., vr4_ = 0., c15_ = 0., r67_ = 0., r99_ = 0., returnGain_ = 0., load_ = 0., drain_ = 0.;
     double resonance_ = NAN, wiperGain_ = 0.;
 };
 

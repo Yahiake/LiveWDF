@@ -71,8 +71,7 @@ bool drumRings(const char* path) {
     return peaks[1] > 1.5 * peaks[0];
 }
 
-// The TB-303 plays in tune, and a note slid to from an octave below lags by what the pitch loses on its 22 ms way up
-// (100K into 0.22 uF): the integral of 2 - 2^(1 - exp(-t / 22 ms)) at 110 Hz, 2.85 cycles.
+// A slid TB-303 note is still on its way up one time constant (100K into 0.22 uF) after the key: 0.63 octave of the one asked.
 bool bassSlides(const char* path) {
     std::ifstream file(path);
     wdf::json::Value profile;
@@ -83,33 +82,22 @@ bool bassSlides(const char* path) {
     livewdf::voicelite::Voice voice;
     if (!voice.load(profile, 48000.))
         return false;
-    constexpr size_t slideAt = 48000, total = 96000;
-    std::vector<float> pitch(total, 2.75f), slide(total);
-    for (size_t n = slideAt; n < total; ++n)
-        pitch[n] = 3.75f, slide[n] = 6.f;
-    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data()};
-    midi[10] = slide.data();
+    constexpr size_t key = 4800, total = 9600;
+    std::vector<float> pitch(total, 2.75f), slide(total, 6.f);
+    std::fill(pitch.begin() + key, pitch.end(), 3.75f);
+    std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> midi{pitch.data()};
+    midi.back() = slide.data();
     std::vector<double> out(total);
-    voice.process(midi, out.data(), static_cast<int>(total));
-    const auto cycles = [&](size_t from, size_t to) {
-        double first = 0., last = 0.;
-        int count = -1;
-        for (size_t n = from; n < to; ++n)
-            if (out[n - 1] < 8. && out[n] >= 8.) {
-                last = static_cast<double>(n) - (out[n] - 8.) / (out[n] - out[n - 1]);
-                first = ++count == 0 ? last : first;
-            }
-        return std::pair{count / (last - first) * 48000., last};
-    };
-    const auto [low, before] = cycles(24000, slideAt);
-    const auto [high, after] = cycles(72000, total);
-    double played = 0.;
-    for (size_t n = static_cast<size_t>(before) + 2; n <= static_cast<size_t>(after) + 1; ++n)
-        played += out[n - 1] < 8. && out[n] >= 8.;
-    const double lost = (static_cast<double>(slideAt) - before) / 48000. * low + (after - static_cast<double>(slideAt)) / 48000. * high - played;
-    const double cents[] = {1200. * std::log2(low / 110.), 1200. * std::log2(high / 220.)};
-    std::printf("TB-303: %.1f and %.1f cents, slide loses %.2f cycles\n", cents[0], cents[1], lost);
-    return std::abs(cents[0]) < 5. && std::abs(cents[1]) < 5. && std::abs(lost - 2.85) < .1;
+    voice.process(midi.data(), out.data(), static_cast<int>(total));
+    double last = 0., octaves = 0., asked = 1.;
+    for (size_t n = key; n < total && last < key + 1056.; ++n)
+        if (out[n - 1] < 8. && out[n] >= 8.) {
+            const double at = static_cast<double>(n) - (out[n] - 8.) / (out[n] - out[n - 1]);
+            octaves = std::log2(48000. / (at - last) / 110.), asked = -std::expm1(-((at + last) / 2. - key) / 1056.);
+            last = at;
+        }
+    std::printf("TB-303 slide: %.2f of %.2f octave\n", octaves, asked);
+    return std::abs(octaves - asked) < .03;
 }
 
 } // namespace
