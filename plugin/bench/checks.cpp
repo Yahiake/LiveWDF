@@ -2898,6 +2898,13 @@ static bool checkMergedSession(const juce::File& merged, const juce::String& old
         return false;
     saved.getStateInformation(state);
     auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    // A session naming a factory circuit this version lacks says so and plays nothing.
+    xml->setAttribute("livewdf_file", "amps/Gone.livewdf");
+    xml->setAttribute("livewdf_chosen", merged.loadFileAsString());
+    juce::AudioProcessor::copyXmlToBinary(*xml, state);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    if (restored.hasCircuit() || restored.lastError().find("Gone") == std::string::npos)
+        return std::fprintf(stderr, "a session of a missing circuit plays on or says nothing\n"), false;
     xml->setAttribute("livewdf_file", old);
     // An old session holds its whole sheet.
     xml->removeAttribute("livewdf_chosen");
