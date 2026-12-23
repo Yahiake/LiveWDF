@@ -272,7 +272,7 @@ private:
     bool toned_ = false;
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
-    bool inputClipFirst_ = false;
+    bool inputClipFirst_ = false, inputClipBehind_ = false;  // in front of the level knob; behind the element, where the sense is tapped behind the stage that clips
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve

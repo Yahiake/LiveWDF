@@ -181,7 +181,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.direction_ = number(whole["direction"], 1.);
         next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
-        next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false);
+        next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false), next.inputClipBehind_ = whole["input_clip_behind_element"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
@@ -394,8 +394,9 @@ float DynamicsLight::play(float x) noexcept {
     preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
     const auto& cell = cells_[cell_];
     const auto [attenuation, senseShare] = cell.at(control_);
-    const double heard = pre_.process(x), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-    const double out = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
+    const double heard = pre_.process(x), in = inputOrder_ <= 0 || inputClipBehind_ ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
+    const double handed = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
+    const double out = inputClipBehind_ ? inputClip_(handed) : handed;
     control_ = detector_(out * senseShare);
     if (twoSidechains_) {
         const double other = secondDetector_(out * senseShare);

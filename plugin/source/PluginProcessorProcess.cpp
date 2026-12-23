@@ -236,10 +236,10 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     if (loopSplit_)
         slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     if (powerAmpProfileActive_)
-        playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
+        playPowerProfile(buffer, *parameters_.stereo > 0.5f && buffer.getNumChannels() > 1);
     applyAmpMakeUp(buffer);
     if (gainAt_ < 0)
-        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("output_master")->load(std::memory_order_relaxed)));
+        buffer.applyGain(juce::Decibels::decibelsToGain(parameters_.outputMaster->load(std::memory_order_relaxed)));
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         for (auto* sample = buffer.getWritePointer(ch); sample != buffer.getWritePointer(ch) + buffer.getNumSamples(); ++sample)
             if (!std::isfinite(*sample))
@@ -405,7 +405,7 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     // In stereo each channel plays its own Lite after the cutoff, on this thread unless the right one has its own core.
-    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
+    const double lanes = *parameters_.stereo > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
     double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
@@ -432,7 +432,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
     const bool split = hasCircuit() && (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
         && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
-        && *apvts_.getRawParameterValue("mix") >= 99.9f;
+        && *mix_ >= 99.9f;
     loopStaged_ = !split && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
     const bool loopStages = split || loopStaged_;
     constexpr int tailPlace = chain::unitCount;
@@ -576,7 +576,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         const int before = k == 0 ? 0 : after(k - 1), at = stages[static_cast<size_t>(k)];
         bool fits = unit.preampStandIn_ && !unit.powerAmpProfileActive_ && !unit.tremolo_ && unit.railFollow_.empty() && !unit.warpCorrected_
             && unit.mix_->load(std::memory_order_relaxed) >= 99.9f && (gainAt_ < before || gainAt_ > at)
-            && (numChannels == 1 || *unit.apvts_.getRawParameterValue("stereo") <= .5f);
+            && (numChannels == 1 || *unit.parameters_.stereo <= .5f);
         for (int i = before; fits && i < at; ++i) {
             const int between = order_[static_cast<size_t>(i)];
             fits = between < chain::cabUnit && between != chain::ampSlot && !slot(between).echoDevice();
@@ -1501,6 +1501,25 @@ struct LiveWDFPluginProcessor::ChunkRun {
             }
             return peak;
         }
+        // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
+        auto& eq = right ? p.eqRight_ : p.eqLeft_;
+        const bool eqAlone = p.eqLight_ && oversampling == 1 && !linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
+        for (int n = 0; eqAlone && from < to && (n = eq.ready(to - from)) > 0; from += n) {
+            std::array<double, EqLight::chunk> volts, makeups;
+            for (int i = 0; i < n; ++i) {
+                controls(from + i);
+                volts[static_cast<size_t>(i)] = data[from + i] * scale;
+                makeups[static_cast<size_t>(i)] = gainMakeup;
+            }
+            eq.play(volts.data(), n);
+            for (int i = 0; i < n; ++i) {
+                const auto at = static_cast<size_t>(i);
+                data[from + i] = static_cast<float>(compensate(volts[at], makeups[at])) * setup.outputScale;
+                peak = std::max(peak, std::abs(data[from + i]));
+            }
+            if (!right)
+                lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
+        }
         for (size_t s = static_cast<size_t>(from * oversampling); s < static_cast<size_t>(to * oversampling); ++s) {
             const int at = static_cast<int>(s) / oversampling;
             if (s % static_cast<size_t>(oversampling) == 0)
@@ -1608,7 +1627,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (numChannels == 0 || numSamples == 0) return;
     if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none) {
         // A device takes TRIM in front and MIX after, as a circuit does: a step per block, its dry as late as the device.
-        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("input_trim")->load(std::memory_order_relaxed)));
+        buffer.applyGain(juce::Decibels::decibelsToGain(parameters_.inputTrim->load(std::memory_order_relaxed)));
         const float wet = mix_->load(std::memory_order_relaxed) * .01f;
         const int channels = std::min(numChannels, dryBuffer_.getNumChannels());
         const bool dry = wet < .999f && dryBuffer_.getNumSamples() >= numSamples;
@@ -1675,7 +1694,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     ChunkRun run{*this, setup, numSamples};
     const bool side = takeSideInput(buffer);
     const int sideState = sideState_.load(std::memory_order_relaxed);
-    run.targetPad = compiledPreview && *apvts_.getRawParameterValue("preview_pad") > 0.5f ? previewPadScale_ : 1.;
+    run.targetPad = compiledPreview && *parameters_.previewPad > 0.5f ? previewPadScale_ : 1.;
     if (isNonRealtime() || !compiledPreview) {
         if (run.targetPad < previewPadGain_.getCurrentValue())
             run.retryPaddedPreview();
@@ -2002,7 +2021,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut)
         playCutRest(buffer, run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample);
     // The card's own 1x plays it uncorrected; it moves without a reload.
-    const bool warpCorrected = warpCorrected_ && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
+    const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
     for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
         (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
     // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.
@@ -2054,10 +2073,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         applyPendingCircuitOptions();
     }
     compiledPreview = compiledPreviewRequested();
-    const float inputTrimDb = *apvts_.getRawParameterValue("input_trim");
-    const float outputMasterDb = *apvts_.getRawParameterValue("output_master");
-    const float mixPercent = *apvts_.getRawParameterValue("mix");
-    const bool stereoRequested = *apvts_.getRawParameterValue("stereo") > 0.5f;
+    const float inputTrimDb = *parameters_.inputTrim;
+    const float outputMasterDb = *parameters_.outputMaster;
+    const float mixPercent = *mix_;
+    const bool stereoRequested = *parameters_.stereo > 0.5f;
     float inputGain = juce::Decibels::decibelsToGain(inputTrimDb);
     outputGain = juce::Decibels::decibelsToGain(outputMasterDb);
     wetMix = mixPercent * 0.01f;
@@ -2084,16 +2103,16 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (gainAt_ >= 0)
             outputGain = 1.0f;
         if (chain::rig)
-            inputGain *= juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("amp_input_trim")->load(std::memory_order_relaxed));
+            inputGain *= juce::Decibels::decibelsToGain(parameters_.ampInputTrim->load(std::memory_order_relaxed));
     }
-    const auto& chainRoute = host_ ? host_->apvts_ : apvts_;
+    const auto& chainRoute = (host_ ? host_ : this)->parameters_;
     // A power amp alone is level matched to whatever feeds it, as it was when it was the only circuit.
     const bool chainInput = !lineIn_ && ((!firstInChain_ && ampSection_ != AmpSection::powerAmp)
-        || *chainRoute.getRawParameterValue("chain_input") > 0.5f);
+        || *chainRoute.chainInput > 0.5f);
     // A powered amp ends at speaker level, which is no input for a next LiveWDF; the rig's amp always ends level matched,
     // so what plays after it takes that level at pedal level and hands it back unchanged.
     matchOutput = lineOut_ || (!afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
-        || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f)));
+        || (lastInChain_ && *chainRoute.matchOutput > 0.5f)));
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
@@ -2149,7 +2168,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const int side = sideState_.load(std::memory_order_relaxed);
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || side == 1 || side == 7 || handoverCopy_) && !liteOnly();
-    const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
+    const bool circuitBypassed = *parameters_.circuitBypass > 0.5f || !hasCircuit();
     const bool canProcess = !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteWhole_) && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
     // Keep untrimmed separate channels in the history, including at Mix 100%.
