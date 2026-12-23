@@ -691,7 +691,8 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     for (size_t k = 0; k <= bins; ++k) {
         // A coupling capacitor zeroes both at DC, so the lowest bin is read half a bin up.
         const double w = std::numbers::pi * std::max(.5, static_cast<double>(k)) / bins;
-        const double log = std::log(std::abs(fineSweep.at(std::polar(1., w / over))) / std::abs(coarseSweep.at(std::polar(1., w))));
+        const auto was = [](const Linear& l, double at) { return std::abs(l.row(l.n).at(resolvent(l.a, l.b, l.n, std::polar(1., at)))); }; // DIAG
+        const double log = !network ? std::log(was(*fine, w / over) / was(*coarse, w)) : std::log(std::abs(fineSweep.at(std::polar(1., w / over))) / std::abs(coarseSweep.at(std::polar(1., w))));
         ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
     }
     std::vector<Complex> spectrum(size), twiddle(size);
