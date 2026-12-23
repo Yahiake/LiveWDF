@@ -230,6 +230,7 @@ public:
         greybox::Kind kind = greybox::Kind::rectifier;
         greybox::Values base{};
         std::vector<Curve> curves;
+        double direction = 0.;  // of a second one that rests at volts of its own, a gate's: the way it leaves them. 0 rests where the first does
     };
 
 private:

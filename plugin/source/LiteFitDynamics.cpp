@@ -126,6 +126,7 @@ namespace {
 /// A second sidechain's detector as its own fit found it, with what the first one's needs to feed it.
 struct Second {
     DynamicsLight::Sidechain side;
+    std::vector<DynamicsLight::Control> controls;
     std::complex<double> sensed;               // its sense's level at the open cut
     std::vector<DynamicsLight::Curve> throws;  // and what each switch does to that, dB
     double far = 0;                            // volts it takes the element's control off rest
@@ -133,7 +134,11 @@ struct Second {
 
 /// The controls of a gate that shares the control net and is off as drawn (the 82E10's Range at 0, the Compex's Expander Off): one shuts the
 /// element at rest and leaves a loud tone alone, the others do nothing while it is off. Their laws would shut the Lite at every level.
-std::set<std::string> gateOffAsDrawn(const Doc& document, const wdf::ProfileSection& section, int threads, bool callTimers, const std::atomic<bool>& cancel) {
+struct Beside {
+    std::set<std::string> gate, others;
+    Doc alone;  // the gate on and the compressor at the control that quiets it
+};
+Beside gateOffAsDrawn(const Doc& document, const wdf::ProfileSection& section, int threads, bool callTimers, const std::atomic<bool>& cancel) {
     const auto control = std::ranges::find(section.ports, std::string("control"), &wdf::ProfileSection::Port::role);
     if (control == section.ports.end())
         return {};
@@ -169,21 +174,57 @@ std::set<std::string> gateOffAsDrawn(const Doc& document, const wdf::ProfileSect
     const auto level = [&](size_t i) { return 10 * std::log10(meanSquare(y[i].data() + part * 3 / 2, part / 2) + 1e-20); };
     const auto volts = [&](size_t i, int from) { return std::accumulate(y[docs.size() + i].begin() + from, y[docs.size() + i].begin() + from + part / 8, 0.) / (part / 8); };
     const double rest = volts(0, 0), loud = volts(0, part * 7 / 4);
-    std::set<std::string> gate, others;
+    Beside found;
+    auto& [gate, others, alone] = found;
+    size_t on = 0, quiet = 0;
     for (size_t i = 1; i < docs.size(); ++i) {
         double most = std::abs(level(i) - level(0)) / 5;  // as a share of the control's swing; 1 dB of output counts as a fifth
         for (size_t n = 0; n < x.size(); ++n)
             most = std::max(most, std::abs(static_cast<double>(y[docs.size() + i][n]) - y[docs.size()][n]) / std::abs(loud - rest));
-        if ((volts(i, 0) - rest) / (loud - rest) > .25 && std::abs(volts(i, part * 7 / 4) - loud) < .1 * std::abs(loud - rest))
+        if ((volts(i, 0) - rest) / (loud - rest) > .25 && std::abs(volts(i, part * 7 / 4) - loud) < .1 * std::abs(loud - rest)) {
             gate.insert(names[i]);
-        else if (most > .2)
+            if (!on || (volts(i, 0) - volts(on, 0)) / (loud - rest) > 0)
+                on = i;
+        } else if (most > .2)
             others.insert(names[i]);
+        if (std::abs(volts(i, part * 7 / 4) - volts(i, 0)) < .02 * std::abs(loud - rest) && (!quiet || std::abs(volts(i, 0) - rest) < std::abs(volts(quiet, 0) - rest)))
+            quiet = i;
     }
     if (!gate.empty())
         for (const auto& name : names)
             if (!name.empty() && !others.contains(name))
                 gate.insert(name);
-    return gate;
+    if (on && quiet) {
+        alone = docs[on];
+        for (auto& p : alone.components)
+            if (const auto& to = *std::ranges::find(docs[quiet].components, p.id, &wdf::SchematicComponent::id); to.values != std::ranges::find(docs[0].components, p.id, &wdf::SchematicComponent::id)->values ||
+                                                                                                                to.properties != std::ranges::find(docs[0].components, p.id, &wdf::SchematicComponent::id)->properties)
+                p = to;
+        // of its own two-way switches' throws the ones that take it from shut to open over the fewest levels
+        std::vector<float> grows;
+        for (int db = -96; db <= 0; db += 3)
+            for (const float v : tones({{std::pow(10., db / 20.), 1000.}}, rate / 10))
+                grows.push_back(v);
+        for (const auto& group : wdf::switchControlGroups(alone)) {
+            if (!gate.contains(group.name))
+                continue;
+            Doc flipped = alone;
+            for (auto& p : flipped.components)
+                if (std::ranges::find(group.members, p.id, &wdf::LiveControlMember::id) != group.members.end() && wdf::switchResThrowCount(p) == 2)
+                    p.properties["select"] = std::to_string(1 - wdf::switchResPosition(p));
+            const std::array<Doc, 2> tries{probeAt(alone, control->part + ":" + control->pin), probeAt(flipped, control->part + ":" + control->pin)};
+            std::array<std::vector<float>, 2> moves{std::vector<float>(grows.size()), std::vector<float>(grows.size())};
+            if (!renderJobs({{&tries[0], {}, grows.data(), moves[0].data()}, {&tries[1], {}, grows.data(), moves[1].data()}}, {}, static_cast<int>(grows.size()), threads, callTimers, cancel))
+                return found;
+            const auto between = [&](const std::vector<float>& v) {
+                const auto ends = std::ranges::minmax(v);
+                return std::ranges::count_if(v, [&](float at) { return std::abs(2 * at - ends.min - ends.max) < .8f * (ends.max - ends.min); });
+            };
+            if (const auto [least, most] = std::ranges::minmax(moves[1]); std::abs(most - least) > .25 * std::abs(loud - rest) && between(moves[1]) < .5 * between(moves[0]))
+                alone = std::move(flipped);
+        }
+    }
+    return found;
 }
 
 // `asSecond`: only the detector is wanted, into it; `second`: one that is already fitted; `held`: controls that stay as drawn
@@ -1545,10 +1586,25 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     if (cancel)
         return result.outcome = Result::Outcome::cancelled, result;
     if (asSecond) {  // its knobs' levels are the first one's too, both hear the element's output
-        *asSecond = {{kind, base, curves}, openSensed[0], {}, 0};
+        *asSecond = {{kind, base, curves, gates ? direction : 0}, controls, openSensed[0], {}, 0};
         for (const auto& row : rows)
             for (const float v : row.control)
-                asSecond->far = std::max(asSecond->far, direction * (v - row.rest));
+                asSecond->far = std::max(asSecond->far, gates ? direction * (restVolts - v) : direction * (v - row.rest));
+        const auto rests = gates ? rendered(places, std::vector<float>(256), atControl) : std::vector<std::vector<float>>{};
+        for (size_t i = 1; i < rests.size();) {
+            const size_t q = owner[i];
+            std::vector<std::pair<double, double>> offset;
+            for (; i < places.size() && owner[i] == q; ++i)
+                offset.emplace_back(controls[q].fraction(places[i][q]), rests[i][0] - rests[0][0]);
+            if (std::ranges::all_of(offset, [](const auto& o) { return std::abs(o.second) < 1e-4; }))
+                continue;
+            auto& curve = asSecond->side.curves.emplace_back(DynamicsLight::Curve{gb::rest, q, {}, {}});
+            if (controls[q].throws)
+                for (const auto& [_, volts] : offset)
+                    curve.values.push_back(volts);
+            else
+                curve.law = knobLaw(offset, controls[q].fraction(controls[q].defaultPosition));
+        }
         for (size_t i = 1; i < places.size(); ++i)
             if (const size_t q = owner[i]; controls[q].throws) {
                 if (asSecond->throws.empty() || asSecond->throws.back().control != q)
@@ -2038,9 +2094,14 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
       << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false")
       << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
-    for (size_t q = 0; q < controls.size(); ++q)
-        s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
-          << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << "}";
+    auto shown = controls;
+    if (second)
+        for (const auto& c : second->controls)
+            if (std::ranges::find(shown, c.name, &DynamicsLight::Control::name) == shown.end())
+                shown.push_back(c);
+    for (size_t q = 0; q < shown.size(); ++q)
+        s << (q ? ", " : "") << R"({"name": ")" << shown[q].name << R"(", "throws": )" << shown[q].throws << R"(, "default": )" << shown[q].defaultPosition
+          << R"(, "taper": ")" << shown[q].taper << R"(", "taper_mid": )" << shown[q].taperMid << "}";
     s << "]";
     if (!bypassSwitch.empty())
         s << R"(, "bypass": {"switch": ")" << bypassSwitch << R"(", "throws": )" << std::ranges::find(controls, bypassSwitch, &DynamicsLight::Control::name)->throws << R"(, "throw": )"
@@ -2064,14 +2125,16 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             s << (t ? ", " : ""), writeCell(cells[row == rows.end() ? 0 : row->cell]);
         }
     }
-    const auto writeParameters = [&](const DynamicsLight::Sidechain& side, bool path) {
+    const auto writeParameters = [&](const DynamicsLight::Sidechain& side, const std::vector<DynamicsLight::Control>& own, bool path) {
+        if (side.direction != 0)
+            s << R"("direction": )" << side.direction << ", ";
         s << R"("detector": ")" << gb::kinds[static_cast<size_t>(side.kind)] << R"(", "parameters": {)";
         bool comma = false;
         for (size_t p = 0; p < gb::count; ++p) {
             const bool logarithmic = side.kind == gb::Kind::logarithmic || side.kind == gb::Kind::gate || side.kind == gb::Kind::band;
             if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && p <= gb::gridRelease && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
                 (p == gb::average && !logarithmic) || (p == gb::slope && !logarithmic && side.kind != gb::Kind::pump) || (p == gb::load && side.kind != gb::Kind::coupled) || (p == gb::holdFor && side.kind != gb::Kind::gate) ||
-                (p == gb::dryDb && !blend) || (!path && (p == gb::preDb || p == gb::makeupDb || p == gb::rest || (p >= gb::dryDb && p != gb::load && p != gb::span))))
+                (p == gb::dryDb && !blend) || (!path && (p == gb::preDb || p == gb::makeupDb || (p == gb::rest && side.direction == 0) || (p >= gb::dryDb && p != gb::load && p != gb::span))))
                 continue;
             s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << side.base[p];
             for (const bool law : {true, false}) {
@@ -2079,7 +2142,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 bool more = false;
                 for (const auto& c : side.curves)
                     if (c.parameter == p && c.values.empty() == law) {
-                        s << (std::exchange(more, true) ? ", " : "") << '"' << controls[c.control].name << R"(": [)";
+                        s << (std::exchange(more, true) ? ", " : "") << '"' << own[c.control].name << R"(": [)";
                         law ? list(std::array{c.law.scale, c.law.end, c.law.load}) : list(c.values);
                     }
                 s << "}";
@@ -2088,23 +2151,26 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         }
         s << "}";
     };
-    s << "], ", writeParameters({kind, base, curves}, true);
+    s << "], ", writeParameters({kind, base, curves}, controls, true);
     if (second) {  // it hears its own net: the element's output times the level between the two, and what each throw does to that
         auto side = second->side;
         const auto between = second->sensed / openSensed[0];
         side.base[gb::driveDb] += decibels(between), side.base[gb::bias] *= between.real() < 0 ? -1 : 1;
         for (auto ahead : second->throws) {
+            const auto mine = static_cast<size_t>(std::ranges::find(controls, second->controls[ahead.control].name, &DynamicsLight::Control::name) - controls.begin());
             const auto same = std::ranges::find_if(side.curves, [&](const auto& c) { return c.parameter == gb::driveDb && c.control == ahead.control; });
             for (size_t t = 0; t < ahead.values.size(); ++t) {
-                const auto place = static_cast<size_t>(std::ranges::find(places.begin() + 1, places.end(), turned(ahead.control, static_cast<double>(t) / static_cast<double>(ahead.values.size() - 1))) - places.begin());
-                ahead.values[t] -= controls[ahead.control].name == bypassSwitch ? 0 : decibels(openSensed[place] / openSensed[0]);
+                if (mine < controls.size() && controls[mine].name != bypassSwitch) {
+                    const auto place = static_cast<size_t>(std::ranges::find(places.begin() + 1, places.end(), turned(mine, static_cast<double>(t) / static_cast<double>(ahead.values.size() - 1))) - places.begin());
+                    ahead.values[t] -= decibels(openSensed[place] / openSensed[0]);
+                }
                 if (same != side.curves.end())
                     same->values[t] += ahead.values[t];
             }
             if (same == side.curves.end())
                 side.curves.push_back(std::move(ahead));
         }
-        s << R"(, "second": {)", writeParameters(side, false), s << "}";
+        s << R"(, "second": {)", writeParameters(side, second->controls, false), s << "}";
     }
     s << "}}";
     result.profileJson = s.str();
@@ -2151,10 +2217,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     auto found = document.detectedSections();
     std::erase_if(found, [](const auto& section) { return section.type != "dynamics" || section.parts.empty(); });
     if (found.size() < 2) {
-        const auto held = found.empty() ? std::set<std::string>{} : gateOffAsDrawn(document, found[0], threads, callTimers, cancel);
+        const auto [held, others, alone] = found.empty() ? Beside{} : gateOffAsDrawn(document, found[0], threads, callTimers, cancel);
         if (say && !held.empty())
-            say("dynamics: a gate that is off as drawn stays out of the Lite, with" + std::accumulate(held.begin(), held.end(), std::string(), [](std::string all, const auto& name) { return all + " [" + name + "]"; }));
-        return fitDynamics(document, given, pool, threads, callTimers, cancel, report, say, nullptr, nullptr, held);
+            say("dynamics: a gate beside the compressor, off as drawn, with" + std::accumulate(held.begin(), held.end(), std::string(), [](std::string all, const auto& name) { return all + " [" + name + "]"; }));
+        Second gate;
+        const bool both = !alone.components.empty() &&
+                          fitDynamics(alone, found[0], pool, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f / 2); }, say, nullptr, &gate, others).outcome == Result::Outcome::ok && gate.side.direction != 0;
+        if (cancel)
+            return {Result::Outcome::cancelled, {}, {}};
+        if (say && !held.empty() && !both)
+            say("dynamics: the gate stays out of the Lite");
+        return fitDynamics(document, given, pool, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, both ? .5 + f / 2 : f); }, say, both ? &gate : nullptr, nullptr, held);
     }
     // the second sidechain is fitted alone: the two-way switches thrown until its control moves and the first one's does not
     const auto tone = tones({{4., 1000.}}, rate / 4);

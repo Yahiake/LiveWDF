@@ -192,6 +192,7 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
         const auto read = [&](const wdf::json::Value& from, Sidechain& side) {
+            side.direction = number(from["direction"], 0.);
             side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
             if (side.kind > greybox::Kind::band)
                 return false;
@@ -317,8 +318,9 @@ void DynamicsLight::update() noexcept {
         detector_.set(parameters, direction_, first_.kind, rate_);
         if (twoSidechains_) {
             auto second = valuesOf(second_);
-            second[rest] = parameters[rest];
-            secondDetector_.set(second, direction_, second_.kind, rate_);
+            if (second_.direction == 0.)
+                second[rest] = parameters[rest];
+            secondDetector_.set(second, second_.direction == 0. ? direction_ : second_.direction, second_.kind, rate_);
         }
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
