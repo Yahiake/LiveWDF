@@ -66,13 +66,14 @@ public:
         off_ = std::exp(-1. / ((r34 + r35) * c10 * sampleRate)), on_ = std::exp(-1. / (r34 * c10 * sampleRate));
         share_ = r35 / (r34 + r35);
         hold_ = 1. / (c11 * sampleRate);
+        high_ = source(top_), low_ = source(top_ - swing_);
         delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         saw_.resize(static_cast<size_t>(blep_.taps)), square_.resize(saw_.size());
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        cv_ = in[0], phase_ = c10_ = 0., emitter_ = 9., current_ = 0., conducts_ = false, pos_ = 0;
+        cv_ = in[0], phase_ = c10_ = 0., emitter_ = 9., current_ = 0., volts_ = NAN, conducts_ = false, pos_ = 0;
         out[0] = knob[1] > .5 ? tb303::kRef + 1. : source(top_ - swing_ / 2.);
         std::ranges::fill(saw_, 0.), std::ranges::fill(square_, 0.);
         std::fill_n(saw_.begin(), delay_, out[0]), std::fill_n(square_.begin(), delay_, out[0]);
@@ -80,12 +81,12 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         cv_ = in[1] > 3. ? cv_ + (in[0] - cv_) * glide_ : in[0];
-        const double inc = std::min(collector(knob[0]) * perAmp_, .45), high = source(top_), low = source(top_ - swing_);
+        const double inc = std::min(collector(knob[0]) * perAmp_, .45);
         const double base = emitter_ - .62, level = emitter_ - .06 - tb303::kRef;
         double at = 0.;
         for (;;) {
             // Q8 turns on where the ramp passes its base, and off at the reset
-            const double crossing = conducts_ ? 1. : std::clamp((high - (base + share_ * c10_)) / (high - low), phase_, 1.);
+            const double crossing = conducts_ ? 1. : std::clamp((high_ - (base + share_ * c10_)) / (high_ - low_), phase_, 1.);
             const double next = at + (crossing - phase_) / inc;
             if (next > 1.) {
                 phase_ += (1. - at) * inc;
@@ -95,7 +96,7 @@ public:
             if (crossing < 1.) {
                 conducts_ = true, blep_.add(square_.data(), pos_, at, level, 0.);
             } else {
-                phase_ = 0., blep_.add(saw_.data(), pos_, at, high - low, 0.);
+                phase_ = 0., blep_.add(saw_.data(), pos_, at, high_ - low_, 0.);
                 if (std::exchange(conducts_, false))
                     blep_.add(square_.data(), pos_, at, -level, 0.);
             }
@@ -117,7 +118,7 @@ private:
         const double reference = span / r103_ + tm4Pos_ * span / (r102_ + tm4_ * tm4Pos_ * (1. - tm4Pos_));
         const double a = 1. / (tm5_ + r106_), b = 1. / r100_, c = 1. / (r118_ + vr2_ * tuning * (1. - tuning));
         const double volts = (a * (cv_ - tb303::kRef) - c * tb303::kRef * (1. - tuning) - current_ / tb303::kBetaDual) / (a + b + c);
-        return current_ = reference * std::exp(volts / tb303::kVt);
+        return std::exchange(volts_, volts) == volts ? current_ : current_ = reference * std::exp(volts / tb303::kVt);
     }
     /// Q28's source for a gate voltage: the 2SK30A-O's square law into R105.
     double source(double gate) const noexcept {
@@ -128,7 +129,7 @@ private:
     Blep blep_;
     std::vector<double> saw_, square_;
     double tm5_ = 0., r106_ = 0., r100_ = 0., vr2_ = 0., r118_ = 0., r103_ = 0., tm4_ = 0., tm4Pos_ = 0., r102_ = 0., r105_ = 0., r45_ = 0., r36_ = 0.;
-    double top_ = 0., swing_ = 1., glide_ = 1., perAmp_ = 0., off_ = 0., on_ = 0., share_ = 1., hold_ = 0.;
+    double top_ = 0., swing_ = 1., high_ = 0., low_ = 0., volts_ = NAN, glide_ = 1., perAmp_ = 0., off_ = 0., on_ = 0., share_ = 1., hold_ = 0.;
     double cv_ = 0., phase_ = 0., c10_ = 0., emitter_ = 0., current_ = 0.;
     bool conducts_ = false;
     int delay_ = 0, pos_ = 0;
@@ -188,9 +189,13 @@ public:
 
 private:
     static constexpr int kEvery = 4;
+    static constexpr std::array<size_t, 3> kLog{0, 2, 3}; // Cut Off Freq, Env Mod, Decay
 
     void advance(bool gate, bool accented, const double* knob) noexcept {
         using namespace tb303;
+        for (size_t i = 0; i < taper_.size(); ++i)
+            if (std::exchange(turned_[i], knob[kLog[i]]) != knob[kLog[i]])
+                taper_[i] = audioTaper(knob[kLog[i]]);
         const auto charge = [&](double& volts, double target, double tau) { volts += (target - volts) * -std::expm1(-dt_ / tau); };
         // C72 holds Q36 off for some milliseconds after a gate starts and on for some after it ends
         const double on = kIs * std::exp((drive_ - r147_ * emitter36_) / kVt);
@@ -207,7 +212,7 @@ private:
         }
         const double low = kDiodeVt * std::log((kRef - .56) / r117_ / kDiodeIs);
         decay_.slope = 2. * kDiodeVt;
-        mega_ -= dt_ / c62_ * decay_.current(mega_ - low, r138_ + (accented ? 200. : vr6_ * audioTaper(knob[3])));
+        mega_ -= dt_ / c62_ * decay_.current(mega_ - low, r138_ + (accented ? 200. : vr6_ * taper_[2]));
         const double open = std::clamp(1. - meg_ / 1.437, 0., 1.), sink = 1.9e-3 * (1. - open * open) + 1e-9;
         meg_ = std::max(.5 * meg_ + .5 * (mega_ - kVt * (2. * std::log(sink / kIs) - std::log(kBeta))), 0.);
 
@@ -230,8 +235,8 @@ private:
         veg_ += dt_ / c42_ * ((kP12 - veg_) / r123_ + held / kBeta + bias_ * back);
 
         // Q9 sets the emitters, CUT OFF FREQ gives Q10 its current, ENV MOD and the sweep its base: Q11 is their exponential
-        const double x = audioTaper(knob[2]), up = vr5_ * (1. - x), down = vr5_ * x + r61_, m = meg_ - q9_;
-        const double c = audioTaper(knob[0]), above = vr3_ * (1. - c), below = vr3_ * c + r47_, supply = kP12 - q9_;
+        const double x = taper_[1], up = vr5_ * (1. - x), down = vr5_ * x + r61_, m = meg_ - q9_;
+        const double c = taper_[0], above = vr3_ * (1. - c), below = vr3_ * c + r47_, supply = kP12 - q9_;
         const double knobAmps = std::max((supply * below / (above + below) - vbe_) / (parallel(above, below) + r73_ + tm3_), 1e-9);
         const double env = parallel(up, down) + r63_, g = 1. / r71_ + 1. / env + 1. / r72_;
         node10_ = (m * down / (up + down) / env + (wiper_ - q9_) / r72_ + knobAmps / kBeta) / g;
@@ -251,6 +256,7 @@ private:
     double q9_ = 3.3, node10_ = 0., vbe_ = .55, tail_ = 0., bias_ = 0.;
     tb303::Junction decay_, sweepDiode_, accentDiode_, gateDiode_;
     std::array<double, 2> now_{}, to_{}, slope_{};
+    std::array<double, 3> taper_{}, turned_{NAN, NAN, NAN};
     bool gate_ = false;
     int wait_ = 0;
 };
@@ -275,17 +281,17 @@ public:
             step_[i] = 1. / (4. * c[i] * sampleRate);
         scale_ = 2. * std::numbers::pi * tb303::kVt * c[3] * 4.;
         const auto pole = [&](double ohms, double farads) { return 1. / (2. * ohms * farads * sampleRate); };
-        in_.g = pole(r62 + r70, c17), inGain_ = r70 / (r62 + r70);
+        in_.set(pole(r62 + r70, c17)), inGain_ = r70 / (r62 + r70);
         const double divider = tb303::kRef * r109 / (r116 + r112 + r109);
         double tail = 5e-4;
         for (int i = 0; i < 20; ++i)
             tail = (divider - tb303::kVt * std::log(tail / tb303::kIs)) / r108;
         amp_ = r110 * tail / 2.;
-        const double input = parallel(r113, 2. * tb303::kBetaDual * tb303::kVt / tail);
-        pair_.g = pole(input, c25), drain_ = 2. * step_[3] / input;
-        output_.g = pole(1. / (1. / vr4_ + 1. / r121 + 1. / r122), c14);
-        return_.g = pole(r97 + r98, c23), returnGain_ = r98 / (r97 + r98);
-        vca_[0].g = pole(r121 + r124, c21), vca_[1].g = pole(r122 + r124, c22);
+        const double input = parallel(r113, 4. * tb303::kBetaDual * tb303::kVt / tail);
+        pair_.set(pole(input, c25)), drain_ = 2. * step_[3] / input;
+        output_.set(pole(1. / (1. / vr4_ + 1. / r121 + 1. / r122), c14));
+        return_.set(pole(r97 + r98, c23)), returnGain_ = r98 / (r97 + r98);
+        vca_[0].set(pole(r121 + r124, c21)), vca_[1].set(pole(r122 + r124, c22));
         const double across = tb303::kOtaInput / (tb303::kOtaInput + 2. * r124);
         vcaGain_ = {across * r124 / (r121 + r124), across * r124 / (r122 + r124)};
         load_ = parallel(r129 + r127, r128);
@@ -302,11 +308,11 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         if (std::exchange(resonance_, knob[0]) != knob[0]) {
             const double r = std::clamp(knob[0], 1e-4, 1. - 1e-4), source = vr4_ * r * (1. - r) + r67_;
-            wiper_.g = 1. / (2. * (source + r99_) * c15_ * rate_), wiperGain_ = r * r99_ / (source + r99_);
+            wiper_.set(1. / (2. * (source + r99_) * c15_ * rate_)), wiperGain_ = r * r99_ / (source + r99_);
         }
         // the ladder's own frequency, matched where the trapezoidal rule bends it
         const double tail = in[1], bent = std::min(std::numbers::pi / rate_ * tail / scale_ * std::numbers::sqrt2, 1.4);
-        const double warp = bent > .01 ? std::tan(bent) / bent : 1.;
+        const double warp = (15. - bent * bent) / (15. - 6. * bent * bent); // tan(x) / x
         const double x = in_.process(in[0]) * inGain_;
         std::array<double, 4> w{};
         double pair = 0., driven = 0.;
@@ -320,10 +326,10 @@ public:
                 // C dw/dt = (g (w[k+1] - w[k]) - below) / 2, below = gBelow (w[k] - w[k-1]) or the input pair's current
                 // and Q21's input takes its share from the top
                 const double taken = k == 3 ? drain_ * warp * pair_.gain() : 0.;
-                const double d = 1. + h * g + h * gBelow * (1. - eBelow) + taken;
-                a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) / d;
-                b[k] = (k ? h * gBelow * bBelow : -h) / d;
-                e[k] = h * g / d;
+                const double d = 1. / (1. + h * g + h * gBelow * (1. - eBelow) + taken);
+                a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) * d;
+                b[k] = (k ? h * gBelow * bBelow : -h) * d;
+                e[k] = h * g * d;
                 aBelow = a[k], bBelow = b[k], eBelow = e[k];
             }
             // w[3] = a + b * tail * tanh(x - fed back); the loop's high-passes are each gain * input - what they hold
@@ -358,10 +364,11 @@ private:
     }
     static double parallel(double a, double b) noexcept { return tb303::parallel(a, b); }
     struct Highpass {
-        double g = 0., s = 0.;
-        double gain() const noexcept { return 1. / (1. + g); }
+        double g = 0., k = 1., s = 0.;
+        void set(double pole) noexcept { g = pole, k = 1. / (1. + pole); }
+        double gain() const noexcept { return k; }
         double process(double x) noexcept {
-            const double y = (x - s) / (1. + g);
+            const double y = (x - s) * k;
             s += 2. * g * y;
             return y;
         }
