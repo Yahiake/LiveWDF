@@ -756,6 +756,8 @@ struct LiveWDFDocument {
     /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
     /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
     void followFactory(const LiveWDFDocument& drawn);
+    /// What `followFactory` takes from a saved copy, and nothing else.
+    LiveWDFDocument chosenOnFactory() const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
     /// split at its loop hands over the preamp's volts and plays at the whole amp's level.

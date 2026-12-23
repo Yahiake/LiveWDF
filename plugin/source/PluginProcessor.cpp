@@ -4126,6 +4126,16 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 // ==============================================================================
 // State Persistence
 // ==============================================================================
+/// The factory file a circuit's file is, or is a copy of; none for the user's own.
+static juce::File factorySheet(const juce::File& file) {
+    if (!file.existsAsFile() || file.isAChildOf(FactorySchematics::folder()))
+        return file.existsAsFile() ? file : juce::File();
+    for (const auto& entry : juce::RangedDirectoryIterator(FactorySchematics::folder(), true, file.getFileName()))
+        if (entry.getFile().hasIdenticalContentTo(file))
+            return entry.getFile();
+    return {};
+}
+
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
@@ -4141,13 +4151,16 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         state.setProperty("cabinet_follow_suggested", true, nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
 
-    // Save active LiveWDF JSON document
-    xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    // A factory circuit plays as its file ships when the state is read, so only what was chosen on it is saved. That has a
+    // name of its own: a build that knows only whole sheets leaves the place empty instead of playing the switches alone.
+    const auto sheet = factorySheet(currentFile_);
+    const bool factory = sheet != juce::File();
+    xml->setAttribute(factory ? "livewdf_chosen" : "livewdf_json", juce::String((factory ? currentDoc_.chosenOnFactory() : currentDoc_).toJson()));
+    xml->removeAttribute(factory ? "livewdf_json" : "livewdf_chosen"); // a restored session's stays in the state
     // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
     if (currentFile_.existsAsFile())
-        xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
-            ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
-            : currentFile_.getFullPathName());
+        xml->setAttribute("livewdf_file", factory ? sheet.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
+                                                  : currentFile_.getFullPathName());
     else
         xml->removeAttribute("livewdf_file"); // a restored session's file stays in the state after its circuit is removed
     if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
@@ -4324,14 +4337,14 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         const auto unit = xmlState->getStringAttribute("unit");
         setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(xmlState->getStringAttribute("unit_right", unit).toStdString()));
         // Restore custom LiveWDF JSON document
-        if (xmlState->hasAttribute("livewdf_json")) {
-            const std::string jsonStr = xmlState->getStringAttribute("livewdf_json").toStdString();
+        const bool chosenOnly = xmlState->hasAttribute("livewdf_chosen");
+        if (chosenOnly || xmlState->hasAttribute("livewdf_json")) {
+            const std::string jsonStr = xmlState->getStringAttribute(chosenOnly ? "livewdf_chosen" : "livewdf_json").toStdString();
             wdf::LiveWDFDocument doc;
             std::string err;
             if (wdf::LiveWDFDocument::fromJson(jsonStr, doc, err)) {
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
-                const bool documentChanged = currentDoc_.toJson() != jsonStr;
                 const auto saved = xmlState->getStringAttribute("livewdf_file");
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
@@ -4344,9 +4357,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     input->setValueNotifyingHost(knobParameters().getParameter(potParameterId(1))->getValue());
                 }
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
+                bool missing = chosenOnly;
                 if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
                     && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err)) {
                     doc.followFactory(drawn);
+                    missing = false;
                     for (auto& part : doc.components)
                         if (const auto label = part.properties.find("label"); merged != std::end(mergedCircuits)
                             && merged->position != keepPosition && label != part.properties.end() && label->second == merged->control) {
@@ -4358,7 +4373,12 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
                     for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
+                if (missing)
+                    doc = {};
+                const bool documentChanged = currentDoc_.toJson() != doc.toJson();
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
+                if (missing)
+                    lastError_ = "This version has no " + saved.toStdString() + ", which the session plays";
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
                 // The file it came from, so the editor steps on from it and Reload re-reads it.

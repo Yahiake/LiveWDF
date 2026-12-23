@@ -2899,6 +2899,9 @@ static bool checkMergedSession(const juce::File& merged, const juce::String& old
     saved.getStateInformation(state);
     auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
     xml->setAttribute("livewdf_file", old);
+    // An old session holds its whole sheet.
+    xml->removeAttribute("livewdf_chosen");
+    xml->setAttribute("livewdf_json", merged.loadFileAsString());
     if (toggle.isNotEmpty()) {
         wdf::LiveWDFDocument doc;
         std::string error;
