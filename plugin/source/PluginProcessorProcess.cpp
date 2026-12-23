@@ -800,6 +800,20 @@ void LiveWDFPluginProcessor::playChainJob(ChainJob& job) noexcept {
     }
 }
 
+void LiveWDFPluginProcessor::partLanes() noexcept {
+    if (!std::exchange(rightFollowsLeft_, false))
+        return;
+    if (rightEngine_ && leftEngine_)
+        rightEngine_->copyStateFrom(*leftEngine_);
+    svRight_ = svLeft_;
+    *lightRight_ = *lightLeft_;
+    *preampRight_ = *preampLeft_;
+    if (throwState_.load(std::memory_order_acquire) == 2)
+        *throwRight_ = *throwLeft_;
+    eqRight_.follow(eqLeft_);
+    halfBandOversamplerR_ = halfBandOversamplerL_;
+}
+
 LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept {
     BlockRoute r;
     const int numChannels = buffer.getNumChannels();
@@ -814,9 +828,10 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     r.modulationPlays = (lfoEngine_ || voiceLoaded_) && (r.modulationLite || modulationLanes_[0].mix > 0. || modulationLanes_[1].mix > 0.);
     // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
     r.linked = linkOut_ >= 0 && numChannels > 1;
-    // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,
-    // and the right one takes the left's state once the lanes part.
-    r.lanesShared = wantStereo && dynamicsControl_ >= 0 && numChannels > 1 && rightFollowsLeft_
+    // A Lite with the same input in both lanes plays one while the right one still follows the left, and the right one
+    // takes the left's state once the lanes part. A loop before the power Lite may hand it two different lanes.
+    r.lanesShared = wantStereo && numChannels > 1 && rightFollowsLeft_ && !r.linked && !r.modulationPlays
+        && (host_ || !powerAmpProfileActive_ || (ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true)))
         && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1));
     r.processStereo = wantStereo && rightEngine_ != nullptr && !r.lightOnly && (!r.modulationPlays || (lfoRight_ && !r.modulationLite))
         && !r.linked && !r.lanesShared;
@@ -1692,6 +1707,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return;
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     ChunkRun run{*this, setup, numSamples};
+    const bool twoLanes = wantStereo && !route.lanesShared;
     const bool side = takeSideInput(buffer);
     const int sideState = sideState_.load(std::memory_order_relaxed);
     run.targetPad = compiledPreview && *parameters_.previewPad > 0.5f ? previewPadScale_ : 1.;
@@ -1871,6 +1887,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         if (rightData && !run.rightLite && !route.linked)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
+        if (rightFollowsLeft_ && eqLight_)
+            eqRight_.idle(numSamples);
     }
     float* const rightFlag = run.rightFlag = rightTap ? profileFallback_.getWritePointer(5) + kFallbackCheck : nullptr;
     if (rightFlag)
@@ -1936,7 +1954,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         playInTime([&](auto& part) {
             playThrowFade(part, [&](auto& now, bool old) {
-                playPreampLite(now, wantStereo, old ? *throwLeft_ : *preampLeft_, old ? *throwRight_ : *preampRight_, old ? throwKnobs_ : preampKnobs_);
+                playPreampLite(now, twoLanes, old ? *throwLeft_ : *preampLeft_, old ? *throwRight_ : *preampRight_, old ? throwKnobs_ : preampKnobs_);
             });
         });
     } else if (fallback && preampStandIn_ && !standInFlags_) {
@@ -1978,7 +1996,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         playInTime([&](auto& part) {
             if (tremolo_ && tremolo_->power)
                 tremolo_->process(part.getArrayOfWritePointers(), part.getNumChannels(), part.getNumSamples());
-            playPowerProfile(part, wantStereo);
+            playPowerProfile(part, twoLanes);
         });
     if (dynamicsWhole_)
         playInTime([&](auto& part) {
@@ -1986,7 +2004,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             lightLeft_->sidechain()->processWhole(part.getWritePointer(0), part.getNumSamples(), linked, linked ? part.getWritePointer(1) : nullptr);
             if (linked)
                 return;
-            if (wantStereo)
+            if (twoLanes)
                 lightRight_->sidechain()->processWhole(part.getWritePointer(1), part.getNumSamples());
             else if (part.getNumChannels() > 1)
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
@@ -2022,8 +2040,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         playCutRest(buffer, run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample);
     // The card's own 1x plays it uncorrected; it moves without a reload.
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
-    for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
-        (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
+    if (warpCorrected) {
+        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+        if (numChannels > 1 && !oneWarp && std::exchange(warpFollows_, false))
+            warpRight_.follow(warpLeft_);
+        warpLeft_.process(buffer.getWritePointer(0), numSamples);
+        if (oneWarp) {
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+            warpRight_.idle(numSamples);
+        } else if (numChannels > 1) {
+            warpRight_.process(buffer.getWritePointer(1), numSamples);
+        }
+    }
     // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.
     if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); heard != engineGeneration_ && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
@@ -2115,6 +2143,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         || (lastInChain_ && *chainRoute.matchOutput > 0.5f)));
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
+    if (lock.owns_lock())
+        playedSinceBuild_ = true;
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
     const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
@@ -2265,12 +2295,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
-    if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
-        rightEngine_->copyStateFrom(*leftEngine_);
-        svRight_ = svLeft_;
-        *lightRight_->sidechain() = *lightLeft_->sidechain();
-        halfBandOversamplerR_ = halfBandOversamplerL_;
-    }
+    if (wantStereo && !route.lanesShared)
+        partLanes();
     rightIdle_ = !(route.processStereo || (lfoEngine_ && wantStereo));
     if (rightStale_ && rightEngine_ && (!rightIdle_ || !potsMoving_)) {
         rightStale_ = false;

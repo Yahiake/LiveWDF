@@ -896,6 +896,8 @@ private:
     void buildOutputEffects();
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
+    double builtRate_ = 0.;        // the host rate the engines were built at
+    bool playedSinceBuild_ = false; // under engineMutex_
     bool reopenDevice_ = false;
     int silentTicks_ = 0, reopens_ = 0;
     std::atomic<bool> preparing_{false};
@@ -1066,7 +1068,7 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
-    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false, warpFollows_ = false;
     mutable std::mutex unitsMutex_;
     std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
     std::atomic<bool> unitsChanged_{false};
@@ -1136,6 +1138,8 @@ private:
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
     };
+    // Ends the right lane's following of the left: it goes on from where the left one is.
+    void partLanes() noexcept;
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {
