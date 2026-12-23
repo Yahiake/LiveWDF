@@ -435,7 +435,7 @@ std::optional<CompressorCurve> DynamicsLight::curve(double input, double output,
     }
     // In each direction the detector's stages follow one another, so its slowest leads; a second cell or capacitor stretches it.
     const auto seconds = [this](greybox::Param p) { return std::exp(parameters[p]); };
-    const double averaging = kind_ == greybox::Kind::rectifier || kind_ == greybox::Kind::pump ? 0. : seconds(greybox::average);
+    const double averaging = first_.kind == greybox::Kind::rectifier || first_.kind == greybox::Kind::pump ? 0. : seconds(greybox::average);
     std::array attack{std::max(seconds(greybox::attack), averaging), 0.}, release{std::max(seconds(greybox::release), averaging), 0.};
     attack[1] = attack[0], release[1] = std::max(release[0], parameters[greybox::coupling] > .05 ? seconds(greybox::memory) : 0.);
     if (!photocells_.empty()) {
