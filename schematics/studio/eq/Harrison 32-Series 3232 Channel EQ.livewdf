@@ -198,7 +198,7 @@
       "properties": {
         "label": "High Pass Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A HP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -218,7 +218,7 @@
       "properties": {
         "label": "High Pass Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A HP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -377,7 +377,7 @@
       "properties": {
         "label": "Low Pass Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A LP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -397,7 +397,7 @@
       "properties": {
         "label": "Low Pass Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A LP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -647,7 +647,7 @@
       "properties": {
         "label": "Low Gain",
         "taper": "Linear",
-        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
+        "taperNote": "PC1003-A Rev 3: 10K LIN"
       },
       "type": "pot",
       "values": {
@@ -765,7 +765,7 @@
       "properties": {
         "label": "Low Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -785,7 +785,7 @@
       "properties": {
         "label": "Low Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1084,7 +1084,7 @@
       "properties": {
         "label": "Low Mid Gain",
         "taper": "Linear",
-        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
+        "taperNote": "PC1003-A Rev 3: 10K LIN"
       },
       "type": "pot",
       "values": {
@@ -1202,7 +1202,7 @@
       "properties": {
         "label": "Low Mid Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1222,7 +1222,7 @@
       "properties": {
         "label": "Low Mid Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1409,7 +1409,7 @@
       "properties": {
         "label": "High Mid Gain",
         "taper": "Linear",
-        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
+        "taperNote": "PC1003-A Rev 3: 10K LIN"
       },
       "type": "pot",
       "values": {
@@ -1527,7 +1527,7 @@
       "properties": {
         "label": "High Mid Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1547,7 +1547,7 @@
       "properties": {
         "label": "High Mid Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1734,7 +1734,7 @@
       "properties": {
         "label": "High Gain",
         "taper": "Linear",
-        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
+        "taperNote": "PC1003-A Rev 3: 10K LIN"
       },
       "type": "pot",
       "values": {
@@ -1852,7 +1852,7 @@
       "properties": {
         "label": "High Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -1872,7 +1872,7 @@
       "properties": {
         "label": "High Frequency",
         "taper": "RevLog",
-        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
+        "taperNote": "PC1003-A Rev 3: 50K dual, no taper printed; reverse log 15 % assumed, frequency rises clockwise"
       },
       "type": "pot",
       "values": {
@@ -2012,7 +2012,7 @@
       }
     }
   ],
-  "description": "The four-band proportional-Q equalizer and separate sweepable high-pass/low-pass filters of the Harrison 3232 input/output card, PC1003-A Rev 3. The original low band is switchable shelving/bell. This revision uses a fixed peaking high band. The EQ and HP/LP inserts are separately selectable as on the console. HA4605/HA4741 quad amplifier sections use LM741-class device models at the documented ±18 V rails. This mono line-level sheet excludes the mic input, monitor, send and fader circuits.",
+  "description": "The four-band proportional-Q equalizer and separate sweepable high-pass/low-pass filters of the Harrison 3232 input/output card, PC1003-A Rev 3. The original low band is switchable shelving/bell. This revision uses a fixed peaking high band. The EQ and HP/LP inserts are separately selectable as on the console. The quad op-amps are marked HA4605 or HA4741 by hand; no data sheet is held and the LM741 card stands in, at the drawn ±18 V. The 100 ohm in each op-amp supply pin is left out, the cards draw no supply current. The taper of the frequency pots is not printed, reverse log is assumed. This mono line-level sheet excludes the mic input, monitor, send and fader circuits.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
