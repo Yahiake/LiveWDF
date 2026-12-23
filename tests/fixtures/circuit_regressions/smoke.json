@@ -6258,6 +6258,74 @@
       "wave_sha256": "ba93854b51b3c989ef36ba9c1dcff374ad67b5c56cbfa18a9b1ba0911d45d32e",
       "reference_stride": 7
     },
+    "MCI JH-400B Summing Amplifier 43D97/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 12648,
+      "line_trials": 2047,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 2047,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.13514305561818707,
+        "mean": 0.0010576334482639053,
+        "peak": 0.40177485476016234,
+        "max_step": 0.09881311569906724,
+        "band_375": 0.12494073378078718,
+        "band_1500": 0.07489170668128006,
+        "band_6000": 0.04900413196453638
+      },
+      "wave_bounds": {
+        "ac_rms": 0.13514305561818707,
+        "mean": 0.0010576334482639053,
+        "peak": 0.40177485476016234,
+        "max_step": 0.09881311569906724
+      },
+      "circuit_sha256": "9bcdeaaaea5c7d5eb1721995db31eef9d22e267197c9f1d7e327e43aada21622",
+      "case": "MCI JH-400B Summing Amplifier 43D97",
+      "wave": "63462f56a149f221768cc8c4714b69f359513f9991fe8bdf44292f96fa84b775.f32.gz",
+      "wave_sha256": "63462f56a149f221768cc8c4714b69f359513f9991fe8bdf44292f96fa84b775",
+      "reference_stride": 7
+    },
+    "MCI JH-400B Summing Amplifier 43D97/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.13514305561882078,
+        "mean": 0.0010576334482747703,
+        "peak": 0.401774854761101,
+        "max_step": 0.09881311571002603,
+        "band_375": 0.12494073378109,
+        "band_1500": 0.07489170668224485,
+        "band_6000": 0.04900413196439384
+      },
+      "wave_bounds": {
+        "ac_rms": 0.13514305561882078,
+        "mean": 0.0010576334482747703,
+        "peak": 0.401774854761101,
+        "max_step": 0.09881311571002603
+      },
+      "circuit_sha256": "9bcdeaaaea5c7d5eb1721995db31eef9d22e267197c9f1d7e327e43aada21622",
+      "case": "MCI JH-400B Summing Amplifier 43D97",
+      "wave": "714968cee293bd6b84780d25e83479763df478a212368e7e9914dddd0187ffb6.f32.gz",
+      "wave_sha256": "714968cee293bd6b84780d25e83479763df478a212368e7e9914dddd0187ffb6",
+      "reference_stride": 7
+    },
     "Trident Series 80B Mic Preamp ED3182/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -14828,8 +14896,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "2a76f4b76abdf353d4659829bf28410a8df68fc7",
-    "renderer_sha256": "d64386a2ee756ef5d8118aff0361f636ff467300912088dc93321fb766b3d8ba",
+    "declared_core_revision": "efcb67c7470d7a0c519703a605bf234ac82094ed",
+    "renderer_sha256": "ebb795161ddc12df374dafb037e710d528810d3f0b0c7a38ef4d351a393e71ee",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
