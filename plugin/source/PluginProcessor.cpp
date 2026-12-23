@@ -763,7 +763,7 @@ int LiveWDFPluginProcessor::heardPaths() const {
     const bool beside = side == 1 || (side >= 5 && side <= 7);
     if (beside && copy_)
         return copy_->heardPaths();
-    return beside || litePlaying() || liteOnly() ? 2 : playingLite() != 0 ? 3 : 1;
+    return beside || litePlaying() || liteOnly() || (voices_ && voices_->lite()) ? 2 : playingLite() != 0 ? 3 : 1;
 }
 
 void LiveWDFPluginProcessor::showPlayingLite() {

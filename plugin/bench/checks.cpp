@@ -2655,8 +2655,9 @@ bool checkThrowCover(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
+    bool shown = true;
     const auto play = [&](bool move, bool full) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
@@ -2687,12 +2688,14 @@ bool checkVoiceSwitches(const juce::File& synth) {
         }
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
+        p.timerCallback();
+        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full);
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
     std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz\n", still.first, still.second,
                 moved.first, moved.second, wanted.first, wanted.second);
-    return moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+    return shown && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
         && moved.second == wanted.second;
 }
 
@@ -3418,7 +3421,10 @@ static int writeState(int argc, char** argv) {
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
             livewdf::LikeApp::tick(rig);
-            if (rig.getAPVTS().getParameter("full_ready")->getValue() > .5f)
+            bool instrument = false;
+            for (int i = 0; i < static_cast<int>(livewdf::chain::circuitSlots.size()); ++i)
+                instrument = instrument || livewdf::LikeApp::instrumentPlays(rig.slot(i));
+            if (rig.getAPVTS().getParameter(instrument ? "can_play" : "full_ready")->getValue() > .5f)
                 return true;
             block.clear();
             rig.processBlock(block, midi);
@@ -3458,7 +3464,7 @@ static int writeState(int argc, char** argv) {
         asked.emplace_back(index, choice);
     }
     if (!settle(built))
-        return std::fprintf(stderr, "full_ready stayed 0\n"), 1;
+        return std::fprintf(stderr, "not ready to play after 2 minutes\n"), 1;
     juce::MemoryBlock state;
     built.getStateInformation(state);
     juce::MemoryOutputStream vst3;
@@ -3478,9 +3484,10 @@ static int writeState(int argc, char** argv) {
     bool plays = settle(restored);
     for (const auto& [index, choice] : asked) {
         auto& block = restored.slot(index);
-        plays = plays && block.hasCircuit() && (choice == 1 || block.litePlaying() == (choice == 2));
+        const bool lite = livewdf::LikeApp::litePlays(block);
+        plays = plays && block.hasCircuit() && (choice == 1 || lite == (choice == 2) || block.fullRefused());
         std::printf("%s: %s, %s\n", livewdf::chain::circuitSlots[static_cast<size_t>(index)].id,
-                    block.getCurrentCircuitFile().getFileName().toRawUTF8(), block.litePlaying() ? "Lite playing" : "Full playing");
+                    block.getCurrentCircuitFile().getFileName().toRawUTF8(), lite ? "Lite playing" : "Full playing");
     }
     // On Full the first render differs between two loads of the same chain, so the second is compared.
     render(built), render(restored);
