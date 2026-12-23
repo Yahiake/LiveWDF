@@ -58,18 +58,19 @@ public:
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
     /// How many of the next `frames` play without Full or a change of model: `play` takes those, `process` a sample at 0.
-    int ready(int frames) noexcept;
+    int ready(int frames, const EqLight* heard = nullptr) noexcept;
     /// `process` over what `ready` gave, in place.
     void play(double* volts, int frames) noexcept;
     /// `play` over a block unheard: only the models and fades move on, as the lane heard for both plays them.
-    void idle(int frames) noexcept;
+    void idle(int frames, const EqLight& heard) noexcept;
     /// Takes over what the lane heard for both has played, its models loaded here already.
     void follow(const EqLight& heard) noexcept;
     /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
     void process(float* samples, int frames) noexcept;
 
 private:
-    void take() noexcept;
+    // Behind a `heard` lane it takes only what that one took: every change must reach the heard lane first.
+    void take(const EqLight* heard = nullptr) noexcept;
     double step(double volts, double fresh) noexcept;
     std::mutex mutex_;
     std::atomic<bool> hasPending_{false}, drop_{false};
