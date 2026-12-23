@@ -115,6 +115,11 @@ inline constexpr JfetModel kJ201 = JfetModel::fromSpice(
 inline constexpr JfetModel k2SK170 = JfetModel::fromSpice(
     59.86e-3, -0.5024, 1.923e-3, 4.151, 4.151, 25.48e-12, 20.0e-12);
 
+// Toshiba 2SK30A: IDSS O 0.6-1.4 mA, Y 1.2-3.0 mA (geometric middles 0.92 and 1.9 mA); VGS(off) is not given per grade,
+// so |Vp| 1.0 V for O (gm0 1.8 mS, over the 1.2 mS minimum |Yfs|) and Y at the same Beta. Ciss 8.2 pF, Crss 2.6 pF.
+inline constexpr JfetModel k2SK30AO = JfetModel::fromSpice(0.92e-3, -1.0, 0.0, 0.0, 0.0, 5.6e-12, 2.6e-12);
+inline constexpr JfetModel k2SK30AY = JfetModel::fromSpice(0.92e-3, -1.437, 0.0, 0.0, 0.0, 5.6e-12, 2.6e-12);
+
 // Toshiba 2SK184 datasheet, GR grade (2.6–6.5 mA IDSS).
 // Fit the 4.2 mA transfer curve at VDS = 10 V, with VTO ≈ −0.55 V;
 // lambda ≈ 0.003/V comes from the slope of the output characteristics.
@@ -198,6 +203,8 @@ inline constexpr JfetEntry kJfetTable[] = {
     {"J201", kJ201},
     {"2SK170", k2SK170},
     {"2SK184-GR", k2SK184Gr},
+    {"2SK30A-O", k2SK30AO},
+    {"2SK30A-Y", k2SK30AY},
     {"J111", kJ111},
     {"2N3819", k2N3819},
     {"2N5484", k2N5484},

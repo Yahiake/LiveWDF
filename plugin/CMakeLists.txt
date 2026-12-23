@@ -235,7 +235,8 @@ if(LIVEWDF_BUILD_TESTS)
     target_include_directories(livewdf_voice_lite_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(livewdf_voice_lite_test PRIVATE livewdf_options)
     add_test(NAME livewdf_voice_lite COMMAND livewdf_voice_lite_test
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/tr-808-bass-drum-lite.json")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/tr-808-bass-drum-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-tb-303-lite.json")
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
@@ -394,6 +395,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
+    add_test(NAME livewdf_eq_lite_many_sections COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-eq-lite-many-sections)
     add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-curve "Air Gain" .8 "160 Hz Gain" .3)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
@@ -487,7 +490,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
-    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM")
+    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303")
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
@@ -555,7 +558,8 @@ if(LIVEWDF_BUILD_TESTS)
     set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
     set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
     add_test(NAME livewdf_write_state_no_deadline COMMAND LiveWDF_PluginBench --write-state "${CMAKE_CURRENT_BINARY_DIR}/write-state"
-        eq Lite "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/BBE 482i Sonic Maximizer Channel B.livewdf")
+        eq Lite "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/BBE 482i Sonic Maximizer Channel B.livewdf"
+        amp Auto "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf")
     set_tests_properties(livewdf_write_state_no_deadline PROPERTIES ENVIRONMENT "LIVEWDF_NO_HELPERS=1;LIVEWDF_BLOCK_DEADLINE=0.05")
     add_test(NAME livewdf_audit COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf" --audit)
