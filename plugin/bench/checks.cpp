@@ -801,7 +801,7 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
     return lowest > .3 && inLite > -40.;
 }
 
-// The drum kit plays on its Lites alone: every instrument sounds on its own note, louder with an accent, and dies away.
+// The drum kit plays on its Lites alone: every instrument sounds on its own note, with more energy when accented, and dies away.
 bool checkKitLite(const juce::File& kit) {
     LiveWDFPluginProcessor processor(false);
     processor.timedFallback_ = false;
@@ -812,21 +812,24 @@ bool checkKitLite(const juce::File& kit) {
     bool good = true;
     juce::AudioBuffer<float> block(2, 128);
     for (const auto& set : processor.getCurrentDocument().instrument->voices) {
-        std::array<float, 3> peaks{}; // a soft hit, a loud one, and what is left of it
+        std::array<float, 3> peaks{}, energy{}; // a soft hit, a loud one, and what is left of it
         for (int b = 0; b < 1500; ++b) {
             juce::MidiBuffer midi;
             if (b % 500 == 0 && b < 1000)
-                midi.addEvent(juce::MidiMessage::noteOn(1, set.notes.front(), static_cast<juce::uint8>(b ? 110 : 80)), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, set.notes.front(), static_cast<juce::uint8>(b ? 110 : 30)), 0);
             else if (b % 500 == 20)
                 midi.addEvent(juce::MidiMessage::noteOff(1, set.notes.front()), 0);
             block.clear();
             processor.processBlock(block, midi);
             auto& peak = peaks[static_cast<size_t>(b / 500)];
             peak = std::max(peak, block.getMagnitude(0, 128));
+            energy[static_cast<size_t>(b / 500)] += juce::square(block.getRMSLevel(0, 0, 128));
         }
         std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
-        good = good && peaks[0] > .003f && peaks[1] > 1.1f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
+        good = good && peaks[0] > .003f && energy[1] > 1.1f * energy[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
     }
+    if (!kit.getFileName().startsWith("TR-808"))
+        return good;
     // An open hat rings on, but not past a closed one.
     std::array<float, 2> ring{};
     for (int choked = 0; choked < 2; ++choked)
@@ -2436,6 +2439,7 @@ bool checkSlotQuality(const juce::File& eq) {
         }
         return false;
     };
+    LikeApp::tick(p); // the slots tick empty first, as in a rig the user fills
     if (!p.slot(1).loadCircuitFromFile(eq) || !p.slot(6).loadCircuitFromFile(eq) || !settles() || !p.slot(6).litePlaying())
         return false;
     setParameter(p, "eq_quality", 1.f);

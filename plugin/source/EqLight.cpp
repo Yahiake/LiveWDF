@@ -709,11 +709,13 @@ void EqLight::drop() {
     drop_.store(true, std::memory_order_release);
 }
 
-void EqLight::take() noexcept {
-    if (drop_.exchange(false, std::memory_order_acquire) && current_)
+void EqLight::take(const EqLight* heard) noexcept {
+    if (drop_.load(std::memory_order_acquire) && !(heard && heard->drop_.load(std::memory_order_acquire))
+        && drop_.exchange(false, std::memory_order_acquire) && current_)
         leaving_ = current_->fadeSamples;
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
-        if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)) {
+        if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)
+            && !(heard && heard->hasPending_.load(std::memory_order_acquire))) {
             const bool first = !current_;
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
@@ -752,8 +754,8 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
     return step(volts, fade_ > 0 ? play(*next_) : 0.);
 }
 
-int EqLight::ready(int frames) noexcept {
-    take();
+int EqLight::ready(int frames, const EqLight* heard) noexcept {
+    take(heard);
     return !current_ || leaving_ > 0 ? 0 : std::min({frames, chunk, fade_ > 0 ? fade_ : chunk});
 }
 
@@ -772,8 +774,8 @@ void EqLight::play(double* volts, int frames) noexcept {
         volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
 }
 
-void EqLight::idle(int frames) noexcept {
-    for (int n = 0; frames > 0 && (n = ready(frames)) > 0; frames -= n)
+void EqLight::idle(int frames, const EqLight& heard) noexcept {
+    for (int n = 0; frames > 0 && (n = ready(frames, &heard)) > 0; frames -= n)
         if (fade_ > 0 && (fade_ -= n) == 0)
             std::swap(current_, next_);
 }
