@@ -1,4 +1,6 @@
 #include "EqLight.h"
+#include <cstdio>
+#include <cstdlib>
 
 #include "format/Document.h"
 #include "format/Json.h"
@@ -709,7 +711,18 @@ void EqLight::drop() {
     drop_.store(true, std::memory_order_release);
 }
 
+std::atomic<bool> raceNow{false};
+std::unique_ptr<EqLight::Model> raceModel;
+void raceOffer(EqLight& left, EqLight& right) {
+    static const std::string how = std::getenv("RACE") ? std::getenv("RACE") : "";
+    if (how.empty() || !raceModel || !raceNow.exchange(false))
+        return;
+    std::fprintf(stderr, "RACED\n");
+    if (how == "drop") { left.drop(); right.drop(); } else { left.offer(*raceModel); right.offer(*raceModel); }
+}
+
 void EqLight::take(const EqLight* heard) noexcept {
+    if (static const bool old = std::getenv("OLD_IDLE") != nullptr; old) heard = nullptr;
     if (drop_.load(std::memory_order_acquire) && !(heard && heard->drop_.load(std::memory_order_acquire))
         && drop_.exchange(false, std::memory_order_acquire) && current_)
         leaving_ = current_->fadeSamples;

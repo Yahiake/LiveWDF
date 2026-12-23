@@ -130,6 +130,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         position += frames;
         wet.setSize(2, frames, false, false, true);
         for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in.data(), frames);
+        if (position <= 90037 && position + frames > 90037) livewdf::raceNow = true;
+        if (static std::ifstream right(std::getenv("RIGHT_IN") ? std::getenv("RIGHT_IN") : "", std::ios::binary); right)
+            right.read(reinterpret_cast<char*>(wet.getWritePointer(1)), frames * static_cast<std::streamsize>(sizeof(float)));
         bypass.makeCopyOf(wet, true);
         bypassProcessor.processBlockBypassed(bypass, midi);
         if (!std::equal(in.data(), in.data() + frames, bypass.getReadPointer(0))) {

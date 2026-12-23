@@ -80,4 +80,7 @@ private:
     double fullShare_ = 0.;
 };
 
+extern std::atomic<bool> raceNow;
+extern std::unique_ptr<EqLight::Model> raceModel;
+void raceOffer(EqLight& left, EqLight& right);
 } // namespace livewdf

@@ -2915,8 +2915,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.store(1, std::memory_order_relaxed);
         }
         dynamicsControl_ = dynamicsControl;
-        warpFollows_ = !unitsSplit_;
-        rightFollowsLeft_ = !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
+        warpFollows_ = std::getenv("TWO_LANES") == nullptr && !unitsSplit_;
+        rightFollowsLeft_ = std::getenv("TWO_LANES") == nullptr && !unitsSplit_ && !carry && !attemptedStereoLink_ && (dynamicsControl >= 0 || eqLight || newLiteOnly || dynamicsWhole);
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
@@ -3922,6 +3922,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
             eqRight_.drop();
             return;
         }
+        if (!livewdf::raceModel) { livewdf::raceModel = std::make_unique<livewdf::EqLight::Model>(*result.model); livewdf::raceModel->outputDc += .5; }
         eqLeft_.offer(*result.model);
         eqRight_.offer(*right.model);
         eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);

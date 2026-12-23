@@ -1887,6 +1887,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         if (rightData && !run.rightLite && !route.linked)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
+        if (eqLight_)
+            livewdf::raceOffer(eqLeft_, eqRight_);
         if (rightFollowsLeft_ && eqLight_)
             eqRight_.idle(numSamples, eqLeft_);
     }
@@ -2039,6 +2041,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut)
         playCutRest(buffer, run.cutStep < 0 ? numSamples : route.lightOnly ? run.cutStep : run.cutStep / run.stepsPerSample);
     // The card's own 1x plays it uncorrected; it moves without a reload.
+    if (eqLight_)
+        livewdf::raceOffer(eqLeft_, eqRight_);
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
     if (warpCorrected) {
         const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
