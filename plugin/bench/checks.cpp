@@ -2427,6 +2427,26 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
     return true;
 }
 
+// DIAG: ms from a knob write to the curve a host reads next, on the plugin's own timers; the host reads as a graph does, sixty times a second.
+bool knobToCurve(const juce::File& file, bool lite) {
+    using clock = std::chrono::steady_clock;
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(p, id, lite ? 2.f : 0.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(file)) return false;
+    std::vector<double> waits;
+    std::thread host([&] {
+        EqCurve curve{}; std::uint32_t version = 0;
+        const auto next = [&](std::uint32_t after) { const auto from = clock::now(); while (true) { const double ms = std::chrono::duration<double, std::milli>(clock::now() - from).count(); if ((version = p.eqCurve(curve)) != after && version != 0) return ms; if (ms > 20000.) return -1.; std::this_thread::sleep_for(std::chrono::milliseconds(16)); } };
+        next(0); for (int i = 0; i < 40; ++i) { p.eqCurve(curve); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+        for (int move = 0; move < 9; ++move) { const auto was = p.eqCurve(curve); setParameter(p, "pot_0", move % 2 ? .3f : .8f); waits.push_back(next(was)); for (int i = 0; i < 20; ++i) { p.eqCurve(curve); std::this_thread::sleep_for(std::chrono::milliseconds(50)); } }
+        juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    juce::MessageManager::getInstance()->runDispatchLoop(); host.join();
+    std::ranges::sort(waits); std::printf("CURVE lite %d: median %.0f ms, worst %.0f ms, derived %d\n", lite, waits[waits.size() / 2], waits.back(), p.eqDerived_);
+    return true;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4001,6 +4021,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--knob-to-sound", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToSound(f, std::atoi(a[3]), a[4])); }},
+    {"--knob-to-curve", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToCurve(f, std::atoi(a[3]) != 0)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
