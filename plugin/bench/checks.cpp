@@ -2613,8 +2613,8 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
     for (int i = static_cast<int>(groups.size()); i-- > 0;) if (juce::String(groups[static_cast<size_t>(i)].name).containsIgnoreCase(knob)) pot = i;
     if (pot < 0) return std::fprintf(stderr, "no knob\n"), false;
     std::vector<double> waits; int never = 0;
-    const auto turn = [&](LiveWDFPluginProcessor& to, const juce::String& id, float value) { // HOST: from a thread that plays nothing
-        if (std::getenv("HOST")) std::thread([&] { setParameter(to, id.toRawUTF8(), value); }).join(); else setParameter(to, id.toRawUTF8(), value); };
+    const auto turn = [&](LiveWDFPluginProcessor& to, const juce::String& id, float value) { // MESSAGE: as an editor or a stopped host moves it
+        if (std::getenv("MESSAGE")) juce::MessageManager::callAsync([&to, id, value] { setParameter(to, id.toRawUTF8(), value); }); else setParameter(to, id.toRawUTF8(), value); };
     std::thread player([&] {
         std::vector<juce::AudioBuffer<float>> last(static_cast<size_t>(count));
         juce::MidiBuffer midi; auto due = clock::now(), wrote = due; std::vector<bool> heard(static_cast<size_t>(count), true);
