@@ -147,9 +147,9 @@ bool isLineLevel(const wdf::LiveWDFDocument& doc) {
 }
 
 // -60 dBFS, far below a compressor's threshold.
-constexpr double kStaticGainTestLevel = 1e-3;
-// -18 dBFS: a gate's reference is its open gain, above its threshold.
-constexpr double kOpenGateTestLevel = .125;
+const std::vector<double> kStaticGainTestLevels{1e-3};
+// A gate's reference is its open gain: the most it gives from -18 to +12 dBFS, as its threshold may lie above any one level.
+const std::vector<double> kOpenGateTestLevels{.125, 1., 4.};
 
 // The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
 const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections) {
@@ -409,7 +409,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         hostDisplay_ = makeHostDisplay(*this);
         // Not in the state tree: every change there runs its copy timer. Their index may shift: read-only, they hold no automation.
         const auto meter = [&](const char* id, const char* name, float max, float start, juce::AudioProcessorParameter::Category category) {
-            auto* parameter = new juce::AudioParameterFloat(juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(-60.f, max), start,
+            auto* parameter = new juce::AudioParameterFloat(juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(-90.f, max), start,
                 juce::AudioParameterFloatAttributes().withLabel("dB").withAutomatable(false).withCategory(category));
             addParameter(parameter);
             return parameter;
@@ -2963,10 +2963,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_,
         side->volts = engineOutputFullScaleVolts_, side->trim = outputPreviewTrim_.load(std::memory_order_relaxed);
     const auto* tap = doc.preampTap();
-    const auto title = juce::String(playbackDoc.name).toLowerCase();
     const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),
-        eqSheet = juce::String(playbackDoc.category).containsIgnoreCase("eq"),
-        gate = title.contains("gate") || title.contains("suppress") || title.contains("noise");
+        eqSheet = juce::String(playbackDoc.category).containsIgnoreCase("eq");
+    const auto roles = playbackDoc.extra.find("roles");
+    const bool gate = roles != playbackDoc.extra.end() && std::ranges::any_of(roles->second["dynamics"].arrVal,
+        [](const auto& role) { return role["kind"].asString("") == "gate"; });
     {
         const auto lock = lockEngines();
         if (carry) {
@@ -4224,7 +4225,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
         [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
          sources = baseSourceValues_, ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
          output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
-         resistors = std::move(resistors), amplitude = (gate_ ? kOpenGateTestLevel : kStaticGainTestLevel) * inputScale]() mutable {
+         resistors = std::move(resistors), levels = gate_ ? kOpenGateTestLevels : kStaticGainTestLevels, inputScale]() mutable {
             StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};
             try {
                 wdf::Engine engine(circuit, fs, grid);
@@ -4235,20 +4236,26 @@ void LiveWDFPluginProcessor::measureStaticGain() {
                 const int settle = static_cast<int>(fs * .05), window = static_cast<int>(fs * .1);
                 const double w = 200. * juce::MathConstants<double>::pi / window;
                 auto values = sources;
-                double re = 0., im = 0.;
-                for (int n = -settle; n < window; ++n) {
-                    for (const auto& source : ac) {
-                        const auto index = static_cast<size_t>(source.index);
-                        values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, n + settle);
+                double gain = 0.;
+                int sample = 0;
+                for (const double level : levels) {
+                    const double amplitude = level * inputScale;
+                    double re = 0., im = 0.;
+                    for (int n = -settle; n < window; ++n, ++sample) {
+                        for (const auto& source : ac) {
+                            const auto index = static_cast<size_t>(source.index);
+                            values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, sample);
+                        }
+                        values[input] = amplitude * std::sin(w * n);
+                        const double volts = engine.step(values)[output];
+                        if (n >= 0) {
+                            re += volts * std::cos(w * n);
+                            im += volts * std::sin(w * n);
+                        }
                     }
-                    values[input] = amplitude * std::sin(w * n);
-                    const double volts = engine.step(values)[output];
-                    if (n >= 0) {
-                        re += volts * std::cos(w * n);
-                        im += volts * std::sin(w * n);
-                    }
+                    gain = std::max(gain, 2. * std::hypot(re, im) / window / amplitude);
                 }
-                result.db = 20. * std::log10(2. * std::hypot(re, im) / window / amplitude);
+                result.db = 20. * std::log10(gain);
             } catch (const std::exception&) {
                 // No reading: the meter stays at zero.
             }
@@ -4277,8 +4284,8 @@ void LiveWDFPluginProcessor::measureEqCurve() {
 void LiveWDFPluginProcessor::measureCompressorCurve() {
     if (!compressorCurve_.due() || !showsCompressorCurve())
         return;
-    const double inputScale = playedInputScale_.load(std::memory_order_relaxed);
-    std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
+    const double inputScale = playedInputScale_.load(std::memory_order_relaxed), outputScale = playedOutputScale_.load(std::memory_order_relaxed);
+    std::vector<double> key{static_cast<double>(engineGeneration_), inputScale, outputScale};
     const size_t pots = std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_));
     for (size_t g = 0; g < pots; ++g)
         key.push_back(potControls_[g].knob->load(std::memory_order_relaxed));
@@ -4306,7 +4313,7 @@ void LiveWDFPluginProcessor::measureCompressorCurve() {
         }
     }
     compressorCurve_.start([lite = std::move(lite), fitted = currentDoc_.sectionSwitchedAsFitted(covered), rate = sampleRate_,
-                            input = inputScale / inputVoltsPerFullScale_, output = engineOutputFullScaleVolts_ / inputScale](const std::atomic<bool>& cancelled) mutable {
+                            input = inputScale / inputVoltsPerFullScale_, output = engineOutputFullScaleVolts_ * outputScale](const std::atomic<bool>& cancelled) mutable {
         lite.prepare(rate);
         return fitted ? lite.curve(input, output, cancelled) : std::nullopt;
     });

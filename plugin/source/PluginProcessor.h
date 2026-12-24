@@ -538,6 +538,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings);
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -1299,7 +1300,7 @@ private:
     /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
     std::atomic<bool> dynamicsCircuit_{false};
     std::atomic<bool> gainReductionHeld_{false};
-    std::atomic<double> playedInputScale_{1.0};
+    std::atomic<double> playedInputScale_{1.0}, playedOutputScale_{1.0};
     bool gate_ = false;
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
