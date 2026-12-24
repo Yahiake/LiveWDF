@@ -22,6 +22,8 @@ struct LoadedJunctionPlan {
         bool forward = false, ota = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1;
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
+        /// One over the correction the solve stops at: 1e-7, or less where it still moves a port more than a table's error.
+        double weight = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
         /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.

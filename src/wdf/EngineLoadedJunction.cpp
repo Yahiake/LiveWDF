@@ -104,11 +104,13 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
         loadedJunction_ = std::move(primary);
         return true;
     };
-    if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
+    const auto build = [&] {
+        if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse)) return true;
+        if (!negativeReverse) return false;
         omitReverse = true;
-        if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse))
-            return false;
-    }
+        return buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse);
+    };
+    if (!build()) return false;
     if (!screenBenefit || fullJunctions) {
         loadedJunction_.fullJunctions = fullJunctions;
         return finish({});
@@ -119,9 +121,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
-        if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&
-            screenJunctionBenefit(inputSource, crossed))
-            return finish({});
+        if (build() && screenJunctionBenefit(inputSource, crossed)) return finish({});
     }
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
@@ -348,6 +348,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
+        double reach = 0.0;
+        for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
+        law.weight = std::max(1e7, reach / tableVolts);
         law.resistance = -p.mutual[j * m + j];
         if (law.pole >= 0 && law.resistance < 0.0) {
             // Fed back through another op-amp or a comparator's own hysteresis: the coupled solve keeps the term.
@@ -430,8 +433,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             slope = gv / (1.0 + R * gv);
             return i;
         };
-        double reach = 0.0;
-        for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
         const double tolerance = tableVolts / std::max(reach, 1e-9);
         law.lowest = vLow + R * current(vLow, unused).first;
@@ -573,7 +574,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
                 }
                 p.correction[i] = y - p.q[i];
-                error = std::max(error, std::abs(p.correction[i]));
+                error = std::max(error, law.weight * std::abs(p.correction[i]));
                 continue;
             }
             if (law.resistor >= 0) {
@@ -589,10 +590,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y = law.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
-            error = std::max(error, std::abs(p.correction[i]));
+            error = std::max(error, law.weight * std::abs(p.correction[i]));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        if (error <= 1.0) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
