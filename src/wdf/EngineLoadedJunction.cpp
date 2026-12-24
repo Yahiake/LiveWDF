@@ -433,11 +433,12 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             vLast = v;
             uLast = u;
             const auto [i, gv] = current(v, g);
-            slope = gv / (1.0 + R * gv);
-            return i;
+            slope = (law.tabulatesVoltage ? 1.0 : gv) / (1.0 + R * gv);
+            return law.tabulatesVoltage ? v : i;
         };
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
-        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        law.tabulatesVoltage = R > 1000.0;
+        const double tolerance = tableVolts / std::max(reach, 1e-9) * (law.tabulatesVoltage ? R : 1.0);
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
         law.window = reachable;
