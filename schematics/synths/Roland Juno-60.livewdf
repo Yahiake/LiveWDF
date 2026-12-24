@@ -131,7 +131,9 @@
      "VR7",
      "VR7_MPX",
      "VR8",
-     "VR8_MPX"
+     "VR8_MPX",
+     "VR18",
+     "VR18_MPX"
     ]
    }
   ]
@@ -148,12 +150,14 @@
    "values": {
     "dc": 0.0,
     "volts": -12.0,
-    "bendCents": 700.0
+    "bendCents": 700.0,
+    "lfoCents": 300.0
    },
    "properties": {
     "cv": "dco",
     "label": "DCO",
-    "bend": "DCO Bend"
+    "bend": "DCO Bend",
+    "lfo": "DCO LFO"
    },
    "visual": {
     "x": 0,
@@ -195,12 +199,14 @@
     "dc": 0.0,
     "highVolts": 15.0,
     "lowVolts": 0.0,
-    "bendCents": 700.0
+    "bendCents": 700.0,
+    "lfoCents": 300.0
    },
    "properties": {
     "cv": "sub",
     "label": "Sub flip-flop",
-    "bend": "DCO Bend"
+    "bend": "DCO Bend",
+    "lfo": "DCO LFO"
    },
    "visual": {
     "x": 14,
@@ -331,7 +337,10 @@
    "type": "src",
    "values": {
     "dc": 0.0,
-    "volts": 5.0
+    "volts": 5.0,
+    "potOhms": 50000.0,
+    "pullOhms": 18000.0,
+    "footOhms": 1800.0
    },
    "properties": {
     "cv": "adsr",
@@ -3543,7 +3552,7 @@
    "type": "pot",
    "values": {
     "totalR": 1000.0,
-    "pos": 0.3
+    "pos": 0.211
    },
    "properties": {
     "label": "VCF Env",
@@ -4002,7 +4011,7 @@
    "id": "RC_ENV",
    "type": "res",
    "values": {
-    "value": 71400.0
+    "value": 50200.0
    },
    "properties": {},
    "visual": {
@@ -5328,7 +5337,7 @@
    "type": "pot",
    "values": {
     "totalR": 50000.0,
-    "pos": 0.2
+    "pos": 0.0729
    },
    "properties": {
     "label": "Attack",
@@ -5428,7 +5437,7 @@
    "type": "pot",
    "values": {
     "totalR": 50000.0,
-    "pos": 0.4
+    "pos": 0.1675
    },
    "properties": {
     "label": "Decay",
@@ -5628,7 +5637,7 @@
    "type": "pot",
    "values": {
     "totalR": 50000.0,
-    "pos": 0.3
+    "pos": 0.1099
    },
    "properties": {
     "label": "Release",
@@ -7796,9 +7805,10 @@
    "properties": {
     "cv": "lfo",
     "rate": "Chorus",
-    "rates": "0.513 0.513 0.863",
+    "rates": "0.513 0.513 0.863 10.11",
     "label": "Chorus LFO",
-    "section": "shared"
+    "section": "shared",
+    "depths": "1 1 1 0.0824"
    },
    "visual": {
     "x": 98,
@@ -7840,8 +7850,8 @@
    "properties": {
     "label": "Chorus",
     "select": "1",
-    "steps": "Off|I|II",
-    "throws": "3",
+    "steps": "Off|I|II|I+II",
+    "throws": "4",
     "section": "shared"
    },
    "visual": {
@@ -7871,7 +7881,7 @@
    "values": {},
    "properties": {},
    "visual": {
-    "x": 110,
+    "x": 109,
     "y": 140,
     "rotation": 0,
     "flipped": false
@@ -7885,7 +7895,7 @@
     "name": "WET1"
    },
    "visual": {
-    "x": 114,
+    "x": 113,
     "y": 138,
     "rotation": 0,
     "flipped": false
@@ -7899,7 +7909,7 @@
     "name": "WET1"
    },
    "visual": {
-    "x": 116,
+    "x": 115,
     "y": 138,
     "rotation": 0,
     "flipped": false
@@ -8148,6 +8158,120 @@
    "visual": {
     "x": 182,
     "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L399",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WET1"
+   },
+   "visual": {
+    "x": 117,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR18",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "DCO LFO",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 0,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V400",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 0,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L401",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR18W"
+   },
+   "visual": {
+    "x": 5,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G402",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR18_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L403",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR18W"
+   },
+   "visual": {
+    "x": 16,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G404",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 158,
     "rotation": 0,
     "flipped": false
    }

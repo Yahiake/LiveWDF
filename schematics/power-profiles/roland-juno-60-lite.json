@@ -19,11 +19,18 @@
       "ohms": 1e-09,
       "taper": "Log",
       "r": 8.57143
+     },
+     {
+      "in": "lfo",
+      "pot": "vibrato",
+      "ohms": 1e-09,
+      "r": 20
      }
     ]
    },
    "knobs": {
-    "bend": "DCO Bend"
+    "bend": "DCO Bend",
+    "vibrato": "DCO LFO"
    }
   },
   {
@@ -112,7 +119,7 @@
       "pot": "env",
       "invert": "polarity",
       "ohms": 1000.0,
-      "r": 71400.0
+      "r": 50200.0
      },
      {
       "in": "lfo",
@@ -286,6 +293,10 @@
   {
    "from": "midi.bend",
    "to": "tune.bend"
+  },
+  {
+   "from": "midi.lfo",
+   "to": "tune.lfo"
   },
   {
    "from": "midi.env",
