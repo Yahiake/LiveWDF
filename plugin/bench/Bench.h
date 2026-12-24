@@ -85,6 +85,7 @@ struct LikeApp {
             if (slot)
                 slot->timerCallback();
     }
+    static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();

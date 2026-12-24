@@ -1324,7 +1324,7 @@ private:
     }
     void deriveEqLight(bool wait);
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
-    bool warps() const noexcept { return warpCorrected_ && (leftEngine_ || eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
+    bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;

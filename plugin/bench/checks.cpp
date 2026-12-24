@@ -1997,15 +1997,13 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
             sum += double(y[i]) * std::polar(1., -2. * std::numbers::pi * 20000. * static_cast<double>(i) / kSampleRate);
         return 20. * std::log10(std::abs(sum) + 1e-30);
     };
-    // From Auto to Lite the engine goes without a reload, and with a Lite fitted without the filter that fades, to its end within the block and not back.
+    // A move to a throw whose Lite was fitted without the filter fades it, to its end within the block and not back.
+    // Such a Lite plays alike on Auto, beside its engine, and on Lite.
     wdf::LiveWDFDocument fitted;
     std::string error;
     if (!wdf::LiveWDFDocument::loadFromFile(cardFile.getFullPathName().toStdString(), fitted, error))
         return false;
-    for (auto& section : fitted.profileSections)
-        section.modelInline = livewdf::FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString()
-                                  .replace("\"fit_warped\": true", "\"fit_warped\": false").toStdString();
-    const auto afterSwitch = [&](float choice) {
+    const auto lastBlock = [&](float choice, bool unmark) {
         livewdf::LiveWDFPluginProcessor processor;
         const auto choose = [&](float lite) {
             for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
@@ -2020,27 +2018,31 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
             return std::vector<float>{};
         for (int at = 0; at < 16 * 512; at += 512) {
             if (at == 15 * 512)
-                choose(choice), livewdf::LikeApp::tick(processor);
+                choose(choice), livewdf::LikeApp::tick(processor), unmark ? livewdf::LikeApp::unmark(processor) : void();
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, tone, 0, at, 512);
             processor.processBlock(block, midi);
         }
         return std::vector<float>(block.getReadPointer(0), block.getReadPointer(0) + 512);
     };
-    const auto stays = afterSwitch(1.f), moves = afterSwitch(2.f);
+    const auto stays = lastBlock(1.f, false), moves = lastBlock(1.f, true);
     float first = 1.f, most = 0.f, faded = 0.f;
     for (size_t i = 0; i < std::min(stays.size(), moves.size()); ++i) {
         const float off = std::abs(moves[i] - stays[i]);
         first = i == 0 ? off : first, most = std::max(most, off), faded = i < 384 ? 0.f : std::max(faded, off);
     }
-    std::printf("Auto to Lite: first sample %.3g off, at most %.3g, faded %.3g\n", first, most, faded);
+    for (auto& section : fitted.profileSections)
+        section.modelInline = livewdf::FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString()
+                                  .replace("\"fit_warped\": true", "\"fit_warped\": false").toStdString();
+    const auto onAuto = lastBlock(1.f, false), onLite = lastBlock(2.f, false);
+    std::printf("Unmarked Lite: first sample %.3g off, at most %.3g, faded %.3g; Auto %s Lite\n", first, most, faded, onAuto == onLite ? "as" : "unlike");
     const double fine = level(render(0, 3.f, 1.f, true));
     const double corrected = level(render(0, 0.f, 1.f, true)) - fine, plain = level(render(0, 1.f, 1.f, true)) - fine,
                  lite = level(render(0, 0.f, 1.f, true, 1.f)) - fine;
     std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak; Preview 20 kHz against 4x: card %.2f dB, 1x %.2f dB, Lite %.2f dB\n",
                 apart(card, chain), apart(card, before), corrected, plain, lite);
     return card.size() == static_cast<size_t>(clip.getNumSamples()) && chain.size() == card.size() && apart(card, chain) < 1e-5 && apart(card, before) > 1e-3
-        && std::abs(corrected) < .1 && std::abs(plain) > 1. && std::abs(lite) < 1. && first < .1f * most && faded > .9f * most;
+        && std::abs(corrected) < .1 && std::abs(plain) > 1. && std::abs(lite) < 1. && first < .1f * most && faded > .9f * most && onAuto == onLite;
 }
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
