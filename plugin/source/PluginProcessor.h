@@ -660,6 +660,7 @@ private:
     std::atomic<int> liteFitted_{0}, playingLite_{0};
     void storeLitePlaying();
     int heardPaths() const;
+    int soundingLites() const;
     void showPlayingLite();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
@@ -716,7 +717,10 @@ private:
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
     // most it measured on Full over the table's figure.
     std::atomic<int> autoFull_{0};
-    std::atomic<int> exportFull_{3}; // autoFull_ as heard when the host went offline
+    // What an export plays Full on Auto, bits as autoFull_: what sounded when the host went offline. Until a block has played
+    // live that is its Lite, but Full in the rig, where only the timing plan could tell.
+    std::atomic<int> exportFull_{chain::rig ? 3 : 0};
+    std::atomic<bool> playedLive_{false}; // since the last export
     struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0, lite = 0; long long cut = 0; std::size_t sentBackIn = 0; bool trying = false; } autoPlan_;
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;

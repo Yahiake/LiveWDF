@@ -2820,8 +2820,8 @@ bool checkPlaysWithEditor(const juce::File& device) {
     return blocks == 1 && !early && canPlay();
 }
 
-// Offline with Accurate export off a block on Lite plays its Lite, one on Auto what it last played live (Full if it never did)
-// and any other Full; with it on every block plays Full.
+// Offline with Accurate export off a block on Lite plays its Lite, one on Auto what sounded when the host went
+// offline (Full in the rig if it never played live, also in a second export) and any other Full; with it on every block plays Full.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
     const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f, int heardFull = -1) {
         LiveWDFPluginProcessor p(false);
@@ -2840,6 +2840,13 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
             juce::AudioBuffer<float> sample(2, 1); // a whole block would move an LFO on from the reference's
             sample.clear();
             p.processBlock(sample, midi);
+            LikeApp::setAutoFull(p, 3); // asked for, but not heard yet
+        } else if (choice == 1.f) {
+            juce::AudioBuffer<float> sample(2, 1);
+            sample.clear();
+            p.setNonRealtime(true);
+            p.processBlock(sample, midi);
+            p.setNonRealtime(false);
         }
         p.setNonRealtime(offline);
         p.prepareToPlay(kSampleRate, 128);
@@ -2876,7 +2883,7 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         std::printf("  Auto heard on its Lite against Lite %.1f dB, accurate against Full %.1f dB, against a played Lite's %.1f dB, heard on Full against Full %.1f dB\n",
                     db(heardLite, lite), db(exactHeardLite, exact), db(exactHeardLite, exactPlayedLite), db(heardFull, full));
         passed &= db(heardLite, lite) < -100. && db(exactHeardLite, exact) < -60. && db(exactHeardLite, exactPlayedLite) < -100. && db(heardFull, full) < -100.;
-        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
+        passed &= db(automatic, chain::rig ? full : lite) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
 }

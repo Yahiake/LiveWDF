@@ -748,10 +748,8 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
     if (!nonRealtime && !isNonRealtime())
         return;
-    // During a try the Lite is still what is heard. A block that never played live has no choice to keep.
-    if (const int side = sideState_.load(std::memory_order_acquire); nonRealtime && !isNonRealtime())
-        exportFull_.store(recentPeak_.load(std::memory_order_relaxed) == 0.f ? 3 : side == 1 || (side == 4 && sideFull_) ? 0 : autoFull_.load(std::memory_order_relaxed),
-                          std::memory_order_relaxed);
+    if (nonRealtime && !isNonRealtime() && playedLive_.exchange(false, std::memory_order_relaxed))
+        exportFull_.store(~soundingLites(), std::memory_order_relaxed);
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
     // An export drops the Lite beside a switch still under way.
@@ -836,6 +834,18 @@ int LiveWDFPluginProcessor::heardPaths() const {
     if (beside && copy_)
         return copy_->heardPaths();
     return beside || litePlaying() || liteOnly() || (voices_ && voices_->lite()) ? 2 : playingLite() != 0 ? 3 : 1;
+}
+
+// Which Lites write the output now, whatever plays next: bit 0 the device or power amp, bit 1 an amp's preamp.
+int LiveWDFPluginProcessor::soundingLites() const {
+    const int side = sideState_.load(std::memory_order_acquire);
+    if (side == 1 || (side >= 5 && side <= 7)) {
+        if (copy_)
+            return copy_->soundingLites();
+        if (side_)
+            return side_->whole ? 3 : int(side_->lightOn) | int(side_->preampOn) << 1;
+    }
+    return voices_ ? int(voices_->lite()) : lfoEngine_ || voiceLoaded_ ? int(modulationLanes_[0].mix >= .5) : playingLite();
 }
 
 void LiveWDFPluginProcessor::showPlayingLite() {
