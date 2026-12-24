@@ -536,6 +536,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     halfBandPadding_.prepare(spec);
     standInDelay_.prepare(spec);
     cutDelay_.prepare(spec);
+    // Bypass waits as long as the whole rig, at worst the amp and every slot playing an 8 kHz capture through its resampler.
+    dryDelay_.setMaximumDelayInSamples(static_cast<int>(slots_.size() + 1) * (32 + kFallbackCheck + static_cast<int>(16. * sampleRate / 8000.)));
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
     engineLock.unlock();

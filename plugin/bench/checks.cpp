@@ -3169,6 +3169,15 @@ static bool checkNamRig(const juce::File& stub) {
         const int direct = rig->getLatencySamples(), slotDirect = rig->slot(1).getLatencySamples();
         rig->prepareToPlay(44100., 128);
         ok &= rig->getLatencySamples() > direct && rig->slot(1).getLatencySamples() > slotDirect;
+        juce::AudioBuffer<float> bypassed(2, 128);
+        bypassed.clear();
+        bypassed.setSample(0, 0, 1.f);
+        juce::MidiBuffer midi;
+        rig->processBlockBypassed(bypassed, midi);
+        if (bypassed.getSample(0, rig->getLatencySamples()) != 1.f) {
+            std::fprintf(stderr, "bypass is not the reported %d samples late\n", rig->getLatencySamples());
+            ok = false;
+        }
         for (const auto& text : states(*rig))
             noPath &= !text.contains("livewdf-check.nam") && !text.contains(temp.getFullPathName()) && text.contains("nam_hash");
     }
