@@ -53,6 +53,91 @@ public:
         return true;
     }
 
+    /// Every tick's sums as weights: the volts at each converter per volt of what is patched to it.
+    void setKnobs(const double* knob) noexcept override {
+        if (std::equal(knob, knob + count, turned_.begin()))
+            return;
+        std::copy_n(knob, count, turned_.begin());
+        const auto on = [&](Knob k) { return knob[k] > .5; };
+        const auto ohms = [&](Knob k) { return 1e6 * odyssey::audio(knob[k]); };
+        const auto into = [](double share, double ohms) { return share / (ohms + odyssey::kPot * share * (1. - share)); };
+        glideRate_ = -std::expm1(-dt_ / ((ohms(portamento) + 60.) * .47e-6)), up_ = 3. + 2. * (1. - 2. * knob[transpose]);
+        const double low = 470. + odyssey::kPot * odyssey::audio(knob[rate]), high = odyssey::kPot + 470. - low;
+        ramp_ = 13.37 * low / (low + high) / ((390e3 + odyssey::parallel(low, high)) * .1e-6) * dt_;
+        attackOhms_ = 740. + ohms(attack), decayOhms_ = 1e3 + ohms(decay), releaseOhms_ = 1e3 + ohms(release);
+        attackArOhms_ = 680. + ohms(attackAr), releaseArOhms_ = 680. + ohms(releaseAr);
+        const double s = knob[sustain], depth = odyssey::audio(knob[envVca]);
+        floor_ = 15. * s * 100. / (147. + 100. * s * (1. - s)) + .6;
+        // both envelopes stand behind 1K, before the tracks switched to them
+        const double amplifier = 1. / (odyssey::kPot * (1. - depth) + odyssey::parallel(odyssey::kPot * depth, 47e3));
+        const double onAdsr = (1. + on(envSrc1) + on(envSrc2) + !on(envSrcVcf)) / odyssey::kPot + on(envSrcVca) * amplifier;
+        const double onAr = on(envSrcVcf) / odyssey::kPot + !on(envSrcVca) * amplifier;
+        adsrShare_ = 1. / (1. + 1e3 * onAdsr), arShare_ = 1. / (1. + 1e3 * onAr);
+        for (int v = 0; v < 2; ++v) {
+            const double* own = knob + v * kSecond;
+            const bool square = v == 0 && on(lfoSrc1);
+            const double none = converter(v, 0., 0., 0., knob, square);
+            pitchOf_[static_cast<size_t>(v)] = {none, converter(v, 1., 0., 0., knob, square) - none, converter(v, 0., 1., 0., knob, square) - none,
+                                                converter(v, 0., 0., 1., knob, square) - none};
+            const double track = odyssey::kPot * own[width1] * (1. - own[width1]);
+            widthOf_[static_cast<size_t>(v)] = {.5 + 15. * own[width1] / (390e3 + track) * 12.8e3, -12.8e3 * into(odyssey::audio(own[pwm1]), 56e3)};
+        }
+        const auto pin = [&](double sum) {
+            odyssey::Node node;
+            node.add(15., 196e3), node.add(0., 1.87e3), node.add(sum, 100e3), node.add(-14.9, 475e3);
+            node.slide(-15., knob[cutoff], 150e3);
+            return node.volts();
+        };
+        cutoffOf_ = {pin(0.), pin(0.) - pin(1.), 106.45e3 * into(knob[kybd], 100e3), 106.45e3 * into(knob[lfoVcf], 33.8e3), 106.45e3 * into(knob[envVcf], 100e3)};
+        const double g = 1. / (68e3 + odyssey::kPot * knob[gain] * (1. - knob[gain])), e = 1. / (47e3 + odyssey::kPot * depth * (1. - depth));
+        ampsOf_ = {15. * knob[gain] * g / (g + e), depth * e / (g + e), 1. / (g + e)};
+    }
+
+    /// VCA GAIN off its stop, or an envelope the LFO strikes.
+    bool drones() const noexcept override { return turned_[gain] > 0. || (turned_[repeat] > .5 && (turned_[adsrTrigger] > .5 || turned_[arTrigger] > .5)); }
+    /// Its outputs are the oscillators' mean pitches over the time passed, then where the panel stands now.
+    bool skip(long long samples, const double*, double* out) noexcept override {
+        const long long ticks = (samples - wait_ + kEvery - 1) / kEvery;
+        const double n = static_cast<double>(ticks), span = static_cast<double>(samples) / kEvery;
+        // Under the LFO's FM the phase is what the pitch adds up to, so whole cycles of it count once
+        double at = place() - ramp_ * wait_ / kEvery;
+        cv_ = pitch_ + (cv_ - pitch_) * std::pow(1. - glideRate_, n), held_ = 0.;
+        const auto cycles = [&](double length) {
+            constexpr int kPoints = 128;
+            std::array<double, 2> sum{};
+            for (int i = 0; i < kPoints; ++i) {
+                stand(at + ramp_ * length * (i + .5) / kPoints);
+                round();
+                for (size_t v = 0; v < 2; ++v)
+                    sum[v] += hertz(v, 0.) * length / kPoints;
+            }
+            return sum;
+        };
+        const double from = place(), turn = 4. * kTop / ramp_, whole = std::floor(span / turn);
+        const auto once = cycles(turn), part = cycles(span - whole * turn);
+        const std::array mean{(once[0] * whole + part[0]) / std::max(span, 1e-9), (once[1] * whole + part[1]) / std::max(span, 1e-9)};
+        // The envelopes' tails, which fall ever slower
+        const auto fall = [&](double& volts, tb303::Junction& diode, double ohms) {
+            for (double left = n, step = 1.; left > 0.; left -= step, step *= 1.1) {
+                const double by = std::min(step, left) * dt_ / 3.3e-6, half = volts - .5 * by * diode.current(volts, ohms);
+                volts = std::max(volts - by * diode.current(half, ohms), 0.);
+            }
+        };
+        fall(c8_, release_, releaseOhms_), fall(c7_, releaseAr_, releaseArOhms_);
+        wait_ += static_cast<int>(ticks * kEvery - samples);
+        for (const double back : {1., 0.}) { // it slides from the last tick's volts to this one's
+            stand(from + (n - back) * ramp_);
+            for (int k = 0; k < 4; ++k)
+                round();
+            now_ = to_;
+            aim();
+        }
+        for (size_t i = 0; i < now_.size(); ++i)
+            slope_[i] = (to_[i] - now_[i]) / kEvery, now_[i] += slope_[i] * (kEvery - wait_), out[i] = now_[i];
+        out[0] = mean[0], out[1] = mean[1];
+        return true;
+    }
+
     void reset(const double* in, const double* knob, double* out) noexcept override {
         cv_ = pitch_ = in[0], c8_ = c7_ = triangle_ = sine_ = held_ = 0., square_ = gate_ = struck_ = attacking_ = false, wait_ = 0;
         attack_ = decay_ = release_ = attackAr_ = releaseAr_ = {kDiodeIs, kDiodeSlope, 0.}, base_ = {1.41e-15, odyssey::kVt, 0.};
@@ -100,11 +185,7 @@ private:
 
     void advance(const double* knob) noexcept {
         const auto on = [&](Knob k) { return knob[k] > .5; };
-        const auto ohms = [&](Knob k) { return 1e6 * odyssey::audio(knob[k]); };
-
-        // C8 behind PORTAMENTO, then the transpose switch
-        cv_ += (pitch_ - cv_) * glide_(knob[portamento], [&](double k) { return -std::expm1(-dt_ / ((1e6 * odyssey::audio(k) + 60.) * .47e-6)); });
-        const double key = 3. - cv_ + 2. * (1. - 2. * knob[transpose]);
+        cv_ += (pitch_ - cv_) * glideRate_; // C8 behind PORTAMENTO, then the transpose switch
 
         // LFO: a new key holds the triangle at its top for 7.5 ms, the square high
         if (struck_)
@@ -113,18 +194,11 @@ private:
         if (held_ > 0.) {
             held_ -= dt_, triangle_ = 4.93, square_ = true;
         } else {
-            triangle_ += (square_ ? -1. : 1.) * ramp_(knob[rate], [&](double k) {
-                const double low = 470. + odyssey::kPot * odyssey::audio(k), high = odyssey::kPot + 470. - low;
-                return 13.37 * low / (low + high) / ((390e3 + odyssey::parallel(low, high)) * .1e-6) * dt_;
-            });
+            triangle_ += square_ ? -ramp_ : ramp_;
             if (const double past = std::abs(triangle_) - kTop; past > 0. && (triangle_ > 0.) != square_)
                 square_ = !square_, triangle_ = (triangle_ > 0. ? 1. : -1.) * (kTop - past);
         }
-        for (int k = 0; k < 2; ++k) { // CR3 and CR4 round the triangle behind 3.9K over 1K
-            const double e = std::exp(std::abs(sine_) / kDiodeSlope), g = 1. / 3.9e3 + 1e-3;
-            const double f = sine_ * g + std::copysign(kDiodeIs * (e - 1.), sine_) - triangle_ / 3.9e3;
-            sine_ -= std::clamp(f / (g + kDiodeIs * e / kDiodeSlope), -.1, .1);
-        }
+        round();
         const bool repeats = square_ && (gate_ || on(repeat));
 
         // ADSR: C8 between three diodes
@@ -133,55 +207,64 @@ private:
             attacking_ = true;
         attacking_ &= gated;
         if (attacking_) {
-            c8_ += attack_.current(13.87 - c8_, 740. + ohms(attack)) * dt_ / 3.3e-6;
+            c8_ += attack_.current(13.87 - c8_, attackOhms_) * dt_ / 3.3e-6;
             if (c8_ >= kPeak)
                 c8_ = kPeak, attacking_ = false;
         } else if (gated) {
-            const double s = knob[sustain], floor = 15. * s * 100. / (147. + 100. * s * (1. - s)) + .6;
-            c8_ = std::max(c8_ - decay_.current(c8_ - floor, 1e3 + ohms(decay)) * dt_ / 3.3e-6, 0.);
+            c8_ = std::max(c8_ - decay_.current(c8_ - floor_, decayOhms_) * dt_ / 3.3e-6, 0.);
         } else {
-            c8_ = std::max(c8_ - release_.current(c8_, 1e3 + ohms(release)) * dt_ / 3.3e-6, 0.);
+            c8_ = std::max(c8_ - release_.current(c8_, releaseOhms_) * dt_ / 3.3e-6, 0.);
         }
         // AR: C7 follows the gate
         if (on(arTrigger) ? repeats : gate_)
-            c7_ += attackAr_.current(std::max(11.1 - c7_, 0.), 680. + ohms(attackAr)) * dt_ / 3.3e-6;
+            c7_ += attackAr_.current(std::max(11.1 - c7_, 0.), attackArOhms_) * dt_ / 3.3e-6;
         else
-            c7_ = std::max(c7_ - releaseAr_.current(c7_, 680. + ohms(releaseAr)) * dt_ / 3.3e-6, 0.);
-        // both outputs stand behind 1K, before the tracks switched to them
-        const double depth = odyssey::audio(knob[envVca]), amplifier = 1. / (odyssey::kPot * (1. - depth) + odyssey::parallel(odyssey::kPot * depth, 47e3));
-        const double onAdsr = (1. + on(envSrc1) + on(envSrc2) + !on(envSrcVcf)) / odyssey::kPot + on(envSrcVca) * amplifier;
-        const double onAr = on(envSrcVcf) / odyssey::kPot + !on(envSrcVca) * amplifier;
-        const double adsr = (.994 * c8_ - .826) / (1. + 1e3 * onAdsr), ar = (.995 * c7_ - .51) / (1. + 1e3 * onAr);
+            c7_ = std::max(c7_ - releaseAr_.current(c7_, releaseArOhms_) * dt_ / 3.3e-6, 0.);
+        aim();
+    }
+
+    /// Where the LFO is on its way down and up again, and that place taken.
+    double place() const noexcept { return square_ ? kTop - triangle_ : 3. * kTop + triangle_; }
+    void stand(double place) noexcept {
+        place -= 4. * kTop * std::floor(place / (4. * kTop));
+        square_ = place < 2. * kTop, triangle_ = square_ ? kTop - place : place - 3. * kTop;
+    }
+    /// CR3 and CR4 round the triangle behind 3.9K over 1K.
+    void round() noexcept {
+        for (int k = 0; k < 2; ++k) {
+            const double e = std::exp(std::abs(sine_) / kDiodeSlope), g = 1. / 3.9e3 + 1e-3;
+            const double f = sine_ * g + std::copysign(kDiodeIs * (e - 1.), sine_) - triangle_ / 3.9e3;
+            sine_ -= std::clamp(f / (g + kDiodeIs * e / kDiodeSlope), -.1, .1);
+        }
+    }
+    double key() const noexcept { return up_ - cv_; }
+    double hertz(size_t v, double open) const noexcept {
+        const auto on = [&](Knob k) { return turned_[k] > .5; };
+        // a volt on the other input lifts VCO 2 alone, so its low range is VCO 1's
+        const double lfo = v == 0 && on(lfoSrc1) ? (square_ ? 12.78 : 0.) : v == 1 && on(lfoSrc2) ? 0. : sine_;
+        const auto& [none, perKey, perLfo, perOpen] = pitchOf_[v];
+        const double volts = none + perKey * (v == 0 && on(range1) ? kLowRange : key()) + perLfo * lfo + perOpen * (on(v ? envSrc2 : envSrc1) ? open : 0.);
+        return std::min(261.626 * std::exp2((volts - middle_) * octave_), .45 * rate_);
+    }
+
+    void aim() noexcept {
+        const auto on = [&](Knob k) { return turned_[k] > .5; };
+        const double adsr = (.994 * c8_ - .826) * adsrShare_, ar = (.995 * c7_ - .51) * arShare_;
 
         const double open = std::max(adsr - .5, 0.); // CR6 and CR7
-        const double sine = sine_, square = square_ ? 12.78 : 0.;
-        // a volt on the other input lifts VCO 2 alone, so its low range is VCO 1's
-        const double key1 = on(range1) ? kLowRange : key;
-        const std::array volts{converter(0, key1, on(lfoSrc1) ? square : sine, on(envSrc1) ? open : 0., knob, on(lfoSrc1)),
-                               converter(1, key, on(lfoSrc2) ? 0. : sine, on(envSrc2) ? open : 0., knob)};
         for (size_t v = 0; v < 2; ++v) {
-            const double* own = knob + v * kSecond;
-            to_[v] = std::min(261.626 * std::exp2((volts[v] - middle_) * octave_), .45 * rate_);
+            to_[v] = hertz(v, open);
             // the comparator has to fall back after a reset, which keeps the last twentieth
-            const double track = odyssey::kPot * own[width1] * (1. - own[width1]), share = odyssey::audio(own[pwm1]);
-            const double source = on(v ? pwmSrc2 : pwmSrc1) ? -.39 * adsr : sine;
-            const double amps = 15. * own[width1] / (390e3 + track) - source * share / (56e3 + odyssey::kPot * share * (1. - share));
-            to_[2 + v] = std::clamp(.5 + amps * 12.8e3, 0., .95);
+            to_[2 + v] = std::clamp(widthOf_[v][0] + widthOf_[v][1] * (on(v ? pwmSrc2 : pwmSrc1) ? -.39 * adsr : sine_), 0., .95);
         }
 
         // The filter's summing amplifier, then its converter
-        const auto into = [](double volts, double share, double ohms) { return volts * share / (ohms + odyssey::kPot * share * (1. - share)); };
-        const double sum = 106.45e3 * (into(on(kybdSrc) ? 0. : key, knob[kybd], 100e3) + into(on(lfoSrcVcf) ? sine : 0., knob[lfoVcf], 33.8e3)
-                                       + into(on(envSrcVcf) ? ar : adsr, knob[envVcf], 100e3));
-        odyssey::Node pin;
-        pin.add(15., 196e3), pin.add(0., 1.87e3), pin.add(-std::clamp(sum, -13.3, 13.3), 100e3), pin.add(-14.9, 475e3);
-        pin.slide(-15., knob[cutoff], 150e3);
-        const double hz = std::exp2(table(lawVolts_, law_, pin.volts()));
+        const auto& [shut, perVolt, ofKey, ofLfo, ofEnv] = cutoffOf_;
+        const double sum = ofKey * (on(kybdSrc) ? 0. : key()) + ofLfo * (on(lfoSrcVcf) ? sine_ : 0.) + ofEnv * (on(envSrcVcf) ? ar : adsr);
+        const double hz = std::exp2(table(lawVolts_, law_, shut + perVolt * std::clamp(sum, -13.3, 13.3)));
         to_[4] = std::tan(std::numbers::pi * std::min(hz, .45 * rate_) / rate_);
-
         // Q1's emitter takes VCA GAIN and the envelope at a diode drop
-        const double g = 1. / (68e3 + odyssey::kPot * knob[gain] * (1. - knob[gain])), e = 1. / (47e3 + odyssey::kPot * depth * (1. - depth));
-        to_[5] = base_.current((15. * knob[gain] * g + (on(envSrcVca) ? adsr : ar) * depth * e) / (g + e), 1. / (g + e));
+        to_[5] = base_.current(ampsOf_[0] + ampsOf_[1] * (on(envSrcVca) ? adsr : ar), ampsOf_[2]);
     }
 
     static constexpr double kLowRange = -6.5;
@@ -190,7 +273,13 @@ private:
     double pitch_ = 3., cv_ = 0., triangle_ = 0., sine_ = 0., held_ = 0., c8_ = 0., c7_ = 0.;
     bool square_ = false, gate_ = false, struck_ = false, pulse_ = false, attacking_ = false;
     tb303::Junction attack_, decay_, release_, attackAr_, releaseAr_, base_;
-    Held glide_, ramp_;
+    double glideRate_ = 0., up_ = 0., ramp_ = 0., attackOhms_ = 0., decayOhms_ = 0., releaseOhms_ = 0., attackArOhms_ = 0., releaseArOhms_ = 0.;
+    double floor_ = 0., adsrShare_ = 0., arShare_ = 0.;
+    std::array<std::array<double, 4>, 2> pitchOf_{};
+    std::array<std::array<double, 2>, 2> widthOf_{};
+    std::array<double, 5> cutoffOf_{};
+    std::array<double, 3> ampsOf_{};
+    std::array<double, count> turned_{-1.};
     std::array<double, 6> now_{}, to_{}, slope_{};
     int wait_ = 0;
 };
@@ -204,7 +293,7 @@ public:
     bool load(const wdf::json::Value& block, double sampleRate) override {
         if (!blep_.load(block["tables"]["blep"]))
             return false;
-        rate_ = sampleRate, delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
+        dt_ = 1. / sampleRate, delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         ring_.resize(static_cast<size_t>(blep_.taps));
         block_ = -std::expm1(-1. / (227e3 * .44e-6 * sampleRate)); // C1 and C13 into the filter's 3.3K
         return delay_ == blep_.delay && delay_ < blep_.taps;
@@ -233,13 +322,38 @@ public:
         out[0] = 0.;
     }
 
+    double offCycle(long long samples) const noexcept override {
+        double off = 0.;
+        for (size_t k = 0; k < 2; ++k)
+            if (saw_[k] != 0. || pulse_[k] != 0. || ringing_) {
+                const double cycles = phase_[k] - stood_[k] + static_cast<double>(samples) * inc_[k];
+                off = std::max(off, std::abs(cycles - std::round(cycles)));
+            }
+        return off;
+    }
+    bool skip(long long samples, const double* in, double*) noexcept override {
+        stood_ = phase_;
+        const double cycles = static_cast<double>(samples) * in[0] * dt_, first = phase_[0] + cycles;
+        phase_[0] = first - std::floor(first);
+        phase_[1] = sync_ && first >= 1. ? phase_[0] * in[1] / in[0] : phase_[1] + static_cast<double>(samples) * in[1] * dt_;
+        phase_[1] -= std::floor(phase_[1]);
+        for (size_t k = 0; k < 2; ++k)
+            high_[k] = phase_[k] >= rise_[k];
+        return true;
+    }
+
     void step(const double* in, const double*, double* out) noexcept override {
-        const std::array inc{in[0] / rate_, in[1] / rate_}, rise{1. - in[2], 1. - in[3]};
+        const auto& inc = inc_ = {in[0] * dt_, in[1] * dt_};
+        const auto& rise = rise_ = {1. - in[2], 1. - in[3]};
         for (size_t k = 0; k < 2; ++k)
             if (const bool high = phase_[k] >= rise[k]; high != high_[k])
                 edge(k, high, phase_[k], 1e-9);
         // Every edge of the sample in time order: a reset of VCO 1 may reset VCO 2, and the ring modulator reads both pulses
-        for (double at = 0.;;) {
+        const auto still = [&](size_t k) { return phase_[k] + inc[k] <= (high_[k] ? 1. : std::min(rise[k], 1.)); };
+        const bool plain = still(0) && still(1);
+        for (size_t k = 0; k < 2 && plain; ++k)
+            phase_[k] += inc[k];
+        for (double at = 0.; !plain;) {
             double next = 1.;
             size_t which = 2;
             for (size_t k = 0; k < 2; ++k)
@@ -290,9 +404,9 @@ private:
 
     Blep blep_;
     std::vector<double> ring_;
-    std::array<double, 2> phase_{}, saw_{}, pulse_{};
+    std::array<double, 2> phase_{}, saw_{}, pulse_{}, inc_{}, rise_{1., 1.}, stood_{};
     std::array<bool, 2> high_{};
-    double rate_ = 48000., level_ = 0., rest_ = 0., block_ = 0.;
+    double dt_ = 0., level_ = 0., rest_ = 0., block_ = 0.;
     bool sync_ = false, ringing_ = false, started_ = false;
     int delay_ = 0, pos_ = 0, noise_ = 4;
 };
@@ -312,16 +426,20 @@ public:
     void reset(const double*, const double*, double* out) noexcept override { state_ = argument_ = {}, drive_ = out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
         // Each pair is a gain at the last sample's argument, so the loop solves in one pass; the stages' divisions run abreast
-        std::array<double, 4> held, gain;
+        std::array<double, 4> top, all, held, gain;
         for (size_t i = 0; i < 4; ++i) {
             const double x = argument_[i] * argument_[i];
-            const double top = 34459425. + x * (4729725. + x * (135135. + x * (990. + x))), bottom = 34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.)));
-            const double share = 1. / (bottom + in[1] * top);
-            gain[i] = in[1] * top * share, held[i] = state_[i] * bottom * share;
+            const double bottom = 34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.)));
+            top[i] = in[1] * (34459425. + x * (4729725. + x * (135135. + x * (990. + x)))), all[i] = bottom + top[i], held[i] = state_[i] * bottom;
         }
-        const double limited = kGain * filters::gain(drive_), all = gain[0] * gain[1] * gain[2] * gain[3];
-        const double rest = ((held[0] * gain[1] + held[1]) * gain[2] + held[2]) * gain[3] + held[3];
-        const double y4 = (all * limited * in[0] + rest) / (1. + all * limited * back_);
+        const double first = all[0] * all[1], third = first * all[2], limited = kGain * filters::gain(drive_);
+        const double through = top[0] * top[1] * top[2] * top[3] * limited;
+        const double rest = ((held[0] * top[1] + held[1] * all[0]) * top[2] + held[2] * first) * top[3] + held[3] * third;
+        const double y4 = (through * in[0] + rest) / (third * all[3] + through * back_);
+        for (size_t i = 0; i < 4; ++i) {
+            const double share = 1. / all[i];
+            gain[i] = top[i] * share, held[i] *= share;
+        }
         double last = limited * (in[0] - back_ * y4);
         for (size_t i = 0; i < 4; ++i) {
             const double y = gain[i] * last + held[i];

@@ -314,8 +314,21 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         voice.covered = false;
         if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
             voice.idle = false;
+        const bool runs = voice.liteVoice && voice.liteVoice->runs();
+        if (runs && voice.idle) { // a knob can open one that no key has struck
+            if (voice.wanted != revision_) {
+                takeControls(voice);
+                for (const auto& [label, position] : voice.liteMoves)
+                    voice.liteVoice->setKnob(label, position);
+            }
+            voice.idle = !voice.liteVoice->drones();
+        }
+        if (voice.idle)
+            voice.rested += samples;
         if (voice.idle || frozen(voice))
             continue;
+        if (const auto rested = std::exchange(voice.rested, 0); runs && rested > 0)
+            voice.liteVoice->skip(rested);
         for (size_t j = 0; j < voice.feeds.size(); ++j) {
             const int column = voice.feeds[j].second;
             const float* from = column >= 0 ? voice.cv.ports()[static_cast<size_t>(column)].buffer.data()

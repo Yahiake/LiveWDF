@@ -215,6 +215,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             next.drawn_.push_back(i);
     *this = std::move(next);
     reset();
+    runs_ = pass(0);
     return true;
 }
 
@@ -309,6 +310,42 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
         for (auto& send : sends_)
             send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
+}
+
+bool Voice::pass(long long samples) noexcept {
+    bool runs = false;
+    for (auto& slot : slots_) {
+        for (size_t i = 0; i < slot.in.size(); ++i)
+            inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
+        runs |= slot.module->skip(samples, inScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
+    }
+    return runs;
+}
+
+void Voice::skip(long long samples) noexcept {
+    long long left = std::min(samples, kCatchUp);
+    if (samples > kCatchUp) {
+        pass(samples - kCatchUp);
+        const auto off = [&](long long n) {
+            double most = 0.;
+            for (const auto& slot : slots_)
+                most = std::max(most, slot.module->offCycle(n));
+            return most;
+        };
+        long long best = 0;
+        double least = off(0);
+        for (long long n = 1; n <= kCatchUp; ++n)
+            if (const double o = off(n); o < least)
+                least = o, best = n;
+        pass(best), left -= best;
+    }
+    std::array<std::array<float, 64>, midiNames.size()> still;
+    std::array<const float*, midiNames.size()> midi{};
+    for (const size_t i : drawn_)
+        still[i].fill(static_cast<float>(signals_[static_cast<size_t>(midiSignal_[i])])), midi[i] = still[i].data();
+    std::array<double, 64> unheard;
+    for (; left > 0; left -= 64)
+        process(midi.data(), unheard.data(), static_cast<int>(std::min(left, 64ll)));
 }
 
 } // namespace livewdf::voicelite

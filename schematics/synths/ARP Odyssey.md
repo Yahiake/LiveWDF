@@ -3,6 +3,9 @@
 From ARP's Odyssey service manual (S, printed page numbers): boards A-II (S 28), B-II (S 32), C-II (S 36), panel (S 4), specifications (S 3),
 pot tapers (S 43-44). A, B and C before a reference name the board. M is printed by ARP, D follows from the parts named, U is a reading.
 
+The sample and hold, its mixer and lag, the second key and the pitch pads are not built yet: a source switch at S/H or S/H mixer, where the FM
+and VCF sliders start, brings nothing.
+
 ## Sliders
 0 is down, 1 is up. AUD is 15 % at half travel (U). Defaults are U: a sawtooth patch in tune at 8'.
 
@@ -16,8 +19,8 @@ pot tapers (S 43-44). A, B and C before a reference name the board. M is printed
 | VCO1, VCO2 Pulse Width | B R143, R82 100K LIN, 390K | 50 % down, 5 % up, M; linear, D | 0 |
 | VCO1, VCO2 Pulse Width Mod | B R138, R77 100K AUD, 56K | LFO 15 %, ADSR 45 %, M | 0 |
 | LFO Frequency | B R34 100K AUD, R35 470, R33 390K, C7 0.1u | 0.10 .. 21 Hz, follows the taper, D; M 0.2 .. 20 Hz | 0.5 |
-| S/H Mixer VCO1, S/H Mixer Noise VCO2 | B R2, R1 100K LIN | off .. full, D | 0 |
-| S/H Output Lag | B R15 1M AUD, C2 0.047u | time constant 0.5 .. 47 ms, D | 0 |
+| S/H Mixer VCO1, S/H Mixer Noise VCO2 (not built) | B R2, R1 100K LIN | off .. full, D | 0 |
+| S/H Output Lag (not built) | B R15 1M AUD, C2 0.047u | time constant 0.5 .. 47 ms, D | 0 |
 | Mixer Noise Ring Mod, Mixer VCO1, Mixer VCO2 | C R78, R79, R80 100K AUD, 680K | off .. full, D | 0, 0.8, 0 |
 | VCF Frequency | C R72 100K LIN, 150K to -15 V | 9.2 octaves from 16 Hz, D; M 16 Hz .. 16 kHz | 0.6 |
 | VCF Resonance | C R73 100K LIN, R12 22K | Q from 1/2 to self oscillation, M; oscillates from 0.86 of travel, D | 0 |
@@ -44,9 +47,9 @@ Up position first.
 | VCO1, VCO2 Pulse Width Mod source | B S5, S8 | LFO sine, ADSR | LFO |
 | VCO2 Sync | B S2 | off, on | off |
 | VCO2 FM LFO source | B S6 | LFO sine, S/H mixer or pedal | sine |
-| S/H Mixer VCO1 wave | B S9 | saw, square | saw |
-| S/H Mixer source | B S10 | noise, VCO2 square | noise |
-| S/H Trigger | B S11 | LFO, keyboard | LFO |
+| S/H Mixer VCO1 wave (not built) | B S9 | saw, square | saw |
+| S/H Mixer source (not built) | B S10 | noise, VCO2 square | noise |
+| S/H Trigger (not built) | B S11 | LFO, keyboard | LFO |
 | Mixer source | C S1 | noise, ring modulator | noise |
 | Mixer VCO1, VCO2 wave | C S2, S3 | saw, square | saw |
 | VCF Kybd source | C S4 | keyboard CV, S/H mixer or pedal | keyboard |

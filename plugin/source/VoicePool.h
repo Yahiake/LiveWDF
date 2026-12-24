@@ -155,6 +155,7 @@ private:
         long long since = 0;
         bool idle = true;
         int quiet = 0;
+        long long rested = 0; // samples its Lite was not played for
         float held = 0.f, ease = 0.f; // the last sample, and what is left of the step where its Lite and its engine meet
         int from = 0;                 // what it plays: 0 nothing, 1 its engine, 2 its Lite
         // Copied from the pool when posted, so a job still running past the cutoff reads nothing the audio thread writes.

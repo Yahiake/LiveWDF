@@ -3,7 +3,7 @@
   "name": "ARP Odyssey",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "ARP Odyssey Rev 3 (models 2820-2823) from the factory service manual: two exponential oscillators with sync, pulse widths and a digital ring modulator, white and pink noise, LFO restarted by the keys, the 4075 four-pole low pass as redrawn on till.com, a passive high pass, CA3080 VCA, ADSR and AR envelopes with every routing switch. The sound is a voice Lite. The sample and hold, the second key and the pitch pads do nothing yet. Spec: schematics/synths/ARP Odyssey.md.",
+  "description": "ARP Odyssey Rev 3 (models 2820-2823) from the factory service manual: two exponential oscillators with sync, pulse widths and a digital ring modulator, white and pink noise, LFO restarted by the keys, the 4075 four-pole low pass as redrawn on till.com, a passive high pass, CA3080 VCA, ADSR and AR envelopes. The sound is a voice Lite. The sample and hold, the second key and the pitch pads do nothing yet, so a source switch at S/H brings nothing. Spec: schematics/synths/ARP Odyssey.md.",
   "instrument": {
     "priority": "low",
     "retrigger": true,
