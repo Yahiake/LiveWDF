@@ -152,7 +152,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
         if (rootFactors_.empty())
             engine->rootFactors_.clear();
     }
-    const bool exact = !affineNodes_.panels.empty();
+    const bool exact = !affineNodes_.states.panels.empty();
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
     candidate.useRoutes(route::Mode::preview);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <vector>
 
 namespace wdf::detail {
 
@@ -34,5 +35,16 @@ struct RuntimeKernels {
 };
 
 const RuntimeKernels& runtimeKernels() noexcept;
+
+/// `rows` (row-major, `width` columns) packed for the transfer kernel. `apply` leaves rows * x in `out`.
+struct TransferMap {
+    std::vector<TransferPanel> panels;
+    std::vector<int> columns;
+    std::vector<double> values, out;
+
+    TransferMap() = default;
+    TransferMap(const std::vector<double>& rows, int width);
+    void apply(const std::vector<double>& x) noexcept;
+};
 
 }  // namespace wdf::detail
