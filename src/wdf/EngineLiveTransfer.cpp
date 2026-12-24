@@ -230,8 +230,10 @@ void EngineStep::prepareLampReplay(bool quick) {
         std::vector<double> sources;
         for (const auto& s : circuit_.src) sources.push_back(s.dc);
         for (const auto& s : circuit_.isrc) sources.push_back(s.dc);
-        for (int n = 0; n < 30 * lamp_.length && !lamp_.period; ++n)
+        for (int n = 0; n < 30 * lamp_.length && !lamp_.period; ++n) {
+            leaveStoppedBuild();
             step(sources);
+        }
         lamp_.alone.clear();
         if (!lamp_.period) {
             lamp_.held = 0.0;
