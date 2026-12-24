@@ -775,6 +775,32 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     return std::nullopt;
 }
 
+EqCurve EqLight::curve(std::vector<SuperSimplePowerAmp> chain, double rate, double scale) {
+    // A click against the same layers left alone, so a clip's bias drops out.
+    const auto start = static_cast<size_t>(.1 * rate), length = static_cast<size_t>(.45 * rate);
+    constexpr float volts = .01f;
+    std::vector<float> rest(length), click(length);
+    click[start] = volts;
+    for (auto& layers : chain) {
+        layers.reset();
+        auto alone = layers;
+        alone.process(rest.data(), static_cast<int>(length));
+        layers.process(click.data(), static_cast<int>(length));
+    }
+    EqCurve curve;
+    for (int i = 0; i < EqCurve::points; ++i) {
+        const double hz = 20. * std::pow(1000., i / (EqCurve::points - 1.));
+        const Complex back = std::polar(1., -2. * std::numbers::pi * hz / rate);
+        Complex h = 0.;
+        for (size_t n = length; n-- > start;)
+            h = h * back + static_cast<double>(click[n] - rest[n]);
+        curve.hz[i] = static_cast<float>(hz);
+        curve.db[i] = static_cast<float>(20. * std::log10(std::max(std::abs(h) * scale / volts, 1e-10)));
+        curve.degrees[i] = static_cast<float>(std::arg(h) * 180. / std::numbers::pi);
+    }
+    return curve;
+}
+
 void EqLight::offer(const Model& model) {
     auto fresh = std::make_unique<Model>(model);
     const std::lock_guard lock(mutex_);

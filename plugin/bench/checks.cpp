@@ -2050,13 +2050,13 @@ static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const 
     return counter > after ? counter : 0;
 }
 
-// A host's EQ curve is what Preview Full plays, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
-static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
+// A host's EQ curve is what plays, Preview Full or with `lite` its Lite, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
+static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs, bool lite = false) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
     eq.timedFallback_ = false;
-    for (const char* id : {"lite_eqs", "chain_input"})
-        set(id, std::getenv("LITE") && juce::String(id) == "lite_eqs" ? 1.f : 0.f);
+    set("lite_eqs", lite ? 1.f : 0.f);
+    set("chain_input", 0.f);
     eq.prepareToPlay(kSampleRate, 128);
     livewdf::EqCurve curve{};
     if (!eq.loadCircuitFromFile(eqFile))
@@ -2079,7 +2079,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    if (!std::getenv("LITE") && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
+    if (!lite && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
         return false;
     constexpr int settle = 48000, sweep = 5 * 48000, total = settle + sweep + 48000;
     std::vector<double> in(total), out(total);
@@ -4027,6 +4027,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
+    {"--check-eq-lite-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3, true)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
