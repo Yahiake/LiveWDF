@@ -13,6 +13,9 @@ int main() {
     const auto next = root.getChildFile("power-profiles-next");
     const auto playing = juce::StringArray::fromLines(next.getChildFile("playing.txt").loadFileAsString());
     bool ok = true;
+    for (const auto& file : playing)
+        if (file.isNotEmpty() && !next.getChildFile(file).existsAsFile())
+            ok = (std::printf("%s is in playing.txt but not in power-profiles-next\n", file.toRawUTF8()), false);
     std::map<juce::String, juce::StringArray> named;
     for (const auto& entry : juce::RangedDirectoryIterator(root, true, "*.livewdf")) {
         const auto sheet = juce::JSON::parse(entry.getFile());
