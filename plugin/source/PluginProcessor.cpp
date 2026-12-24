@@ -2351,6 +2351,10 @@ void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
 
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
+    // A host move not yet played belongs to the device being replaced; one made from here on is the new device's.
+    for (auto* parameter : switchParams_)
+        if (parameter)
+            static_cast<SwitchThrow*>(parameter)->moved = false;
     defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
@@ -4160,7 +4164,7 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
                 throws.add(juce::String(at));
             parameter.name(throws);
         }
-        if (parameter.moved.exchange(false) && !newDevice && i < count && parameter.get() != getSwitchGroupPosition(i))
+        if (parameter.moved.exchange(false) && i < count && parameter.get() != getSwitchGroupPosition(i))
             setSwitchGroupPosition(i, parameter.get());
         if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at && !parameter.moved) {
             parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(at)));
@@ -4663,6 +4667,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : juce::File(files[i]);
             activeRig_ = requestedRig_ = xmlState->getIntAttribute("quick_rig", -1);
         }
+        followSwitchParameters(); // a host passes on only a write that differs from what the parameter shows
         updateReportedLatency();
     }
 }
