@@ -2389,7 +2389,9 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(*p, id, 2.f);
         p->prepareToPlay(kSampleRate, n);
         if (!p->loadCircuitFromFile(file)) return false;
-        inserts.push_back(ms(from)); all.push_back(std::move(p));
+        inserts.push_back(ms(from));
+        if (std::getenv("SWITCHES_IN")) { const auto sw = p->getSwitchGroups(); for (int g = 0; g < static_cast<int>(sw.size()); ++g) p->setSwitchGroupPosition(g, sw[static_cast<size_t>(g)].name != "EQ Bypass"); }
+        all.push_back(std::move(p));
     }
     int pot = -1; const auto groups = wdf::potControlGroups(all[0]->currentDoc_);
     for (int i = static_cast<int>(groups.size()); i-- > 0;) if (juce::String(groups[static_cast<size_t>(i)].name).containsIgnoreCase(knob)) pot = i;

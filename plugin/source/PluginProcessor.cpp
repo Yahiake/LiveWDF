@@ -4123,7 +4123,8 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     auto job = [key = EqKey{eqSheet_, eqRate_, *eqDerivedKey_}, networks = eqNetworks_, circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
                 varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
+        const auto from = std::chrono::steady_clock::now(); auto done = deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
+        std::fprintf(stderr, "DERIVE %.1f\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count()); return done;
     };
     if (wait)
         takeEq(job());
