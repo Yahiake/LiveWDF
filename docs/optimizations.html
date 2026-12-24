@@ -642,6 +642,7 @@
         <div><dt>2026-12-17</dt><dd>Fast goes: you pick Accurate or Preview. A session saved on Fast opens in Preview.</dd></div>
         <div><dt>2026-12-21</dt><dd>A comparator caught between its rails retries from the end of its swing, so a gate's hysteresis snap solves in the sample it happens.</dd></div>
         <div><dt>2026-12-24</dt><dd>A synth voice's Lite plays each module over 32 samples before the next, and only modules wired in a loop go sample by sample. Its summing nodes work out their weights when a knob moves, not every sample.</dd></div>
+        <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters side by side, four to a vector register in single precision; a voice on its own stays in double. Same filter maths, with one division per stage instead of two.</dd></div>
       </dl>
     </section>
   </main>
