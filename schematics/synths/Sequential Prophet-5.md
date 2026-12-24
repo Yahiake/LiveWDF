@@ -46,7 +46,8 @@ sub-circuits and filled in here as each passes ngspice.
   per voice: its own OSC/FILT S/H CVs (the tune table), so per-voice tuning spread = per-voice offsets on A SUM/B SUM/FILT.
 
 ## Doubts
-- 7-bit knob quantisation not modelled (continuous knobs).
+- The two FREQUENCY knobs step in semitones (O 2-3); the 7-bit steps of the other knobs are not modelled.
+- FILT ENV AMT at full opens the filter about 17 octaves: 5.1K (R321, SD333) shared by five voices, 47.5K and 121K at U422.
 
 ## Checked in ngspice (CEM3340 macro as OSC A, SD431 values, SCALE at mid)
 | Keyboard CV (V) | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
@@ -73,4 +74,7 @@ same reason: the summed voices need a part between them and the jack.
 
 Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
 CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: shared LFO,
-noise, wheel-mod, glide, OSC sync, OSC B FINE and INIT FREQ doubling.
+noise, wheel-mod, glide, OSC sync and INIT FREQ doubling.
+The CEM3320 follows its sheet: 1M reflected at each stage input (which is why the board has 91K between stages), and a resonance
+transconductance linear in the control current behind the 3.6K input. Its 0.8..1.2 mmho at 100 uA is set to 1.12, where the filter breaks
+into oscillation at 7 (O p.18).
