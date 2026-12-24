@@ -379,6 +379,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
         addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+        addBool("ext_noise", 12, "Noise into EXT", false);
     }
 
     return { params.begin(), params.end() };
@@ -434,6 +435,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         bendRange_ = knobParameters().getRawParameterValue("bend_range");
         velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
         velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
+        extNoise_ = knobParameters().getRawParameterValue("ext_noise");
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
@@ -507,6 +509,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     }
     if (loading_.valid())
         loading_.wait();
+    eqFollow_.reset(); // after the last load, which can set it
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
@@ -1580,8 +1583,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     ++stillTicks_;
-    if (movement_.seen.exchange(false, std::memory_order_acquire))
+    if (movement_.seen.exchange(false, std::memory_order_acquire)) {
         stillTicks_ = 0;
+        movement_.knobs->wake();
+    }
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
@@ -3439,6 +3444,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
+    if ((eqLight_ || warpCorrected_) && !eqFollow_)
+        eqFollow_.emplace([this] { return followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
@@ -4245,6 +4252,21 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         eqJob_ = std::async(std::launch::async, stoppable(std::move(job)));
 }
 
+bool LiveWDFPluginProcessor::followEqKnobs() {
+    const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire);
+    if (moves == eqMoves_ || waitsForTails())
+        return false;
+    const std::unique_lock load(loadMutex_, std::try_to_lock);
+    if (!load.owns_lock() || (switchHandOver_ && sideState_.load(std::memory_order_relaxed) != 7))
+        return true;
+    if (waitsForTails())
+        return false;
+    deriveEqLight(false);
+    if (!eqJob_.valid())
+        eqMoves_ = moves;
+    return true;
+}
+
 void LiveWDFPluginProcessor::swapThrowLite() {
     if (throwLitePending_.empty() || throwState_.load(std::memory_order_acquire) != 0)
         return;
@@ -4517,6 +4539,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("nam_hash", namHash_);
     }
     xml->setAttribute("trim_fixed", true);
+    xml->setAttribute("voice_level", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
         if (unitsDiffer(unit))
@@ -4648,6 +4671,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             restoreMissing("bend_range", 2.f);
             restoreMissing("velocity_level", 0.f);
             restoreMissing("velocity_cutoff", 0.f);
+            restoreMissing("ext_noise", 0.f);
         }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
@@ -4737,8 +4761,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 }
                 // A session from a build with fewer knobs holds the rest on its sheet alone.
                 const auto groups = wdf::potControlGroups(doc);
-                for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                // One from before the Mono and Poly Voice had their Level may carry another device's knob in its place.
+                const bool newLevel = doc.instrument && !xmlState->hasAttribute("voice_level");
+                for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                    if ((i >= potsBeforeTwentyFour && !(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                        || (newLevel && groups[static_cast<size_t>(i)].name == "Level"))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
@@ -4825,7 +4852,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id == "ext_noise" || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace
