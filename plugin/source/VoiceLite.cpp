@@ -14,6 +14,7 @@
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteSem.h"
+#include "VoiceLiteSh101.h"
 #include "VoiceLiteTb303.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
@@ -75,6 +76,9 @@ std::map<std::string, Factory>& registry() {
         {"ms20-mod", [] { return std::make_unique<Ms20Mod>(); }},
         {"ms20-vco", [] { return std::make_unique<Ms20Vco>(); }},
         {"ms20-vcf", [] { return std::make_unique<Ms20Vcf>(); }},
+        {"sh101-mod", [] { return std::make_unique<Sh101Mod>(); }},
+        {"sh101-vco", [] { return std::make_unique<Sh101Vco>(); }},
+        {"sh101-vca", [] { return std::make_unique<Sh101Vca>(); }},
     };
     return types;
 }

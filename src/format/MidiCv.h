@@ -2,6 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
+// A pitch source's `lastKeyAt` names the switch whose first throw plays the last key and whose others play the lowest.
 // A `noise` source is a drum machine's digital noise generator, which plays on its own; an `ext` source is an audio input jack.
 
 #include "Document.h"
@@ -97,6 +98,8 @@ public:
                 port.hzPerVolt = value("hzPerVolt", 0.);
                 port.refNote = value("refNote", 60.);
                 port.low = value("refVolts", 0.);
+                if (const auto last = part.properties.find("lastKeyAt"); last != part.properties.end())
+                    port.knobs[0] = last->second;
             } else if (port.kind == Kind::gate || port.kind == Kind::trigger || port.kind == Kind::slide || port.kind == Kind::accent) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
@@ -158,6 +161,9 @@ public:
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        for (const auto& port : ports_)
+            if (port.kind == Kind::pitch && !label.empty() && port.knobs[0] == label)
+                priority_ = position < .5 ? Priority::last : Priority::low;
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
                 port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
