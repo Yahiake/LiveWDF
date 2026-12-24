@@ -1598,7 +1598,7 @@
       "type": "varres",
       "values": {
         "maxR": 1000.0,
-        "pos": 0.5937
+        "pos": 0.5904
       },
       "properties": {
         "label": "Osc 1 Tune Trim",
@@ -5406,7 +5406,7 @@
       "type": "varres",
       "values": {
         "maxR": 1000.0,
-        "pos": 0.5937
+        "pos": 0.5904
       },
       "properties": {
         "label": "Osc 2 Tune Trim",
@@ -9420,7 +9420,7 @@
       "type": "varres",
       "values": {
         "maxR": 1000.0,
-        "pos": 0.5937
+        "pos": 0.5904
       },
       "properties": {
         "label": "Osc 3 Tune Trim",
