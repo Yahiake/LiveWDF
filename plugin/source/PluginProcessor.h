@@ -522,6 +522,7 @@ private:
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool knobToCurve(const juce::File&, bool);
     friend bool knobToSound(const juce::File&, int, const char*);
+    friend bool knobToSound(const juce::File&, int, const char*);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
