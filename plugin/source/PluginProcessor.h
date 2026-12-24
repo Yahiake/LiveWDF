@@ -531,6 +531,7 @@ private:
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
+    friend bool checkModulationToLite(const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav, bool full);
     friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
@@ -1164,7 +1165,7 @@ private:
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;
         int warm = 0, hold = 0;
-        bool paused = false;
+        bool paused = false, cold = false;
     };
     std::array<ModulationLane, 2> modulationLanes_{};
     bool shadowStarted_ = false, shadowStartedRight_ = false;
