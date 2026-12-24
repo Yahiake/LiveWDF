@@ -5051,8 +5051,9 @@ bool LiveWDFPluginProcessor::fullReady() const {
             || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
             return false;
         // A synth has no input to compile a plan for: its engines are all it waits for.
+        // Offline no tick collects a live plan's job, and the render prepares its own.
         return unit.litePlaying() || (unit.leftEngine_ && (unit.inSourceIndex_ < 0
-            || (!unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)
+            || ((unit.isNonRealtime() || (!unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)))
                 && (unit.compiledPreviewRequested() ? unit.previewPrepared_ : unit.leftEngine_->circuitPlanPrepared()))));
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
