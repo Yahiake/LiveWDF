@@ -250,7 +250,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
         else if (port.kind == Kind::lfo || port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white)
-            midi[port.kind == Kind::lfo ? 8 : port.kind == Kind::white ? 11 : 9] = port.buffer.data();
+            midi[port.kind == Kind::lfo ? port.knobs[1].empty() ? 8 : 13 : port.kind == Kind::white ? 11 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;

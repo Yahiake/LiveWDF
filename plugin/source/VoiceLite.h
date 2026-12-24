@@ -56,7 +56,7 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 13> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "slide"};
+    static constexpr std::array<const char*, 14> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "slide", "delayed"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
@@ -74,7 +74,7 @@ public:
     /// `samples` from `from` on, in every buffer; `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
     void process(const float* const* midi, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
-    /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
+    /// `env`, `lfo` and `delayed` are the sheet's computed envelope, LFO and delayed LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The panel's name for the knob velocity opens, empty where there is none.

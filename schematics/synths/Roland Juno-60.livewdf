@@ -19,6 +19,7 @@
     "parts": [
      "KCV_SAW",
      "IC11",
+     "IC14",
      "IC15_Q",
      "KCV",
      "GATE",
@@ -133,7 +134,11 @@
      "VR8",
      "VR8_MPX",
      "VR18",
-     "VR18_MPX"
+     "VR18_MPX",
+     "VR17",
+     "VR17_MPX",
+     "SW_OCT",
+     "SW_OCT_MPX"
     ]
    }
   ]
@@ -157,7 +162,8 @@
     "cv": "dco",
     "label": "DCO",
     "bend": "DCO Bend",
-    "lfo": "DCO LFO"
+    "lfo": "DCO LFO",
+    "octave": "Octave"
    },
    "visual": {
     "x": 0,
@@ -206,7 +212,8 @@
     "cv": "sub",
     "label": "Sub flip-flop",
     "bend": "DCO Bend",
-    "lfo": "DCO LFO"
+    "lfo": "DCO LFO",
+    "octave": "Octave"
    },
    "visual": {
     "x": 14,
@@ -252,7 +259,8 @@
    },
    "properties": {
     "cv": "pitch",
-    "label": "Key CV"
+    "label": "Key CV",
+    "octave": "Octave"
    },
    "visual": {
     "x": 28,
@@ -3628,7 +3636,7 @@
    "type": "net_label",
    "values": {},
    "properties": {
-    "name": "LFO"
+    "name": "LFOD"
    },
    "visual": {
     "x": 142,
@@ -8271,6 +8279,273 @@
    "properties": {},
    "visual": {
     "x": 14,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC14",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 5.0,
+    "minHz": 0.3,
+    "maxHz": 20.0,
+    "delayMinMs": 3.2,
+    "delayMaxMs": 3000.0,
+    "potOhms": 50000.0,
+    "pullOhms": 22000.0
+   },
+   "properties": {
+    "cv": "lfo",
+    "rate": "LFO Rate",
+    "delay": "LFO Delay",
+    "label": "Delayed LFO"
+   },
+   "visual": {
+    "x": 28,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L405",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFOD"
+   },
+   "visual": {
+    "x": 30,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G406",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR17",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "LFO Delay",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 42,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V407",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 42,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L408",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR17W"
+   },
+   "visual": {
+    "x": 47,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G409",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR17_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L410",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR17W"
+   },
+   "visual": {
+    "x": 58,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G411",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_OCT",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Octave",
+    "steps": "Down|Normal|Up",
+    "select": "1",
+    "throws": "3"
+   },
+   "visual": {
+    "x": 70,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G412",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 68,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V413",
+   "type": "rail",
+   "values": {
+    "dc": 2.5
+   },
+   "properties": {
+    "label": "2.5"
+   },
+   "visual": {
+    "x": 70,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V414",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 72,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L415",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OCT"
+   },
+   "visual": {
+    "x": 72,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_OCT_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L416",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OCT"
+   },
+   "visual": {
+    "x": 86,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G417",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 84,
     "y": 158,
     "rotation": 0,
     "flipped": false

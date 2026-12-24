@@ -6,3 +6,5 @@ Readings behind the control laws, from the April 1983 service notes.
 - **Attack, Decay, Release**: an 18K from each 50K slider's wiper to +5 V bends its volts, and the times run exponentially with those volts.
 - **DCO LFO**: 300 cents each way at 10 (p. 8).
 - **Chorus I+II**: panel board B filters the triangle to 1.6 Vpp at about 10 Hz and stops inverting it for the second line. The two lines are drawn as one here.
+- **LFO Delay**: panel board A charges for 3 s at 10, silent for the first two (TP20). The 50K slider, loaded by 22K, sets an exponential current, so the time falls 937-fold to 3 ms at 0. The total gate restarts it, so only a key struck with none held does. PWM takes the LFO ahead of it.
+- **Octave**: the bender board's switch is read by the CPU, so it moves the key CV too.

@@ -261,6 +261,9 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         };
         // A closed hat is also heard by the open one, which it chokes.
         bool claimed = false;
+        if (std::ranges::none_of(voices_, [](const auto& voice) { return voice->note >= 0; }))
+            for (auto& voice : voices_)
+                voice->cv.firstKey(offset);
         for (size_t k = 0; k < sets_.size(); ++k)
             if (std::ranges::find(sets_[k].spec.notes, note) != sets_[k].spec.notes.end())
                 strike(k), claimed = true;

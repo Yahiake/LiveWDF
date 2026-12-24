@@ -25,7 +25,8 @@ public:
     // `bend` property (a log slider) and by the lfo up to `lfoCents` at its `lfo` knob; sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
+    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`, and which its `delay` knob holds back after a first key
+    // (firstKey). The switch named by `octave` moves pitch, dco and sub an octave down or up. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
     enum class Priority { last, low, high };
@@ -66,7 +67,8 @@ public:
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
         std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw
-        double depth = 1.;
+        double depth = 1., swell = 1., swellStep = 1.; // swell: how far a delayed lfo is through its delay
+        double transpose = 0.;                         // semitones
         double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
         double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
         int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
@@ -124,6 +126,7 @@ public:
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : port.kind == Kind::dco ? -12. : 5.);
             }
             port.value = at->dc;
+            port.knobs[2] = part.properties.contains("octave") ? part.properties.at("octave") : "";
             if (port.kind == Kind::lfo) {
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
                 port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
@@ -132,6 +135,9 @@ public:
                         for (std::istringstream in(list->second); in >> port.times[2];)
                             to->push_back(port.times[2]);
                 port.hz = port.times[0];
+                port.knobs[1] = part.properties.contains("delay") ? part.properties.at("delay") : "";
+                port.times[2] = value("delayMinMs", 1.) * 1e-3, port.times[3] = value("delayMaxMs", 1.) * 1e-3;
+                port.potOhms = value("potOhms", 50e3), port.pullOhms = value("pullOhms", 0.);
             }
             if (port.kind == Kind::dco || port.kind == Kind::sub) {
                 port.knobs[0] = part.properties.contains("bend") ? part.properties.at("bend") : "";
@@ -152,7 +158,8 @@ public:
             for (const auto& label : ports_.back().knobs)
                 setKnob(label, .5);
         }
-        std::ranges::stable_partition(ports_, [](const Port& port) { return port.kind == Kind::lfo; }); // a block's vibrato reads it
+        // A block's vibrato reads the first port: the delayed lfo, or else the lfo.
+        std::ranges::stable_sort(ports_, {}, [](const Port& port) { return port.kind != Kind::lfo ? 2 : port.knobs[1].empty() ? 1 : 0; });
         ownBend_ = std::ranges::any_of(ports_, [](const Port& port) { return port.kind == Kind::bend || port.kind == Kind::dco; });
     }
 
@@ -169,6 +176,14 @@ public:
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[1] == label)
                 port.vibratoCents = port.lfoCents * position;
+            else if (port.kind == Kind::lfo && port.knobs[1] == label)
+                port.swellStep = 1. / (fs_ * port.times[2] * std::pow(port.times[3] / port.times[2], bent(port, position, 0.)));
+        for (auto& port : ports_)
+            if (port.knobs[2] == label && (port.kind == Kind::pitch || port.kind == Kind::dco || port.kind == Kind::sub)) {
+                const double before = std::exchange(port.transpose, 12. * (std::round(position) - 1.));
+                port.hz *= std::exp2((port.transpose - before) / 12.);
+                tune();
+            }
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
                 port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
@@ -221,6 +236,13 @@ public:
             for (auto& port : ports_)
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
         }
+    }
+
+    /// A key struck at `offset` with none held on the whole keyboard, which a voice of several cannot see: a delayed lfo starts over.
+    void firstKey(int offset) noexcept {
+        for (auto& port : ports_)
+            if (port.kind == Kind::lfo && !port.knobs[1].empty())
+                fill(offset), port.swell = 0.;
     }
 
     /// Fills the rest of the block; the buffers then hold `samples` values each.
@@ -277,7 +299,8 @@ private:
         }
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
-            return port.volts * port.depth * (4. * std::abs(port.phase - .5) - 1.);
+            port.swell = std::min(port.swell + port.swellStep, 1.); // silent for two thirds of the delay, then up to full
+            return port.volts * port.depth * std::max(3. * port.swell - 2., 0.) * (4. * std::abs(port.phase - .5) - 1.);
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
         if ((port.phase += port.hz * port.bendRatio * vibrato / fs_) >= 1.) {
@@ -305,8 +328,8 @@ private:
         const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
         for (auto& port : ports_)
             if (port.kind == Kind::pitch && sounding_ >= 0)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) / port.hzPerVolt
-                                                 : port.low + (note - port.refNote) / 12. * port.perOctave;
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note + port.transpose - 69) / 12.) / port.hzPerVolt
+                                                 : port.low + (note + port.transpose - port.refNote) / 12. * port.perOctave;
     }
 
     void sound(const Held& note, bool strike) noexcept {
@@ -325,7 +348,7 @@ private:
             else if (port.kind == Kind::accent)
                 port.value = note.velocity >= port.threshold ? port.volts : port.low;
             else if (port.kind == Kind::dco || port.kind == Kind::sub)
-                port.hz = 440. * std::exp2((note.note - 69) / 12.);
+                port.hz = 440. * std::exp2((note.note + port.transpose - 69) / 12.);
             port.gated = true;
             if (!strike || (port.note >= 0 && port.note != note.note))
                 continue;
