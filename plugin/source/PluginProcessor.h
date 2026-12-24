@@ -504,7 +504,7 @@ public:
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool slots);
 
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
