@@ -195,8 +195,6 @@ public:
     int switchKnobIndex(const std::string& name, int throws) const noexcept;
     void setKnob(int index, float position) noexcept;
 
-    /// The whole form's gain where nothing is reduced, a gate's open.
-    double quietGain() noexcept;
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.

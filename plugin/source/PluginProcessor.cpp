@@ -3798,8 +3798,6 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         const auto lock = lockEngines();
         std::lock_guard<std::mutex> controlLock(controlMutex_);
         switchGroupStates_[static_cast<size_t>(index)] = position;
-        if (changed)
-            gainReductionHeld_.store(true, std::memory_order_relaxed);
     }
 
     // Keep the document in step, so the plugin's saved state carries the throw
@@ -4386,14 +4384,9 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     grInputPower_ += follow * (inputPower - grInputPower_);
     inputLevelDb_.store(static_cast<float>(10. * std::log10(2. * grInputPower_ + 1e-12)), std::memory_order_relaxed);
     grOutputPower_ += follow * (outputPower - grOutputPower_);
-    // Until the worker has measured the moved knobs, the Lite tells how far they moved the quiet gain.
-    auto* lite = dynamicsWhole_ || dynamicsCover_ ? lightLeft_->sidechain() : nullptr;
-    const double quietDb = lite ? 20. * std::log10(std::max(lite->quietGain(), 1e-9)) : 0.;
-    if (!gainReductionHeld_.load(std::memory_order_relaxed))
-        grQuietDb_ = quietDb;
-    else if (!lite)
+    if (gainReductionHeld_.load(std::memory_order_relaxed))
         return;
-    const double staticDb = staticGainDb_.load(std::memory_order_relaxed) + quietDb - grQuietDb_;
+    const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
         now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);

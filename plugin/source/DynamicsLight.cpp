@@ -388,13 +388,6 @@ bool DynamicsLight::bypassed() const noexcept {
     return bypass_ >= 0 && std::lround(controls[static_cast<size_t>(bypass_)].position * static_cast<float>(controls[static_cast<size_t>(bypass_)].throws - 1)) == bypassThrow_;
 }
 
-double DynamicsLight::quietGain() noexcept {
-    if (dirty_)
-        update();
-    const bool atRest = photocells_.empty() && first_.kind != greybox::Kind::gate;
-    return bypassed() ? bypassGain_ : preTarget_ * makeupTarget_ / (atRest ? cells_[cell_].at(parameters[greybox::rest]).first : 1.) + dryTarget_;
-}
-
 void DynamicsLight::begin() noexcept {
     if (dirty_)
         update();

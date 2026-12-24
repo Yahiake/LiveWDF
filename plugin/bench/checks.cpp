@@ -452,10 +452,7 @@ bool checkGainReduction(const juce::File& file) {
     knob->setValueNotifyingHost(0.f);
     const auto [movingOut, movingLow, movingHigh] = play(0.);
     juce::ignoreUnused(movingOut);
-    ok = ok && std::abs(movingLow - compressed) < .5f && std::abs(movingHigh - compressed) < .5f;
-    const auto quietWhileMoving = std::get<1>(play(-40.));
-    std::printf("Make-up down, quiet before it settles: meter %.2f dB\n", quietWhileMoving);
-    ok = ok && quietWhileMoving > -.5f;
+    ok = ok && std::abs(movingLow - compressed) < .01f && std::abs(movingHigh - compressed) < .01f;
 
     processor.timerCallback();
     processor.timerCallback();
