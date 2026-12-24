@@ -377,7 +377,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addBool("ext_noise", 12, "Noise into EXT", false);
     }
-    // Last and switch by switch, so a larger kMaxSwitches only adds at the end.
+    // Closed at 24: anything new goes after these, more switches too, as a second range.
     for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i) {
         const auto addSwitch = [&](const juce::String& id, const juce::String& name) {
             params.push_back(std::make_unique<SwitchThrow>(id + "switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
