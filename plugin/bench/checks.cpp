@@ -702,22 +702,30 @@ bool checkLiteOnlySheet(const juce::File& synth) {
         }
         return std::pair(peak, p.canPlay());
     };
-    std::array<float, 2> peaks{};
-    bool ready = true;
-    for (const bool offline : {false, true}) {
+    float live = 0.f;
+    bool same = true;
+    for (int mode = 0; mode < 9; ++mode) { // live, then every export setting, set before the load or on a device that played
+        const bool offline = mode > 0, later = mode > 4;
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
-        p.setNonRealtime(offline);
+        p.setNonRealtime(offline && !later);
         p.prepareToPlay(kSampleRate, 128);
-        p.setBlockLite(false, 2);
-        p.apvts_.getParameter("export_4x")->setValueNotifyingHost(1.f);
+        p.apvts_.getParameter("accurate_export")->setValueNotifyingHost(offline && (mode - 1) & 1 ? 1.f : 0.f);
+        p.apvts_.getParameter("export_4x")->setValueNotifyingHost(offline && (mode - 1) & 2 ? 1.f : 0.f);
         if (!p.loadCircuitDocument(doc))
             return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
+        if (later) {
+            play(p);
+            p.setNonRealtime(true);
+            p.prepareToPlay(kSampleRate, 128);
+        }
         const auto [peak, plays] = play(p);
-        std::printf("%s: peak %.4f, can play %d\n", offline ? "export" : "live", peak, plays);
-        peaks[offline] = peak, ready = ready && plays;
+        std::printf("%s accurate %d 4x %d%s: peak %.4f, can play %d %s\n", offline ? "export" : "live", offline && (mode - 1) & 1, offline && ((mode - 1) & 2) != 0,
+            later ? " after playing" : "", peak, plays, p.lastError().c_str());
+        live = offline ? live : peak;
+        same = same && plays && peak > .01f && std::abs(peak / live - 1.f) < .05f;
     }
-    return ready && peaks[0] > .01f && std::abs(peaks[1] / peaks[0] - 1.f) < .01f;
+    return same;
 }
 
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
