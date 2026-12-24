@@ -2675,7 +2675,7 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
 // DIAG: a 700 Hz tone's level each half second in real time on the plugin's own timers, a switch thrown at 2 s and back at 8 s.
 bool throwToSound(const juce::File& file, float lite, const char* knob, float at, const char* sw) {
     constexpr int n = 128; LiveWDFPluginProcessor p(false);
-    for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(p, id, lite);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches) if (!std::getenv("ONLY_EQ") || juce::String(id) == "lite_eqs") setParameter(p, id, lite);
     p.prepareToPlay(kSampleRate, n);
     if (!p.loadCircuitFromFile(file)) return false;
     const auto pots = wdf::potControlGroups(p.currentDoc_);
