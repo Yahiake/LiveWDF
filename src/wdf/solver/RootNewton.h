@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstring>
 #include <utility>
+#include <atomic>
+#include <cstdio>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
@@ -359,6 +361,27 @@ public:
         return true;
     }
 
+    struct Why {
+        std::atomic<long long> passes{0}, iters{0}, scaled{0}, limited{0}, backtracks{0}, maxed{0}, notReached{0};
+        std::atomic<long long> hist[8]{}, contract[5]{}, contractScaled[5]{}, contractLimited[5]{};
+        static int bucket(double r) { return r < 0.01 ? 0 : r < 0.1 ? 1 : r < 0.5 ? 2 : r < 1.0 ? 3 : 4; }
+        ~Why() {
+            if (!passes) return;
+            std::fprintf(stderr, "WHY passes %lld iters %lld (%.2f/pass) scaled %lld limited %lld backtracks %lld maxed %lld notReached %lld\n",
+                passes.load(), iters.load(), double(iters) / double(passes), scaled.load(), limited.load(), backtracks.load(), maxed.load(), notReached.load());
+            std::fprintf(stderr, "WHY iters/pass 0,1,2,3,4,5-8,9-16,17+:");
+            for (auto& h : hist) std::fprintf(stderr, " %lld", h.load());
+            const char* names[3] = {"free", "scaled", "junction-limited"};
+            std::atomic<long long>* sets[3] = {contract, contractScaled, contractLimited};
+            for (int k = 0; k < 3; ++k) {
+                std::fprintf(stderr, "\nWHY residual ratio per step (%s) <.01,<.1,<.5,<1,>=1:", names[k]);
+                for (int i = 0; i < 5; ++i) std::fprintf(stderr, " %lld", sets[k][i].load());
+            }
+            std::fprintf(stderr, "\n");
+        }
+    };
+    static Why& why() { static Why w; return w; }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
@@ -405,6 +428,8 @@ public:
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
+        int whyIt = 0;
+        struct WhyEnd { int& n; bool& reached; int maxIter; ~WhyEnd() { auto& w = why(); ++w.passes; ++w.hist[n <= 4 ? n : n <= 8 ? 5 : n <= 16 ? 6 : 7]; if (n >= maxIter) ++w.maxed; if (!reached) ++w.notReached; } } whyEnd{whyIt, reached, maxIter};
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -470,6 +495,7 @@ public:
             }
 
             double stepSize = 1.0;
+            const long long whyLimitBefore = ctx.limitHits;
             tPhase = tick();
             bool stepHasJ = false;
             double ftNorm = 0.0;
@@ -502,6 +528,15 @@ public:
                 stepSize = clampAwareStep(ctx, stepSize);
             }
             usedExtraBacktracking |= h >= 4;
+            {
+                auto& w = why(); ++w.iters; ++whyIt;
+                const long long lim = ctx.limitHits - whyLimitBefore;
+                if (h > 0) w.backtracks += h;
+                const int b = Why::bucket(firstBase > 0.0 ? ftNorm / firstBase : 0.0);
+                if (scale < 1.0) { ++w.scaled; ++w.contractScaled[b]; }
+                else if (lim > 0) { ++w.limited; ++w.contractLimited[b]; }
+                else ++w.contract[b];
+            }
             if (ctx.prof)
                 tock(ctx.prof->linesearch);
 
