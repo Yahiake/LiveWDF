@@ -225,6 +225,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 std::chrono::duration<double>(start / fs)));
         buffer.copyFrom(0, 0, input, 0, start, options.blockSize);
         buffer.copyFrom(1, 0, input, input.getNumChannels() - 1, start, options.blockSize);
+        for (const auto& [at, id, value] : options.moves)
+            if (at >= start && at < start + options.blockSize)
+                setParameter(processor, id.toRawUTF8(), value);
         midi.clear();
         midi.addEvents(options.notes, start, options.blockSize, -start);
         const auto workBefore = solving.engineWork();

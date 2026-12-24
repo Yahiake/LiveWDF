@@ -170,6 +170,7 @@ struct WavOptions {
     bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
+    std::vector<std::tuple<int, juce::String, float>> moves; // from the block that holds the sample
     juce::String seriesPath, expectPath;
     juce::MidiBuffer notes;
     int forceFallbackEvery = 0;
