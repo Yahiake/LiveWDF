@@ -1282,14 +1282,15 @@ struct LiveWDFPluginProcessor::ChunkRun {
         // that long to settle at Rate max with Color on. Past a cutoff the Lite plays the rest of the block and Full picks up
         // in the next one. A fade it cuts goes back towards the Lite from Full's last sample and holds there like a late
         // block's fallback while Full catches up unheard; the fade itself only moves on solved samples, so cuts cannot stall it,
-        // and once it is through only the normal fallback covers late blocks.
+        // and once it is through only the normal fallback covers late blocks. Going to the Lite, a cut fade finishes from
+        // Full's last sample and Full never resumes.
         const int warmSamples = static_cast<int>(2. * p.sampleRate_);
         int& warm = p.modulationLanes_[lane].warm;
         const bool warming = !route.modulationLite && mix >= 1. && warm < warmSamples;
         auto& resume = p.modulationLanes_[lane].resume;
         auto& laneCut = lane ? rightFadeCut : fadeCut;
         if (!laneCut.load(std::memory_order_relaxed) && ((lane ? fadeCut : rightFadeCut).load(std::memory_order_relaxed)
-            || (!route.modulationLite && resume > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
+            || (resume > 0. && (!route.modulationLite || resume < 1.) && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
                 || (p.forcedAbort_ && p.forcedAbort_(blockDone + ((lane ? rightSteps : unitSteps) - 1) / stepsPerSample))))))
             laneCut.store(true, std::memory_order_relaxed);
         const bool cut = laneCut.load(std::memory_order_relaxed);
@@ -1299,12 +1300,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
         int& hold = p.modulationLanes_[lane].hold;
         if (!warming) {
             hold = cut ? static_cast<int>(kFallbackHold * p.sampleRate_) : std::max(hold - 1, 0);
-            if (!cut)
+            if (cut && route.modulationLite)
+                resume = 1.;
+            else if (!cut)
                 resume = std::clamp(resume + (route.modulationLite || warm < warmSamples ? modulationStep : -modulationStep), 0., 1.);
             mix = hold > 0 ? std::min(mix + 1. / (kFallbackFadeIn * p.sampleRate_), 1.)
                            : std::max(mix - 1. / (kFallbackFadeOut * p.sampleRate_), resume);
         }
-        const bool runFull = (mix < 1. || warming || hold > 0) && !cut;
+        const bool runFull = (route.modulationLite ? resume < 1. : mix < 1. || warming || hold > 0) && !cut;
         if (runFull && std::exchange(p.modulationLanes_[lane].paused, false))
             for (auto* full : {&engine, right})
                 if (full != nullptr)
@@ -1779,8 +1782,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
     lastCutoff_ = cutoff;
-    // Leaving its Lite, a modulation device plays the Lite while Full warms up and fades in, so Full gets the cutoff too.
-    if (liteOn && timed && !isNonRealtime() && route.modulationPlays && !route.modulationLite)
+    // While a modulation device warms Full up beside its Lite or fades between them, Full gets the cutoff too.
+    if (liteOn && timed && !isNonRealtime() && route.modulationPlays)
         run.fadeCutoff = blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(unitCutoffShare(blockSamples, true)));
     // Time past the cutoff by where it went: the bench splits a cut block by it, and the Lite's share of it is reserved
@@ -1898,6 +1901,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         std::fill_n(rightFlag, numSamples, 0.f);
     for (int from = 0; route.processStereo && from < numSamples; from += kControlChunk)
         maxAbsOut = std::max(maxAbsOut, run.runStereoChunk(from, std::min(numSamples, from + kControlChunk)));
+    // Auto sends a Full back that is cut while it warms up beside the Lite.
+    if (unitCut && (run.fadeCut || run.rightFadeCut)) {
+        ++cutSamples_;
+        host_->cpu_.cut();
+    }
     for (int s = 0; rightFlag && s < numSamples; ++s)
         fallbackFlag[s] = std::max({fallbackFlag[s], rightFlag[s], s >= run.rightMissAt ? 1.f : 0.f});
     pastCutoff_.solve += past(solveFrom, clk::now()) - (pastCutoff_.handoff - handoffBefore);

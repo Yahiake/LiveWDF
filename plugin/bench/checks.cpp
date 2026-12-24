@@ -1359,9 +1359,22 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
+    static juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 128; ++i, ++sample)
+        for (int ch = 0; ch < 2; ++ch)
+            block.setSample(ch, i, static_cast<float>(peak * std::sin(2. * kPi * hz * static_cast<double>(sample) / kSampleRate)));
+    p.processBlock(block, midi);
+    for (int i = 0; step && i < 128; ++i)
+        *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
+    return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+}
+
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
 // the amp, and is unchanged up to the cut: all Lite, where only the gate solves a circuit and is cut, and Full at 2x
-// oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
+// oversampling. A stereo modulation pedal switched from Full to Lite while late lets go of Full at the cut and is on its
+// Lite within the fallback's fade, with no step. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
     enum Chain { lite, full2x };
@@ -1425,6 +1438,30 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             // On Full a pedal whose later units cannot be budgeted stays uncut.
             && (chain == lite ? cuts == std::array{expected, 0LL, 0LL}
                               : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
+    }
+    {
+        LiveWDFPluginProcessor rig(false);
+        selectMode(rig, BenchMode::CompiledPreview);
+        rig.prepareToPlay(kSampleRate, 128);
+        auto& pedal = rig.slot(5);
+        setParameter(pedal, "stereo", 1.f);
+        pedal.setBlockLite(false, 0);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true))
+            return false;
+        long long sample = 0;
+        float last = 0.f, fullStep = 0.f, lateStep = 0.f;
+        for (int b = 0; b < 40; ++b)
+            playTone(rig, sample, .2, 220., &last, &fullStep);
+        pedal.setBlockLite(false, 2);
+        pedal.forcedAbort_ = [](int at) { return at >= cutAt; };
+        for (int b = 0; b < 4; ++b)
+            playTone(rig, sample, .2, 220., &last, &lateStep);
+        const auto& lane = pedal.modulationLanes_[0];
+        std::printf("Full to Lite while late: Lite share %.2f, Full %s, max step %.4f late vs %.4f on Full\n", lane.mix, lane.paused ? "let go" : "solving",
+                    lateStep, fullStep);
+        passed &= lane.mix >= 1. && lane.paused && pedal.rightEngine_ && lateStep <= 2.f * fullStep;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -2691,18 +2728,6 @@ bool checkSwitchParameters(const juce::File& drive) {
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
-    static juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    for (int i = 0; i < 128; ++i, ++sample)
-        for (int ch = 0; ch < 2; ++ch)
-            block.setSample(ch, i, static_cast<float>(peak * std::sin(2. * kPi * hz * static_cast<double>(sample) / kSampleRate)));
-    p.processBlock(block, midi);
-    for (int i = 0; step && i < 128; ++i)
-        *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
-    return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
-}
-
 // A studio device on a stereo bus plays each side by itself until the switch is set, and a session stored with it off stays mono.
 bool checkStereoDefault(const juce::File& device) {
     const auto play = [&](float lite, const juce::MemoryBlock* session) {
@@ -2742,8 +2767,9 @@ bool checkStereoDefault(const juce::File& device) {
     return good;
 }
 
-// A device in a slot that runs late in every block plays near its level in time, on Full and on Lite, never its input.
-bool checkLateDevice(const juce::File& device) {
+// A device in a slot that runs late in every block plays near its level in time, on Full and on Lite, never its input. A
+// compressor whose Lite still solves a circuit has no gain to go by yet (`passes`), so it passes its input.
+bool checkLateDevice(const juce::File& device, bool passes) {
     const auto gain = [&](int lite, bool late) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
@@ -2765,7 +2791,7 @@ bool checkLateDevice(const juce::File& device) {
     for (const int lite : {0, 2}) {
         const double inTime = gain(lite, false), late = gain(lite, true);
         std::printf("%s, 0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", lite ? "Lite" : "Full", inTime, late);
-        good &= inTime < -3. && std::abs(late - inTime) < 3.;
+        good &= inTime < -3. && std::abs(late - (passes ? 0. : inTime)) < 2.;
     }
     return good;
 }
@@ -4028,7 +4054,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
-    {"--check-late-device", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateDevice(f)); }},
+    {"--check-late-device", true, 3, 4, [](const juce::File& f, int n, char**) { return ok(livewdf::checkLateDevice(f, n == 4)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
