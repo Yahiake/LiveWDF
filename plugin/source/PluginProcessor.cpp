@@ -373,7 +373,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         }
     }
-    for (int i = 0; i < LiveWDFPluginProcessor::kMaxPatchJacks; ++i)
+    for (int i = 0; patchJacks && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
     addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
     addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
@@ -426,7 +426,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     // The split amp's power section moves with the amp, which owns the unprefixed parameters.
     for (int i = 0; !(host && slotIndex == chain::ampSlot) && i < kMaxSwitches; ++i)
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
-    for (int i = 0; !host && i < kMaxPatchJacks; ++i)
+    for (int i = 0; patchJacks && !host && i < kMaxPatchJacks; ++i)
         patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
     bendRange_ = knobParameters().getRawParameterValue("bend_range");
     velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
@@ -3420,7 +3420,7 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
         if (auto* param = knobParameters().getParameter(potParameterId(i)))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
-    for (int i = 0; kept.empty() && !host_ && i < kMaxPatchJacks; ++i)
+    for (int i = 0; kept.empty() && patches_[0] && i < kMaxPatchJacks; ++i)
         apvts_.getParameter("jack_" + juce::String(i))->setValueNotifyingHost(0.f);
 }
 
@@ -4208,7 +4208,7 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
     for (const auto& group : groups)
         names.push_back(group.name);
     const bool newDevice = std::exchange(switchesNamed_, names) != names;
-    if (newDevice && !host_) {
+    if (newDevice && patches_[0]) {
         juce::StringArray inputs, outputs{"Off"};
         for (const auto& part : currentDoc_.components)
             if (currentDoc_.instrument && part.properties.contains("jack") && part.properties.contains("label"))
@@ -4565,6 +4565,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
+        for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
+            restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();
         const auto cabinets = OutputEffects::factoryImpulses(false);
@@ -4912,8 +4914,10 @@ bool LiveWDFPluginProcessor::fullReady() const {
             return true;
         if (unit.liteSwitched() || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
             return false;
-        return unit.litePlaying() || (unit.leftEngine_ && !unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)
-            && (unit.compiledPreviewRequested() ? unit.previewPrepared_ : unit.leftEngine_->circuitPlanPrepared()));
+        // A synth has no input to compile a plan for: its engines are all it waits for.
+        return unit.litePlaying() || (unit.leftEngine_ && (unit.inSourceIndex_ < 0
+            || (!unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)
+                && (unit.compiledPreviewRequested() ? unit.previewPrepared_ : unit.leftEngine_->circuitPlanPrepared()))));
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slotPlaying(i) && !ready(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))
