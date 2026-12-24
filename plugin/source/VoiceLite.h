@@ -16,6 +16,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace livewdf::voicelite {
@@ -56,7 +57,7 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 12> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "slide"};
+    static constexpr std::array<const char*, 15> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "slide", "noise", "lfo_saw", "lfo_square"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
@@ -73,9 +74,12 @@ public:
     /// `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
     void process(const float* const* midi, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
-    /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
+    /// `env`, `noise` and `lfo` are the sheet's computed envelope, noise and LFO, `shared` the net its voice set takes from the shared part,
     /// `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
+    bool reads(std::string_view midi) const noexcept {
+        return std::ranges::any_of(drawn_, [&](size_t i) { return midiNames[i] == midi; });
+    }
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;

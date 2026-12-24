@@ -31,6 +31,7 @@ std::map<std::string, Factory>& registry() {
         {"cem3310", [] { return std::make_unique<Cem3310>(); }},
         {"cem3320", [] { return std::make_unique<Cem3320>(); }},
         {"prophet-mixer", [] { return std::make_unique<ProphetMixer>(); }},
+        {"prophet-wheel", [] { return std::make_unique<ProphetWheel>(); }},
         {"prophet-mod", [] { return std::make_unique<ProphetMod>(); }},
         {"prophet-vca", [] { return std::make_unique<ProphetVca>(); }},
         {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
@@ -240,8 +241,10 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     for (const auto& port : ports) {
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
-        else if (port.kind == Kind::lfo || port.kind == Kind::shared)
-            midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
+        else if (port.kind == Kind::lfo)
+            midi[port.wave == wdf::MidiCv::Wave::triangle ? 8 : port.wave == wdf::MidiCv::Wave::saw ? 13 : 14] = port.buffer.data();
+        else if (port.kind == Kind::shared || port.kind == Kind::noise)
+            midi[port.kind == Kind::shared ? 9 : 12] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
