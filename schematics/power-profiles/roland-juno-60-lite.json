@@ -2,6 +2,9 @@
  "kind": "voice",
  "fingerprint": "",
  "sampleRate": 48000,
+ "defaults": {
+  "DCO LFO": 0
+ },
  "tables": {},
  "out": "vca.out",
  "modules": [
