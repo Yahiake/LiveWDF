@@ -1359,17 +1359,7 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
-    static juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    for (int i = 0; i < 128; ++i, ++sample)
-        for (int ch = 0; ch < 2; ++ch)
-            block.setSample(ch, i, static_cast<float>(peak * std::sin(2. * kPi * hz * static_cast<double>(sample) / kSampleRate)));
-    p.processBlock(block, midi);
-    for (int i = 0; step && i < 128; ++i)
-        *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
-    return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
-}
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr);
 
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
 // the amp, and is unchanged up to the cut: all Lite, where only the gate solves a circuit and is cut, and Full at 2x
@@ -2728,6 +2718,18 @@ bool checkSwitchParameters(const juce::File& drive) {
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last, float* step) {
+    static juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 128; ++i, ++sample)
+        for (int ch = 0; ch < 2; ++ch)
+            block.setSample(ch, i, static_cast<float>(peak * std::sin(2. * kPi * hz * static_cast<double>(sample) / kSampleRate)));
+    p.processBlock(block, midi);
+    for (int i = 0; step && i < 128; ++i)
+        *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
+    return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+}
+
 // A studio device on a stereo bus plays each side by itself until the switch is set, and a session stored with it off stays mono.
 bool checkStereoDefault(const juce::File& device) {
     const auto play = [&](float lite, const juce::MemoryBlock* session) {
