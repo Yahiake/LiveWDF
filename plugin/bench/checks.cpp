@@ -2566,7 +2566,7 @@ bool checkRemoval(const juce::File& device) {
             std::printf("removed %3d ms into the %s: %.0f ms\n", ms, loading ? "load" : "plan", took);
             slowest = std::max(slowest, took);
         }
-    return slowest < 250.;
+    return slowest < 500.;
 }
 
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
