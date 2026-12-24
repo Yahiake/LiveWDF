@@ -3607,10 +3607,7 @@ static int writeState(int argc, char** argv) {
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
             livewdf::LikeApp::tick(rig);
-            bool instrument = false;
-            for (int i = 0; i < static_cast<int>(livewdf::chain::circuitSlots.size()); ++i)
-                instrument = instrument || livewdf::LikeApp::instrumentPlays(rig.slot(i));
-            if (rig.getAPVTS().getParameter(instrument ? "can_play" : "full_ready")->getValue() > .5f)
+            if (rig.getAPVTS().getParameter("full_ready")->getValue() > .5f)
                 return true;
             block.clear();
             rig.processBlock(block, midi);
