@@ -2048,7 +2048,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         warpRamp_ = warpLeft_.loaded() ? warpTo : 0;
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f
         && (warpRamp_ > 0 || (warpTo > 0 && warpLeft_.loaded()));
-    for (int at = 0, count; warpCorrected && at < numSamples; at += count) {
+    for (int at = 0, count; warpCorrected && (warpRamp_ > 0 || warpTo > 0) && at < numSamples; at += count) {
         const int step = warpRamp_ < warpTo ? 1 : warpRamp_ > warpTo ? -1 : 0;
         count = step != 0 ? std::min(numSamples - at, static_cast<int>(throwOld_[0].size())) : numSamples - at;
         for (int ch = 0; step != 0 && ch < std::min(numChannels, 2); ++ch)
