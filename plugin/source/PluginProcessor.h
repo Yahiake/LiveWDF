@@ -14,6 +14,7 @@
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "FollowedCurve.h"
+#include "KnobWatch.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -523,6 +524,9 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
+    friend bool checkEqLiteFollows(const juce::File& eq);
+    friend bool checkEqSweep(const juce::File& eq);
+    friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
@@ -543,7 +547,8 @@ private:
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkSteps(const juce::File& file);
-    friend bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings);
+    friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
+    friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -584,11 +589,26 @@ private:
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
     std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
-    inline static const std::atomic<float> twoSemitones_{2.f}, noVelocity_{0.f};
-    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &noVelocity_, *velocityCutoff_ = &noVelocity_;
+    inline static const std::atomic<float> twoSemitones_{2.f}, none_{0.f};
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
+    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
+    struct Movement : juce::AudioProcessorListener {
+        std::atomic<bool> seen{true};
+        std::atomic<std::uint32_t> moves{1};
+        juce::SharedResourcePointer<KnobThread> knobs;
+        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
+            if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
+                seen.store(true, std::memory_order_relaxed);
+                moves.fetch_add(1, std::memory_order_release);
+                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
+                    knobs->wake();
+            }
+        }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    } movement_;
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::vector<Cable> cables_;
     mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
@@ -647,15 +667,6 @@ private:
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
-    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
-    struct Movement : juce::AudioProcessorListener {
-        std::atomic<bool> seen{true};
-        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
-            if (processor->getParameters()[index]->getCategory() >> 16 == 0) // the rest are meters
-                seen.store(true, std::memory_order_relaxed);
-        }
-        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
-    } movement_;
     static constexpr int kStillTicks = 20;
     int stillTicks_ = 0;
     bool tickPending() const;
@@ -726,6 +737,14 @@ private:
     void syncSlotSettings();
     void defaultStereo(const wdf::LiveWDFDocument& doc);
 
+    std::atomic<bool> removed_{false};
+    /// `job` for a worker the destructor waits on: its builds stop once this instance is being removed.
+    auto stoppable(auto job) {
+        return [removed = &removed_, job = std::move(job)]() mutable {
+            const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(removed));
+            return job();
+        };
+    }
     struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
@@ -1326,19 +1345,21 @@ private:
     /// Gain reduction: level followers on the circuit's input and output, against
     /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
     std::atomic<bool> dynamicsCircuit_{false};
-    std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0}, playedOutputScale_{1.0};
-    std::string gateThreshold_; // a gate's threshold part, from the sheet's roles
+    bool gate_ = false;
+    std::string gateThreshold_; // a gate's threshold part
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
-    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
+    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()}, staticShutDb_{-60.};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
-    struct StaticGain { std::vector<double> key; double db; };
-    std::future<StaticGain> staticGainJob_;
-    std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
-    void measureStaticGain();
+    /// The meter's reference, and how far below it a shut gate sits.
+    struct StaticGain { double db = 0., shutDb = -60.; };
+    FollowedCurve<StaticGain> staticGain_;
+    double staticGainScale_ = std::numeric_limits<double>::quiet_NaN(); // the input scale the reference was measured at, none until it is current
+    /// The meter keeps the last reference while the next is measured. True once it is the current knobs' own.
+    bool measureStaticGain();
     void measureEqCurve();
     void measureCompressorCurve();
     void dropCurves();
@@ -1350,6 +1371,8 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
+    bool followEqKnobs();
+    std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
@@ -1366,13 +1389,16 @@ private:
     std::uint64_t eqSheet(wdf::LiveWDFDocument doc, const std::array<std::string, numPorts>& fixtures, bool eq, bool warp) const;
     std::uint64_t eqSheet_ = 0;
     static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
+    // The left and right unit's.
+    using EqNetworks = std::array<std::shared_ptr<const EqNetwork>, 2>;
     static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                           const std::vector<std::string>& series, bool eq, bool warp);
+                           const std::vector<std::string>& series, const EqNetworks& networks, bool eq, bool warp);
     void takeEq(KeptEq taken);
     juce::String savedEq();
     void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
+    EqNetworks eqNetworks_;
     std::future<KeptEq> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
@@ -1448,6 +1474,8 @@ private:
                             wdf::Circuit& settledControlCircuit,
                             std::optional<bool>& previewPentodePairs,
                             std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
+
+    std::optional<KnobWatch> eqFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
