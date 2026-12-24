@@ -373,8 +373,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         }
     }
-    for (int i = 0; patchJacks && i < kMaxPatchJacks; ++i)
+    for (int i = 0; synthParameters && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
+    if (synthParameters) {
+        addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
+        addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+        addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+    }
 
     return { params.begin(), params.end() };
 }
@@ -423,8 +428,13 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     // The split amp's power section moves with the amp, which owns the unprefixed parameters.
     for (int i = 0; !(host && slotIndex == chain::ampSlot) && i < kMaxSwitches; ++i)
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
-    for (int i = 0; patchJacks && !host && i < kMaxPatchJacks; ++i)
+    for (int i = 0; synthParameters && !host && i < kMaxPatchJacks; ++i)
         patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
+    if (synthParameters) {
+        bendRange_ = knobParameters().getRawParameterValue("bend_range");
+        velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
+        velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
+    }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
     forcePhoneSettings();
@@ -3253,7 +3263,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 if (voices_) {
                     voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
                     if (!voices_->lite())
-                        voices_->mapControl(i, member.id, varRes);
+                        voices_->mapControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name, member.id, varRes);
                 }
                 if (const int standby = !standbyEngine_ ? -1 : varRes ? standbyEngine_->varResIndexByName(member.id)
                                                                      : standbyEngine_->potIndexByName(member.id); standby >= 0)
@@ -3310,6 +3320,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     lfoSwitches_.push_back({i, std::move(lfo)});
             }
         }
+        openCutoff_ = {};
+        for (const auto& target : potTargets_)
+            if (voiceLoaded_ && !voices_ && !target.varRes && potGroupsInCircuit_[static_cast<size_t>(target.group)].name == voiceLite_.cutoffLabel())
+                openCutoff_[0].pot = openCutoff_[1].pot = target.index;
         potMoves_.reserve(potTargets_.size());
         lfoPotMoves_.reserve(lfoPots_.size());
         lfoRightPotMoves_.reserve(lfoPots_.size());
@@ -4558,6 +4572,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
+        if (synthParameters) {
+            restoreMissing("bend_range", 2.f);
+            restoreMissing("velocity_level", 0.f);
+            restoreMissing("velocity_cutoff", 0.f);
+        }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
@@ -4734,7 +4753,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace
