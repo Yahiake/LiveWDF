@@ -2711,7 +2711,6 @@ bool checkEqSweep(const juce::File& eq) {
     return worst < 1e-6;
 }
 
-<<<<<<< HEAD
 // DIAG: ms from a knob write to the first block that sounds different, N instances turned at once, on the plugin's own timers.
 bool knobToSound(const juce::File& file, int count, const char* knob) {
     using clock = std::chrono::steady_clock; constexpr int n = 128;
@@ -2803,7 +2802,6 @@ bool throwToSound(const juce::File& file, float lite, const char* knob, float at
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     juce::MessageManager::getInstance()->runDispatchLoop(); player.join(); return true;
-=======
 // On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
 bool checkSwitchHeard(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
@@ -2830,7 +2828,6 @@ bool checkSwitchHeard(const juce::File& eq) {
     p.setSwitchGroupPosition(static_cast<int>(trough - switches.begin()), 1);
     play();
     return p.eqLight_ && p.sideState_.load() == 0;
->>>>>>> perf/eq-first-move
 }
 
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
@@ -4475,12 +4472,9 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
-<<<<<<< HEAD
     {"--knob-to-sound", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToSound(f, std::atoi(a[3]), a[4])); }},
     {"--throw-to-sound", true, 7, 7, [](const juce::File& f, int, char** a) { return ok(livewdf::throwToSound(f, float(std::atof(a[3])), a[4], float(std::atof(a[5])), a[6])); }},
-=======
     {"--check-switch-heard", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchHeard(f)); }},
->>>>>>> perf/eq-first-move
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
