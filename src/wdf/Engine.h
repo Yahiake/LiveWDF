@@ -80,8 +80,8 @@ public:
     // A single-output approximation for static BJT/diode networks. Preparation
     // allocates and qualifies the fixed schematic away from the audio thread.
     bool prepareBipolarPreview(size_t inputSource, int outputNode, double requestedPeak = 1.2, bool allowPad = false);
-    /// Off-thread preparation and playback screen against the current Fast solve.
-    bool prepareAffineNodePreview(size_t inputSource, int outputNode);
+    /// Off-thread preparation and playback screen against the current Fast solve. `outputOnly` steps the states alone.
+    bool prepareAffineNodePreview(size_t inputSource, int outputNode, bool outputOnly = false);
     bool stepBipolarPreview(double inputVolts, double& outputVolts) noexcept;
     bool bipolarPreviewActive() const noexcept;
     /// A completed input attenuation can make a tripped plan usable before silence.

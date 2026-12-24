@@ -24,7 +24,7 @@ namespace livewdf {
 /// audio thread, and the new layers fade in.
 class EqLight {
 public:
-    static constexpr int chunk = SuperSimplePowerAmp::chunk;
+    static constexpr int chunk = SuperSimplePowerAmp::chunk, warpTaps = 128;
     using Moves = std::vector<std::pair<int, double>>;
     /// Raise it when a circuit derives differently, so no session plays a Lite saved before that.
     static constexpr int version = 1;
@@ -55,6 +55,10 @@ public:
                                         const Model* warp, const std::atomic<bool>& cancelled);
 
     void offer(const Model& model);
+    /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.
+    bool takesWithin(int steps) const noexcept { return fade_ < steps; }
+    /// Whether `process` has a model to play.
+    bool loaded() noexcept { return take(), current_ != nullptr; }
     void clear();
     /// After a failed derivation Full takes over: it fades in over one fade.
     void drop();
