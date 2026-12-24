@@ -472,7 +472,12 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
     add_test(NAME livewdf_gate_reduction COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf" --check-reduction-meter -6 -50)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf" --check-reduction-meter -6 -50 lite)
+    add_test(NAME livewdf_gate_reduction_full COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Drawmer-DS201.livewdf" --check-reduction-meter -6 -60 full "Decay=0")
+    add_test(NAME livewdf_recalled_reference COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf"
+        --check-recalled-reference "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf")
     add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-device)
     add_test(NAME livewdf_late_drive COMMAND LiveWDF_PluginBench

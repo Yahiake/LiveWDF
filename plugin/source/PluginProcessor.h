@@ -543,7 +543,8 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
-    friend bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings);
+    friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
+    friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -1334,19 +1335,21 @@ private:
     /// Gain reduction: level followers on the circuit's input and output, against
     /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
     std::atomic<bool> dynamicsCircuit_{false};
-    std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0}, playedOutputScale_{1.0};
-    std::string gateThreshold_; // a gate's threshold part, from the sheet's roles
+    bool gate_ = false;
+    std::string gateThreshold_; // a gate's threshold part
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
-    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
+    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()}, staticShutDb_{-60.};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
-    struct StaticGain { std::vector<double> key; double db; };
-    std::future<StaticGain> staticGainJob_;
-    std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
-    void measureStaticGain();
+    /// The meter's reference, and how far below it a shut gate sits.
+    struct StaticGain { double db = 0., shutDb = -60.; };
+    FollowedCurve<StaticGain> staticGain_;
+    double staticGainScale_ = std::numeric_limits<double>::quiet_NaN(); // the input scale the reference was measured at, none until it is current
+    /// The meter keeps the last reference while the next is measured. True once it is the current knobs' own.
+    bool measureStaticGain();
     void measureEqCurve();
     void measureCompressorCurve();
     void dropCurves();
