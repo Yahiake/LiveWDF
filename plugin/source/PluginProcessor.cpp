@@ -426,7 +426,11 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
             if (unit != chain::ampSlot)
                 playingLite(unit, slot(unit).slotPrefix_, "Slot " + juce::String(place++) + " ");
     }
-    startTimerHz(10);
+    // JUCE's timer only copies values into the tree, which saving the state does itself.
+    ((juce::Timer&) apvts_).stopTimer();
+    addListener(&(host ? host : this)->movement_);
+    if (!host)
+        startTimerHz(10);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
     oversampler2x_ = std::make_unique<juce::dsp::Oversampling<float>>(
@@ -1501,7 +1505,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
         applyCabinetShape();
     }
-    const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    std::unique_lock loadLock(loadMutex_);
     followSwitchParameters();
     // Loads into an empty slot run on the rig, and what a cleared device left behind waits for the next one.
     if (host_ && currentDoc_.components.empty() && dsp_.load(std::memory_order_relaxed) == Dsp::none && !copy_)
@@ -1537,8 +1541,12 @@ void LiveWDFPluginProcessor::timerCallback() {
         showPlayingLite();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
+    ++stillTicks_;
+    if (movement_.seen.exchange(false, std::memory_order_relaxed))
+        stillTicks_ = 0;
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
+        stillTicks_ = 0;
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
@@ -1573,6 +1581,27 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (!host_ && !quickRig_ && wrapperType == wrapperType_Standalone && ++autosaveTicks_ % 20 == 0)
         if (auto* standalone = juce::StandalonePluginHolder::getInstance())
             standalone->savePluginState();
+    loadLock.unlock();
+    for (auto& slot : slots_)
+        if (slot && (stillTicks_ < kStillTicks || slot->tickPending()))
+            slot->timerCallback();
+}
+
+// What a slot waits for besides a control or a change to the chain. Empty or on its Lite alone, it waits for nothing.
+bool LiveWDFPluginProcessor::tickPending() const {
+    if (copy_ || (nam_ && nam_->poisoned()))
+        return true;
+    if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
+        return false;
+    const auto& gainKey = measuredStaticGainKey_;
+    return leftEngine_ || lfoEngine_ || voices_ || isNonRealtime() || liteSwitched() || (eqLight_ && !eqDerived_)
+        || sideState_.load(std::memory_order_relaxed) != 0 || throwState_.load(std::memory_order_relaxed) != 0 || !throwLitePending_.empty()
+        || settledTransferJob_.valid() || staticGainJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
+        || unitTunes_->finished || gatedSwitchChanged_ || switchHandOver_ || unitsChanged_ || liveControlUpdateFailed_
+        || attemptedPowerAmpIn_ != powerAmpIn()
+        || attemptedLiteFallback_ != liteFallback::on.load(std::memory_order_relaxed)
+        || (dynamicsCircuit_.load(std::memory_order_relaxed)
+            && (gainReductionHeld_ || gainKey.size() < 2 || gainKey[1] != playedInputScale_.load(std::memory_order_relaxed)));
 }
 
 void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
@@ -2343,8 +2372,6 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->lineIn_ = lineIn_, copy->lineOut_ = lineOut_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
-    // The slot's timer ticks its copy, so both follow the same ticks wherever the timers run.
-    copy->stopTimer();
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
@@ -3755,6 +3782,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         std::lock_guard<std::mutex> controlLock(controlMutex_);
         switchGroupStates_[static_cast<size_t>(index)] = position;
     }
+    (host_ ? host_ : this)->movement_.seen = true;
 
     // Keep the document in step, so the plugin's saved state carries the throw
     // the user is looking at. The group is the label, so every member moves.
@@ -4840,9 +4868,6 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
-    for (auto& slot : slots_)
-        if (slot)
-            slot->runTimers(run);
 }
 
 bool LiveWDFPluginProcessor::settling() const {

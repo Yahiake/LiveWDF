@@ -81,9 +81,6 @@ struct LikeApp {
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
-        for (auto& slot : processor.slots_)
-            if (slot)
-                slot->timerCallback();
     }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();

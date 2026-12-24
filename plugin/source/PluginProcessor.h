@@ -638,6 +638,18 @@ private:
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
+    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
+    struct Movement : juce::AudioProcessorListener {
+        std::atomic<bool> seen{true};
+        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
+            if (processor->getParameters()[index]->getCategory() >> 16 == 0) // the rest are meters
+                seen.store(true, std::memory_order_relaxed);
+        }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    } movement_;
+    static constexpr int kStillTicks = 20;
+    int stillTicks_ = 0;
+    bool tickPending() const;
     bool calibrating_ = false;
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
