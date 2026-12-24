@@ -1315,7 +1315,7 @@ private:
     std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
-    double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
+    double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0., grQuietDb_ = 0.;
     struct StaticGain { std::vector<double> key; double db; };
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;

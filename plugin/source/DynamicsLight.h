@@ -195,6 +195,8 @@ public:
     int switchKnobIndex(const std::string& name, int throws) const noexcept;
     void setKnob(int index, float position) noexcept;
 
+    /// The whole form's gain where nothing is reduced, a gate's open.
+    double quietGain() noexcept;
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
@@ -282,7 +284,7 @@ private:
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve
-    double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
+    double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     size_t cell_ = 0;
     double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;

@@ -2538,13 +2538,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto part = group.members.empty() ? doc.components.end() : std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
         return part == doc.components.end() ? -1 : laws.switchKnobIndex(group.name, wdf::switchResThrowCount(*part));
     };
-    // A switch a dynamics law follows plays at every throw, and its move reloads the Lite at the new throw.
+    // A switch a dynamics law follows plays at every throw; only a Lite in parts reloads at the new one.
     const auto switchedAsFitted = [&](std::vector<std::string> parts, const DynamicsLight* laws = nullptr) {
         auto covered = *lightSection;
         covered.parts = parts;
         for (const auto& group : switchGroups) {
             const bool followed = laws != nullptr && switchLaw(*laws, group) >= 0;
-            if (followed || std::ranges::any_of(group.members, [&](const auto& member) {
+            if (followed ? !laws->whole() : std::ranges::any_of(group.members, [&](const auto& member) {
                     const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
                     return part != doc.components.end() && doc.inSection(*part, covered);
                 }))
@@ -2761,7 +2761,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const int knob = switchLaw(*newDynamics, group); knob >= 0)
                 if (const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id); part != doc.components.end())
                     newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
-        for (int group = 0; dynamicsCover && group < static_cast<int>(switchGroups.size()); ++group)
+        for (int group = 0; newDynamics->whole() && group < static_cast<int>(switchGroups.size()); ++group)
             if (const int knob = switchLaw(*newDynamics, switchGroups[static_cast<size_t>(group)]); knob >= 0)
                 coverSwitches.push_back({knob, group, newDynamics->controls[static_cast<size_t>(knob)].throws});
         newDynamics->prepare(newDynamics->whole() ? sampleRate_ : effectiveFs);
@@ -3798,6 +3798,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         const auto lock = lockEngines();
         std::lock_guard<std::mutex> controlLock(controlMutex_);
         switchGroupStates_[static_cast<size_t>(index)] = position;
+        if (changed)
+            gainReductionHeld_.store(true, std::memory_order_relaxed);
     }
 
     // Keep the document in step, so the plugin's saved state carries the throw
@@ -4384,9 +4386,14 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     grInputPower_ += follow * (inputPower - grInputPower_);
     inputLevelDb_.store(static_cast<float>(10. * std::log10(2. * grInputPower_ + 1e-12)), std::memory_order_relaxed);
     grOutputPower_ += follow * (outputPower - grOutputPower_);
-    if (gainReductionHeld_.load(std::memory_order_relaxed))
+    // Until the worker has measured the moved knobs, the Lite tells how far they moved the quiet gain.
+    auto* lite = dynamicsWhole_ || dynamicsCover_ ? lightLeft_->sidechain() : nullptr;
+    const double quietDb = lite ? 20. * std::log10(std::max(lite->quietGain(), 1e-9)) : 0.;
+    if (!gainReductionHeld_.load(std::memory_order_relaxed))
+        grQuietDb_ = quietDb;
+    else if (!lite)
         return;
-    const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
+    const double staticDb = staticGainDb_.load(std::memory_order_relaxed) + quietDb - grQuietDb_;
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
         now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
