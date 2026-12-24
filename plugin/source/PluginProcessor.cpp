@@ -875,14 +875,14 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 
 // The block choices are the Preview configuration: Lite plays the Lite in Preview, which the phone always plays, and Auto
 // too unless planAutoFull gave the block Full; Accurate plays every block Full and only borrows its Lite for a late block.
-// An offline render plays every block Full.
+// An offline render plays Auto Full too, as no block of it is late, and an accurate one plays every block Full.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
     const auto& block = host_ && slotIndex_ == chain::ampSlot ? *host_ : *this;
     const bool autoFull = own && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
-    return choice >= 1 + int(autoFull) && liteAllowed();
+    return choice >= 1 + int(autoFull || isNonRealtime()) && liteAllowed();
 }
 
 // A split amp's power section plays as its amp's block.
@@ -1404,7 +1404,8 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     constexpr int polyphase4x = 2;
     if (doc.instrument && !doc.instrument->fullReady)
         return 0; // only its Lite plays, which is fitted at the host's rate
-    if (isNonRealtime() && *parameters_.export4x > 0.5f)
+    // A device all on its Lites plays them at the host's rate.
+    if (isNonRealtime() && *parameters_.export4x > 0.5f && !(liteByChoice() && liteFitted() == (doc.preampTap() ? 7 : 1)))
         return polyphase4x;
     const int chain = static_cast<int>(*parameters_.oversampling);
     const auto own = std::lround(parameters_.cardOversampling->load(std::memory_order_relaxed));
@@ -2437,7 +2438,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     attemptedPowerAmpIn_ = powerAmpIn();
-    attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedLiteFallback_ = liteFallback::on.load(std::memory_order_relaxed);
     attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
@@ -2458,6 +2458,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto [light, preamp, newTremolo, lightSection, preampSection, lightJson, device, fitted, lightLoaded, profileLoaded, profileAvailable,
           profileActive, profileControlDefaults, lightKnobs, preampKnobs, beforeExactPower, standIn, preampLoaded, preampLight]
         = chooseLites(doc, sections, tremoloSection, groups, section, hasPowerAmp, initializePotParameters);
+    attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     auto& newLight = *light;
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
     const bool loopSplit = (attemptedLoopSplit_ || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
@@ -2658,7 +2659,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     bool eqPlays = false;
     const auto newEqSheet = eqLight || warpCorrected ? eqSheet(doc, fixtureNames, eqLight, warpCorrected) : 0;
     // An EQ's Lite is there before its first block. Before the host prepares, nothing plays and the rate is not known yet.
-    if (eqLight && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0 && !isNonRealtime()) {
+    if (eqLight && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0) {
         EqLight::Moves pots, varRes, resistors;
         eqReady.first = {newEqSheet, effectiveFs, controlMoves(newControls, newPotTargets, newSwitchTargets, newSwitchStates, pots, varRes, resistors)};
         eqReady.second = keptEq(eqReady.first);
@@ -4836,7 +4837,7 @@ bool LiveWDFPluginProcessor::liteSwitched() const {
             && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
         || attemptedPreampLite_ != preampLiteChoice()
         // Live, a modulation Lite fades out over a warm-up; an export loads Full settled instead.
-        || (isNonRealtime() && (modulationLanes_[0].mix > 0. || modulationLanes_[1].mix > 0.));
+        || (isNonRealtime() && !liteRequested(liteSwitch_) && (modulationLanes_[0].mix > 0. || modulationLanes_[1].mix > 0.));
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
