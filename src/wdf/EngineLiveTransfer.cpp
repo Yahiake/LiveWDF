@@ -124,7 +124,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
 unsigned route::forMode(Mode mode) {
     static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
     constexpr unsigned every = closed | packed | optical | plan;
-    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
+    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar | states;
     constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
                                   preview | triode | zerorows};
     return table[static_cast<int>(mode)] & kept;
@@ -153,7 +153,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::packed)
         preparePackedDrive();
     preparePlainBjts();
-    if (routes & (route::affine | route::motion) && prepareAffineNodePreview(inputSource, outputNode))
+    if (routes & (route::affine | route::motion) && prepareAffineNodePreview(inputSource, outputNode, allowOutputOnly && routes & route::states))
         return;
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))

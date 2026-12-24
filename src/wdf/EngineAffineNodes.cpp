@@ -2,7 +2,13 @@
 
 namespace wdf {
 
-bool EngineStep::buildAffineNodePreview() {
+// An op-amp inside its rails and slew limit is linear, so a circuit with no other nonlinear part plays one sample as one
+// affine map of its states and sources. `tryAffineNodes` evaluates every node of that map and lets the generic commit
+// follow. `tryStateStep` goes from states to next states and the one node the caller reads: the state-space form of the
+// DK method (Yeh; Holters & Zölzer, ACME.jl) with no nonlinear current. A railed or slewing op-amp hands the sample to
+// the generic solve, whose seeds `settleNodes` first rebuilds from the last sample the state step played.
+
+bool EngineStep::buildAffineNodePreview(int outputNode) {
     affineNodes_ = {};
     if (!nOpAmp_ || K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
         powerSagEnabled_ || hasAdjustedLiveTransfer() || staticMode_)
@@ -102,20 +108,114 @@ bool EngineStep::buildAffineNodePreview() {
     if (!std::all_of(plan.coefficients.begin(), plan.coefficients.end(),
                      [](double a) { return std::isfinite(a); }))
         return false;
+    if (outputNode >= 0 && latches_.empty() && !exact_ && heldRails_.empty()) {
+        constexpr int lanes = detail::transferPanelWidth;
+        const int rows = passive + m + 1;
+        plan.next.resize((rows + lanes - 1) / lanes * lanes);
+        plan.played.resize(width);
+        std::vector<double> next(plan.next.size() * width, 0.0);
+        for (int col = 0; col < width; ++col) {
+            const double* node = plan.coefficients.data() + size_t(col) * out;
+            const auto across = [&](int a, int b, const AffineOffset& off) {
+                return (a >= 0 ? node[a] : 0.0) - (b >= 0 ? node[b] : 0.0) + offset(off, col);
+            };
+            const auto row = [&](int r) -> double& { return next[size_t(r) * width + col]; };
+            for (int p = 0; p < P_; ++p) {
+                const double wave = 2.0 * across(net_.epA[p], net_.epB[p], net_.eoffAff[p]);
+                if (const int c = net_.capOf[p]; c >= 0) row(c) = wave - (col == 1 + c);
+                if (const int l = net_.indOf[p]; l >= 0) row(nCaps_ + l) = wave + (col == 1 + nCaps_ + l);
+            }
+            for (const auto& amp : plan.amps) {
+                const auto pin = [&](int r) { return across(net_.rp[r][0], net_.rp[r][1], net_.roffAff[r]); };
+                const double alpha = std::clamp(opAmpAlpha_[amp.model], 0.0, 1.0);
+                row(passive + amp.model) = ((col == poleBase + amp.model) + alpha * opAmps_[amp.model].openLoopGain *
+                                            (pin(amp.port + 1) - pin(amp.port + 2))) / (1.0 + alpha);
+            }
+            row(passive + m) = node[outputNode];
+        }
+        // The transfer kernel subtracts, so the panels hold the negated rows.
+        for (int r = 0; r < int(plan.next.size()); r += lanes) {
+            detail::TransferPanel panel{r, int(plan.columns.size()), 0, plan.values.size()};
+            for (int col = 0; col < width; ++col) {
+                std::array<double, lanes> lane;
+                for (int i = 0; i < lanes; ++i) lane[i] = -next[size_t(r + i) * width + col];
+                if (std::ranges::count(lane, 0.0) == lanes) continue;
+                plan.columns.push_back(col);
+                plan.values.insert(plan.values.end(), lane.begin(), lane.end());
+                ++panel.colCount;
+            }
+            plan.panels.push_back(panel);
+        }
+        plan.output = outputNode;
+    }
     plan.revision = linearRebuilds();
     affineNodes_ = std::move(plan);
     return true;
 }
 
-bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept {
-    auto& plan = affineNodes_;
-    if (plan.revision != linearRebuilds() || staticMode_ || !plays(route::closed) || powerSagEnabled_ ||
-        hasAdjustedLiveTransfer() || count < size_t(nsrc_))
-        return false;
-    auto next = std::copy(capState_.begin(), capState_.end(), plan.inputs.begin() + 1);
+bool EngineStep::affineNodesReady(size_t sourceCount) const noexcept {
+    return affineNodes_.revision == linearRebuilds() && !staticMode_ && plays(route::closed) && !powerSagEnabled_ &&
+           !hasAdjustedLiveTransfer() && sourceCount >= size_t(nsrc_);
+}
+
+void EngineStep::loadAffineInputs(const double* sources) noexcept {
+    auto next = affineNodes_.inputs.begin();
+    *next++ = 1.0;
+    next = std::copy(capState_.begin(), capState_.end(), next);
     next = std::copy(indState_.begin(), indState_.end(), next);
     next = std::copy_n(sources, nsrc_, next);
     std::copy(opAmpVp_.begin(), opAmpVp_.end(), next);
+}
+
+bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
+    if (!affineNodesReady(count))
+        return false;
+    auto& plan = affineNodes_;
+    loadAffineInputs(sources);
+    std::fill(plan.next.begin(), plan.next.end(), 0.0);
+    detail::runtimeKernels().subtractTransferPanels(plan.panels.data(), plan.panels.size(), plan.values.data(),
+                                                    plan.columns.data(), plan.inputs.data(), plan.next.data());
+    const double* next = plan.next.data();
+    const double* poles = next + nCaps_ + nInds_;
+    for (int i = 0; i < nOpAmp_; ++i) {
+        const auto& amp = opAmps_[i];
+        if (amp.softRails || !(poles[i] >= amp.railLow() && poles[i] <= amp.railHigh()) ||
+            !(std::abs(poles[i] - opAmpVp_[i]) <= opAmpMaxDv_[i]))
+            return false;
+    }
+    std::copy_n(next, nCaps_, capState_.begin());
+    std::copy_n(next + nCaps_, nInds_, indState_.begin());
+    std::copy_n(poles, nOpAmp_, opAmpVp_.begin());
+    node_[plan.output] = poles[nOpAmp_];
+    plan.inputs.swap(plan.played);
+    plan.ahead = true;
+    lastConverged_ = true;
+    lastResidual_ = 0.0;
+    consecutiveStateRejects_ = 0;
+    ++affineNodeHits_;
+    return true;
+}
+
+void EngineStep::settleNodes(const AffineNodePlan& plan) noexcept {
+    std::fill(node_.begin(), node_.end(), 0.0);
+    std::fill(ii_.begin(), ii_.end(), 0.0);
+    const double* row = plan.coefficients.data();
+    for (const double x : plan.played) {
+        for (int n = 0; n < N_; ++n) node_[n] += row[n] * x;
+        for (int j = 0; j < nOpAmp_; ++j) ii_[plan.amps[j].port] += row[N_ + j] * x;
+        row += plan.outputs.size();
+    }
+    const double* sources = plan.played.data() + 1 + nCaps_ + nInds_;
+    for (int r = 0; r < K_; ++r)
+        vv_[r] = acrossVec(net_.rp[r], node_) + net_.roffAff[r].eval(sources, size_t(nsrc_));
+    vvPrev_ = vvPrev2_ = vv_;
+}
+
+bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept {
+    auto& plan = affineNodes_;
+    if (!affineNodesReady(count))
+        return false;
+    loadAffineInputs(sources);
     const int nout = int(plan.outputs.size());
     double* LIVEWDF_RESTRICT out = plan.outputs.data();
     const double* LIVEWDF_RESTRICT row = plan.coefficients.data();
@@ -164,6 +264,7 @@ bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tole
     return true;
 }
 void EngineStep::swapAffineNodePreview(EngineStep& prepared) noexcept {
+    settleNodes();
     std::swap(affineNodes_, prepared.affineNodes_);
     resetAffineMotion();
     if (!affineNodes_.amps.empty())

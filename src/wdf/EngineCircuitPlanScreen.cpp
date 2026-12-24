@@ -119,12 +119,13 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
 }
 } // namespace
 
-bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
+bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool outputOnly) {
+    settleNodes();
     if (inputSource >= dcValues_.size() || outputNode < 0 || outputNode >= N_) {
         affineNodes_ = {};
         return false;
     }
-    if (!buildAffineNodePreview())
+    if (!buildAffineNodePreview(outputOnly ? outputNode : -1))
         return false;
     Engine candidate(circuit_, fs_, gridCurrent_), reference(circuit_, fs_, gridCurrent_);
     // Exercise private engines so screening never consumes a live sample or
@@ -158,6 +159,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
         }
         affineNodes_ = std::move(candidate.affineNodes_);
         affineNodes_.revision = linearRebuilds();
+        affineNodes_.ahead = false;
     } else {
         affineNodes_ = {};
     }

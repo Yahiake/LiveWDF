@@ -2329,6 +2329,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() ? Mode::preview : Mode::previewLive;
     const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
         && !route.linked && inIdx == inSourceIndex_;
+    const bool outputAlone = bipolarFits && powerAmpTapIndex_ < 0 && sendNode_ < 0 && !tremolo_ && !lfoEngine_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_ || dynamicsCover_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
@@ -2351,7 +2352,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
             engine->capBlockWork(sharedCapSteps);
-            engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
+            engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
+                                        (outputAlone ? ~0u : ~unsigned{wdf::route::states}));
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (route.processStereo)

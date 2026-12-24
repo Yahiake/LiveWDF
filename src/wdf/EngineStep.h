@@ -207,6 +207,8 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
+        affineNodes_.ahead = false;
+        if (other.affineNodes_.ahead) settleNodes(other.affineNodes_);
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
             photoresistors_[p].lit = other.photoresistors_[p].lit;
@@ -303,6 +305,7 @@ protected:
     }
 
     void resetPreviewState() {
+        affineNodes_.ahead = false;
         resetAffineMotion();
         loadedJunction_.seed = true;
         loadedJunction_.cooldown = loadedJunction_.misses = 0;
@@ -400,6 +403,12 @@ protected:
         std::vector<Amp> amps;
         std::vector<double> coefficients, inputs, outputs, residualBound;
         std::optional<AffineMotion> motion;
+        // The same map from one sample's states to the next, for a caller that reads `output` alone (EngineAffineNodes.cpp).
+        int output = -1;
+        std::vector<detail::TransferPanel> panels;
+        std::vector<int> columns;
+        std::vector<double> values, next, played;
+        bool ahead = false;  // the states have moved past node_, vv_ and ii_
     };
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
@@ -453,9 +462,17 @@ protected:
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
-    bool buildAffineNodePreview();
+    bool buildAffineNodePreview(int outputNode = -1);
     void swapAffineNodePreview(EngineStep& prepared) noexcept;
+    bool affineNodesReady(size_t sourceCount) const noexcept;
+    void loadAffineInputs(const double* sources) noexcept;
     bool tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept;
+    bool playsStateStep() const noexcept { return plays(route::states) && !affineNodes_.panels.empty(); }
+    bool tryStateStep(const double* sources, size_t count) noexcept;
+    void settleNodes(const AffineNodePlan& plan) noexcept;
+    void settleNodes() noexcept {
+        if (std::exchange(affineNodes_.ahead, false)) settleNodes(affineNodes_);
+    }
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
