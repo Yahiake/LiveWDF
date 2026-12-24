@@ -372,8 +372,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             const auto levelled = [&, rest = sets_[k].rest](double volts) { return voice.level == 1. ? volts : rest + (volts - rest) * voice.level; };
             for (size_t s = 0; s < n; ++s) {
                 voice.level += (1. - velocityLevel_ * (1. - voice.cv.loudness()[s]) - voice.level) * (1. - easeDecay_);
-                float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
-                x = static_cast<float>(levelled(x));
+                float x = static_cast<int>(s) < done ? static_cast<float>(levelled(voice.output[s])) : voice.covered ? static_cast<float>(levelled(voice.liteOutput[s])) : voice.held;
                 const int from = voice.idle ? 0 : static_cast<int>(s) < done ? 1 : 2;
                 if (const int was = std::exchange(voice.from, from); was != from && was != 0 && from != 0)
                     voice.ease = voice.held - x;
