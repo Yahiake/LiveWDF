@@ -573,7 +573,36 @@ bool checkReductionMeter(const juce::File& file, double from, double to, bool li
     play(-200.);
     const double silent = -device.getGainReductionDb();
     std::printf("%s: %+.0f dBFS meter %.2f dB; %+.0f dBFS output loses %.2f dB, meter %.2f dB, in silence %.2f dB\n", settings.toRawUTF8(), from, rest, to, lost, meter, silent);
-    return lost > 3. && std::abs(meter - lost) < 1. && std::abs(silent - meter) < 1.;
+    return lost > 3. && std::abs(meter - std::min(lost, 90.)) < 1. && std::abs(silent - meter) < 1.;
+}
+
+// Recalling a session with another device drops the first one's reference and measures the new one's; until then a gate reads 0.
+bool checkRecalledReference(const juce::File& first, const juce::File& second) {
+    LiveWDFPluginProcessor device(false), fresh(false);
+    juce::MidiBuffer midi;
+    const auto play = [&](LiveWDFPluginProcessor& unit) {
+        juce::AudioBuffer<float> silence(2, 128);
+        for (int b = 0; b < 400; ++b)
+            silence.clear(), unit.processBlock(silence, midi);
+    };
+    const auto measure = [&](LiveWDFPluginProcessor& unit) {
+        play(unit);
+        for (int wait = 0; wait < 6000 && !unit.measureStaticGain(); ++wait)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return unit.staticGainDb_.load();
+    };
+    if (!openDynamics(device, first, {}, true) || !openDynamics(fresh, second, {}, true))
+        return false;
+    const double before = measure(device), expected = measure(fresh);
+    juce::MemoryBlock state;
+    fresh.getStateInformation(state);
+    device.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    play(device);
+    const bool dropped = !std::isfinite(device.staticGainDb_.load());
+    const float waiting = device.getGainReductionDb();
+    const double after = measure(device);
+    std::printf("reference %.2f dB, recalled %.2f dB for %.2f dB; meter before it %.2f dB\n", before, after, expected, static_cast<double>(waiting));
+    return dropped && std::abs(waiting) < .01f && std::abs(before - expected) > .1 && std::abs(after - expected) < .1;
 }
 
 // A fitted dynamics Lite follows Full's gain on programme its fit never heard: 10 ms levels within 20 dB of the loudest, 1 dB rms.
@@ -4156,6 +4185,7 @@ const BenchCommand commands[] = {
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
     {"--check-reduction-meter", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkReductionMeter(f, std::stod(a[3]), std::stod(a[4]), a[5] == std::string_view("lite"), n == 7 ? a[6] : "")); }},
+    {"--check-recalled-reference", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkRecalledReference(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-dynamics-lite", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkDynamicsLite(f, std::stod(a[3]), n == 5 ? a[4] : "")); }},
 };
 

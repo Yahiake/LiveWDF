@@ -3035,7 +3035,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (const auto& role : roles->second["dynamics"].arrVal)
             if (role["kind"].asString("") == "gate")
                 gate = true, gateThreshold = role["threshold"].asString("");
-    } else if (const auto title = juce::String(playbackDoc.name).toLowerCase(); title.contains("gate") || title.contains("suppress") || title.contains("noise")) {
+    } else if (const auto title = juce::String(playbackDoc.name).toLowerCase(); title.contains("gate") || title.contains("suppress")) {
         gate = true;
         for (const auto& group : groups)
             if (juce::String(group.name).containsIgnoreCase("threshold"))
@@ -3218,8 +3218,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
         gateThreshold_.swap(gateThreshold);
         gate_ = gate;
-        if (initializePotParameters) { // the same device rebuilt keeps its needle
+        if (initializePotParameters || playedDoc.name != currentDoc_.name) { // the same device rebuilt keeps its needle
             staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
+            staticShutDb_.store(StaticGain{}.shutDb, std::memory_order_relaxed);
             grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
             gainReductionDb_.store(0.f, std::memory_order_relaxed);
             instantGainReductionDb_.store(0.f, std::memory_order_relaxed);
@@ -4429,7 +4430,7 @@ void LiveWDFPluginProcessor::meters(float& gainReductionDb, float& envelopeDb) n
 void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outputPower, double voltsRatio,
                                                  int samples) noexcept {
     constexpr double followSeconds = .01, vuSeconds = .065; // a VU needle is within 1 % after 300 ms
-    constexpr double floorPower = 1e-9;
+    constexpr double floorPower = 1e-9, mostDb = -90.; // the published range
     const double seconds = samples / sampleRate_;
     const double follow = 1. - std::exp(-seconds / followSeconds);
     grInputPower_ += follow * (inputPower - grInputPower_);
@@ -4438,9 +4439,9 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
-        now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
-    else if (gate_)
-        now = staticShutDb_.load(std::memory_order_relaxed); // with nothing to pass it is shut
+        now = std::clamp(10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb, mostDb, 0.);
+    else if (std::isfinite(staticDb) && gate_)
+        now = std::max(staticShutDb_.load(std::memory_order_relaxed), mostDb); // with nothing to pass it is shut
     grVuDb_ += (1. - std::exp(-seconds / vuSeconds)) * (now - grVuDb_);
     instantGainReductionDb_.store(static_cast<float>(now), std::memory_order_relaxed);
     gainReductionDb_.store(static_cast<float>(grVuDb_), std::memory_order_relaxed);
