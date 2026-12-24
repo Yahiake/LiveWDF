@@ -196,6 +196,8 @@ bool DynamicsLight::load(const std::string& json, double) {
             side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
             if (side.kind > greybox::Kind::band)
                 return false;
+            if (side.kind == greybox::Kind::gate && root["version"].asInt(0) < 3)  // its level counted from shut, not from open
+                return false;
             for (size_t p = 0; p < greybox::count; ++p) {
                 const auto& entry = from["parameters"][greybox::names[p]];
                 side.base[p] = number(entry["base"], 0.);
