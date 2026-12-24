@@ -701,8 +701,9 @@ TEST_CASE("The output-only state step hands over to the generic solve and back w
     double difference = 0., peak = 0.;
     int stepped = 0;
     for (int i = 0; i < 6000; ++i) {
-        // Generic samples in between by choice, and in the hot stretch because op-amps rail.
-        preview.useRoutes(wdf::route::Mode::preview, i % 97 < 80 ? wdf::route::forMode(wdf::route::Mode::preview) : unsigned{wdf::route::closed});
+        // Generic samples in between by choice, and in the hot stretch because op-amps rail. Accurate's stops on both
+        // sides: Preview's looser ones move a railed sample by more than the hand-over does.
+        preview.useRoutes(wdf::route::Mode::accurate, reference.routes() | (i % 97 < 80 ? wdf::route::states : 0u));
         sources[input] = (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i);
         const auto hits = preview.affineNodePreviewHits();
         const double played = preview.step(sources)[output], expected = reference.step(sources)[output];

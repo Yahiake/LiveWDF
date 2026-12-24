@@ -409,6 +409,7 @@ protected:
         std::vector<int> columns;
         std::vector<double> values, next, played;
         bool ahead = false;  // the states have moved past node_, vv_ and ii_
+        int cooldown = 0, retry = 1;
     };
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;

@@ -133,18 +133,20 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
             }
             row(passive + m) = node[outputNode];
         }
-        // The transfer kernel subtracts, so the panels hold the negated rows.
+        // The transfer kernel subtracts, so the panels hold the negated rows. It adds a panel's columns in one chain; short
+        // panels let the next chains overlap it.
+        constexpr int chain = 12;
         for (int r = 0; r < int(plan.next.size()); r += lanes) {
-            detail::TransferPanel panel{r, int(plan.columns.size()), 0, plan.values.size()};
             for (int col = 0; col < width; ++col) {
                 std::array<double, lanes> lane;
                 for (int i = 0; i < lanes; ++i) lane[i] = -next[size_t(r + i) * width + col];
                 if (std::ranges::count(lane, 0.0) == lanes) continue;
+                if (plan.panels.empty() || plan.panels.back().node != r || plan.panels.back().colCount == chain)
+                    plan.panels.push_back({r, int(plan.columns.size()), 0, plan.values.size()});
+                ++plan.panels.back().colCount;
                 plan.columns.push_back(col);
                 plan.values.insert(plan.values.end(), lane.begin(), lane.end());
-                ++panel.colCount;
             }
-            plan.panels.push_back(panel);
         }
         plan.output = outputNode;
     }
@@ -171,6 +173,10 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
     if (!affineNodesReady(count))
         return false;
     auto& plan = affineNodes_;
+    if (plan.cooldown > 0) {
+        --plan.cooldown;
+        return false;
+    }
     loadAffineInputs(sources);
     std::fill(plan.next.begin(), plan.next.end(), 0.0);
     detail::runtimeKernels().subtractTransferPanels(plan.panels.data(), plan.panels.size(), plan.values.data(),
@@ -180,9 +186,13 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
     for (int i = 0; i < nOpAmp_; ++i) {
         const auto& amp = opAmps_[i];
         if (amp.softRails || !(poles[i] >= amp.railLow() && poles[i] <= amp.railHigh()) ||
-            !(std::abs(poles[i] - opAmpVp_[i]) <= opAmpMaxDv_[i]))
+            !(std::abs(poles[i] - opAmpVp_[i]) <= opAmpMaxDv_[i])) {
+            plan.cooldown = plan.retry - 1;
+            plan.retry = std::min(16, 2 * plan.retry);
             return false;
+        }
     }
+    plan.retry = 1;
     std::copy_n(next, nCaps_, capState_.begin());
     std::copy_n(next + nCaps_, nInds_, indState_.begin());
     std::copy_n(poles, nOpAmp_, opAmpVp_.begin());
