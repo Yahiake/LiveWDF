@@ -5,9 +5,12 @@
 #include "SuperSimplePowerAmp.h"
 
 #include <atomic>
+#include <complex>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +21,12 @@ struct LiveWDFDocument;
 } // namespace wdf
 
 namespace livewdf {
+
+/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one.
+std::vector<std::complex<double>> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, std::complex<double> z,
+                                            size_t below = std::numeric_limits<int>::max());
+/// To one diagonal under the main one, `rows` the outputs' that go with the states.
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::span<double* const> rows, size_t n);
 
 /// An op-amp EQ's Light. Its biquad layers are derived, not fitted: the engine's own step is linearised around
 /// the operating point (op-amps by their linear-region law, transistors at their bias), and every op-amp on all

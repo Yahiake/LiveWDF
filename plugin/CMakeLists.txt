@@ -129,6 +129,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/EqNetwork.cpp
         source/EqLight.h
         source/FollowedCurve.h
+        source/KnobWatch.h
         source/HostDisplay.cpp
         source/HostDisplay.h
         source/OutputEffects.cpp
@@ -399,6 +400,13 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
+    add_test(NAME livewdf_eq_lite_follows COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-lite-follows)
+    foreach(eq IN ITEMS "SSL 4000 E 82E242 Black EQ" "Maag EQ4-500 Parallel Circuit Model" "API 560 Graphic EQ Gyrator Model"
+            "Neve 1081 Gold Label Equalizer" "Pultec EQP-1A Program Equalizer" "Helios Type 69 Musicland EQ")
+        add_test(NAME "livewdf_eq_sweep_${eq}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-sweep)
+    endforeach()
     add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
@@ -509,12 +517,16 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    add_test(NAME livewdf_voice_level COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-level)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
     foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20")
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
+    add_test(NAME livewdf_added_knobs COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-added-knobs)
     add_test(NAME livewdf_voice_rest COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/TR-808.livewdf" --check-voice-rest)
     foreach(kit TR-808 TR-909)
@@ -525,6 +537,8 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_bend_velocity ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-bend-velocity)
     endforeach()
+    add_test(NAME livewdf_ext_input COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Oberheim SEM.livewdf" --check-ext-input)
     add_test(NAME livewdf_patch_cable COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Korg MS-20.livewdf" --check-patch-cable)
     add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
