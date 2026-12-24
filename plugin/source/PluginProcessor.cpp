@@ -749,10 +749,9 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
     if (!nonRealtime && !isNonRealtime())
         return;
-    // During a try the Lite is still what is heard. A block that never played live has no choice to keep.
-    if (const int side = sideState_.load(std::memory_order_acquire); nonRealtime && !isNonRealtime())
-        exportFull_.store(recentPeak_.load(std::memory_order_relaxed) == 0.f ? 3 : side == 1 || (side == 4 && sideFull_) ? 0 : autoFull_.load(std::memory_order_relaxed),
-                          std::memory_order_relaxed);
+    const bool changed = nonRealtime != isNonRealtime();
+    if (nonRealtime && changed && playedLive_.exchange(false, std::memory_order_relaxed))
+        exportFull_.store(~soundingLites(), std::memory_order_relaxed);
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
     // An export drops the Lite beside a switch still under way.
@@ -764,6 +763,8 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     for (auto& rig : quickRigs_)
         if (rig.processor)
             rig.processor->setNonRealtime(nonRealtime);
+    if (changed)
+        exportChanged();
 }
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
@@ -837,6 +838,18 @@ int LiveWDFPluginProcessor::heardPaths() const {
     if (beside && copy_)
         return copy_->heardPaths();
     return beside || litePlaying() || liteOnly() || (voices_ && voices_->lite()) ? 2 : playingLite() != 0 ? 3 : 1;
+}
+
+// Which Lites write the output now, whatever plays next: bit 0 the device or power amp, bit 1 an amp's preamp.
+int LiveWDFPluginProcessor::soundingLites() const {
+    const int side = sideState_.load(std::memory_order_acquire);
+    if (side == 1 || (side >= 5 && side <= 7)) {
+        if (copy_)
+            return copy_->soundingLites();
+        if (side_)
+            return side_->whole ? 3 : int(side_->lightOn) | int(side_->preampOn) << 1;
+    }
+    return voices_ ? int(voices_->lite()) : lfoEngine_ || voiceLoaded_ ? int(modulationLanes_[0].mix >= .5) : playingLite();
 }
 
 void LiveWDFPluginProcessor::showPlayingLite() {
@@ -1483,12 +1496,24 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
 
-// Changes to grid current or sample rate rebuild the engines.
-void LiveWDFPluginProcessor::timerCallback() {
+void LiveWDFPluginProcessor::publishReady() {
     for (const auto& [ready, value] : {std::pair{parameters_.fullReady, &LiveWDFPluginProcessor::fullReady},
                                       std::pair{parameters_.canPlay, &LiveWDFPluginProcessor::canPlay}})
         if (!host_ && !quickRig_ && (ready->getValue() > .5f) != (this->*value)())
             ready->setValueNotifyingHost(1.f - ready->getValue());
+}
+
+// A host that writes an export option or goes offline reads full_ready next, before any tick.
+void LiveWDFPluginProcessor::exportChanged() {
+    if (host_ || quickRig_)
+        return;
+    syncSlotSettings();
+    publishReady();
+}
+
+// Changes to grid current or sample rate rebuild the engines.
+void LiveWDFPluginProcessor::timerCallback() {
+    publishReady();
     if (gainReductionMeter_ && !quickRig_) {
         float reduction, envelope;
         meters(reduction, envelope);
@@ -5022,7 +5047,8 @@ bool LiveWDFPluginProcessor::fullReady() const {
     const auto ready = [](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
             return true;
-        if (unit.liteSwitched() || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
+        if (unit.liteSwitched() || unit.effectiveOversamplingChoice(unit.currentDoc_) != unit.attemptedOversamplingChoice_
+            || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
             return false;
         // A synth has no input to compile a plan for: its engines are all it waits for.
         return unit.litePlaying() || (unit.leftEngine_ && (unit.inSourceIndex_ < 0

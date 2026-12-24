@@ -2820,8 +2820,9 @@ bool checkPlaysWithEditor(const juce::File& device) {
     return blocks == 1 && !early && canPlay();
 }
 
-// Offline with Accurate export off a block on Lite plays its Lite, one on Auto what it last played live (Full if it never did)
-// and any other Full; with it or Full export on every block plays Full.
+// Offline with Accurate export off a block on Lite plays its Lite, one on Auto what sounded when the host went
+// offline (Full in the rig if it never played live, also in a second export) and any other Full; with it or
+// Full export on every block plays Full.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
     const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f, int heardFull = -1, float fullExport = 0.f) {
         LiveWDFPluginProcessor p(false);
@@ -2840,9 +2841,31 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
             juce::AudioBuffer<float> sample(2, 1); // a whole block would move an LFO on from the reference's
             sample.clear();
             p.processBlock(sample, midi);
+            LikeApp::setAutoFull(p, 3); // asked for, but not heard yet
+        } else if (choice == 1.f) {
+            juce::AudioBuffer<float> sample(2, 1);
+            sample.clear();
+            p.setNonRealtime(true);
+            p.processBlock(sample, midi);
+            p.setNonRealtime(false);
+        }
+        const auto ready = [&] { return p.getAPVTS().getParameter("full_ready")->getValue() > .5f; };
+        bool waited = true;
+        if (fullExport > 0.f) { // no tick between what the host sets and what it reads
+            LikeApp::tick(p);
+            waited = ready();
+            p.setNonRealtime(true);
+            waited &= !ready();
+            for (const auto* id : {"full_export", "accurate_export"}) {
+                setParameter(p, "full_export", 0.f);
+                waited &= ready();
+                setParameter(p, id, 1.f);
+                waited &= !ready();
+                setParameter(p, id, 0.f);
+            }
+            setParameter(p, "full_export", 1.f);
         }
         p.setNonRealtime(offline);
-        const bool waited = !LikeApp::fullReady(p);
         p.prepareToPlay(kSampleRate, 128);
         for (int at = 0; at < 200 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
@@ -2882,7 +2905,7 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         std::printf("  Lite with Full export against Full %.1f dB, waited for it %d\n", db(fullLite, full), back[10]);
         passed &= db(fullLite, full) < -100. && back[10];
         passed &= db(heardLite, lite) < -100. && db(exactHeardLite, exact) < -60. && db(exactHeardLite, exactPlayedLite) < -100. && db(heardFull, full) < -100.;
-        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
+        passed &= db(automatic, chain::rig ? full : lite) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
 }
