@@ -763,7 +763,7 @@ LiveWDFDocument LiveWDFDocument::chosenOnFactory() const {
         chosen.instrument.emplace();
     std::ranges::copy_if(components, std::back_inserter(chosen.components),
                          [](const SchematicComponent& part) {
-        return part.type == "in" || part.type == "out" || part.properties.contains("select");
+        return part.type == "in" || part.type == "out" || part.properties.contains("select") || part.properties.contains("added");
     });
     std::ranges::copy_if(profileSections, std::back_inserter(chosen.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });
