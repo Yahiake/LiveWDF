@@ -151,6 +151,18 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         }
         next.slots_.push_back(std::move(slot));
     }
+    next.fadeStep_ = 1. / (.01 * sampleRate);
+    for (const auto& jack : root["jacks"]["in"].arrVal) {
+        signal["jack." + jack["to"].asString()] = signals;
+        next.jacks_.push_back({signals});
+        signals += 2;
+    }
+    for (const auto& jack : root["jacks"]["out"].arrVal) {
+        const auto from = signal.find(jack["from"].asString());
+        if (from == signal.end() && jack["from"].type == wdf::json::Type::String)
+            return false;
+        next.taps_.push_back({from == signal.end() ? -1 : from->second, jack["volts"].asDouble(0.)});
+    }
     // inputs: a wire names the source of each module input; an input without a wire reads a constant zero
     const int zero = signals++;
     for (size_t m = 0; m < next.slots_.size(); ++m) {
@@ -167,6 +179,11 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
                         source = next.midiDelayed_[static_cast<size_t>(source)];
                 }
             next.slots_[m].in.push_back(source);
+        }
+        for (const auto& name : next.slots_[m].module->jacks()) {
+            const auto found = signal.find("jack." + id + "." + name);
+            next.slots_[m].in.push_back(found == signal.end() ? zero : found->second);
+            next.slots_[m].in.push_back(found == signal.end() ? zero : found->second + 1);
         }
     }
     const auto out = signal.find(root["out"].asString());
@@ -246,8 +263,22 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     process(midi.data(), out, samples, from);
 }
 
+void Voice::cross(Jack& jack) noexcept {
+    if (jack.fade >= 1. && jack.to != jack.wanted)
+        jack.from = std::exchange(jack.to, jack.wanted), jack.fade = 0.;
+    jack.fade = std::min(jack.fade + fadeStep_, 1.);
+    const double in = jack.fade * jack.fade * (3. - 2. * jack.fade), out = 1. - in;
+    const auto volts = [&](int source) {
+        const auto& tap = taps_[static_cast<size_t>(source)];
+        return tap.signal < 0 ? tap.rest : signals_[static_cast<size_t>(tap.signal)];
+    };
+    signals_[static_cast<size_t>(jack.signal)] = volts(jack.from) * out + volts(jack.to) * in;
+    signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
+}
+
 void Voice::process(const float* const* midi, double* out, int samples, int from) noexcept {
     turn();
+    const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
     for (int n = from; n < from + samples; ++n) {
         for (const size_t i : drawn_) {
             const double value = midi[i] ? midi[i][n] : 0.;
@@ -256,6 +287,8 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
             delayLine_[i][static_cast<size_t>(at_)] = value;
         }
         at_ = (at_ + 1) % kMaxLag;
+        for (size_t j = 0; patched && j < jacks_.size(); ++j)
+            cross(jacks_[j]);
         for (auto& slot : slots_) {
             for (size_t i = 0; i < slot.in.size(); ++i)
                 inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];

@@ -27,11 +27,11 @@ hybrids, Korg's own hand-drawn circuit and test circuit (K). Panel names and law
 | VOLUME, CONTROL WHEEL, MOMENTARY SWITCH | 10K, 10K centre-tapped, push | |
 
 ## What plays
-A voice Lite (`plugin/source/VoiceLiteMs20.h`) made from these part values, with the patch panel left unpatched: both oscillators and the ring
-modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both envelopes, the modulation generator and white noise. VOLUME and the phones amplifier behind it run as the circuit. Not in it:
-- every jack but SIGNAL OUT and PHONES, the sample and hold, pink noise and the external signal processor with its five knobs;
-- CONTROL WHEEL and MOMENTARY SWITCH, which reach nothing until they are patched;
-- the modulation VCA: its input has no normal, so nothing passes it on an unpatched panel.
+A voice Lite (`plugin/source/VoiceLiteMs20.h`) made from these part values: both oscillators and the ring
+modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both envelopes, the modulation generator, white and pink noise, the sample and hold, the modulation VCA, CONTROL WHEEL, MOMENTARY SWITCH and the patch panel. VOLUME and the phones amplifier behind it run as the circuit. Not in it:
+- the external signal processor with its five knobs: its outputs rest where they do without a signal;
+- EXT SIGNAL IN and ESP SIGNAL IN;
+- what a cable's far end loads its output with (3 % at most), and MOMENTARY SWITCH as an open contact: into a jack without a pull-up it reads 4.78 V.
 
 ## Keyboard
 Hz per volt: MIDI note 84 is the top C, 8.386 V at KBD CV OUT and 1046.5 Hz at 8'. The 37-key resistor ladder and its trimmer VR4 are the `KEY`
@@ -39,7 +39,7 @@ source, highest key wins. The ladder's fall to 0 V with no key, which starts the
 
 ## Jacks
 An input is a source with the jack's printed name; where the socket has a break contact, a two-way switch of the same name carries the
-internal link and the plug opens it. An output is a probe. A host feeds the first two input jacks only.
+internal link and the plug opens it. An output is a probe. The host parameter `<jack> source` puts a cable from any output into an input.
 
 | Input | Plug breaks | Input | Plug breaks |
 |---|---|---|---|

@@ -3,11 +3,12 @@
 // A synth voice's Lite: one fitted module per module of the instrument, wired as
 // the instrument is wired. A profile of kind "voice" lists modules {id, type, params, knobs} and wires
 // {from: "module.output" | "midi.<cv>", to: "module.input"}; modules run once per sample in list order, so a wire to an
-// earlier module is a one-sample feedback. Shared tables (minBLEP) sit once in the profile's `tables`. Everything is allocated in load(); step() and process() never allocate.
+// earlier module is a one-sample feedback. `jacks` lists the panel's input and output jacks in the sheet's order. Shared tables (minBLEP) sit once in the profile's `tables`. Everything is allocated in load(); step() and process() never allocate.
 
 #include "format/Json.h"
 #include "format/MidiCv.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -26,6 +27,8 @@ public:
     virtual std::vector<std::string> inputs() const = 0;
     virtual std::vector<std::string> knobs() const { return {}; }
     virtual std::vector<std::string> outputs() const = 0;
+    /// Input jacks, two `in` entries each after the inputs: the cable's volts and the share of the plug, 1 lifting the normal.
+    virtual std::vector<std::string> jacks() const { return {}; }
     /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
@@ -60,6 +63,11 @@ public:
     void setKnob(const std::string& label, double position) noexcept;
     /// At rest, with `shared` volts on the shared net.
     void reset(double shared = 0.) noexcept;
+    /// Plugs output jack `source`, counted from 1 (0: none), into input jack `input`; the volts cross over in 10 ms.
+    void patch(size_t input, int source) noexcept {
+        if (input < jacks_.size())
+            jacks_[input].wanted = std::min(source, static_cast<int>(taps_.size()) - 1);
+    }
     /// The volts at `out` last played, its rest level after a load or reset.
     double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`. Plays the
@@ -88,7 +96,19 @@ private:
         std::vector<double> turned; // its knobs' positions
         int out = 0;               // first output's index in signals_
     };
+    struct Jack {
+        int signal, from = 0, to = 0, wanted = 0;
+        double fade = 1.;
+    };
+    struct Tap {
+        int signal = -1; // none: an output of a part the Lite lacks, at rest
+        double rest = 0.;
+    };
+    void cross(Jack& jack) noexcept;
     std::vector<Slot> slots_;
+    std::vector<Jack> jacks_;
+    std::vector<Tap> taps_ = std::vector<Tap>(1); // the first is no cable
+    double fadeStep_ = 1.;
     std::vector<double> signals_, knobs_, inScratch_;
     std::map<std::string, int> knobIndex_;
     std::vector<float> velocity_ = std::vector<float>(wdf::MidiCv::kMaxBlock);

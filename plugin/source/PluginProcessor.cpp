@@ -172,11 +172,9 @@ struct SlotQuality final : juce::AudioParameterChoice {
     juce::RangedAudioParameter* block = nullptr;
 };
 
-// A device's switch as the host sees it: the throw it asks for, which the timer moves through the live switch path.
-struct SwitchThrow final : juce::AudioParameterInt {
-    SwitchThrow(const juce::String& id, const juce::String& name)
-        : AudioParameterInt({id, 8}, name, 0, wdf::kMaxSwitchThrows - 1, 0, juce::AudioParameterIntAttributes().withAutomatable(false)) {}
-    void valueChanged(int) override { moved = true; }
+// A parameter whose positions the playing device names.
+struct NamedPositions : juce::AudioParameterInt {
+    using AudioParameterInt::AudioParameterInt;
     juce::String getText(float value, int) const override {
         const juce::SpinLock::ScopedLockType hold(lock);
         const int at = juce::roundToInt(convertFrom0to1(value));
@@ -186,9 +184,32 @@ struct SwitchThrow final : juce::AudioParameterInt {
         const juce::SpinLock::ScopedLockType hold(lock);
         positions = std::move(throws);
     }
-    std::atomic<bool> moved{false};
     juce::StringArray positions;
     mutable juce::SpinLock lock;
+};
+
+// A device's switch as the host sees it: the throw it asks for, which the timer moves through the live switch path.
+struct SwitchThrow final : NamedPositions {
+    SwitchThrow(const juce::String& id, const juce::String& name)
+        : NamedPositions({id, 8}, name, 0, wdf::kMaxSwitchThrows - 1, 0, juce::AudioParameterIntAttributes().withAutomatable(false)) {}
+    void valueChanged(int) override { moved = true; }
+    std::atomic<bool> moved{false};
+};
+
+// An instrument's input jack: the output jack whose cable is in it, 0 for none.
+struct JackSource final : NamedPositions {
+    explicit JackSource(int index)
+        : NamedPositions({"jack_" + juce::String(index), 10}, "Jack " + juce::String(index + 1) + " source", 0, 31, 0) {}
+    juce::String getName(int length) const override {
+        const juce::SpinLock::ScopedLockType hold(lock);
+        return jack.isEmpty() ? NamedPositions::getName(length) : (jack + " source").substring(0, length);
+    }
+    void follow(const juce::String& input, juce::StringArray outputs) {
+        name(std::move(outputs));
+        const juce::SpinLock::ScopedLockType hold(lock);
+        jack = input;
+    }
+    juce::String jack;
 };
 
 // Knows whether the user, the host or a restored session has set it, so a device load only sets it while none has.
@@ -352,6 +373,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         }
     }
+    for (int i = 0; patchJacks && i < kMaxPatchJacks; ++i)
+        params.push_back(std::make_unique<JackSource>(i));
 
     return { params.begin(), params.end() };
 }
@@ -400,6 +423,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     // The split amp's power section moves with the amp, which owns the unprefixed parameters.
     for (int i = 0; !(host && slotIndex == chain::ampSlot) && i < kMaxSwitches; ++i)
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
+    for (int i = 0; patchJacks && !host && i < kMaxPatchJacks; ++i)
+        patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
     forcePhoneSettings();
@@ -2209,7 +2234,9 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     };
     const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
-            : !found->modelInline.empty() ? found->modelInline
+            // A player's own Lite without the mark was fitted when every Lite played behind the correction.
+            : !found->modelInline.empty() ? (found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
+                                                                                                           : found->modelInline)
             : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
             : factory(found->modelFile).loadFileAsString().toStdString();
     };
@@ -3034,6 +3061,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
         warpCorrected_ = warpCorrected;
+        warpRamp_ = -1;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.reset();
@@ -3387,6 +3415,8 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
         if (auto* param = knobParameters().getParameter(potParameterId(i)))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
+    for (int i = 0; kept.empty() && patches_[0] && i < kMaxPatchJacks; ++i)
+        apvts_.getParameter("jack_" + juce::String(i))->setValueNotifyingHost(0.f);
 }
 
 bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
@@ -4124,7 +4154,7 @@ void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
         takeEq(eqJob_.get());
-    if ((!eqLight_ && !warpCorrected_) || eqJob_.valid() || !oversamplersPrepared_)
+    if ((!eqLight_ && !warps()) || eqJob_.valid() || !oversamplersPrepared_)
         return;
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     auto moves = controlMoves(pots, varRes, resistors);
@@ -4173,6 +4203,15 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
     for (const auto& group : groups)
         names.push_back(group.name);
     const bool newDevice = std::exchange(switchesNamed_, names) != names;
+    if (newDevice && patches_[0]) {
+        juce::StringArray inputs, outputs{"Off"};
+        for (const auto& part : currentDoc_.components)
+            if (currentDoc_.instrument && part.properties.contains("jack") && part.properties.contains("label"))
+                (part.type == "src" ? inputs : outputs).add(part.properties.at("label"));
+        for (int i = 0; i < kMaxPatchJacks; ++i)
+            static_cast<JackSource*>(apvts_.getParameter("jack_" + juce::String(i)))->follow(inputs[i], outputs);
+        updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
+    }
     for (int i = 0; i < kMaxSwitches && switchParams_[static_cast<size_t>(i)]; ++i) {
         auto& parameter = static_cast<SwitchThrow&>(*switchParams_[static_cast<size_t>(i)]);
         // A position's text is its name on the device's switch (`steps`), else its throw number.
@@ -4521,6 +4560,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
+        for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
+            restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();
         const auto cabinets = OutputEffects::factoryImpulses(false);
@@ -4695,7 +4736,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace
