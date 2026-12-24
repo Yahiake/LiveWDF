@@ -716,6 +716,7 @@ private:
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
     // most it measured on Full over the table's figure.
     std::atomic<int> autoFull_{0};
+    std::atomic<int> exportFull_{3}; // autoFull_ as heard when the host went offline
     struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0, lite = 0; long long cut = 0; std::size_t sentBackIn = 0; bool trying = false; } autoPlan_;
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
