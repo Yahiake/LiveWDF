@@ -2115,7 +2115,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             s << (i ? ", " : "") << v[i];
         s << "]";
     };
-    s << R"({"format": "livewdf-dynamics-light", "version": )" << (kind == gb::Kind::gate || (second && second->side.kind == gb::Kind::gate) ? 3 : 2) << R"(, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
+    s << R"({"format": "livewdf-dynamics-light", "fit_warped": false, "version": )" << (kind == gb::Kind::gate || (second && second->side.kind == gb::Kind::gate) ? 3 : 2) << R"(, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
       << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false")
       << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
     auto shown = controls;
