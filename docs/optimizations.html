@@ -246,10 +246,10 @@
       </table></div>
 
       <h3>Loaded junctions from state to state</h3>
-      <p>The same step for circuits on the <a href="#loaded-junctions">loaded-junction</a> route. The junction currents are further inputs of the map, the nonlinear term of the DK method (Yeh; Holters and Zölzer, ACME.jl): one small matrix turns the states and sources into each junction's drive, the route's own Newton solves the junctions, and a second matrix gives the next states, the output and the nodes a VCA, an OTA or an RMS detector reads. A sample the junctions or op-amps refuse is played again over every node from its old states, and the regular route takes over from there. Circuits with a photoresistor keep the route over every node.</p>
+      <p>The same step for circuits on the <a href="#loaded-junctions">loaded-junction</a> route. The junction currents are further inputs of the map, the nonlinear term of the DK method (Yeh; Holters and Zölzer, ACME.jl): one small matrix turns the states and sources into each junction's drive, the route's own Newton solves the junctions, and a second matrix gives the next states, the output and the nodes a VCA, an OTA or an RMS detector reads. A sample the junctions or op-amps refuse is played again over every node from its old states, and the regular route takes over from there. Circuits with a photoresistor, and stereo-linked ones such as the API-2500, keep the route over every node.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Compressors and line stages with few junctions. With twenty junctions the Newton solve is most of the cost and stays.</td></tr>
-        <tr><th scope="row">Time</th><td>Engine alone on a laptop E-core, per 48 kHz sample: SSL 82E291 2.4 to 0.5 µs, dbx 902 1.8 to 0.7 µs, API-2500 2.4 to 1.0 µs, Lindell 7X 3.0 to 1.5 µs, UREI 1176 10.8 to 8.7 µs.</td></tr>
+        <tr><th scope="row">Time</th><td>Median block in the plugin on a laptop E-core, share of the block: dbx 902 15 to 7 %, UREI 545 46 to 17 %, Lindell 7X 21 to 11 %, UREI 1176 88 to 69 %.</td></tr>
         <tr><th scope="row">Accuracy</th><td>The route's own: against a 1 nV solve without it, both forms are equally far off.</td></tr>
         <tr><th scope="row">Falls back to</th><td>The loaded-junction route over every node, then the regular solve.</td></tr>
       </table></div>
