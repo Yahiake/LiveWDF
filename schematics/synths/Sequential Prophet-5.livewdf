@@ -198,7 +198,7 @@
       "id": "TUNA",
       "type": "src",
       "values": {
-        "dc": 2.784
+        "dc": 2.7648
       },
       "properties": {
         "label": "OSC A tune bias"
@@ -242,7 +242,7 @@
       "id": "TUNB",
       "type": "src",
       "values": {
-        "dc": 2.784
+        "dc": 2.7648
       },
       "properties": {
         "label": "OSC B tune bias"
@@ -330,10 +330,12 @@
       "id": "KFA",
       "type": "pot",
       "values": {
-        "totalR": 1000.0,
+        "totalR": 10.0,
         "pos": 0.5
       },
       "properties": {
+        "stops": "0|0.0208333|0.0416667|0.0625|0.0833333|0.104167|0.125|0.145833|0.166667|0.1875|0.208333|0.229167|0.25|0.270833|0.291667|0.3125|0.333333|0.354167|0.375|0.395833|0.416667|0.4375|0.458333|0.479167|0.5|0.520833|0.541667|0.5625|0.583333|0.604167|0.625|0.645833|0.666667|0.6875|0.708333|0.729167|0.75|0.770833|0.791667|0.8125|0.833333|0.854167|0.875|0.895833|0.916667|0.9375|0.958333|0.979167|1",
+        "steps": "0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48",
         "label": "Osc A Frequency"
       },
       "visual": {
@@ -387,7 +389,7 @@
       "id": "RFA",
       "type": "res",
       "values": {
-        "value": 1667.0
+        "value": 16.675
       },
       "properties": {},
       "visual": {
@@ -431,10 +433,12 @@
       "id": "KFB",
       "type": "pot",
       "values": {
-        "totalR": 1000.0,
+        "totalR": 10.0,
         "pos": 0.5
       },
       "properties": {
+        "stops": "0|0.0208333|0.0416667|0.0625|0.0833333|0.104167|0.125|0.145833|0.166667|0.1875|0.208333|0.229167|0.25|0.270833|0.291667|0.3125|0.333333|0.354167|0.375|0.395833|0.416667|0.4375|0.458333|0.479167|0.5|0.520833|0.541667|0.5625|0.583333|0.604167|0.625|0.645833|0.666667|0.6875|0.708333|0.729167|0.75|0.770833|0.791667|0.8125|0.833333|0.854167|0.875|0.895833|0.916667|0.9375|0.958333|0.979167|1",
+        "steps": "0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48",
         "label": "Osc B Frequency"
       },
       "visual": {
@@ -488,7 +492,7 @@
       "id": "RFB",
       "type": "res",
       "values": {
-        "value": 1667.0
+        "value": 16.675
       },
       "properties": {},
       "visual": {
@@ -532,7 +536,7 @@
       "id": "KPWA",
       "type": "pot",
       "values": {
-        "totalR": 1000.0,
+        "totalR": 10.0,
         "pos": 0.5
       },
       "properties": {
@@ -591,7 +595,7 @@
       "id": "KPWB",
       "type": "pot",
       "values": {
-        "totalR": 1000.0,
+        "totalR": 10.0,
         "pos": 0.5
       },
       "properties": {
@@ -10156,7 +10160,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.845
+        "pos": 0.7456
       },
       "properties": {
         "label": "F1 OFF",
@@ -13881,7 +13885,7 @@
       "id": "U469_RQIN",
       "type": "res",
       "values": {
-        "value": 3600.0
+        "value": 2083.0
       },
       "properties": {},
       "visual": {
@@ -13896,7 +13900,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "qin"
+        "name": "U469_qb"
       },
       "visual": {
         "x": 66,
@@ -14236,7 +14240,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "qin"
+        "name": "U469_qb"
       },
       "visual": {
         "x": 31,
@@ -14263,7 +14267,7 @@
       "id": "U469_RG1",
       "type": "res",
       "values": {
-        "value": 470
+        "value": 1
       },
       "properties": {},
       "visual": {
@@ -14359,7 +14363,7 @@
       "id": "U469_RG2",
       "type": "res",
       "values": {
-        "value": 470
+        "value": 1
       },
       "properties": {},
       "visual": {
@@ -26078,7 +26082,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 4.0
+        "fullScaleVolts": 2.73
       },
       "properties": {},
       "visual": {
@@ -26400,6 +26404,360 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "KFINE",
+      "type": "pot",
+      "values": {
+        "totalR": 10.0,
+        "pos": 0.0
+      },
+      "properties": {
+        "label": "Osc B Fine",
+        "added": "true"
+      },
+      "visual": {
+        "x": 16,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine4"
+      },
+      "visual": {
+        "x": 18,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_w",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine"
+      },
+      "visual": {
+        "x": 21,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_g",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 16,
+        "y": 1092,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE",
+      "type": "res",
+      "values": {
+        "value": 1270.4
+      },
+      "properties": {},
+      "visual": {
+        "x": 32,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE_s",
+      "type": "rail",
+      "values": {
+        "dc": 10.67
+      },
+      "properties": {
+        "label": "s/h"
+      },
+      "visual": {
+        "x": 32,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine4"
+      },
+      "visual": {
+        "x": 34,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN",
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 48,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sb"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 64,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "oa"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ia"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ob"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ib"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 96,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "oc"
+      },
+      "visual": {
+        "x": 98,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ic"
+      },
+      "visual": {
+        "x": 98,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 112,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "od"
+      },
+      "visual": {
+        "x": 114,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "id"
+      },
+      "visual": {
+        "x": 114,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS",
+      "type": "res",
+      "values": {
+        "value": 1517.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 128,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "qin"
+      },
+      "visual": {
+        "x": 130,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "U469_qb"
+      },
+      "visual": {
+        "x": 130,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "wires": [],
@@ -26423,7 +26781,8 @@
       "Amp Release",
       "Osc B Pulse Width",
       "Poly-Mod Filter Env",
-      "Poly-Mod Osc B"
+      "Poly-Mod Osc B",
+      "Osc B Fine"
     ],
     "switches": []
   },
@@ -26439,6 +26798,14 @@
         "out": "x_out",
         "in": [],
         "parts": [
+          "KFINE",
+          "RFINE",
+          "u441_RFN",
+          "U469_ROc0",
+          "U469_ROc1",
+          "U469_ROc2",
+          "U469_ROc3",
+          "U469_RQS",
           "KEY",
           "KEYF",
           "GATE",
