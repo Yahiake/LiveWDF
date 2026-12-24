@@ -2534,7 +2534,8 @@ bool checkExportKnobStop(const juce::File& device) {
     return !stopped && settled();
 }
 
-// Live, an EQ's Lite takes a drag's positions more often than the message thread's ten times a second, and ends on the last.
+// Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved
+// from a host's own thread or on the audio thread, and with nothing moving its thread never wakes.
 bool checkEqLiteFollows(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
@@ -2542,18 +2543,39 @@ bool checkEqLiteFollows(const juce::File& eq) {
     p.prepareToPlay(kSampleRate, 128);
     if (!p.loadCircuitFromFile(eq))
         return false;
-    EqLight::Moves pots, varRes, resistors;
-    std::vector<double> taken;
-    int models = 0;
-    for (int move = 0; move < 1000; ++move, juce::Thread::sleep(1)) {
-        setParameter(p, "pot_0", static_cast<float>(move) * .001f);
-        if (const std::lock_guard lock(p.loadMutex_); std::exchange(taken, std::get<2>(p.eqTaken_.first)) != taken)
-            ++models;
+    const auto tick = [&](int count) {
+        for (int i = 0; i < count; ++i, juce::Thread::sleep(100))
+            p.timerCallback();
+    };
+    bool follows = true;
+    for (const bool onAudio : {false, true}) {
+        int models = 0;
+        std::atomic<bool> dragged{false};
+        std::thread host([&] {
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            std::vector<double> taken;
+            for (int move = 0; move <= 400; ++move, juce::Thread::sleep(3)) {
+                setParameter(p, "pot_0", static_cast<float>(move) / 400.f);
+                if (onAudio)
+                    block.clear(), p.processBlock(block, midi);
+                if (const std::lock_guard lock(p.loadMutex_); std::exchange(taken, std::get<2>(p.eqTaken_.first)) != taken)
+                    ++models;
+            }
+            dragged = true;
+        });
+        while (onAudio && !dragged)
+            tick(1);
+        host.join();
+        tick(15);
+        const auto wakes = p.movement_.knobs->wakes();
+        tick(10);
+        EqLight::Moves pots, varRes, resistors;
+        const bool ends = std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors), sleeps = p.movement_.knobs->wakes() == wakes;
+        std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "host", models, ends, sleeps);
+        follows = follows && models > 20 && ends && sleeps;
     }
-    juce::Thread::sleep(1000);
-    std::printf("%d models in a drag of a second\n", models);
-    const std::lock_guard lock(p.loadMutex_);
-    return models > 20 && std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors);
+    return follows;
 }
 
 // The reduced matrix a sweep solves gives the step's own response at every frequency.

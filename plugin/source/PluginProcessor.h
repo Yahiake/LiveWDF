@@ -654,10 +654,13 @@ private:
     struct Movement : juce::AudioProcessorListener {
         std::atomic<bool> seen{true};
         std::atomic<std::uint32_t> moves{1};
+        juce::SharedResourcePointer<KnobThread> knobs;
         void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
             if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
                 seen.store(true, std::memory_order_relaxed);
                 moves.fetch_add(1, std::memory_order_release);
+                if (!KnobThread::playsAudio()) // the tick wakes it for one that does
+                    knobs->wake();
             }
         }
         void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
@@ -1364,7 +1367,7 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
-    void followEqKnobs();
+    bool followEqKnobs();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     std::optional<KnobWatch> eqFollow_;
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.

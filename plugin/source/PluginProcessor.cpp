@@ -1579,8 +1579,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     ++stillTicks_;
-    if (movement_.seen.exchange(false, std::memory_order_acquire))
+    if (movement_.seen.exchange(false, std::memory_order_acquire)) {
         stillTicks_ = 0;
+        movement_.knobs->wake();
+    }
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
@@ -3426,7 +3428,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
     if ((eqLight_ || warpCorrected_) && !eqFollow_)
-        eqFollow_.emplace([this] { followEqKnobs(); });
+        eqFollow_.emplace([this] { return followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
@@ -4234,16 +4236,17 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         eqJob_ = std::async(std::launch::async, stoppable(std::move(job)));
 }
 
-void LiveWDFPluginProcessor::followEqKnobs() {
+bool LiveWDFPluginProcessor::followEqKnobs() {
     const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire);
     if (moves == eqMoves_ || waitsForTails())
-        return;
+        return false;
     const std::unique_lock load(loadMutex_, std::try_to_lock);
     if (!load.owns_lock() || (switchHandOver_ && sideState_.load(std::memory_order_relaxed) != 7))
-        return;
+        return true;
     deriveEqLight(false);
     if (!eqJob_.valid())
         eqMoves_ = moves;
+    return true;
 }
 
 void LiveWDFPluginProcessor::swapThrowLite() {
