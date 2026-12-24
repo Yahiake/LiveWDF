@@ -2472,6 +2472,32 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6;
 }
 
+// An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
+bool checkExportKnobStop(const juce::File& device) {
+    LiveWDFPluginProcessor p(false);
+    prepareCalibrationProcessor(p, false, 2.f, false, 64);
+    setParameter(p, "accurate_export", 0.f);
+    setParameter(p, "solve_quality", 1.f);
+    if (!p.loadCircuitFromFile(device))
+        return false;
+    juce::AudioBuffer<float> block(2, 64);
+    juce::MidiBuffer midi;
+    const auto settled = [&] {
+        block.clear();
+        p.processBlock(block, midi);
+        EqLight::Moves pots, varRes, resistors;
+        return p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
+    };
+    bool stopped = true;
+    for (int move = 0; move < 20; ++move) {
+        setParameter(p, "pot_0", .2f + .02f * static_cast<float>(move));
+        stopped = settled();
+    }
+    for (int still = 0; still < 10; ++still)
+        settled();
+    return !stopped && settled();
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4057,6 +4083,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
+    {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
