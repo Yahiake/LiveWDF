@@ -178,6 +178,7 @@ bool DynamicsLight::load(const std::string& json, double) {
     const auto& whole = root["whole"];
     if (whole.isObject()) {
         next.whole_ = true;
+        next.fitWarped = root["fit_warped"].asBool(false);
         next.direction_ = number(whole["direction"], 1.);
         next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);

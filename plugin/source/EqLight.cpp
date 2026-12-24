@@ -634,7 +634,7 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
                              : std::nullopt;
     if (!fine)
         return nullptr;
-    constexpr size_t bins = 256, size = 1024, taps = 128;
+    constexpr size_t bins = 256, size = 1024, taps = warpTaps;
     const double cap = std::log(4.);
     const auto gain = [](const Linear& linear, double w) {
         return std::abs(linear.row(linear.n).at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w))));

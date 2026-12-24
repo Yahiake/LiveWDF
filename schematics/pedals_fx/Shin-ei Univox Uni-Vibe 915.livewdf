@@ -22,8 +22,7 @@
     "pots": [
       "Speed",
       "Intensity",
-      "Volume",
-      "Lamp Bias"
+      "Volume"
     ],
     "switches": [
       "Vibrato",

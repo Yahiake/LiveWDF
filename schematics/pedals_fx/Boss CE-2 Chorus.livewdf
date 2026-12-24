@@ -3081,8 +3081,7 @@
   "layout": {
     "pots": [
       "Rate",
-      "Depth",
-      "BBD_Bias"
+      "Depth"
     ]
   }
 }
