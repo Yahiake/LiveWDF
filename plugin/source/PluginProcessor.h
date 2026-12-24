@@ -823,6 +823,11 @@ private:
     std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
     std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
     std::atomic<int> throwState_{0};
+    // The new Lite may need the top-end correction the old one did not, which the slot's tick derives.
+    void throwTaken() noexcept {
+        throwState_.store(0, std::memory_order_release);
+        (host_ ? host_ : this)->movement_.seen.store(true, std::memory_order_release);
+    }
     int throwFade_ = 0;
     std::array<std::array<float, 64>, 2> throwOld_{};
     static constexpr double kThrowFade = .005;
