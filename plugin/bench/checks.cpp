@@ -2206,6 +2206,9 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs, bool
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
+    livewdf::LikeApp::state(eq, "asked");
+    for (int i = 0; lite && i < 100; ++i) livewdf::LikeApp::tick(eq), ask(), std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    livewdf::LikeApp::state(eq, "waited");
     if (!lite && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
         return false;
     constexpr int settle = 48000, sweep = 5 * 48000, total = settle + sweep + 48000;
@@ -2224,6 +2227,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs, bool
         for (int i = 0; i < 128; ++i)
             out[static_cast<size_t>(at + i)] = block.getSample(0, i);
     }
+    livewdf::LikeApp::state(eq, "played");
     const double scale = 20. * std::log10(eq.getCircuitOutputFullScaleVolts() / eq.getCurrentDocument().inputVoltsPerFullScale());
     double worst = 0.;
     std::printf("hz,curve_db,played_db\n");
