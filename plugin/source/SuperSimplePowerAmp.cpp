@@ -101,6 +101,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
     };
     next.knobPairs_ = has("knob_pairs");
     next.knobWarp_ = root["knob_warp"].asBool(false);
+    next.fitWarped = root["fit_warped"].asBool(false);
     for (const auto& knob : root["zero_knobs"].arrVal) {
         const int index = knob.asInt(-1);
         if (index < 0 || index >= next.knobCount_)

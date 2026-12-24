@@ -178,6 +178,7 @@ bool DynamicsLight::load(const std::string& json, double) {
     const auto& whole = root["whole"];
     if (whole.isObject()) {
         next.whole_ = true;
+        next.fitWarped = root["fit_warped"].asBool(false);
         next.direction_ = number(whole["direction"], 1.);
         next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
@@ -510,10 +511,14 @@ double DynamicsLight::rectify(double input) noexcept {
 
 double DynamicsLight::follow(double rectified) noexcept {
     level_ = lite::follow(level_, rectified, attackMix_, releaseMix_);
+    return controlAt(level_);
+}
+
+double DynamicsLight::controlAt(double level) const noexcept {
     double control = quiescent_;
     for (size_t j = 0; j < knots_.size(); ++j) {
         const double width = j + 1 < knots_.size() ? knots_[j + 1] - knots_[j] : 1.e300;
-        control += slopes_[j] * std::clamp(level_ - knots_[j], 0., width);
+        control += slopes_[j] * std::clamp(level - knots_[j], 0., width);
     }
     return control;
 }

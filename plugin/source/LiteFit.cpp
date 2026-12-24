@@ -1611,7 +1611,9 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"edge_texture_amount\": 0.0, \"edge_texture_gain\": 4.0, \"hysteresis_amount\": 0.0, \"sag_amount\": 0.0, \"sag_decay\": 0.988}";
         layersJson += (l ? ",\n  " : "") + json;
     }
-    std::string extra = fullScaleVolts > 0 ? ", \"fit_full_scale_volts\": " + number(fullScaleVolts) : "";
+    std::string extra = ", \"fit_warped\": false";
+    if (fullScaleVolts > 0)
+        extra += ", \"fit_full_scale_volts\": " + number(fullScaleVolts);
     if (knobWarp)
         extra += ", \"knob_warp\": true";
     if (knobPairs)

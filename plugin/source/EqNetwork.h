@@ -35,6 +35,9 @@ public:
     /// The moves are an engine's: pots, rheostats and resistors by their place in the circuit.
     std::optional<LinearStep> at(double rate, const Moves& pots, const Moves& varRes, const Moves& resistors, std::string& error) const;
 
+    /// Whether its knobs turn as `circuit`'s: a sheet's fingerprint leaves the tapers out.
+    bool sameTapers(const wdf::Circuit& circuit) const;
+
     std::string fingerprint; // the sheet's section it was made from
 
 private:

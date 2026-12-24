@@ -5,9 +5,12 @@
 #include "SuperSimplePowerAmp.h"
 
 #include <atomic>
+#include <complex>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,13 +22,19 @@ struct LiveWDFDocument;
 
 namespace livewdf {
 
+/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one.
+std::vector<std::complex<double>> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, std::complex<double> z,
+                                            size_t below = std::numeric_limits<int>::max());
+/// To one diagonal under the main one, `rows` the outputs' that go with the states.
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::span<double* const> rows, size_t n);
+
 /// An op-amp EQ's Light. Its biquad layers are derived, not fitted: the engine's own step is linearised around
 /// the operating point (op-amps by their linear-region law, transistors at their bias), and every op-amp on all
 /// paths from input to output closes a layer with that op-amp's rail clamp. A knob move derives again off the
 /// audio thread, and the new layers fade in.
 class EqLight {
 public:
-    static constexpr int chunk = SuperSimplePowerAmp::chunk;
+    static constexpr int chunk = SuperSimplePowerAmp::chunk, warpTaps = 128;
     using Moves = std::vector<std::pair<int, double>>;
     /// Raise it when a circuit derives differently, so no session plays a Lite saved before that.
     static constexpr int version = 1;
@@ -62,6 +71,10 @@ public:
     static EqCurve curve(std::vector<SuperSimplePowerAmp> chain, double rate, double scale);
 
     void offer(const Model& model);
+    /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.
+    bool takesWithin(int steps) const noexcept { return fade_ < steps; }
+    /// Whether `process` has a model to play.
+    bool loaded() noexcept { return take(), current_ != nullptr; }
     void clear();
     /// After a failed derivation Full takes over: it fades in over one fade.
     void drop();
