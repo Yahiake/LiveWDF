@@ -647,6 +647,18 @@ private:
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
+    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
+    struct Movement : juce::AudioProcessorListener {
+        std::atomic<bool> seen{true};
+        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
+            if (processor->getParameters()[index]->getCategory() >> 16 == 0) // the rest are meters
+                seen.store(true, std::memory_order_relaxed);
+        }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    } movement_;
+    static constexpr int kStillTicks = 20;
+    int stillTicks_ = 0;
+    bool tickPending() const;
     bool calibrating_ = false;
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
@@ -816,6 +828,11 @@ private:
     std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
     std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
     std::atomic<int> throwState_{0};
+    // The new Lite may need the top-end correction the old one did not, which the slot's tick derives.
+    void throwTaken() noexcept {
+        throwState_.store(0, std::memory_order_release);
+        (host_ ? host_ : this)->movement_.seen.store(true, std::memory_order_release);
+    }
     int throwFade_ = 0;
     std::array<std::array<float, 64>, 2> throwOld_{};
     static constexpr double kThrowFade = .005;
