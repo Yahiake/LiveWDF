@@ -1027,7 +1027,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
         auto& offset = cutOffset_[static_cast<size_t>(ch)];
         for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
             out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] + offset * left(eased + i) - out[i]);
-        if (!carried)
+        if (!carried && at < numSamples)
             offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
         for (int i = at; i < numSamples; ++i)
             out[i] = gain * in[i] + offset * left((carried ? eased : 0) + i - at);
