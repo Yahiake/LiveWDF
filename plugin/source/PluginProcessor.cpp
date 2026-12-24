@@ -4565,6 +4565,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
+        restoreMissing("bend_range", 2.f);
+        restoreMissing("velocity_level", 0.f);
+        restoreMissing("velocity_cutoff", 0.f);
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.

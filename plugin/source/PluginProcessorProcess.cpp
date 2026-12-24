@@ -1467,8 +1467,13 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 sources[setup.cabled[j].first] = setup.cabled[j].second[at] * scale;
             for (const auto& port : setup.cvPorts)
                 sources[port.source] = port.buffer[static_cast<size_t>(at)];
-            if (setup.playsCv && engine)
-                p.openCutoff_[right](*engine, *p.velocityCutoff_ / 100. * p.midiCv_.loudness()[at]);
+            if (setup.playsCv && engine) {
+                const double by = *p.velocityCutoff_ / 100. * p.midiCv_.loudness()[at];
+                p.openCutoff_[right](*engine, by);
+                // An idle right engine follows, as a settled plan is prepared only for two alike.
+                if (!setup.route.processStereo && p.rightEngine_)
+                    p.openCutoff_[1](*p.rightEngine_, by);
+            }
             // A rail stepping once a block would click through the plate loads, so it ramps to the newest estimate over the block.
             if (p.powerAmpProfileActive_)
                 for (const auto& rail : p.railFollow_)
