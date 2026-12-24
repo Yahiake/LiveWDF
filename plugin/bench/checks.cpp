@@ -2857,12 +2857,14 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
     };
     bool passed = true;
     for (const auto& device : devices) {
-        std::array<bool, 9> back{};
+        std::array<bool, 11> back{};
         const auto full = play(device, 0.f, true, back[0]), automatic = play(device, 1.f, true, back[1]), lite = play(device, 2.f, true, back[2], 0.f, 1.f);
         const auto live = play(device, 2.f, false, back[3]);
         const auto exact = play(device, 0.f, true, back[4], 1.f), exactLite = play(device, 2.f, true, back[5], 1.f);
         const auto heardLite = play(device, 1.f, true, back[6], 0.f, 1.f, 0), heardFull = play(device, 1.f, true, back[7], 0.f, 0.f, 3);
         const auto exactHeardLite = play(device, 1.f, true, back[8], 1.f, 0.f, 0);
+        // An LFO's Full keeps what it played live, so these compare with a Full that played too.
+        const auto playedFull = play(device, 0.f, true, back[9], 0.f, 0.f, 0), playedExact = play(device, 0.f, true, back[10], 1.f, 0.f, 0);
         const auto db = [](const std::vector<float>& x, const std::vector<float>& of) {
             double power = 1e-30, difference = 0.;
             for (size_t i = 0; i < of.size() && x.size() == of.size(); ++i)
@@ -2871,9 +2873,9 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         };
         std::printf("%s offline: Auto against Full %.1f dB, Lite against Full %.1f dB, against the live Lite %.1f dB, accurate %.1f dB against Full; live again Full %d, Lite %d\n",
                     device.getFileName().toRawUTF8(), db(automatic, full), db(lite, full), db(lite, live), db(exactLite, exact), back[0], back[2]);
-        std::printf("  Auto heard on its Lite against Lite %.1f dB, accurate against Full %.1f dB, heard on Full against Full %.1f dB\n",
-                    db(heardLite, lite), db(exactHeardLite, exact), db(heardFull, full));
-        passed &= db(heardLite, lite) < -100. && db(exactHeardLite, exact) < -100. && db(heardFull, full) < -100.;
+        std::printf("  Auto heard on its Lite against Lite %.1f dB, accurate against Full %.1f dB, heard on Full against Full %.1f dB; Full that played against fresh %.1f dB, accurate %.1f dB\n",
+                    db(heardLite, lite), db(exactHeardLite, playedExact), db(heardFull, playedFull), db(playedFull, full), db(playedExact, exact));
+        passed &= db(heardLite, lite) < -100. && db(exactHeardLite, playedExact) < -100. && db(heardFull, playedFull) < -100.;
         passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
