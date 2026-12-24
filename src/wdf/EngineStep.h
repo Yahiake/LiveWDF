@@ -23,7 +23,10 @@ public:
         mode_ = mode;
         policy_ = route::policy(mode);
         routes_ = routes;
-        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & route::junction) {
+            settleNodes();
+            loadedJunction_.seed = true;
+        }
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
@@ -196,7 +199,13 @@ public:
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
-    void copyStateFrom(const EngineStep& other) {
+    bool setParametersByIndex(const std::vector<std::pair<int, double>>& pots, const std::vector<std::pair<int, double>>& varRes,
+                              const std::vector<std::pair<int, double>>& resistors) {
+        settleNodes();
+        return EngineCompile::setParametersByIndex(pots, varRes, resistors);
+    }
+    void copyStateFrom(EngineStep& other) {
+        other.settleNodes();
         capState_ = other.capState_;
         indState_ = other.indState_;
         vv_ = other.vv_;
@@ -207,8 +216,7 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
-        affineNodes_.ahead = false;
-        if (other.affineNodes_.ahead) settleNodes(other.affineNodes_);
+        affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
             photoresistors_[p].lit = other.photoresistors_[p].lit;
@@ -305,7 +313,7 @@ protected:
     }
 
     void resetPreviewState() {
-        affineNodes_.ahead = false;
+        affineNodes_.ahead = loadedJunction_.states.ahead = false;
         resetAffineMotion();
         loadedJunction_.seed = true;
         loadedJunction_.cooldown = loadedJunction_.misses = 0;
@@ -405,9 +413,8 @@ protected:
         std::optional<AffineMotion> motion;
         // The same map from one sample's states to the next, for a caller that reads `output` alone (EngineAffineNodes.cpp).
         int output = -1;
-        std::vector<detail::TransferPanel> panels;
-        std::vector<int> columns;
-        std::vector<double> values, next, played;
+        detail::TransferMap states;
+        std::vector<double> played;
         bool ahead = false;  // the states have moved past node_, vv_ and ii_
         int cooldown = 0, retry = 1;
     };
@@ -466,20 +473,26 @@ protected:
     bool buildAffineNodePreview(int outputNode = -1);
     void swapAffineNodePreview(EngineStep& prepared) noexcept;
     bool affineNodesReady(size_t sourceCount) const noexcept;
-    void loadAffineInputs(const double* sources) noexcept;
+    void loadAffineInputs(std::vector<double>& inputs, const double* sources) const noexcept;
+    double affineColumn(const AffineOffset& offset, int column) const noexcept;
+    void openNodes(int column, std::vector<double>& nodes) const;
+    void nextStates(int column, const double* nodes, double* next, int width) const;
     bool tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept;
-    bool playsStateStep() const noexcept { return plays(route::states) && !affineNodes_.panels.empty(); }
+    bool playsStateStep() const noexcept { return plays(route::states) && !affineNodes_.states.panels.empty(); }
     bool tryStateStep(const double* sources, size_t count) noexcept;
-    void settleNodes(const AffineNodePlan& plan) noexcept;
-    void settleNodes() noexcept {
-        if (std::exchange(affineNodes_.ahead, false)) settleNodes(affineNodes_);
-    }
+    bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode);
+    bool tryJunctionStep(const double* sources, size_t count) noexcept;
+    void settleNodes() noexcept;
+    void loadSources(const double* sources, size_t count) noexcept;
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
     LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
+    bool swapRailedJunctions() noexcept;
+    bool solveLoadedJunctions() noexcept;
+    bool loadedJunctionsHold() const noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
     bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});

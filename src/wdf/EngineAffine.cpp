@@ -156,6 +156,7 @@ std::vector<std::pair<unsigned, int>> Engine::measureAffineSlopes(size_t inputSo
     constexpr std::array levels{0.0, 1.0 / 24.0, 1.0 / 6.0, 1.0 / 3.0, 1.0, 2.0, 4.0, 8.0};
     constexpr int segment = 1024;
     for (int i = 0; i < segment * static_cast<int>(levels.size()); ++i) {
+        leaveStoppedBuild();
         const double t = static_cast<double>(i % segment) / segment;
         const double envelope = std::min({1.0, 12.0 * t, 12.0 * (1.0 - t)});
         const double phase = 2.0 * std::numbers::pi * i / fs_;
