@@ -4371,7 +4371,7 @@ bool LiveWDFPluginProcessor::measureStaticGain() {
                     return StaticGain{open};
                 const double other = gainDb(kOpenGateTestLevel, 0), best = std::max(open, other);
                 return StaticGain{best, std::min(0., gainDb(kShutGateTestLevel, other < open ? 0 : 1) - best)};
-            } catch (const std::exception&) {
+            } catch (...) { // also BuildStopped, which is no std::exception
                 return std::nullopt;
             }
         });
