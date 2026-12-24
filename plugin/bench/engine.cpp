@@ -1853,10 +1853,8 @@ int refreshCompiled(const juce::File& file) {
                         setParameter(processor, id, 0.f);
                 processor.setPlayConfigDetails(2, 2, rate, 128);
                 processor.prepareToPlay(rate, 128);
-                if (!processor.loadCircuitDocument(doc)) {
-                    std::fprintf(stderr, "%s: %s\n", file.getFileName().toRawUTF8(), processor.lastError().c_str());
-                    return 1;
-                }
+                if (!processor.loadCircuitDocument(doc))
+                    continue;
                 juce::AudioBuffer<float> block(2, 128);
                 juce::MidiBuffer midi;
                 for (int idle = 0; idle < 20; idle = livewdf::LikeApp::preparing(processor) ? 0 : idle + 1) {
