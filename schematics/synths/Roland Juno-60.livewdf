@@ -5729,7 +5729,9 @@
    "values": {
     "value": 27000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 126,
     "y": 98,
@@ -5770,7 +5772,8 @@
    "type": "opamp",
    "values": {},
    "properties": {
-    "model": "TL072"
+    "model": "TL072",
+    "section": "shared"
    },
    "visual": {
     "x": 140,
@@ -5857,7 +5860,9 @@
    "values": {
     "value": 27000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 154,
     "y": 98,
@@ -5899,7 +5904,9 @@
    "values": {
     "value": 4.7e-11
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 168,
     "y": 98,
@@ -5991,7 +5998,8 @@
    },
    "properties": {
     "label": "LFO Rate",
-    "taper": "Log"
+    "taper": "Log",
+    "section": "shared"
    },
    "visual": {
     "x": 196,
@@ -6048,7 +6056,9 @@
    "values": {
     "value": 1000000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 0,
     "y": 112,
@@ -6091,7 +6101,8 @@
    },
    "properties": {
     "cv": "white",
-    "label": "Noise junction"
+    "label": "Noise junction",
+    "section": "shared"
    },
    "visual": {
     "x": 14,
@@ -6135,7 +6146,8 @@
    },
    "properties": {
     "label": "Noise",
-    "taper": "Linear"
+    "taper": "Linear",
+    "section": "shared"
    },
    "visual": {
     "x": 28,
@@ -6190,7 +6202,9 @@
    "values": {
     "value": 1e-05
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 42,
     "y": 112,
@@ -6232,7 +6246,9 @@
    "values": {
     "value": 33000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 56,
     "y": 112,
@@ -6274,7 +6290,8 @@
     "label": "HPF",
     "select": "0",
     "steps": "0|1|2|3",
-    "throws": "4"
+    "throws": "4",
+    "section": "shared"
    },
    "visual": {
     "x": 70,
@@ -6359,7 +6376,9 @@
    "values": {
     "value": 2.2e-08
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 84,
     "y": 112,
@@ -6401,7 +6420,9 @@
    "values": {
     "value": 1e-08
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 98,
     "y": 112,
@@ -6443,7 +6464,9 @@
    "values": {
     "value": 4.7e-09
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 112,
     "y": 112,
@@ -6485,7 +6508,9 @@
    "values": {
     "value": 470000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 126,
     "y": 112,
@@ -6525,7 +6550,9 @@
    "values": {
     "value": 33000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 140,
     "y": 112,
@@ -6565,7 +6592,9 @@
    "id": "IC6",
    "type": "idealopamp",
    "values": {},
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 154,
     "y": 112,
@@ -6619,7 +6648,9 @@
    "values": {
     "value": 33000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 168,
     "y": 112,
@@ -6664,7 +6695,8 @@
    },
    "properties": {
     "label": "VCA Level",
-    "taper": "Linear"
+    "taper": "Linear",
+    "section": "shared"
    },
    "visual": {
     "x": 182,
@@ -6719,7 +6751,9 @@
    "values": {
     "gain": -1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 196,
     "y": 112,
@@ -6761,7 +6795,9 @@
    "values": {
     "gain": 1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 0,
     "y": 126,
@@ -6803,7 +6839,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 14,
     "y": 126,
@@ -6845,7 +6883,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 28,
     "y": 126,
@@ -6887,7 +6927,9 @@
    "values": {
     "value": 8.2e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 42,
     "y": 126,
@@ -6929,7 +6971,9 @@
    "values": {
     "value": 6.8e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 56,
     "y": 126,
@@ -6969,7 +7013,9 @@
    "values": {
     "gain": 1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 70,
     "y": 126,
@@ -7011,7 +7057,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 84,
     "y": 126,
@@ -7053,7 +7101,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 98,
     "y": 126,
@@ -7095,7 +7145,9 @@
    "values": {
     "value": 1.8e-09
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 112,
     "y": 126,
@@ -7137,7 +7189,9 @@
    "values": {
     "value": 2.7e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 126,
     "y": 126,
@@ -7177,7 +7231,9 @@
    "values": {
     "gain": 1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 140,
     "y": 126,
@@ -7230,7 +7286,9 @@
     "slowClockLossDb": 1.0,
     "periodMicrosecondsPerVolt": 2.88
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 154,
     "y": 126,
@@ -7298,7 +7356,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 168,
     "y": 126,
@@ -7340,7 +7400,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 182,
     "y": 126,
@@ -7382,7 +7444,9 @@
    "values": {
     "value": 8.2e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 196,
     "y": 126,
@@ -7424,7 +7488,9 @@
    "values": {
     "value": 6.8e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 0,
     "y": 140,
@@ -7464,7 +7530,9 @@
    "values": {
     "gain": 1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 14,
     "y": 140,
@@ -7506,7 +7574,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 28,
     "y": 140,
@@ -7548,7 +7618,9 @@
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 42,
     "y": 140,
@@ -7590,7 +7662,9 @@
    "values": {
     "value": 1.8e-09
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 56,
     "y": 140,
@@ -7632,7 +7706,9 @@
    "values": {
     "value": 2.7e-10
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 70,
     "y": 140,
@@ -7672,7 +7748,9 @@
    "values": {
     "gain": 1.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 84,
     "y": 140,
@@ -7719,7 +7797,8 @@
     "cv": "lfo",
     "rate": "Chorus",
     "rates": "0.513 0.513 0.863",
-    "label": "Chorus LFO"
+    "label": "Chorus LFO",
+    "section": "shared"
    },
    "visual": {
     "x": 98,
@@ -7762,7 +7841,8 @@
     "label": "Chorus",
     "select": "1",
     "steps": "Off|I|II",
-    "throws": "3"
+    "throws": "3",
+    "section": "shared"
    },
    "visual": {
     "x": 112,
@@ -7831,7 +7911,9 @@
    "values": {
     "value": 47000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 126,
     "y": 140,
@@ -7873,7 +7955,9 @@
    "values": {
     "value": 39000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 140,
     "y": 140,
@@ -7914,7 +7998,8 @@
    "type": "opamp",
    "values": {},
    "properties": {
-    "model": "TL072"
+    "model": "TL072",
+    "section": "shared"
    },
    "visual": {
     "x": 154,
@@ -8001,7 +8086,9 @@
    "values": {
     "value": 100000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 168,
     "y": 140,
@@ -8074,6 +8161,14 @@
    "model": {
     "file": "roland-juno-60-lite.json"
    }
+  },
+  {
+   "id": "shared",
+   "type": "voice",
+   "model": {
+    "file": "roland-juno-60-shared-lite.json"
+   },
+   "fingerprint": "5515e8ac66fe8b30"
   }
  ]
 }

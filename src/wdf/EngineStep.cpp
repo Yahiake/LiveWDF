@@ -436,6 +436,60 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 }
 
+void EngineStep::loadSources(const double* sources, size_t count) noexcept {
+    // Only a port a source reaches has an offset that moves. The rest keep
+    // what `allocateBuffers` seeded (eoff/roff = their constant part),
+    // which is the value these loops used to rewrite on every sample.
+    const double* LIVEWDF_RESTRICT svData = sources;
+    const size_t svSize = count;
+    double* LIVEWDF_RESTRICT eoffData = eoff_.data();
+    for (const auto& u : coupledOffsets_) {
+        double s = u.c0;
+        if (u.nCoef == 1) {
+            if (static_cast<size_t>(u.idx0) < svSize)
+                s += u.c1 * svData[u.idx0];
+        } else if (u.nCoef == 2) {
+            if (static_cast<size_t>(u.idx0) < svSize)
+                s += u.c1 * svData[u.idx0];
+            if (static_cast<size_t>(u.idx1) < svSize)
+                s += u.c2 * svData[u.idx1];
+        } else if (u.nCoef > 2) {
+            s = net_.eoffAff[static_cast<size_t>(u.targetIdx)].eval(svData, svSize);
+        }
+        eoffData[u.targetIdx] = s;
+    }
+
+    double* LIVEWDF_RESTRICT roffData = roff_.data();
+    for (const auto& u : coupledRoots_) {
+        double s = u.c0;
+        if (u.nCoef == 1) {
+            if (static_cast<size_t>(u.idx0) < svSize)
+                s += u.c1 * svData[u.idx0];
+        } else if (u.nCoef == 2) {
+            if (static_cast<size_t>(u.idx0) < svSize)
+                s += u.c1 * svData[u.idx0];
+            if (static_cast<size_t>(u.idx1) < svSize)
+                s += u.c2 * svData[u.idx1];
+        } else if (u.nCoef > 2) {
+            s = net_.roffAff[static_cast<size_t>(u.targetIdx)].eval(svData, svSize);
+        }
+        roffData[u.targetIdx] = s;
+    }
+
+    if (nIsrc_ > 0) {
+        for (int k = 0; k < nIsrc_; ++k) {
+            const size_t slot = static_cast<size_t>(nsrc_ + k);
+            isCur_[static_cast<size_t>(k)] =
+                slot < svSize ? svData[slot]
+                              : comp_.isrc[static_cast<size_t>(k)].second.dc;
+        }
+        for (const auto& bbd : bucketBrigades_)
+            isCur_[bbd.outputCurrentIndex] = bbd.delay.outputCurrent();
+        for (const auto& rms : rmsDetectors_)
+            isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
+    }
+}
+
 // The routes over the generic root solve, in the order they are tried; the first that solves takes the sample.
 bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
     if (plays(route::junction) && tryLoadedJunctionRoot()) return true;
@@ -498,6 +552,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    using clk = std::chrono::steady_clock;
+    clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
+    if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
+        if (profileOn_) {
+            ++prof_.samples;
+            prof_.solve += std::chrono::duration<double>(clk::now() - tPhase).count();
+        }
+        return node_;
+    }
+    settleNodes();
     evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
@@ -521,12 +585,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     std::memcpy(nodeSafe_.data(), node_.data(), static_cast<size_t>(N_) * sizeof(double));
 
-    using clk = std::chrono::steady_clock;
-    clk::time_point tPhase{};
-    if (profileOn_) {
-        tPhase = clk::now();
-        ++prof_.samples;
-    }
+    prof_.samples += profileOn_;
     const auto tock = [&](double& acc) {
         if (profileOn_) {
             const auto now = clk::now();
@@ -535,63 +594,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         }
     };
 
-    // Only a port a source reaches has an offset that moves. The rest keep
-    // what `allocateBuffers` seeded (eoff/roff = their constant part),
-    // which is the value these loops used to rewrite on every sample.
-    const double* LIVEWDF_RESTRICT svData = sourceValues;
-    const size_t svSize = sourceCount;
-    double* LIVEWDF_RESTRICT eoffData = eoff_.data();
-    for (const auto& u : coupledOffsets_) {
-        double s = u.c0;
-        if (u.nCoef == 1) {
-            if (static_cast<size_t>(u.idx0) < svSize)
-                s += u.c1 * svData[u.idx0];
-        } else if (u.nCoef == 2) {
-            if (static_cast<size_t>(u.idx0) < svSize)
-                s += u.c1 * svData[u.idx0];
-            if (static_cast<size_t>(u.idx1) < svSize)
-                s += u.c2 * svData[u.idx1];
-        } else if (u.nCoef > 2) {
-            s = net_.eoffAff[static_cast<size_t>(u.targetIdx)].eval(svData, svSize);
-        }
-        eoffData[u.targetIdx] = s;
-    }
-
-    double* LIVEWDF_RESTRICT roffData = roff_.data();
-    for (const auto& u : coupledRoots_) {
-        double s = u.c0;
-        if (u.nCoef == 1) {
-            if (static_cast<size_t>(u.idx0) < svSize)
-                s += u.c1 * svData[u.idx0];
-        } else if (u.nCoef == 2) {
-            if (static_cast<size_t>(u.idx0) < svSize)
-                s += u.c1 * svData[u.idx0];
-            if (static_cast<size_t>(u.idx1) < svSize)
-                s += u.c2 * svData[u.idx1];
-        } else if (u.nCoef > 2) {
-            s = net_.roffAff[static_cast<size_t>(u.targetIdx)].eval(svData, svSize);
-        }
-        roffData[u.targetIdx] = s;
-    }
-
-    if (nIsrc_ > 0) {
-        for (int k = 0; k < nIsrc_; ++k) {
-            const size_t slot = static_cast<size_t>(nsrc_ + k);
-            isCur_[static_cast<size_t>(k)] =
-                slot < svSize ? svData[slot]
-                              : comp_.isrc[static_cast<size_t>(k)].second.dc;
-        }
-        for (const auto& bbd : bucketBrigades_)
-            isCur_[bbd.outputCurrentIndex] = bbd.delay.outputCurrent();
-        for (const auto& rms : rmsDetectors_)
-            isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
-    }
+    loadSources(sourceValues, sourceCount);
 
     if (exact_ && stepExactSection()) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if (plays(route::affine) && tryAffineNodes(sourceValues, sourceCount, tol)) {
+    if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }

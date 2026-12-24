@@ -236,6 +236,24 @@
         <tr><th scope="row">Falls back to</th><td>The full block solve with the real op-amp law, as soon as an op-amp rails or slews.</td></tr>
       </table></div>
 
+      <h3>Op-amp circuits from state to state</h3>
+      <p>A circuit whose only nonlinear parts are op-amps is one straight-line map while every op-amp stays inside its rails and slew limit. When only the output is read, Preview steps the capacitor, inductor and op-amp states directly to their next values with one small matrix, the state-space form of the DK method (Yeh; Holters and Zölzer), and skips every other node. The matrix is composed from the engine's own transfer matrices on the background thread. The other nodes are worked out again only when the regular solver has to take over. A knob in motion plays the regular solver until the matrix for the new setting is ready.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Op-amp equalisers, filters and line stages.</td></tr>
+        <tr><th scope="row">Time</th><td>Engine alone in Preview on a laptop E-core, per 48 kHz sample: API 560 3.8 to 0.4 µs, Sontec MES-432C 4.6 to 0.4 µs, SSL 82E242 2.7 to 0.5 µs.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Exact up to rounding.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The regular solve, for each sample in which an op-amp rails or slews.</td></tr>
+      </table></div>
+
+      <h3>Loaded junctions from state to state</h3>
+      <p>The same step for circuits on the <a href="#loaded-junctions">loaded-junction</a> route. The junction currents are further inputs of the map, the nonlinear term of the DK method (Yeh; Holters and Zölzer, ACME.jl): one small matrix turns the states and sources into each junction's drive, the route's own Newton solves the junctions, and a second matrix gives the next states, the output and the nodes a VCA, an OTA or an RMS detector reads. A sample the junctions or op-amps refuse is played again over every node from its old states, and the regular route takes over from there. Circuits with a photoresistor, and stereo-linked ones such as the API-2500, keep the route over every node.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Compressors and line stages with few junctions. With twenty junctions the Newton solve is most of the cost and stays.</td></tr>
+        <tr><th scope="row">Time</th><td>Median block in the plugin on a laptop E-core, share of the block: dbx 902 15 to 7 %, UREI 545 46 to 17 %, Lindell 7X 21 to 11 %, UREI 1176 88 to 69 %.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>The route's own: against a 1 nV solve without it, both forms are equally far off.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The loaded-junction route over every node, then the regular solve.</td></tr>
+      </table></div>
+
       <h3>The combined reduction on multi-block circuits</h3>
       <p>The same op-amp reduction also runs on the first suitable block of a circuit that solves as several blocks. On a multi-block circuit a failed reduction costs a block solve on top, so it is only used where replaying a calibration signal never fails a reduction and cuts device evaluations by more than 10%.</p>
       <div class="facts-wrap"><table class="facts">
@@ -282,7 +300,7 @@
         <tr><th scope="row">Accuracy</th><td>Exact.</td></tr>
       </table></div>
 
-      <h3>Loaded junctions</h3>
+      <h3 id="loaded-junctions">Loaded junctions</h3>
       <p>Transistor and diode junctions, and op-amps that hit a hard rail, are each turned into one scalar law with the impedance they see folded in, and only the remaining coupling between them is solved jointly. A probe at load picks the op-amps that stay linear and the transistors whose base-emitter voltage barely moves; a second, hotter pass finds the op-amps that will rail and starts them clamped. An op-amp that rails during play swaps in a clamped plan built off the audio thread. A junction far into cutoff (below −12 thermal voltages, where the dropped term is under 6.2 ppm of its saturation current) has an exact identity row, so it is skipped in the factorisation and the matrix shrinks to the conducting junctions. Each junction's loaded law, current against the drive it sees, is a cubic table filled at load until its worst error is under 1 µV at the port its current moves most: one table across the supplies around zero, where the knees are, and one per octave of drive past it, out to an ampere of junction current, so compressor sidechains driven to twice their operating current stay on the tables. A sample costs one table read per junction and no exponential. A JFET or MOSFET keeps its square law instead of a table: its gate-source voltage is a second input, the gate's open voltage plus what the other junction currents move it by, so its row is re-evaluated each correction with the transconductance in the Jacobian. An OTA (CA3080) takes the same slot: its tanh law is evaluated each correction, times its bias current, which every mode holds from the previous sample; VCAs and photo cells are straight lines at their held resistance. The plan is only taken when a replay at load stays within −90 dB of Fast on every node (the normal Preview solve alone is only −87 dB on the MT-2), and the speed gate times it against the normal Preview solve; transistors held linear that miss it get their junction laws and the replay runs again. At a node where the normal Preview solve is further from Fast than that, the replay only has to match it. Up to 128 ports are supported.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Transistor and op-amp pedals, and OTA and VCA compressors (Dyna Comp and CS-3 about a third and a half fewer instructions). The cutoff-row skip helps circuits with many junctions sitting in cutoff, such as the Uni-Vibe.</td></tr>
@@ -293,8 +311,9 @@
 
       <h3>Knobs that move</h3>
       <p>Each changed resistor adds at most one to the rank of the impedance update the junctions see, and the route handles up to four, which covers both legs of a dual-gang pot. While a knob turns it refreshes its maps in place. An update that is too large or badly conditioned is declined and the normal solver takes the sample. Preview follows up to four moving knobs at once; before that, turning a second knob before the rebuild caught up switched Preview off and ran the slow solver at a third of real time for seconds.</p>
+      <p>In an export, a studio card's top-end filter and an EQ's Lite are derived again on the audio path when a knob moves. That takes many times longer than the audio it is for, and each new one fades in over 10 ms, so it is derived only when the fade before it ends. Values in between were never heard. Its frequency sweep brings the circuit to Hessenberg form once and then solves each frequency in <i>n</i>² steps instead of <i>n</i>³.</p>
       <div class="facts-wrap"><table class="facts">
-        <tr><th scope="row">Time</th><td>Not measured on its own.</td></tr>
+        <tr><th scope="row">Time</th><td>Export in Preview, CPU per knob change: SSL 4000 E Black EQ 69 to 3.2 ms, Neve 1081 603 to 32 ms. The pot itself is cheap: under 0.1 ms on the 1176, the JCM800 preamp and the TS808.</td></tr>
       </table></div>
 
       <h3>The compiled root</h3>

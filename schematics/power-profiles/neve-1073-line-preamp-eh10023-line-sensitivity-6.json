@@ -1,4 +1,5 @@
 {
+  "fit_warped": true,
  "branches": 1,
  "kernel_size": 32,
  "num_layers": 6,

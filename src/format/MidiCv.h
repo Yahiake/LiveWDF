@@ -2,7 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
-// A `noise` source is a drum machine's digital noise generator, which plays on its own.
+// A `noise` source is a drum machine's digital noise generator, which plays on its own; an `ext` source is an audio input jack.
 
 #include "Document.h"
 
@@ -13,6 +13,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wdf {
@@ -25,8 +26,8 @@ public:
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
-    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
+    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -86,7 +87,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "ext"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -144,7 +145,16 @@ public:
             for (const auto& label : ports_.back().knobs)
                 setKnob(label, .5);
         }
+        ownBend_ = std::ranges::any_of(ports_, [](const Port& port) { return port.kind == Kind::bend || port.kind == Kind::dco; });
     }
+
+    /// Semitones the wheel bends the keyboard's volts by at its end, as a MIDI-to-CV interface does; a synth drawn with its own bender keeps that.
+    void setBendRange(double semitones) noexcept {
+        if (std::exchange(bendRange_, semitones) != semitones)
+            tune();
+    }
+    /// The last struck note's velocity, 0..1 per sample, for synths that have none.
+    const float* loudness() const noexcept { return loudness_.data(); }
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
@@ -194,6 +204,7 @@ public:
         else if (status == 0xe0) {
             bend_ = ((data2 << 7 | data1) - 8192) / 8192.;
             set(Kind::bend, bend_);
+            tune();
             for (auto& port : ports_)
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
         }
@@ -205,8 +216,27 @@ public:
         at_ = 0;
     }
 
+    /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr.
+    /// Returns whether a jack hears an input.
+    bool plug(const float* input, int samples) noexcept {
+        bool heard = false;
+        for (auto& port : ports_)
+            for (int s = 0; port.kind == Kind::ext && s < samples; ++s) {
+                const double x = !input ? white() : std::isfinite(input[s]) ? input[s] : 0.;
+                port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.volts * x);
+                heard |= input && std::abs(x) > 1e-5;
+            }
+        return heard;
+    }
+
 private:
     struct Held { int note, velocity; };
+
+    /// Evenly spread over +-1.
+    double white() noexcept {
+        noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
+        return static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.;
+    }
 
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
@@ -224,14 +254,13 @@ private:
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
         }
+        std::fill(loudness_.begin() + at_, loudness_.begin() + to, struck_);
         at_ = to;
     }
 
     double advance(Port& port) noexcept {
-        if (port.kind == Kind::white) {
-            noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
-            return port.volts * std::sqrt(3.) * (static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.);
-        }
+        if (port.kind == Kind::white)
+            return port.volts * std::sqrt(3.) * white();
         if (port.kind == Kind::adsr) {
             if (port.attacking && (port.value += (1.2 * port.volts - port.value) * port.rates[0]) >= port.volts)
                 port.value = port.volts, port.attacking = false;
@@ -264,14 +293,23 @@ private:
              : priority_ == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
     }
 
+    void tune() noexcept {
+        const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
+        for (auto& port : ports_)
+            if (port.kind == Kind::pitch && sounding_ >= 0)
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) / port.hzPerVolt
+                                                 : port.low + (note - port.refNote) / 12. * port.perOctave;
+    }
+
     void sound(const Held& note, bool strike) noexcept {
+        sounding_ = note.note;
+        tune();
+        if (strike)
+            struck_ = static_cast<float>(note.velocity) / 127.f;
         for (auto& port : ports_) {
             if (port.note >= 0 && port.note != note.note && port.kind == Kind::gate)
                 continue;
-            if (port.kind == Kind::pitch)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note.note - 69) / 12.) / port.hzPerVolt
-                                                 : port.low + (note.note - port.refNote) / 12. * port.perOctave;
-            else if (port.kind == Kind::gate)
+            if (port.kind == Kind::gate)
                 port.value = port.volts;
             // A note that starts while another is held slides to its pitch; a loud enough note is accented.
             else if (port.kind == Kind::slide)
@@ -324,7 +362,11 @@ private:
     }
 
     std::vector<Port> ports_;
-    double fs_ = 48000., bend_ = 0.;
+    double fs_ = 48000., bend_ = 0., bendRange_ = 2.;
+    std::vector<float> loudness_ = std::vector<float>(kMaxBlock, 1.f);
+    float struck_ = 1.f;
+    int sounding_ = -1;
+    bool ownBend_ = false;
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
