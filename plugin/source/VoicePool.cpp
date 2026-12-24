@@ -42,7 +42,7 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
 void VoicePool::Voice::cover(int n) noexcept {
     for (const auto& [label, position] : liteMoves)
         liteVoice->setKnob(label, position);
-    liteVoice->process(cv.ports(), liteOutput.data(), n, cv.loudness(), velocityCutoff);
+    liteVoice->process(cv.ports(), liteOutput.data(), n, 0, cv.loudness(), velocityCutoff);
     covered = true;
 }
 
@@ -80,7 +80,7 @@ void VoicePool::Voice::run() noexcept {
     }
 }
 
-VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs)
+VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite)
     : sets_(std::move(sets)), controls_(sets_.size()), lite_(std::ranges::none_of(sets_, [](const Set& set) { return set.engine != nullptr; })),
       easeDecay_(static_cast<float>(std::exp(-4. / (.005 * fs)))) {
     for (size_t k = 0; k < sets_.size(); ++k) {
@@ -106,6 +106,12 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
             }
             voice.block.resize((voice.feeds.size() + 1) * wdf::MidiCv::kMaxBlock); // the last column is its loudness
         }
+    }
+    if (auto shared = std::make_unique<voicelite::Voice>(); lite_ && shared->load(sharedLite, fs)) {
+        shared_ = std::move(shared);
+        shared_->reset(sets_[0].rest * sets_[0].spec.count);
+        for (const auto& send : shared_->sends())
+            sent_.push_back(static_cast<size_t>(std::ranges::find(sharedNodes_, static_cast<size_t>(sharedEngine.nodeIndex(send.net))) - sharedNodes_.begin()));
     }
     own_.pool = this;
 }
@@ -402,6 +408,16 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         }
     }
     now_ += samples;
+}
+
+void VoicePool::playShared(const wdf::MidiCv& sums, double* out, int from, int samples) noexcept {
+    if (std::exchange(sharedRevision_, revision_) != revision_)
+        for (const auto& [label, position] : controls_[0].liteMoves)
+            shared_->setKnob(label, position);
+    shared_->process(sums.ports(), out, samples, from);
+    for (size_t k = 0; k < sent_.size(); ++k)
+        if (sent_[k] < sharedIn_.size())
+            std::copy_n(shared_->sends()[k].volts.begin() + from, samples, sharedIn_[sent_[k]].begin() + from);
 }
 
 }  // namespace livewdf

@@ -20,6 +20,7 @@ const WavFlag wavFlags[] = {
     {"--like-app", 0, [](WavOptions& o, char**) { o.likeApp = true; }},
     {"--slot-costs", 0, [](WavOptions& o, char**) { o.slotCosts = true; }},
     {"--set", 2, [](WavOptions& o, char** v) { o.settings.emplace_back(v[0], std::stof(v[1])); }},
+    {"--set-at", 3, [](WavOptions& o, char** v) { o.moves.emplace_back(std::stoi(v[0]), v[1], std::stof(v[2])); }},
     {"--slot", 2, [](WavOptions& o, char** v) {
          o.slots.emplace_back(std::stoi(v[0]), juce::File::getCurrentWorkingDirectory().getChildFile(v[1])); }},
     {"--series", 1, [](WavOptions& o, char** v) { o.seriesPath = v[0]; }},
@@ -58,7 +59,7 @@ const BenchCommand* findCommand(bool circuit, int argc, char** argv) {
 
 int usage() {
     std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --live-preview] "
-                "[--no-power-profile] [--no-fallback] [--lite-fallback-off] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... "
+                "[--no-power-profile] [--no-fallback] [--lite-fallback-off] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]... "
                 "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--bend-at <sample> <0..16383>]... [--force-fallback <period>] [--series <csv> [--expect <f32>] [--right-channel]]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"

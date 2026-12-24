@@ -86,7 +86,7 @@ bool bassSlides(const char* path) {
     std::vector<float> pitch(total, 2.75f), slide(total, 6.f);
     std::fill(pitch.begin() + key, pitch.end(), 3.75f);
     std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> midi{pitch.data()};
-    midi[11] = slide.data();
+    midi.back() = slide.data();
     std::vector<double> out(total);
     voice.process(midi.data(), out.data(), static_cast<int>(total));
     double last = 0., octaves = 0., asked = 1.;
