@@ -38,7 +38,7 @@ struct FetPoint { double id, did_ds, did_gs; bool valid; };
                                       : point(comp.of<JfetDevice>()[device].model.evaluate(vgs, vds));
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
-constexpr double tableVolts = 1e-6;
+static const double tableVolts = [] { const char* v = std::getenv("LIVEWDF_TABLE_VOLTS"); return v ? std::atof(v) : 1e-6; }();
 
 } // namespace
 

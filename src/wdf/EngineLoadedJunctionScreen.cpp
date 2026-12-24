@@ -75,6 +75,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
+    if (std::getenv("LIVEWDF_SCREEN_EXACT")) fast.routes_ &= ~(route::lag | route::mixed);
     preview.prepareCircuitPlan();
     preview.loadedJunction_ = std::move(loadedJunction_);
     preview.loadedJunction_.revision = preview.linearRebuilds();
@@ -163,6 +164,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             int(rejected), (long long)preview.loadedJunctionHits(), blocks*frames, bad, N_, worst, 10.0*std::log10(std::max(wr, 1e-300)),
             std::sqrt(difference[worst]/(blocks*frames)), std::sqrt(signal[worst]/(blocks*frames)), preview.loadedJunction_.laws.size(),
             preview.loadedJunction_.linearPoles.size(), preview.loadedJunction_.buffers.size());
+        for (int j = 0, shown = 0; j < N_ && shown < 5; ++j)
+            if (!(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j], whyGeneric[j]})) && ++shown)
+                std::fprintf(stderr, "junction screen: bad node '%s' route rms %.3g V max %.3g V mean %.3g V, generic rms %.3g V, signal rms %.3g V\n", comp_.nodes[size_t(j)].c_str(),
+                    std::sqrt(difference[j]/(blocks*frames)), whyMax[j], whySum[j]/(blocks*frames), std::sqrt(whyGeneric[j]/(blocks*frames)), std::sqrt(signal[j]/(blocks*frames)));
         std::fprintf(stderr, "junction screen: worst node '%s' generic-vs-fast rms %.3g V, route max |diff| %.3g V mean %.3g V, rms in the silent tail %.3g V\n",
             comp_.nodes[size_t(worst)].c_str(), std::sqrt(whyGeneric[worst]/(blocks*frames)), whyMax[worst], whySum[worst]/(blocks*frames), std::sqrt(whyLate[worst]/(5*frames)));
     }
