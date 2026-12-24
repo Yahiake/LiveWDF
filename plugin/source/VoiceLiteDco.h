@@ -113,8 +113,8 @@ public:
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        phase_ = 0., at_ = 0, wide_ = high_ = false;
         read(in, knob);
+        phase_ = 0., at_ = 0, wide_ = 0. > threshold_, high_ = false;
         double slope;
         held_ = level(.5, slope);
         std::ranges::fill(ring_, 0.);
