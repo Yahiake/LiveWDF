@@ -2832,6 +2832,8 @@ bool throwToSound(const juce::File& file, float lite, const char* knob, float at
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     juce::MessageManager::getInstance()->runDispatchLoop(); player.join(); return true;
+}
+
 // On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
 bool checkSwitchHeard(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
