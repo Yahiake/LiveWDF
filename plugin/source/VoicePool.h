@@ -132,6 +132,9 @@ public:
                 voice->liteVoice->patch(input, source), voice->idle = voice->idle && source == 0;
     }
 
+    /// Audio thread, before `finish`: what the voices' ext jacks hear, nullptr for white noise.
+    void plug(const float* ext) noexcept { ext_ = ext; }
+
     /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
     const double* liteSum() const noexcept { return liteSum_.data(); }
     long long aborted() const noexcept { return aborted_; }
@@ -207,6 +210,7 @@ private:
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
     double velocityLevel_ = 0., velocityCutoff_ = 0.;
+    const float* ext_ = nullptr;
     float quietVolts_ = 1e-5f, easeDecay_;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
