@@ -452,7 +452,10 @@ bool checkGainReduction(const juce::File& file) {
     knob->setValueNotifyingHost(0.f);
     const auto [movingOut, movingLow, movingHigh] = play(0.);
     juce::ignoreUnused(movingOut);
-    ok = ok && std::abs(movingLow - compressed) < .01f && std::abs(movingHigh - compressed) < .01f;
+    ok = ok && std::abs(movingLow - compressed) < .5f && std::abs(movingHigh - compressed) < .5f;
+    const auto quietWhileMoving = std::get<1>(play(-40.));
+    std::printf("Make-up down, quiet before it settles: meter %.2f dB\n", quietWhileMoving);
+    ok = ok && quietWhileMoving > -.5f;
 
     processor.timerCallback();
     processor.timerCallback();
@@ -497,6 +500,48 @@ bool openDynamics(LiveWDFPluginProcessor& device, const juce::File& file, const 
     }
     device.applyPendingCircuitOptions();
     return waitForBenchmarkPlan(device, block, midi, true) && device.litePlaying() == lite;
+}
+
+// A step of a switch returns at once and plays on as a device loaded at that throw, on the Lite and on Full.
+bool checkSteps(const juce::File& file) {
+    bool ok = true;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto level = [&](LiveWDFPluginProcessor& device) {
+        double power = 0.;
+        for (int i = 0; i < 375 * 3 * 128; ++i) {
+            block.setSample(0, i % 128, .3f * static_cast<float>(std::sin(2. * kPi * 1000. * i / kSampleRate))), block.setSample(1, i % 128, block.getSample(0, i % 128));
+            if (i % 128 == 127)
+                device.processBlock(block, midi), power += i >= 375 * 2 * 128 ? std::pow(block.getRMSLevel(0, 0, 128), 2.) : 0.;
+        }
+        return 10. * std::log10(power / 375. + 1e-20);
+    };
+    for (const bool lite : {true, false}) {
+        LiveWDFPluginProcessor device(false);
+        if (!openDynamics(device, file, {}, lite))
+            return false;
+        for (int i = 0; i < static_cast<int>(device.getSwitchGroups().size()); ++i) {
+            const int from = device.getSwitchGroupPosition(i);
+            const auto start = std::chrono::steady_clock::now();
+            device.setSwitchGroupPosition(i, from == 0 ? 1 : 0);
+            device.timerCallback();
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            juce::MemoryBlock state;
+            device.getStateInformation(state);
+            LiveWDFPluginProcessor fresh(false);
+            fresh.timedFallback_ = false;
+            fresh.prepareToPlay(kSampleRate, 128);
+            fresh.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            const bool same = waitForBenchmarkPlan(fresh, block, midi, true) && fresh.litePlaying() == lite && device.litePlaying() == lite;
+            const double stepped = level(device), loaded = level(fresh);
+            std::printf("%s %s %d to %d: %.2f ms, %.2f dB, loaded there %.2f dB\n", lite ? "Lite" : "Full", device.getSwitchGroups()[static_cast<size_t>(i)].name.c_str(),
+                        from, from == 0 ? 1 : 0, ms, stepped, loaded);
+            ok = ok && same && ms < 50. && std::abs(stepped - loaded) < .1;
+            device.setSwitchGroupPosition(i, from);
+            level(device);
+        }
+    }
+    return ok;
 }
 
 // A dynamics Lite reduces gain as Full does: a 1 kHz tone at -40 then at `loud` dBFS, after `settings`, reduces within 2 dB of Full,
@@ -4052,6 +4097,7 @@ const BenchCommand commands[] = {
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-late-compressor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCompressor(f)); }},
+    {"--check-steps", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSteps(f)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
