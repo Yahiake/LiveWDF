@@ -517,6 +517,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    add_test(NAME livewdf_voice_level COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-level)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
     foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20")

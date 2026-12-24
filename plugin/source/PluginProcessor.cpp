@@ -4536,6 +4536,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("nam_hash", namHash_);
     }
     xml->setAttribute("trim_fixed", true);
+    xml->setAttribute("voice_level", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
         if (unitsDiffer(unit))
@@ -4757,8 +4758,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 }
                 // A session from a build with fewer knobs holds the rest on its sheet alone.
                 const auto groups = wdf::potControlGroups(doc);
-                for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                // One from before the Mono and Poly Voice had their Level may carry another device's knob in its place.
+                const bool newLevel = doc.instrument && !xmlState->hasAttribute("voice_level");
+                for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                    if ((i >= potsBeforeTwentyFour && !(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                        || (newLevel && groups[static_cast<size_t>(i)].name == "Level"))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};

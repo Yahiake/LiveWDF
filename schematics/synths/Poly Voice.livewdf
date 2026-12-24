@@ -1052,11 +1052,16 @@
     },
     {
       "id": "R23",
-      "type": "res",
+      "type": "varres",
       "values": {
-        "value": 47000.0
+        "maxR": 470000.0,
+        "pos": 0.5,
+        "taperMid": 0.1
       },
-      "properties": {},
+      "properties": {
+        "label": "Level",
+        "taper": "Log"
+      },
       "visual": {
         "x": 164,
         "y": 18,
@@ -4003,7 +4008,8 @@
       "Vel to level",
       "Vel to cutoff",
       "Attack",
-      "Release"
+      "Release",
+      "Level"
     ]
   },
   "profileSections": [
