@@ -1,6 +1,8 @@
 #include "Bench.h"
 
+#include <array>
 #include <complex>
+#include <numeric>
 
 
 namespace livewdf {
@@ -2550,6 +2552,93 @@ bool checkExportKnobStop(const juce::File& device) {
     return !stopped && settled();
 }
 
+// Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved on
+// the message thread or by a host's audio thread, and with nothing moving its thread never wakes.
+bool checkEqLiteFollows(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    const auto tick = [&](int count) {
+        for (int i = 0; i < count; ++i, juce::Thread::sleep(100))
+            p.timerCallback();
+    };
+    bool follows = true;
+    for (const bool onAudio : {false, true}) {
+        int models = 0;
+        std::atomic<bool> dragged{false};
+        const auto drag = [&] {
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            std::vector<double> taken;
+            for (int move = 0; move <= 400; ++move, juce::Thread::sleep(3)) {
+                setParameter(p, "pot_0", static_cast<float>(move) / 400.f);
+                if (onAudio)
+                    block.clear(), p.processBlock(block, midi);
+                if (const std::lock_guard lock(p.loadMutex_); std::exchange(taken, std::get<2>(p.eqTaken_.first)) != taken)
+                    ++models;
+            }
+            dragged = true;
+        };
+        if (onAudio) {
+            std::thread host(drag);
+            while (!dragged)
+                tick(1);
+            host.join();
+        } else
+            drag();
+        tick(15);
+        const auto wakes = p.movement_.knobs->wakes();
+        tick(10);
+        EqLight::Moves pots, varRes, resistors;
+        const bool ends = std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors), sleeps = p.movement_.knobs->wakes() == wakes;
+        std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "message", models, ends, sleeps);
+        follows = follows && models > 20 && ends && sleeps;
+    }
+    // Closed while it loads, with a knob on the move.
+    for (int ms = 0; ms < 40; ms += 2) {
+        LiveWDFPluginProcessor closing(false);
+        closing.prepareToPlay(kSampleRate, 128);
+        closing.loadAsync([&closing, &eq] { return closing.loadCircuitFromFile(eq); }, {}, nullptr);
+        setParameter(closing, "pot_0", .3f);
+        juce::Thread::sleep(ms);
+    }
+    return follows;
+}
+
+// The reduced matrix a sweep solves gives the step's own response at every frequency.
+bool checkEqSweep(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    EqLight::Moves pots, varRes, resistors;
+    p.controlMoves(pots, varRes, resistors);
+    std::string error;
+    const auto step = EqLight::engineStep(p.settledControlCircuit_, 4. * kSampleRate, pots, varRes, resistors, p.baseSourceValues_,
+                                          static_cast<size_t>(p.inSourceIndex_), p.outNodeIndex_, error);
+    if (!step)
+        return std::fprintf(stderr, "%s\n", error.c_str()), false;
+    const size_t n = step->n;
+    std::vector<double> a, b, c(step->jacobian.end() - static_cast<std::ptrdiff_t>(n + 1), step->jacobian.end() - 1);
+    for (size_t i = 0; i < n * (n + 1); ++i)
+        (i % (n + 1) == n ? b : a).push_back(step->jacobian[i]);
+    auto reducedA = a, reducedB = b, reducedC = c;
+    toHessenberg(reducedA, reducedB, std::array{reducedC.data()}, n);
+    double worst = 0.;
+    for (double hz = 20.; hz < 20000.; hz *= 1.05) {
+        const auto z = std::polar(1., juce::MathConstants<double>::twoPi * hz / (4. * kSampleRate));
+        const auto x = resolvent(a, b, n, z), y = resolvent(reducedA, reducedB, n, z, 1);
+        const std::complex<double> direct = step->jacobian.back();
+        const auto exact = std::inner_product(x.begin(), x.end(), c.begin(), direct), reduced = std::inner_product(y.begin(), y.end(), reducedC.begin(), direct);
+        worst = std::max(worst, std::abs(reduced - exact) / std::abs(exact));
+    }
+    std::printf("worst difference from the unreduced step %.1f dB\n", 20. * std::log10(worst));
+    return worst < 1e-6;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4190,6 +4279,8 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
+    {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
