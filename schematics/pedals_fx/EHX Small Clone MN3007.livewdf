@@ -1317,8 +1317,7 @@
   "inputNode": "in",
   "layout": {
     "pots": [
-      "Rate",
-      "BBD Bias"
+      "Rate"
     ],
     "switches": [
       "Depth"
