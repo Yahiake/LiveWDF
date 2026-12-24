@@ -2012,6 +2012,7 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
         };
         prepareCalibrationProcessor(processor, true, 2.f, false, 128);
         choose(1.f);
+        livewdf::LikeApp::keepAutoOnLite(processor);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         if (!processor.loadCircuitDocument(fitted) || !livewdf::waitForBenchmarkPlan(processor, block, midi, true))

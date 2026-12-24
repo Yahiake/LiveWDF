@@ -2045,7 +2045,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A Lite that needs it no longer, or needs it again, fades it: heard only once its taps hold what plays now.
     const int warpFade = static_cast<int>(kThrowFade * sampleRate_), warpFull = EqLight::warpTaps + warpFade, warpTo = warps() ? warpFull : 0;
     if (warpRamp_ < 0)
-        warpRamp_ = warpTo;
+        warpRamp_ = warpLeft_.loaded() ? warpTo : 0;
     const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f
         && (warpRamp_ > 0 || (warpTo > 0 && warpLeft_.loaded()));
     for (int at = 0, count; warpCorrected && at < numSamples; at += count) {

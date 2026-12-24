@@ -1350,7 +1350,7 @@ private:
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
-    int warpRamp_ = -1; // samples into its fade, -1 after a load: as the load needs it
+    int warpRamp_ = -1; // samples into its fade; -1 after a load, which starts it full with a curve and at 0 without
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
     std::optional<std::vector<double>> eqDerivedKey_; // none until derived: a device without knobs has an empty key
