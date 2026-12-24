@@ -45,8 +45,8 @@ struct KnobLaw {
 /// tanh with a ceiling and a bias, unit gain at zero.
 struct Clip {
     double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
-    void set(double top, double shift) noexcept { ceiling = top, bias = shift, offset = std::tanh(shift), norm = 1. / (1. - offset * offset); }
-    double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
+    void set(double top, double shift) noexcept;
+    double operator()(double x) const noexcept;
 };
 
 /// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
@@ -56,7 +56,7 @@ struct OutputClip {
     int order = 0;
     double operator()(double x) const noexcept {
         const double u = x / (x > 0. ? up : down);
-        if (std::abs(u) < .1 && order > 2)
+        if (std::abs(u) < (order > 3 ? .3 : .1) && order > 2)
             return x;
         double root = u * u;
         for (int i = 1; i < order; ++i)
