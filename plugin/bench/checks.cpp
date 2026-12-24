@@ -1390,12 +1390,83 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr);
+// A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
+// side and solves neither Full again: from Full with no stand-in running, with every block cut on its first sample while
+// the stand-in releases, and while Full fades back in after a turn on the Lite.
+bool checkModulationToLite(const juce::File& modulation) {
+    enum From { cold, releasing, recovering };
+    bool passed = true;
+    for (const From from : {cold, releasing, recovering}) {
+        LiveWDFPluginProcessor rig(false);
+        selectMode(rig, BenchMode::CompiledPreview);
+        rig.prepareToPlay(kSampleRate, 128);
+        auto& pedal = rig.slot(5);
+        setParameter(pedal, "stereo", 1.f);
+        pedal.setBlockLite(false, 0);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true) || !pedal.rightEngine_)
+            return false;
+        rig.timedFallback_ = from != cold;
+        bool late = false;
+        pedal.forcedAbort_ = [&](int) { return late; };
+        pedal.forcedFallback_ = [](int) { return false; };  // only the forced aborts are late, never the clock
+        std::array<std::vector<double>, 2> out;
+        long long sample = 0;
+        const auto play = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b) {
+                for (int i = 0; i < 128; ++i, ++sample)
+                    for (int ch = 0; ch < 2; ++ch)
+                        block.setSample(ch, i, static_cast<float>(.2 * std::sin(2. * kPi * (200. + 100. * ch) * static_cast<double>(sample) / kSampleRate)));
+                rig.processBlock(block, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    out[static_cast<size_t>(ch)].insert(out[static_cast<size_t>(ch)].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+            }
+        };
+        const auto within = [](double share) { return share > 0. && share < 1.; };
+        play(80);
+        if (from == releasing) {
+            late = true, play(2), late = false;
+            for (int b = 0; b < 100 && !within(pedal.fallbackPhase_); ++b)
+                play(1);
+            passed &= within(pedal.fallbackPhase_);
+        } else if (from == recovering) {
+            pedal.setBlockLite(false, 2), play(40), pedal.setBlockLite(false, 0);
+            for (int b = 0; b < 1000 && !within(pedal.modulationLanes_[0].mix); ++b)
+                play(1);
+            passed &= within(pedal.modulationLanes_[0].mix);
+        }
+        const auto fulls = [&] {
+            std::array<double, 8> volts;
+            for (size_t k = 0; k < volts.size(); ++k)
+                volts[k] = (k % 2 ? pedal.rightEngine_ : pedal.leftEngine_)->getCapacitorState(k / 2);
+            return volts;
+        };
+        const auto at = out[0].size();
+        const auto before = fulls();
+        late = from == releasing;
+        pedal.setBlockLite(false, 2), play(100);
+        const bool stopped = fulls() == before, eased = pedal.easeOffset_ == std::array<float, 2>{};
+        for (const auto& side : out) {
+            // Both tones repeat within 10 ms, so a mean over that is what drifts under them.
+            const auto drift = [&](size_t end) { return std::accumulate(side.begin() + static_cast<std::ptrdiff_t>(end) - 480, side.begin() + static_cast<std::ptrdiff_t>(end), 0.) / 480.; };
+            double step = 0., fullStep = 0., slow = 0., fullSlow = 0.;
+            for (size_t i = at - 1920; i < side.size(); ++i) {
+                (i < at ? fullStep : step) = std::max(i < at ? fullStep : step, std::abs(side[i] - side[i - 1]));
+                (i < at ? fullSlow : slow) = std::max(i < at ? fullSlow : slow, std::abs(drift(i)));
+            }
+            std::printf("to Lite, case %d: step %.4f (%.4f before), drift %.4f (%.4f before), Full %s, ease %s\n", from, step, fullStep, slow, fullSlow,
+                        stopped ? "stopped" : "solving", eased ? "over" : "left");
+            passed &= step < .06 && slow < .02;
+        }
+        passed &= stopped && eased;
+    }
+    return passed;
+}
 
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
-// the amp, and is unchanged up to the cut: all Lite, where only the gate solves a circuit and is cut, and Full at 2x
-// oversampling. A stereo modulation pedal switched from Full to Lite while late lets go of Full at the cut and is on its
-// Lite within the fallback's fade, with no step. At 16 samples and 96 kHz a unit still gets a cutoff.
+// the amp, and is unchanged up to the cut: all Lite, where the compressor's solves no circuit and is not cut, and Full at
+// 2x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
     enum Chain { lite, full2x };
@@ -1457,34 +1528,8 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         passed &= rendered && (chain != lite || same)
             && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
             // On Full a pedal whose later units cannot be budgeted stays uncut.
-            && (chain == lite ? cuts == std::array{expected, 0LL, 0LL}
+            && (chain == lite ? cuts == std::array{expected, 0LL, expected}
                               : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
-    }
-    for (const bool covered : {false, true}) {
-        LiveWDFPluginProcessor rig(false);
-        selectMode(rig, BenchMode::CompiledPreview);
-        rig.prepareToPlay(kSampleRate, 128);
-        auto& pedal = rig.slot(5);
-        setParameter(pedal, "stereo", 1.f);
-        pedal.setBlockLite(false, 0);
-        juce::AudioBuffer<float> block(2, 128);
-        juce::MidiBuffer midi;
-        if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true))
-            return false;
-        long long sample = 0;
-        float last = 0.f, step = 0.f;
-        bool late = false;
-        pedal.forcedAbort_ = [&](int at) { return late && at >= cutAt; };
-        for (int b = 0; b < 44; ++b) {
-            late = b >= (covered ? 30 : 40);
-            if (b == 40)
-                pedal.setBlockLite(false, 2), step = 0.f;
-            playTone(rig, sample, .2, 220., &last, &step);
-        }
-        const auto& lane = pedal.modulationLanes_[0];
-        std::printf("Full%s to Lite while late: Lite share %.2f, Full %s, max step %.4f\n", covered ? " under its Lite" : "", lane.mix,
-                    lane.paused ? "let go" : "solving", step);
-        passed &= lane.mix >= 1. && lane.paused && pedal.rightEngine_ && step < .06f;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -2803,7 +2848,7 @@ bool checkSwitchParameters(const juce::File& drive) {
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last, float* step) {
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
     static juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     for (int i = 0; i < 128; ++i, ++sample)
@@ -4142,6 +4187,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
+    {"--check-modulation-to-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationToLite(f)); }},
     {"--check-late-device", true, 3, 4, [](const juce::File& f, int n, char**) { return ok(livewdf::checkLateDevice(f, n == 4)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},

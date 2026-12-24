@@ -468,6 +468,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-gain-reduction)
     add_test(NAME livewdf_gate_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf" --check-reduction-meter -6 -50)
+    add_test(NAME livewdf_modulation_to_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-modulation-to-lite)
     add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-device)
     add_test(NAME livewdf_late_drive COMMAND LiveWDF_PluginBench
