@@ -631,6 +631,38 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
+// A session from before the Level knob, saved with another device's knob left in its place, plays at its old level.
+bool checkVoiceLevel(const juce::File& voice) {
+    const auto play = [&](float level, bool old) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(voice))
+            return 0.;
+        setParameter(p, "pot_6", level);
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+        if (old)
+            xml->removeAttribute("voice_level");
+        juce::AudioProcessor::copyXmlToBinary(*xml, state);
+        p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        juce::AudioBuffer<float> block(2, 128);
+        double power = 0.;
+        for (int b = 0; b < 300; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            block.clear();
+            p.processBlock(block, midi);
+            power += block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+        }
+        return 10. * std::log10(power / 300. + 1e-30);
+    };
+    const double drawn = play(.5f, false), up = play(1.f, false), old = play(1.f, true);
+    std::printf("Level at 5 %.2f dB, at 10 %.2f dB, at 10 in an old session %.2f dB\n", drawn, up, old);
+    return std::abs(up - drawn - 20.) < .1 && std::abs(old - drawn) < .01;
+}
+
 // Six held notes and a seventh that takes over the oldest voice: the take-over keeps that voice's level, so no step
 // at the hand-over is larger than the chord's own steps, and after all keys are up every voice releases to silence.
 bool checkVoiceSteal(const juce::File& instrument) {
@@ -4125,6 +4157,7 @@ const BenchCommand commands[] = {
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
+    {"--check-voice-level", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLevel(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
