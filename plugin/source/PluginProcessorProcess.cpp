@@ -2223,7 +2223,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (voicePlays && !voices_) {
         for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
             voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
-        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, midiCv_.loudness(), *velocityCutoff_ / 100.);
+        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, 0, midiCv_.loudness(), *velocityCutoff_ / 100.);
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
