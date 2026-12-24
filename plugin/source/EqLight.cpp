@@ -193,9 +193,11 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
     return roots;
 }
 
-// x = (zI - A)^-1 b by Gaussian elimination with partial pivoting, where A has `below` diagonals under the main one.
+} // namespace
+
+// By Gaussian elimination with partial pivoting.
 std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, Complex z,
-                               size_t below = std::numeric_limits<int>::max()) {
+                               size_t below) {
     std::vector<Complex> m(n * (n + 1));
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j)
@@ -222,22 +224,9 @@ std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<d
     return x;
 }
 
-// A transfer to one tap: the row of the step's Jacobian that gives the tap's value, and the input's direct share.
-struct Tap {
-    std::vector<double> c;
-    double d = 0.;
-    bool clamp = false;
-    float low = 0.f, high = 0.f;
-    Complex at(const std::vector<Complex>& x) const {
-        Complex sum = d;
-        for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
-        return sum;
-    }
-};
-
 // To Hessenberg form by Householder reflections: the output of a frequency sweep then solves in n^2 per frequency instead
 // of n^3 (Laub, "Efficient multivariable frequency response computations", 1981).
-void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::initializer_list<std::span<Tap>> taps, size_t n) {
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::span<double* const> rows, size_t n) {
     std::vector<double> v(n);
     for (size_t k = 0; k + 2 < n; ++k) {
         double norm = 0., square = 0.;
@@ -254,10 +243,24 @@ void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::initializ
         for (size_t j = 0; j < n; ++j) reflect(&a[j], n);
         for (size_t i = 0; i < n; ++i) reflect(&a[i * n], 1);
         reflect(b.data(), 1);
-        for (const auto& group : taps)
-            for (auto& tap : group) reflect(tap.c.data(), 1);
+        for (auto* row : rows) reflect(row, 1);
     }
 }
+
+namespace {
+
+// A transfer to one tap: the row of the step's Jacobian that gives the tap's value, and the input's direct share.
+struct Tap {
+    std::vector<double> c;
+    double d = 0.;
+    bool clamp = false;
+    float low = 0.f, high = 0.f;
+    Complex at(const std::vector<Complex>& x) const {
+        Complex sum = d;
+        for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
+        return sum;
+    }
+};
 
 // Structural roots sit exactly on -1 (a bilinear capacitor), +1 (a coupling capacitor) or 0; QR only lands near
 // them, so they are snapped there to cancel exactly. Roots this close to the origin change no audible sample.
@@ -621,7 +624,10 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         fromAt = tapAt;
     }
 
-    toHessenberg(a, b, {taps, others}, n);
+    std::vector<double*> rows;
+    for (auto* group : {&taps, &others})
+        for (auto& tap : *group) rows.push_back(tap.c.data());
+    toHessenberg(a, b, rows, n);
     // The layers below their clamps must be the circuit itself; anything else plays Full.
     for (const double hz : {30., 300., 3000., 15000.}) {
         const Complex z = std::polar(1., 2. * std::numbers::pi * std::min(hz, .45 * rate) / rate);
@@ -672,7 +678,7 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     const double cap = std::log(4.);
     const auto gainOf = [](Linear& linear) {
         auto out = linear.row(linear.n);
-        toHessenberg(linear.a, linear.b, {std::span(&out, 1)}, linear.n);
+        toHessenberg(linear.a, linear.b, std::array{out.c.data()}, linear.n);
         return [&linear, out = std::move(out)](double w) { return std::abs(out.at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w), 1))); };
     };
     const auto coarseGain = gainOf(*coarse), fineGain = gainOf(*fine);
@@ -737,7 +743,7 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     if (!linear)
         return std::nullopt;
     auto out = linear->row(linear->n);
-    toHessenberg(linear->a, linear->b, {std::span(&out, 1)}, linear->n);
+    toHessenberg(linear->a, linear->b, std::array{out.c.data()}, linear->n);
     std::array<float, 256> impulse{1.f};
     if (warp)
         SuperSimplePowerAmp(warp->layers).process(impulse.data(), static_cast<int>(impulse.size()));
