@@ -523,6 +523,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
+    friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
@@ -726,6 +727,14 @@ private:
     void syncSlotSettings();
     void defaultStereo(const wdf::LiveWDFDocument& doc);
 
+    std::atomic<bool> removed_{false};
+    /// `job` for a worker the destructor waits on: its builds stop once this instance is being removed.
+    auto stoppable(auto job) {
+        return [removed = &removed_, job = std::move(job)]() mutable {
+            const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(removed));
+            return job();
+        };
+    }
     struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
@@ -1368,13 +1377,16 @@ private:
     std::uint64_t eqSheet(wdf::LiveWDFDocument doc, const std::array<std::string, numPorts>& fixtures, bool eq, bool warp) const;
     std::uint64_t eqSheet_ = 0;
     static std::shared_ptr<const EqDerivation> keptEq(const EqKey& key, std::shared_ptr<const EqDerivation> fresh = nullptr);
+    // The left and right unit's.
+    using EqNetworks = std::array<std::shared_ptr<const EqNetwork>, 2>;
     static KeptEq deriveEq(EqKey key, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& right, const EqLight::Moves& pots,
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                           const std::vector<std::string>& series, bool eq, bool warp);
+                           const std::vector<std::string>& series, const EqNetworks& networks, bool eq, bool warp);
     void takeEq(KeptEq taken);
     juce::String savedEq();
     void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
+    EqNetworks eqNetworks_;
     std::future<KeptEq> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
