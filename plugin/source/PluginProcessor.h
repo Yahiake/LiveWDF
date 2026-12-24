@@ -991,7 +991,7 @@ private:
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
     juce::StringArray savedParameters_; // ids in the session being restored
-    std::shared_ptr<const std::string> cacheDocument_;
+    std::shared_future<std::string> cacheDocument_; // written out when a Full plan first asks
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
     /// the circuit came from host state rather than a file.
