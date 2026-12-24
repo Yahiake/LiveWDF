@@ -19,8 +19,8 @@ pot tapers (S 43-44). A, B and C before a reference name the board. M is printed
 | S/H Mixer VCO1, S/H Mixer Noise VCO2 | B R2, R1 100K LIN | off .. full, D | 0 |
 | S/H Output Lag | B R15 1M AUD, C2 0.047u | time constant 0.5 .. 47 ms, D | 0 |
 | Mixer Noise Ring Mod, Mixer VCO1, Mixer VCO2 | C R78, R79, R80 100K AUD, 680K | off .. full, D | 0, 0.8, 0 |
-| VCF Frequency | C R72 100K LIN, 150K to -15 V | 10 octaves from 16 Hz, D and M | 0.6 |
-| VCF Resonance | C R73 100K LIN, R12 22K | oscillates from half travel, M | 0 |
+| VCF Frequency | C R72 100K LIN, 150K to -15 V | 9.2 octaves from 16 Hz, D; M 16 Hz .. 16 kHz | 0.6 |
+| VCF Resonance | C R73 100K LIN, R12 22K | Q from 1/2 to self oscillation, M; oscillates from 0.86 of travel, D | 0 |
 | VCF Kybd CV | C R81 100K LIN, 100K | 0 .. 1 octave per volt, D and M | 0 |
 | VCF S/H LFO | C R82 100K LIN, 33K, S/H through R23 12K | 0 .. 3 octaves per volt, D | 0 |
 | VCF ADSR AR | C R83 100K LIN, 100K | 0 .. 10 octaves, D | 0.3 |
@@ -64,4 +64,16 @@ The three PPC pads bend flat, vibrato and sharp by 5 semitones +-1 (M).
 | B R102 | 62K | 270K | the scan reads 270K, which lowers VCO1 by 2.3 octaves in its low range; the panel and S 3 say a hundredfold, 6.6 octaves |
 | HPF top | 4.4 kHz | 16 kHz | C3 with R13 gives 4.4 kHz; 16 kHz is only printed |
 | VCF module | 4075 | 4035 | S 36 draws the 4035; S 2: a 4075 takes its place without changes |
-| Inside of the 4075 | four OTA low-pass stages, set to the printed range and resonance | | inside assumed, module drawing not on disk; S shows only its pins |
+| 4075 R2, R7, R12, R17 | 4.7K | 2.2K | T draws 4.7K and names 2.2K as a later change that lifts the cutoff's ceiling |
+| Noise source | zener | transistor | S 3: the later models use a zener |
+| Gate delay | none | 10 to 15 ms after the key | the gate and trigger fire with the note |
+
+## The 4075
+From the redrawn module sheet on till.com (T; J. Verghese 1996 after ARP's 1974 drawing), a third party's copy; its later revision, with CR1 and C8.
+A transistor pair limits the input less the resonance, then four integrators follow, each behind a pair with 220 ohm from base to base rail.
+With the trimmers set as S 18 says, the slider covers 16 Hz .. 9.5 kHz in simulation, and the envelopes stop at 12.6 kHz, where the 4.7K
+resistors run out of volts. ARP prints 16 kHz.
+
+## Parts without a card
+2N5172, 2N6076 and 2N5910 are a 2N3904 and 2N3906, TZ-81 a 2N5088, CA3086 and the LM3900's mirrors a CA3046, LM1458, LM301A and the LM3900's
+amplifier an LM741, IMF3958 two 2N5457, 2N4392 a JFET with its data sheet's middle threshold.

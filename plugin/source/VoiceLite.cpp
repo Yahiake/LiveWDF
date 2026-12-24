@@ -10,6 +10,7 @@
 #include "VoiceLiteGainSum.h"
 #include "VoiceLiteMs20.h"
 #include "VoiceLiteNetwork.h"
+#include "VoiceLiteOdyssey.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
@@ -75,6 +76,10 @@ std::map<std::string, Factory>& registry() {
         {"ms20-mod", [] { return std::make_unique<Ms20Mod>(); }},
         {"ms20-vco", [] { return std::make_unique<Ms20Vco>(); }},
         {"ms20-vcf", [] { return std::make_unique<Ms20Vcf>(); }},
+        {"odyssey-mod", [] { return std::make_unique<OdysseyMod>(); }},
+        {"odyssey-vco", [] { return std::make_unique<OdysseyVco>(); }},
+        {"odyssey-4075", [] { return std::make_unique<Odyssey4075>(); }},
+        {"odyssey-vca", [] { return std::make_unique<OdysseyVca>(); }},
     };
     return types;
 }
