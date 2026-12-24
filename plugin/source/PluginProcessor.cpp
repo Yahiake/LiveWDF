@@ -897,8 +897,7 @@ long LiveWDFPluginProcessor::blockLite(bool preamp) const {
 // What has a Lite at the switches as they sit: 1 the device or power amp, 2 an amp's preamp row, 4 that preamp. An amp,
 // preamp or drive section switched off its fitted throws plays Full whatever the block's choice. True when a section now picks
 // another Lite, or none, than at the last call: the loaded ones were fitted at other throws.
-bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
-    auto sections = doc.sections();
+bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc, std::vector<wdf::ProfileSection> sections) {
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto fitted = [&](const wdf::ProfileSection& section) {
         return (section.fingerprint.empty() || section.fingerprint == doc.sectionFingerprint(section))
@@ -2221,7 +2220,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         lightSection = &*whole, lightJson = modelJson(lightSection);
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
-    storeLiteFitted(doc);
+    storeLiteFitted(doc, sections);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp
@@ -3763,8 +3762,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         const auto lock = lockEngines(); // an export derives from it on its own thread
         eqSeries_ = std::move(series);
     }
-    const bool picked = changed && storeLiteFitted(currentDoc_);
     const auto sections = currentDoc_.sections();
+    const bool picked = changed && storeLiteFitted(currentDoc_, sections);
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
     const bool playing = playedSincePrepare_.load(std::memory_order_relaxed);
     if (picked && !reload && preampLeft_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
