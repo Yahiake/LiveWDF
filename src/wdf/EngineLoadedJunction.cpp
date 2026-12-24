@@ -349,11 +349,16 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
+        if (law.pole >= 0 && law.resistance < 0.0) {
+            // Fed back through another op-amp or a comparator's own hysteresis: the coupled solve keeps the term.
+            law.resistance = 0.0;
+            continue;
+        }
         if (!(law.resistance >= 0.0)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
-                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" :
                            "negative loaded resistance at FET");
         }
         p.mutual[j * m + j] = 0.0;
