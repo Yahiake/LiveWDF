@@ -555,6 +555,40 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             if (!std::isfinite(x)) return false;
             p.raw[i] = x;
             double y, slope;
+            if (law.fet >= 0 && p.fets[law.fet].kind == RootKind::Bjt) {
+                // Collector and base laws follow each other. The base is solved under the resistance it sees, as the
+                // tables are: stepped by its raw voltage, one overshoot costs a correction per thermal voltage.
+                const auto &c = p.fets[law.fet], &b = p.fets[law.fet + 1];
+                const auto& model = comp_.of<BjtDevice>()[c.device].model;
+                const double* base = &p.mutual[(i + 1) * m];
+                const double load = 1000.0 * p.laws[i + 1].resistance, sign = model.pnp ? -1.0 : 1.0;
+                const double vce = x - law.resistance * p.q[i], open = p.drive[i + 1] + dot(base, p.q.data(), m);
+                double vbe = sign * std::min(sign * open, model.nfVt * std::log1p(std::max(0.0, sign * open) * model.Bf / (load * model.Is)));
+                BjtModel::BjtCurrents e;
+                double loaded, step;
+                int evaluations = 0;
+                do {
+                    e = model.evaluateTerminals(vce, vbe);
+                    if (!e.valid || ++evaluations > 40) return false;
+                    loaded = 1.0 + load * (e.diB_dVbe - b.conductance);
+                    step = (open - vbe - load * (e.iB - b.offset - b.conductance*vbe - b.transconductance*vce)) / loaded;
+                    vbe += step;
+                } while (std::abs(step) > 1e-10);
+                const double cc = 1000.0 * (e.diC_dVce - c.conductance), cb = 1000.0 * (e.diC_dVbe - c.transconductance);
+                const double bc = 1000.0 * (e.diB_dVce - b.transconductance), bb = 1000.0 * (e.diB_dVbe - b.conductance);
+                for (int j = 0; j < m; ++j) {
+                    const double dvce = j == i ? -law.resistance : row[j];
+                    const double dvbe = (base[j] - p.laws[i + 1].resistance * bc * dvce) / loaded;
+                    p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - cc*dvce - cb*dvbe;
+                    p.matrix[(i+1)*m+j] = (i + 1 == j ? 1.0 : 0.0) - bc*dvce - bb*dvbe;
+                }
+                p.correction[i] = 1000.0 * (e.iC - c.offset - c.conductance*vce - c.transconductance*vbe) - p.q[i];
+                p.correction[i+1] = 1000.0 * (e.iB - b.offset - b.conductance*vbe - b.transconductance*vce) - p.q[i+1];
+                error = std::max({error, law.weight * std::abs(p.correction[i] / p.matrix[i*m+i]),
+                                  p.laws[i+1].weight * std::abs(p.correction[i+1])});
+                p.raw[++i] = open;
+                continue;
+            }
             if (law.fet >= 0 || law.ota) {
                 const double vds = x - law.resistance * p.q[i];
                 double dds, dgs = 0.0;
