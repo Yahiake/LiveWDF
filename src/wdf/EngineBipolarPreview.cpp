@@ -776,6 +776,7 @@ bool Engine::setLiveControls(const std::vector<std::pair<int, double>>& pots, co
         releaseBipolarPreview();
         bipolarPreview_->transfer = -1;
     }
+    settleNodes();
     return EngineStep::setLiveControls(pots, rheostats, resistors);
 }
 

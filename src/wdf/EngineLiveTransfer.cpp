@@ -168,7 +168,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
-        why("junction", prepareLoadedJunctionPreview(inputSource));
+        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && states) {
+            why("junction states", foldJunctionStates(loadedJunction_, outputNode));
+            foldJunctionStates(railedJunction_, outputNode);
+        }
     }
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
@@ -503,6 +506,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         return false;
 
     releaseBipolarPreview();
+    settleNodes();
     setup.owner_ = nullptr;
     auto& preparedEngine = *setup.prepared_;
     if (preparedEngine.hasRecoveryState())
