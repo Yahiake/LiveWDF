@@ -358,6 +358,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     }
     for (int i = 0; i < LiveWDFPluginProcessor::kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
+    addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
+    addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+    addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
 
     return { params.begin(), params.end() };
 }
@@ -408,6 +411,9 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
     for (int i = 0; !host && i < kMaxPatchJacks; ++i)
         patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
+    bendRange_ = knobParameters().getRawParameterValue("bend_range");
+    velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
+    velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
     forcePhoneSettings();
@@ -4706,7 +4712,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace

@@ -2152,6 +2152,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
+        midiCv_.setBendRange(*bendRange_);
+        if (voices_)
+            voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100.);
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)

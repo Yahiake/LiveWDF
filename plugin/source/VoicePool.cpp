@@ -34,10 +34,10 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
     held = s.rest;
 }
 
-void VoicePool::Voice::cover(int n) noexcept {
+void VoicePool::Voice::cover(int n, double cutoff) noexcept {
     for (const auto& [label, position] : liteMoves)
         liteVoice->setKnob(label, position);
-    liteVoice->process(cv.ports(), liteOutput.data(), n);
+    liteVoice->process(cv.ports(), liteOutput.data(), n, cv.loudness(), cutoff);
     covered = true;
 }
 
@@ -330,7 +330,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
     // Every Lite plays here while the helpers solve, so each voice has its whole block before any engine can be late.
     for (auto& voice : voices_)
         if (voice->liteVoice && !voice->idle)
-            voice->cover(samples);
+            voice->cover(samples, velocityCutoff_);
     own_();
     for (size_t w = 0; w < workers_.size(); ++w) {
         if (!posted[w])
@@ -369,8 +369,11 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 continue;
             }
             float lo = voice.held, hi = voice.held;
+            const auto levelled = [&, rest = sets_[k].rest](double volts) { return voice.level == 1. ? volts : rest + (volts - rest) * voice.level; };
             for (size_t s = 0; s < n; ++s) {
+                voice.level += (1. - velocityLevel_ * (1. - voice.cv.loudness()[s]) - voice.level) * (1. - easeDecay_);
                 float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
+                x = static_cast<float>(levelled(x));
                 const int from = voice.idle ? 0 : static_cast<int>(s) < done ? 1 : 2;
                 if (const int was = std::exchange(voice.from, from); was != from && was != 0 && from != 0)
                     voice.ease = voice.held - x;
@@ -379,7 +382,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
-                liteSum_[s] += voice.covered ? voice.liteOutput[s] : x;
+                liteSum_[s] += voice.covered ? levelled(voice.liteOutput[s]) : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)

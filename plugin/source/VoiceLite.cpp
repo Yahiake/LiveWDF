@@ -146,6 +146,8 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             if (added)
                 next.knobs_.push_back(root["defaults"][label].asDouble(0.5));
             slot.knob.push_back(at->second);
+            if (name == "cutoff" || name == "lpf")
+                next.cutoff_ = at->second;
         }
         next.slots_.push_back(std::move(slot));
     }
@@ -219,7 +221,7 @@ void Voice::reset() noexcept {
     }
 }
 
-void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept {
+void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, const float* loudness, double amount) noexcept {
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
     for (const auto& port : ports) {
@@ -238,7 +240,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
             midi[static_cast<size_t>(port.kind)] = velocity_.data();
         }
     }
-    process(midi.data(), out, samples);
+    process(midi.data(), out, samples, loudness, amount);
 }
 
 void Voice::cross(Jack& jack) noexcept {
@@ -254,7 +256,9 @@ void Voice::cross(Jack& jack) noexcept {
     signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
 }
 
-void Voice::process(const float* const* midi, double* out, int samples) noexcept {
+void Voice::process(const float* const* midi, double* out, int samples, const float* loudness, double amount) noexcept {
+    double* const cutoff = cutoff_ >= 0 && amount > 0. ? &knobs_[static_cast<size_t>(cutoff_)] : nullptr;
+    const double drawn = cutoff ? *cutoff : 0.;
     const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
     for (int n = 0; n < samples; ++n) {
         for (size_t i = 0; i < midiNames.size(); ++i) {
@@ -264,6 +268,8 @@ void Voice::process(const float* const* midi, double* out, int samples) noexcept
             delayLine_[i][static_cast<size_t>(at_)] = value;
         }
         at_ = (at_ + 1) % kMaxLag;
+        if (cutoff)
+            *cutoff = std::min(drawn + amount * loudness[n], 1.);
         for (size_t j = 0; patched && j < jacks_.size(); ++j)
             cross(jacks_[j]);
         for (auto& slot : slots_) {
@@ -277,6 +283,8 @@ void Voice::process(const float* const* midi, double* out, int samples) noexcept
         }
         out[n] = signals_[static_cast<size_t>(output_)];
     }
+    if (cutoff)
+        *cutoff = drawn;
 }
 
 } // namespace livewdf::voicelite

@@ -96,6 +96,12 @@ public:
             voice->cv.setKnob(label, position);
     }
 
+    /// Audio thread, before `play`: the bend range in semitones and how far velocity moves the voices' level and their Lites' cutoff, 0..1.
+    void followMidi(double bendRange, double level, double cutoff) noexcept {
+        velocityLevel_ = level, velocityCutoff_ = cutoff;
+        for (auto& voice : voices_)
+            voice->cv.setBendRange(bendRange);
+    }
     /// Audio thread, before `finish`: a cable on the Lites' panel. A patched voice can sound with no key, so it stays awake.
     void patch(size_t input, int source) noexcept {
         for (auto& voice : voices_)
@@ -137,7 +143,8 @@ private:
         bool covered = false; // its Lite played this block
         std::atomic<long long> aborted{0};
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs);
-        void cover(int samples) noexcept;
+        double level = 1.;    // its velocity's
+        void cover(int samples, double cutoff) noexcept;
         void turn() noexcept;
         void run() noexcept;
     };
@@ -171,6 +178,7 @@ private:
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
+    double velocityLevel_ = 0., velocityCutoff_ = 0.;
     float quietVolts_ = 1e-5f, easeDecay_;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
