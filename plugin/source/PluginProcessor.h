@@ -1324,6 +1324,8 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
+    void followEqKnobs();
+    juce::TimedCallback eqTimer_{[this] { followEqKnobs(); }}; // the sound follows a drag, which the other timer's ticks are too far apart for
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;

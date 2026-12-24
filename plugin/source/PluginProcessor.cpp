@@ -407,7 +407,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
             if (unit != chain::ampSlot)
                 playingLite(unit, slot(unit).slotPrefix_, "Slot " + juce::String(place++) + " ");
     }
-    startTimerHz(10);
+    runTimers(true);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
     oversampler2x_ = std::make_unique<juce::dsp::Oversampling<float>>(
@@ -440,6 +440,7 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
+    eqTimer_.stopTimer();
     {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
@@ -4126,6 +4127,11 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         eqJob_ = std::async(std::launch::async, std::move(job));
 }
 
+void LiveWDFPluginProcessor::followEqKnobs() {
+    if (!(host_ ? *host_ : *this).loading() && !waitsForTails() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
+        deriveEqLight(false);
+}
+
 void LiveWDFPluginProcessor::swapThrowLite() {
     if (throwLitePending_.empty() || throwState_.load(std::memory_order_acquire) != 0)
         return;
@@ -4823,6 +4829,7 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
+    run ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
     for (auto& slot : slots_)
         if (slot)
             slot->runTimers(run);
