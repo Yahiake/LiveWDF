@@ -2010,9 +2010,8 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
             for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
                 setParameter(processor, id, lite);
         };
+        prepareCalibrationProcessor(processor, true, 2.f, false, 128);
         choose(1.f);
-        processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
-        processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         if (!processor.loadCircuitDocument(fitted) || !livewdf::waitForBenchmarkPlan(processor, block, midi, true))
