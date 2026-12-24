@@ -2228,11 +2228,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
-    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
-        for (int i = 0; i < numSamples; ++i) {
+    const bool cutLate = cutDelay_.getDelay() > 0.f;
+    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch) {
+        if (!cutLate)
+            cutInput_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        for (int i = 0; cutLate && i < numSamples; ++i) {
             cutDelay_.pushSample(ch, buffer.getSample(ch, i));
             cutInput_.setSample(ch, i, cutDelay_.popSample(ch));
         }
+    }
     if (latency == 0)
         conditionInput(block, inputGain, !wantStereo);
     if (dryAvailable) {
