@@ -6,9 +6,7 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
-#include <cstdint>
 #include <numbers>
 #include <type_traits>
 
@@ -42,17 +40,9 @@ inline double gain(double v) noexcept {
                    : (34459425. + x * (4729725. + x * (135135. + x * (990. + x)))) / (34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.))));
 }
 
-/// tan(pi * hz * 2^octaves / fs), hz held between 1 and .45 fs: the exponent split and a series, the tangent by its continued
-/// fraction, both within 1e-12.
+/// tan(pi * hz * 2^octaves / fs), hz held between 1 and .45 fs.
 inline double prewarp(double hz, double octaves, double fs) noexcept {
-    const double whole = std::floor(octaves + .5), f = (octaves - whole) * std::numbers::ln2;
-    double power = 1.;
-    for (int n = 11; n > 0; --n)
-        power = 1. + power * f * (1. / n);
-    const double cycles = hz * power * std::bit_cast<double>(static_cast<std::uint64_t>(1023 + static_cast<std::int64_t>(std::clamp(whole, -900., 900.))) << 52);
-    const double x = std::numbers::pi * std::clamp(cycles, 1., .45 * fs) / fs, y = x * x;
-    return x * (654729075. - y * (91891800. - y * (2837835. - y * (25740. - y * 55.))))
-         / (654729075. - y * (310134825. - y * (18918900. - y * (315315. - y * (1485. - y)))));
+    return std::tan(std::numbers::pi * std::clamp(hz * std::exp2(octaves), 1., .45 * fs) / fs);
 }
 
 /// The cutoff law both filters share: knob volts plus cv through the fitted expo law, prewarped.
