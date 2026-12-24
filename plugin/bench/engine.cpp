@@ -1855,6 +1855,8 @@ int refreshCompiled(const juce::File& file) {
                 continue;
             juce::AudioBuffer<float> block(2, 128);
             juce::MidiBuffer midi;
+            if (!doc.instrument)
+                waitForBenchmarkPlan(processor, block, midi, true, false);
             for (int idle = 0; idle < 20; idle = livewdf::LikeApp::preparing(processor) ? 0 : idle + 1) {
                 livewdf::LikeApp::tick(processor);
                 block.clear();
