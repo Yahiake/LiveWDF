@@ -65,9 +65,10 @@ public:
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
-    /// The oscillators run free of each other and of the keys, and the computer tunes them to 1/128 semitone.
+    /// The oscillators run free of each other and of the keys, and the computer tunes them to 1/128 semitone. The voice is
+    /// squared because equal steps would share out the cycle evenly and cancel unison's fundamental.
     void setVoice(int voice) noexcept override {
-        const double turn = voice * std::numbers::phi, share = turn - std::floor(turn);
+        const double turn = voice * voice * std::numbers::phi, share = turn - std::floor(turn);
         start_ = share, tune_ += (share > .5 ? share - 1. : share) / (128. * 12.);
     }
 
