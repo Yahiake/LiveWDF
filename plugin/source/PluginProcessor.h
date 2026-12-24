@@ -732,6 +732,14 @@ private:
     void syncSlotSettings();
     void defaultStereo(const wdf::LiveWDFDocument& doc);
 
+    std::atomic<bool> removed_{false};
+    /// `job` for a worker the destructor waits on: its builds stop once this instance is being removed.
+    auto stoppable(auto job) {
+        return [removed = &removed_, job = std::move(job)]() mutable {
+            const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(removed));
+            return job();
+        };
+    }
     struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;

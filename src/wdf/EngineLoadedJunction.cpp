@@ -364,6 +364,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             return std::pair{1000.0 * i, 1000.0 * g};
         };
+        leaveStoppedBuild();
         const double R = law.resistance;
         double unused, vLast = 0.0, uLast = 0.0;
         // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.

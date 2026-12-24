@@ -2795,6 +2795,31 @@ bool checkSlotQuality(const juce::File& eq) {
     return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
+// A removed instance does not wait for its running load or for the Full plan built after one.
+bool checkRemoval(const juce::File& device) {
+    double slowest = 0.;
+    for (const bool loading : {true, false})
+        for (const int ms : {0, 30, 100, 300}) {
+            auto p = std::make_unique<LiveWDFPluginProcessor>(false);
+            p->prepareToPlay(kSampleRate, 128);
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                setParameter(*p, id, 0.f);
+            if (loading)
+                p->loadAsync([&unit = *p, &device] { return unit.loadCircuitFromFile(device); });
+            else if (!p->loadCircuitFromFile(device))
+                return false;
+            else
+                LikeApp::tick(*p);
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            const auto began = std::chrono::steady_clock::now();
+            p.reset();
+            const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            std::printf("removed %3d ms into the %s: %.0f ms\n", ms, loading ? "load" : "plan", took);
+            slowest = std::max(slowest, took);
+        }
+    return slowest < 500.;
+}
+
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
 // the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
 // and a saved state brings the throw back, also into the running instance. An amp restored on Lite keeps its drawn Lead Lite.
@@ -4210,6 +4235,7 @@ const BenchCommand commands[] = {
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
+    {"--check-removal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkRemoval(f)); }},
     {"--check-line-level", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLineLevel(f, juce::File(a[3]))); }},
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},

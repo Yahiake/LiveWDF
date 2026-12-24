@@ -499,6 +499,7 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
     eqFollow_.reset();
+    removed_ = true;
     {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
@@ -1839,13 +1840,13 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     capture_.work.reset();
     captureState_.store(CaptureState::idle, std::memory_order_release);
     settledTransferJob_ = std::async(std::launch::async,
-        [work = std::move(job), input, output, preview, allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
+        stoppable([work = std::move(job), input, output, preview, allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
             const AffineWorkerSlot slot{busy};
             if (fixed)
                 wdf::fixedPlanScreen = 1;
             buildSettledTransfer(work, input, output, preview, allowOutputOnly, peak, allowPad);
             return std::move(work);
-        });
+        }));
     if (tickSync || waitsForTails())
         settledTransferJob_.wait();
     preparedTransferRevision_ = revision;
@@ -1989,14 +1990,14 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     // The worker owns only snapshots. The timer checks the engine revision
     // again before it publishes the resulting plans.
     affineJob_ = std::async(std::launch::async,
-        [work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
+        stoppable([work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
          document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_, &busy = affineWorker()]() mutable {
             const AffineWorkerSlot slot{busy};
             const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
             buildCachedAffineSetup(work.left, work.right ? &*work.right : nullptr,
                                    document.get(), cacheFile, grid);
             return std::move(work);
-        });
+        }));
     if (tickSync || waitsForTails())
         affineJob_.wait();
     requestedAffineKey_ = key;
@@ -2123,6 +2124,7 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         auto startupSources = baseSources;
         const int warmup = hasAcSupply ? static_cast<int>(fs / 4.) : 64;
         for (int p = -warmup; left && p < 0; ++p) {
+            wdf::leaveStoppedBuild();
             if (hasAcSupply) {
                 for (const auto& source : acSourcesOut) {
                     const auto index = static_cast<size_t>(source.index);
@@ -2451,6 +2453,7 @@ static double drawnKnob(const wdf::LiveWDFDocument& doc, const wdf::LiveControlG
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    wdf::leaveStoppedBuild();
     {
         const std::lock_guard lock(unitsMutex_);
         playingUnits_ = units_;
@@ -4228,7 +4231,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (wait)
         takeEq(job());
     else
-        eqJob_ = std::async(std::launch::async, std::move(job));
+        eqJob_ = std::async(std::launch::async, stoppable(std::move(job)));
 }
 
 void LiveWDFPluginProcessor::followEqKnobs() {
@@ -4342,7 +4345,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
             std::ranges::count(potGroupsInCircuit_[group].members, gateThreshold_, &wdf::LiveControlMember::id) > 0)
             thresholds.push_back(target.index);
     staticGainJob_ = std::async(std::launch::async,
-        [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
+        stoppable([key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
          sources = std::move(sources), ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
          output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
          resistors = std::move(resistors), thresholds = std::move(thresholds), inputScale]() mutable {
@@ -4382,7 +4385,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
                 // No reading: the meter stays at zero.
             }
             return result;
-        });
+        }));
 }
 
 void LiveWDFPluginProcessor::measureEqCurve() {
@@ -4955,7 +4958,7 @@ void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function
         return;
     }
     loadDone_ = std::move(done);
-    loading_ = std::async(std::launch::async, std::move(load));
+    loading_ = std::async(std::launch::async, stoppable(std::move(load)));
 }
 
 bool LiveWDFPluginProcessor::finishLoad() {
@@ -5082,11 +5085,11 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             built->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
             copyParameters(*this, *built, false, true);
             rig.built = rig.file;
-            rig.building = std::async(std::launch::async, [built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
+            rig.building = std::async(std::launch::async, stoppable([built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
                 built->prepareToPlay(rate, block);
                 built->rigPresetLoad(file)();
                 return std::move(built);
-            });
+            }));
             building = true;
         }
     }
