@@ -148,8 +148,9 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
     const bool rejected = !valid;
+    // The route replaces the generic Preview solve, so a node where that solve is further from Fast than the route is no loss.
     for (int j = 0; j < N_; ++j)
-        if (!(difference[j] <= std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j])))
+        if (!(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j], whyGeneric[j]})))
             valid = false;
     if (std::getenv("LIVEWDF_ROUTE_WHY")) {
         int worst = 0, bad = 0; double wr = 0.0;

@@ -693,6 +693,28 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 return false;
         }
     }
+    static const bool whyOn = std::getenv("LIVEWDF_ROUTE_WHY") != nullptr;
+    if (whyOn) {
+        struct Seen { double worst[8]{}; long long n = 0; ~Seen() { if (n) { std::fprintf(stderr, "junction residual: %lld samples, max |residual| V by device kind (triode diode ctrlres pentode jfet mosfet bjt opamp):", n); for (double w : worst) std::fprintf(stderr, " %.3g", w); std::fprintf(stderr, "\n"); } } };
+        static Seen seen;
+        ++seen.n;
+        std::fill(p.reducedCurrent.begin(), p.reducedCurrent.end(), 0.0);
+        for (const int col : rootLayout_.redCol) p.reducedCurrent[col] = iv_[col];
+        for (const auto& d : rootLayout_.devices)
+            for (int q = 0; q < d.numPorts; ++q) {
+                const int row = d.portBase + q;
+                const double residual = std::abs(vt_[row] - vOc_[row] + dot(&Z_[row * k], p.reducedCurrent.data(), k));
+                seen.worst[int(d.kind)] = std::max(seen.worst[int(d.kind)], residual);
+            }
+        // and the laws themselves: the device's own current at the solved voltages against what the route injected
+        std::vector<double> own(size_t(k), 0.0), jac(size_t(k) * size_t(k), 0.0);
+        static double lawWorst[8]{}; static long long printed = 0;
+        currentsInto(vt_, own, jac);
+        for (const auto& d : rootLayout_.devices)
+            for (int q = 0; q < d.numPorts; ++q)
+                lawWorst[int(d.kind)] = std::max(lawWorst[int(d.kind)], std::abs(own[size_t(d.portBase + q)] - iv_[size_t(d.portBase + q)]));
+        if (++printed == 20000 || printed == 700) { std::fprintf(stderr, "junction currents after %lld: max |own law - route| A by kind:", printed); for (double w : lawWorst) std::fprintf(stderr, " %.3g", w); std::fprintf(stderr, "\n"); }
+    }
     commitCompiledRoot(.001);
     p.seed = false;
     p.accepted = p.q;
