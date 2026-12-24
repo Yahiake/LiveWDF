@@ -347,7 +347,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         if (!busy[w] && !jobs_[w].share.empty() && !posted[w])
             own_.share.insert(own_.share.end(), jobs_[w].share.begin(), jobs_[w].share.end()), jobs_[w].share.clear();
     // Every Lite plays here while the helpers solve, so each voice has its whole block before any engine can be late.
-    std::array<voicelite::Voice::Part, 2> parts;
+    std::array<voicelite::Voice::Part, 4> parts;
     size_t count = 0;
     const auto play = [&] { voicelite::Voice::play(std::span(parts).first(std::exchange(count, 0)), samples); };
     for (int set = -1; auto& voice : voices_)

@@ -10,6 +10,7 @@
 #include "VoiceLiteGainSum.h"
 #include "VoiceLiteMs20.h"
 #include "VoiceLiteNetwork.h"
+#include "VoiceLiteOta4Fast.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
@@ -44,6 +45,7 @@ std::map<std::string, Factory>& registry() {
         {"lfo", [] { return std::make_unique<Lfo>(); }},
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
         {"ota4", [] { return std::make_unique<Ota4>(); }},
+        {"ota4-fast", [] { return std::make_unique<Ota4Fast>(); }},
         {"svf2", [] { return std::make_unique<Svf2>(); }},
         {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
         {"strike", [] { return std::make_unique<Strike>(); }},
@@ -120,7 +122,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         if (type == registry().end())
             return false;
         Slot slot;
-        slot.module = type->second.make(), slot.run = type->second.run, slot.two = type->second.two;
+        slot.module = type->second.make(), slot.run = type->second.run, slot.two = type->second.two, slot.four = type->second.four;
         slot.lagged = block["lag"].asInt(0) > 0;
         auto entry = block;
         entry["tables"] = root["tables"];
@@ -337,12 +339,24 @@ void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
         }
         for (size_t m = 0; m < parts[0].voice->slots_.size(); ++m) {
             const auto to = [&](Voice& v) { return &v.signals_[v.line(v.slots_[m].out)]; };
-            if (const auto two = parts[0].voice->slots_[m].two; two && parts.size() == 2) {
-                auto &a = parts[0].voice->slots_[m], &b = parts[1].voice->slots_[m];
-                two({a.module.get(), b.module.get()}, {a.from.data(), b.from.data()}, {a.turned.data(), b.turned.data()}, {to(*parts[0].voice), to(*parts[1].voice)}, count);
+            const auto& first = parts[0].voice->slots_[m];
+            if (first.four && parts.size() > 1) {
+                std::array<Module*, 4> modules{};
+                std::array<const double* const*, 4> in{};
+                std::array<double*, 4> out{};
+                for (size_t p = 0; p < parts.size(); ++p) {
+                    auto& slot = parts[p].voice->slots_[m];
+                    modules[p] = slot.module.get(), in[p] = slot.from.data(), out[p] = to(*parts[p].voice);
+                }
+                first.four(modules.data(), in.data(), out.data(), count);
                 continue;
             }
-            for (const auto& part : parts) {
+            size_t paired = 0;
+            for (; first.two && paired + 1 < parts.size(); paired += 2) {
+                auto &a = parts[paired].voice->slots_[m], &b = parts[paired + 1].voice->slots_[m];
+                first.two({a.module.get(), b.module.get()}, {a.from.data(), b.from.data()}, {a.turned.data(), b.turned.data()}, {to(*parts[paired].voice), to(*parts[paired + 1].voice)}, count);
+            }
+            for (const auto& part : parts.subspan(paired)) {
                 auto& slot = part.voice->slots_[m];
                 slot.run(*slot.module, slot.from.data(), part.voice->inScratch_.data(), slot.turned.data(), slot.now.data(), to(*part.voice), slot.in.size(), slot.now.size(), count);
             }
