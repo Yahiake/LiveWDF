@@ -2714,7 +2714,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // The shipped network is the drawn sheet's; another unit's values, a source or load, or an edited sheet make their own from the circuit.
     EqNetworks eqNetworks;
     std::string refused;
-    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
+    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 && !std::getenv("NO_EQ_NETWORK") ? EqNetwork::load(lightJson) : std::nullopt) {
         if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
             || !fixtureNames[0].empty() || !fixtureNames[1].empty())
             shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused);
@@ -4190,7 +4190,8 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     auto job = [key = EqKey{eqSheet_, eqRate_, *eqDerivedKey_}, networks = eqNetworks_, circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
                 varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
+        const auto from = std::chrono::steady_clock::now(); auto done = deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
+        std::fprintf(stderr, "DERIVE %.1f\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count()); return done;
     };
     if (wait)
         takeEq(job());
@@ -4920,7 +4921,7 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
-    run ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
+    run && !std::getenv("SLOW_TICK") ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
     for (auto& slot : slots_)
         if (slot)
             slot->runTimers(run);
