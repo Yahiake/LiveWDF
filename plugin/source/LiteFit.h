@@ -53,8 +53,8 @@ struct Pool {
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
     std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power, eq
-    std::shared_ptr<const Pool> tones;  // Full's 1 kHz at toneLevels and a few knob rows: where it is clean the Lite's clips are straight
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
+    std::shared_ptr<const Pool> tones;  // Full's 1 kHz at toneLevels and a few knob rows: where it is clean the Lite's clips are straight
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 

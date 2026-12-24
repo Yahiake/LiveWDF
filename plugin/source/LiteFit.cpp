@@ -723,6 +723,14 @@ struct Pack {
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
+    // the span of the table the last run read
+    LITEFIT_HOT void reach(int l, std::pair<double, double>& span) const {
+        const V gain = drive(l), rest = bias(l);
+        for (int t = 0; t < N; t++) {
+            const Step u(load(at(w.s[l][0], t)) * gain + rest);
+            span = {std::min<double>(span.first, *std::ranges::min_element(u.a)), std::max<double>(span.second, *std::ranges::max_element(u.a))};
+        }
+    }
     lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, s.cubic[l]); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
         if (l != s.m->sagLayer)
@@ -1334,13 +1342,7 @@ public:
             Lane ln[lanes];
             Pack pack{s, w, ln, pool.length, 0};
             pack.run(pool, pieces.data() + index * lanes, nullptr, 0, 0);
-            const V drive = pack.drive(static_cast<int>(l)), bias = pack.bias(static_cast<int>(l));
-            auto& [low, high] = ends[static_cast<size_t>(index)];
-            for (int t = 0; t < pool.length; t++) {
-                const Step u(load(at(w.s[l][0], t)) * drive + bias);
-                for (int i = 0; i < lanes; i++)
-                    low = std::min<double>(low, u.a[i]), high = std::max<double>(high, u.a[i]);
-            }
+            pack.reach(static_cast<int>(l), ends[static_cast<size_t>(index)]);
         });
         return {std::ranges::min(ends, {}, &std::pair<double, double>::first).first, std::ranges::max(ends, {}, &std::pair<double, double>::second).second};
     }
@@ -1748,6 +1750,16 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             return result;
         }
         r.eqLayer = r.eqLayer < std::ssize(shape) && shape[static_cast<size_t>(std::max(r.eqLayer, 0))] == "biquad" ? r.eqLayer : -1;
+        // where Full plays a tone clean, every clip's table is a straight line: the music the loss hears hides a bend there, a held note does not
+        std::vector<int> clean;
+        for (int i = 0; pool.tones && i < pool.tones->pieces(); i++) {
+            double level = 0;
+            const double harmonics = toneHarmonics(pool.tones->target.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.tones->length), pool.tones->length, level);
+            if (level > -100 && harmonics < -50)
+                clean.push_back(i);
+        }
+        if (!clean.empty())  // fine knots, so that a clip starts right where the clean stops
+            plan.table = maxTable;
         const auto fresh = [&](const std::vector<std::string>& layers) {
             Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table, plan.edges > 0);
             m.knobPairs = false;  // the pairs stay at zero until the last stage: trained from the start they cost the default its fit
@@ -1798,14 +1810,6 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             if (sum < 0)
                 model.polarity = -model.polarity;
         };
-        // where Full plays a tone clean, every clip's table is a straight line: the music the loss hears hides a bend there, a held note does not
-        std::vector<int> clean;
-        for (int i = 0; pool.tones && i < pool.tones->pieces(); i++) {
-            double level = 0;
-            const double harmonics = toneHarmonics(pool.tones->target.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.tones->length), pool.tones->length, level);
-            if (level > -100 && harmonics < -50)
-                clean.push_back(i);
-        }
         struct Straight {
             int first, last;  // its knots in theta
         };
@@ -2055,8 +2059,8 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
                     // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
-                    // where the clip dominates the sound
-                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
+                    // where the clip dominates the sound; clean tones have set theirs
+                    const bool scan = clean.empty() && (pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain");
                     Model scanned = model;
                     double best = INFINITY;
                     for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
