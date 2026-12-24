@@ -2042,17 +2042,32 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut && !dynamicsCover_)
         playCutRest(buffer, cutAt);
     // The card's own 1x plays it uncorrected; it moves without a reload.
-    const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
-    if (warpCorrected) {
-        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+    // A Lite that needs it no longer, or needs it again, fades it: heard only once its taps hold what plays now.
+    const int warpFade = static_cast<int>(kThrowFade * sampleRate_), warpFull = EqLight::warpTaps + warpFade, warpTo = warps() ? warpFull : 0;
+    if (warpRamp_ < 0)
+        warpRamp_ = warpLeft_.loaded() ? warpTo : 0;
+    const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f
+        && (warpRamp_ > 0 || (warpTo > 0 && warpLeft_.loaded()));
+    for (int at = 0, count; warpCorrected && (warpRamp_ > 0 || warpTo > 0) && at < numSamples; at += count) {
+        const int step = warpRamp_ < warpTo ? 1 : warpRamp_ > warpTo ? -1 : 0;
+        count = step != 0 ? std::min(numSamples - at, static_cast<int>(throwOld_[0].size())) : numSamples - at;
+        for (int ch = 0; step != 0 && ch < std::min(numChannels, 2); ++ch)
+            std::copy_n(buffer.getReadPointer(ch, at), count, throwOld_[static_cast<size_t>(ch)].begin());
+        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0, at), buffer.getReadPointer(0, at) + count, buffer.getReadPointer(1, at));
         if (numChannels > 1 && !oneWarp && std::exchange(warpFollows_, false))
             warpRight_.follow(warpLeft_);
-        warpLeft_.process(buffer.getWritePointer(0), numSamples);
+        warpLeft_.process(buffer.getWritePointer(0, at), count);
         if (oneWarp) {
-            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-            warpRight_.idle(numSamples, warpLeft_);
+            buffer.copyFrom(1, at, buffer, 0, at, count);
+            warpRight_.idle(count, warpLeft_);
         } else if (numChannels > 1) {
-            warpRight_.process(buffer.getWritePointer(1), numSamples);
+            warpRight_.process(buffer.getWritePointer(1, at), count);
+        }
+        for (int i = 0; step != 0 && i < count; ++i) {
+            warpRamp_ = std::clamp(warpRamp_ + step, 0, warpFull);
+            const float dry = 1.f - static_cast<float>(std::max(warpRamp_ - EqLight::warpTaps, 0)) / static_cast<float>(warpFade);
+            for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+                buffer.getWritePointer(ch, at)[i] += dry * (throwOld_[static_cast<size_t>(ch)][static_cast<size_t>(i)] - buffer.getSample(ch, at + i));
         }
     }
     // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.
@@ -2213,11 +2228,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
-    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
-        for (int i = 0; i < numSamples; ++i) {
+    const bool cutLate = cutDelay_.getDelay() > 0.f;
+    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch) {
+        if (!cutLate)
+            cutInput_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        for (int i = 0; cutLate && i < numSamples; ++i) {
             cutDelay_.pushSample(ch, buffer.getSample(ch, i));
             cutInput_.setSample(ch, i, cutDelay_.popSample(ch));
         }
+    }
     if (latency == 0)
         conditionInput(block, inputGain, !wantStereo);
     if (dryAvailable) {
@@ -2286,6 +2305,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         const int voiceCapSteps = isNonRealtime() ? -1 : !voices_->lite() ? capSteps / 2 : 0;
         if (voiceCapSteps > 0)
             sharedCapSteps -= voiceCapSteps;
+        for (size_t i = 0; i < patches_.size() && patches_[i]; ++i)
+            voices_->patch(i, juce::roundToInt(patches_[i]->load(std::memory_order_relaxed)));
         voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
@@ -2315,7 +2336,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
-    if ((eqLight_ || warpCorrected_) && isNonRealtime())
+    if ((eqLight_ || warps()) && isNonRealtime())
         deriveEqLight(true);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
@@ -2329,6 +2350,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() ? Mode::preview : Mode::previewLive;
     const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
         && !route.linked && inIdx == inSourceIndex_;
+    const bool outputAlone = bipolarFits && powerAmpTapIndex_ < 0 && sendNode_ < 0 && !tremolo_ && !lfoEngine_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_ || dynamicsCover_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
@@ -2351,7 +2373,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
             engine->capBlockWork(sharedCapSteps);
-            engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
+            engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
+                                        (outputAlone ? ~0u : ~unsigned{wdf::route::states}));
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (route.processStereo)
