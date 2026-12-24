@@ -78,6 +78,23 @@ void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
         doc.name = title;
 }
 
+// Parsed once per process and content, as a session loads many instances of the same few devices.
+std::shared_ptr<const wdf::LiveWDFDocument> factorySheet(const juce::File& file, std::string& error) {
+    static std::mutex mutex;
+    static std::map<juce::String, std::pair<std::string, std::shared_ptr<const wdf::LiveWDFDocument>>> sheets;
+    auto text = file.loadFileAsString().toStdString();
+    const std::lock_guard lock(mutex);
+    auto& [parsed, sheet] = sheets[file.getFullPathName()];
+    if (sheet == nullptr || parsed != text) {
+        const auto drawn = std::make_shared<wdf::LiveWDFDocument>();
+        if (!wdf::LiveWDFDocument::fromJson(text, *drawn, error))
+            return nullptr;
+        parsed = std::move(text);
+        sheet = drawn;
+    }
+    return sheet;
+}
+
 struct AffineWorkerSlot {
     std::atomic_flag& busy;
     ~AffineWorkerSlot() { busy.clear(std::memory_order_release); }
@@ -1911,7 +1928,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
             const AffineWorkerSlot slot{busy};
             const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
             buildCachedAffineSetup(work.left, work.right ? &*work.right : nullptr,
-                                   *document, cacheFile, grid);
+                                   document.get(), cacheFile, grid);
             return std::move(work);
         });
     if (tickSync || waitsForTails())
@@ -2851,12 +2868,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     previewPentodePairs_ = newPreviewPentodePairs;
     mainsSupply_ = playbackDoc.hasAcPowerSupply() || modeTerms_ ? std::optional(mainsSupplyRequested()) : std::nullopt;
     rejectedPortRequest_.reset();
-    auto cacheKey = wdf::playbackCacheKey(playbackDoc, fixtureNames);
+    std::string settings;
     if (previewPentodePairs_.value_or(false))
-        cacheKey += "\npreview-pentode-pairs";
+        settings += "\npreview-pentode-pairs";
     if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
-        cacheKey += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
-    cacheDocument_ = std::make_shared<const std::string>(std::move(cacheKey));
+        settings += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
+    cacheDocument_ = std::async(std::launch::deferred, [sheet = playbackDoc, fixtureNames, settings] {
+        return wdf::playbackCacheKey(sheet, fixtureNames) + settings;
+    }).share();
     settledControlCircuit_ = std::move(newSettledControlCircuit);
     settledRightCircuit_ = std::move(newSettledRightCircuit);
     // **A meter is a thing on the sheet**: `allProbes()` asks the drawing for
@@ -4574,9 +4593,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 }
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
                 bool missing = chosenOnly;
-                if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
-                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err)) {
-                    doc.followFactory(drawn);
+                if (const auto drawn = factory && file.isAChildOf(FactorySchematics::folder()) ? factorySheet(file, err) : nullptr) {
+                    doc.followFactory(*drawn);
                     missing = false;
                     for (auto& part : doc.components)
                         if (const auto label = part.properties.find("label"); merged != std::end(mergedCircuits)
