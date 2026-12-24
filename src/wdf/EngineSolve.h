@@ -570,7 +570,7 @@ protected:
     /// Played Preview starts a power section's root from one Newton step with the last root's Jacobian. With the preamp
     /// in the same root that Jacobian mispredicts the whole chain at an attack, so the step throws the output tubes
     /// through cutoff several times as often and every miss pays the whole amp's root, in the dearest blocks.
-    bool linearisedStart() const noexcept { return policy_.linearisedStart && circuit_.powerSectionAlone; }
+    bool linearisedStart() const noexcept { static const bool all = std::getenv("LIVEWDF_LINSTART") != nullptr; return policy_.linearisedStart && (all || circuit_.powerSectionAlone); }
 
     /// Multiport Newton seeded from the block solve's result.
     void solveRootsNewtonSeeded(int maxIter, double tol) {

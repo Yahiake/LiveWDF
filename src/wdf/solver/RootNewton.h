@@ -363,7 +363,7 @@ public:
 
     struct Why {
         std::atomic<long long> passes{0}, iters{0}, scaled{0}, limited{0}, backtracks{0}, maxed{0}, notReached{0};
-        std::atomic<long long> hist[8]{}, contract[5]{}, contractScaled[5]{}, contractLimited[5]{};
+        std::atomic<long long> hist[8]{}, start[6]{}, contract[5]{}, contractScaled[5]{}, contractLimited[5]{};
         static int bucket(double r) { return r < 0.01 ? 0 : r < 0.1 ? 1 : r < 0.5 ? 2 : r < 1.0 ? 3 : 4; }
         ~Why() {
             if (!passes) return;
@@ -371,6 +371,8 @@ public:
                 passes.load(), iters.load(), double(iters) / double(passes), scaled.load(), limited.load(), backtracks.load(), maxed.load(), notReached.load());
             std::fprintf(stderr, "WHY iters/pass 0,1,2,3,4,5-8,9-16,17+:");
             for (auto& h : hist) std::fprintf(stderr, " %lld", h.load());
+            std::fprintf(stderr, "\nWHY start residual <1mV,<10mV,<100mV,<1V,<10V,>=10V:");
+            for (auto& h : start) std::fprintf(stderr, " %lld", h.load());
             const char* names[3] = {"free", "scaled", "junction-limited"};
             std::atomic<long long>* sets[3] = {contract, contractScaled, contractLimited};
             for (int k = 0; k < 3; ++k) {
@@ -441,6 +443,8 @@ public:
                     tock(ctx.prof->device);
                 curValid = true;
             }
+            if (it == 0)
+                ++why().start[base < 1e-3 ? 0 : base < 1e-2 ? 1 : base < 0.1 ? 2 : base < 1.0 ? 3 : base < 10.0 ? 4 : 5];
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
