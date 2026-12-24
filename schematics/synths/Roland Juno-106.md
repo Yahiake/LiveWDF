@@ -1,0 +1,13 @@
+# Roland Juno-106
+
+Readings behind the control laws, from the July 1984 service notes and the owner's manual.
+
+- **Cutoff**: the notes print 5 Hz to 50 kHz and 248 Hz at 6.3, which no straight line meets. Drawn as 14 octaves over the travel through 248 Hz at 6.3, held at 5 Hz below. The alternative is 5 Hz at 0 and 50 kHz at 10, bent through 248 Hz.
+- **Portamento**: 4.2 ms to 3 s per octave, the notes give no law. Drawn as a constant rate, exponential over the slider. The alternative is a constant time per glide.
+- **Attack, Decay, Release, LFO Rate**: only the ends are printed; exponential between them.
+- **PWM**: IC17a's resistors put the comparator at 6 V (50 %) to -0.8 V. The pulse switch holds it at -0.8 V, where the comparator stays high.
+- **HPF**: position 0 is IC4b's bass boost, 1 is flat, 2 and 3 cut below 226 and 720 Hz.
+- **VCA Level**: the uPC1252's law is not printed; drawn as 20 dB over the slider, 4.7 dB up at 10.
+- **80017A and MC5534**: potted, so their inner resistors are the Juno-60's discrete ones, trimmed to the notes' 4.8 V and 6 V peak to peak.
+- **Chorus**: rates from the oscillator's parts. The clock and depth are not printed and are the Juno-60's; the two lines are drawn as one.
+- **Patch bytes**: a slider's byte over 127 is its travel. Portamento and both bend depths are not in the patch.

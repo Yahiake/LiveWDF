@@ -2056,7 +2056,9 @@
   {
    "id": "IC13_1",
    "type": "ca3080",
-   "values": {},
+   "values": {
+    "outputOhms": 1000000000.0
+   },
    "properties": {},
    "visual": {
     "x": 140,
@@ -2414,7 +2416,9 @@
   {
    "id": "IC13_2",
    "type": "ca3080",
-   "values": {},
+   "values": {
+    "outputOhms": 1000000000.0
+   },
    "properties": {},
    "visual": {
     "x": 28,
@@ -2772,7 +2776,9 @@
   {
    "id": "IC13_3",
    "type": "ca3080",
-   "values": {},
+   "values": {
+    "outputOhms": 1000000000.0
+   },
    "properties": {},
    "visual": {
     "x": 126,
@@ -3130,7 +3136,9 @@
   {
    "id": "IC13_4",
    "type": "ca3080",
-   "values": {},
+   "values": {
+    "outputOhms": 1000000000.0
+   },
    "properties": {},
    "visual": {
     "x": 14,
