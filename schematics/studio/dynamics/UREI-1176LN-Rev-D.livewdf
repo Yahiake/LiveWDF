@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"16f5ae0c525074b2": "1111111111","ec3a3ce9693fb07b": "1111111111"},"junction": {"231bb65276d5a37f": "1","258973a11f6bf4fc": "0","427b53041540c5bb": "0","435027f8e0431718": "1"},"key": "e9525f1df7441788","plan": {"703ab42f4ffe12ea": "1","98f59aa86fe2b5e3": "1"}},
   "version": 3,
   "name": "UREI 1176LN Rev D",
   "category": "Dynamics",

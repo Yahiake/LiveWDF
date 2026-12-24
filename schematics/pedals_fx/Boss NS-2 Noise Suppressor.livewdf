@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"2ad25af6a300005c": "0001","9e784604b6aa77ef": "0001"},"junction": {"20e26a9731952b3e": "0","3052c8594f20411a": "0","8efad4c5ed53f5d7": "0","a28ab22355f2711b": "1"},"key": "17c288c2b02ab983","plan": {"798848352b654431": "1","90ee9def90b699b7": "1","f521e7f5438f9526": "1","fa6ca9ba14106754": "1"}},
   "author": "LiveWDF",
   "category": "Dynamics",
   "powerAmpProfile": "boss-ns-2-noise-suppressor.json",

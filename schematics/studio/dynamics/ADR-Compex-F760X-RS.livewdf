@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"51b0e63449db4d5c": "11110110110","8540f0f5e3bdb1ed": "11110110110"},"junction": {"34d705d84ac173fb": "1","526085aa0267d414": "1"},"key": "e0b5e2a2edc83eab"},
   "version": 3,
   "name": "ADR Compex F760X-RS Model",
   "category": "Dynamics",

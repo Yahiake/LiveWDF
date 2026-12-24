@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"1c0ba7cb3c3ead51": "0101","9c35a4c6e4405336": "0101"},"junction": {"12553598403c8bd3": "1","652d8f0df91bef92": "1","7ed963493a77d48d": "0","e398cec8e47bc5d2": "0"},"key": "fa9654db3aecd10c","plan": {"1b12bb5581c567ee": "1","579fc47461c4ba39": "1"}},
   "profileSections": [
     {
       "id": "drive",

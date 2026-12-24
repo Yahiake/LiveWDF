@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"932b42377f38cce9": "01","9c66b16e8049d80e": "01"},"key": "676efd5a12db57bd","plan": {"30148753a1251566": "1","55f7ebef0e967071": "1"}},
   "author": "LiveWDF User",
   "category": "Fuzz",
   "components": [

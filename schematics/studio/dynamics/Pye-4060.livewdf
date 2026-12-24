@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"796d4284fe0a8f46": "11111011","b22b00cf27d6d907": "11111011"},"junction": {"6da064def5c8d645": "0","ac8284086b2e03a8": "0"},"key": "f50d3d4c2d79eff4"},
   "version": 3,
   "name": "Pye 4060 Average-Duty Limiter",
   "category": "Dynamics",
