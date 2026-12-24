@@ -8193,7 +8193,8 @@
    },
    "properties": {
     "label": "DCO LFO",
-    "taper": "Linear"
+    "taper": "Linear",
+    "added": "true"
    },
    "visual": {
     "x": 0,

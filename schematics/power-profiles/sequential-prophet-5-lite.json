@@ -57,11 +57,12 @@
     "hz0": 9.609,
     "octaves_per_volt": 1.00045,
     "supply": 10.67,
-    "pot": 1000.0,
-    "r_freq": 1667.0,
+    "pot": 10.0,
+    "r_freq": 16.675,
     "r_sum": 100000.0,
-    "tune": 2.784,
+    "tune": 2.7648,
     "low_volts": -7.5,
+    "fine_volts": 0.08333,
     "r_mod_freq": 301000.0,
     "width_supply": 9.56,
     "r_width": 100000.0,
@@ -74,7 +75,8 @@
     "freq": "Osc B Frequency",
     "width": "Osc B Pulse Width",
     "keyboard": "Osc B Keyboard",
-    "low": "Osc B Lo Freq"
+    "low": "Osc B Lo Freq",
+    "fine": "Osc B Fine"
    }
   },
   {
@@ -120,10 +122,10 @@
     "hz0": 9.609,
     "octaves_per_volt": 1.00045,
     "supply": 10.67,
-    "pot": 1000.0,
-    "r_freq": 1667.0,
+    "pot": 10.0,
+    "r_freq": 16.675,
     "r_sum": 100000.0,
-    "tune": 2.784,
+    "tune": 2.7648,
     "low_volts": 0.0,
     "r_mod_freq": 301000.0,
     "width_supply": 9.56,
@@ -148,7 +150,7 @@
     "pot": 1000.0,
     "r_amount": 165000.0,
     "pnp_is": 1.41e-15,
-    "r_filter": 100000.0,
+    "r_filter": 90909.1,
     "tri_offset": 2.4958,
     "weights": [
      0.002195171,
@@ -173,14 +175,14 @@
    "type": "cem3320",
    "params": {
     "hz": 438.88,
-    "swing": 6.3,
+    "swing": 5.727,
     "supply": 10.67,
     "pot": 1000.0,
     "r_control": 200000.0,
-    "r_emitter": 470,
-    "r_filter": 100000.0,
-    "feedback": 0.140265,
-    "gain": 4.5119,
+    "r_emitter": 1,
+    "r_filter": 90909.1,
+    "feedback": 0.060975,
+    "gain": 3.3898,
     "tau_out": 0.1496
    },
    "knobs": {
