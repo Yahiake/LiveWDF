@@ -70,11 +70,14 @@ public:
     /// The volts at `out` last played, its rest level after a load or reset.
     double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
-    void process(const float* const* midi, double* out, int samples) noexcept;
+    /// `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
+    void process(const float* const* midi, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
     /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
     /// `choke` the trigger of the note the profile names in "choke".
-    void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept;
+    void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// The panel's name for the knob velocity opens, empty where there is none.
+    const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
 
 private:
@@ -108,7 +111,9 @@ private:
     bool moved_ = true;
     std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
     int lag_ = 0, at_ = 0, choke_ = -1;
-    int output_ = -1;
+    int output_ = -1, cutoff_ = -1;
+    double opened_ = 0.;
+    std::string cutoffLabel_;
 };
 
 } // namespace livewdf::voicelite

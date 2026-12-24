@@ -680,6 +680,42 @@ TEST_CASE("Compiled op-amp nodes keep every probe and reactive history through o
     REQUIRE(preview.affineNodePreviewHits() == beforeEdit);
 }
 
+TEST_CASE("The output-only state step hands over to the generic solve and back without a trace", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::buildAffineNodePreview;
+    };
+    const auto file = GENERATE("schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf",
+                               "schematics/studio/eq/API 560 Graphic EQ Gyrator Model.livewdf");
+    CAPTURE(file);
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile(file, error));
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    Candidate preview(circuit, 48000.);
+    wdf::Engine reference(circuit, 48000.);
+    const int output = preview.nodeIndex(document.outputNet());
+    REQUIRE(preview.buildAffineNodePreview(output));
+    auto sources = preview.dcValues();
+    double difference = 0., peak = 0.;
+    int stepped = 0;
+    for (int i = 0; i < 6000; ++i) {
+        // Generic samples in between by choice, and in the hot stretch because op-amps rail. Accurate's stops on both
+        // sides: Preview's looser ones move a railed sample by more than the hand-over does.
+        preview.useRoutes(wdf::route::Mode::accurate, reference.routes() | (i % 97 < 80 ? wdf::route::states : 0u));
+        sources[input] = (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i);
+        const auto hits = preview.affineNodePreviewHits();
+        const double played = preview.step(sources)[output], expected = reference.step(sources)[output];
+        stepped += preview.affineNodePreviewHits() > hits;
+        difference = std::max(difference, std::abs(played - expected));
+        peak = std::max(peak, std::abs(expected));
+    }
+    CHECK(stepped > 3000);
+    CHECK(stepped < 4900);
+    CHECK(difference < 1e-9 * peak);
+}
+
 TEST_CASE("Bipolar Preview follows a qualified control and preserves state on fallback",
           "[engine][circuit-plan][live-controls]") {
     wdf::Circuit c;
