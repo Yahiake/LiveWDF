@@ -1348,7 +1348,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
         const auto result = solve(engine, sources, sample, scale);
         if (shadow)
             shadowAfter(engine, result, false, sample * scale / setup.presetInput);
-        if (unitCut && ((result.nodes && engine.lastAborted()) || (p.lfoEngine_ && p.lfoEngine_->lastAborted())))
+        // A modulation Lite plays on with its sweep held where the cutoff stopped its LFO.
+        if (unitCut && !setup.route.modulationLite && ((result.nodes && engine.lastAborted()) || (p.lfoEngine_ && p.lfoEngine_->lastAborted())))
             cutStep = unitSteps - 1;
         return result;
     }
