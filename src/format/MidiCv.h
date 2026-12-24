@@ -216,13 +216,15 @@ public:
         at_ = 0;
     }
 
-    /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr. Whether a jack hears an input.
+    /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr.
+    /// Returns whether a jack hears an input.
     bool plug(const float* input, int samples) noexcept {
         bool heard = false;
         for (auto& port : ports_)
             for (int s = 0; port.kind == Kind::ext && s < samples; ++s) {
-                port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.volts * (input ? input[s] : white()));
-                heard |= input && std::abs(input[s]) > 1e-5f;
+                const double x = !input ? white() : std::isfinite(input[s]) ? input[s] : 0.;
+                port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.volts * x);
+                heard |= input && std::abs(x) > 1e-5;
             }
         return heard;
     }
