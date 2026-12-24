@@ -26779,9 +26779,9 @@
       "Amp Sustain",
       "Amp Release",
       "Osc B Pulse Width",
-      "Osc B Fine",
       "Poly-Mod Filter Env",
-      "Poly-Mod Osc B"
+      "Poly-Mod Osc B",
+      "Osc B Fine"
     ],
     "switches": []
   },
