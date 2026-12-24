@@ -228,7 +228,7 @@ void save(bool enabled) {
 // ==============================================================================
 static constexpr int potsBeforeTwentyFour = 16;
 
-juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::createParameterLayout() {
+juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::createParameterLayout(bool slots) {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
     const auto addFloat = [&](const juce::String& id, int version, const juce::String& name, float min, float max, float step,
                               float start, const juce::AudioParameterFloatAttributes& attributes = {}) {
@@ -302,7 +302,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     }
     // A slot is a place in the chain that takes a device of any kind, so its parameters are named by number.
     for (int place = 1; const auto& slot : chain::circuitSlots) {
-        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+        if (!slots || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
         const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
         addBool(id + "_bypass", 4, name + "Bypass", false);
@@ -328,7 +328,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         for (int i = from; i < to; ++i)
             addFloat("pot_" + juce::String(i), version, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         for (int place = 1; const auto& slot : chain::circuitSlots) {
-            if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+            if (!slots || &slot == &chain::circuitSlots[chain::ampSlot])
                 continue;
             const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
             for (int i = from; i < to; ++i)
@@ -349,7 +349,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
           // Off until the host routes something to it.
           return chain::rig && !host ? buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
       }()),
-      apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
+      apvts_(*this, nullptr, "Parameters", createParameterLayout(chain::rig && !host)), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
@@ -4762,7 +4762,7 @@ void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
 
 void LiveWDFPluginProcessor::copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player) {
     const auto &own = from.getParameters(), &theirs = to.getParameters();
-    // Every processor has the same layout, so a parameter keeps its index and what it sets.
+    // Two rigs have the same layout, so a parameter keeps its index and what it sets; a slot is copied whole.
     static const auto ofChain = [&] {
         std::vector<bool> kinds;
         for (const auto* parameter : own)
