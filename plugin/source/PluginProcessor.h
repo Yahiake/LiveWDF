@@ -1301,7 +1301,7 @@ private:
     std::atomic<bool> dynamicsCircuit_{false};
     std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0}, playedOutputScale_{1.0};
-    bool gate_ = false;
+    std::string gateThreshold_; // a gate's threshold part, from the sheet's roles
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's

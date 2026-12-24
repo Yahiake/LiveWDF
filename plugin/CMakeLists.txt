@@ -465,7 +465,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
     add_test(NAME livewdf_gate_reduction COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Drawmer-DS201.livewdf" --check-reduction-meter -6 -40 "Threshold=0.3")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
+        --check-reduction-meter 0 -30 "Threshold=1")
     add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-compressor)
     add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench

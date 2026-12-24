@@ -147,9 +147,9 @@ bool isLineLevel(const wdf::LiveWDFDocument& doc) {
 }
 
 // -60 dBFS, far below a compressor's threshold.
-const std::vector<double> kStaticGainTestLevels{1e-3};
-// A gate's reference is its open gain: the most it gives from -18 to +12 dBFS, as its threshold may lie above any one level.
-const std::vector<double> kOpenGateTestLevels{.125, 1., 4.};
+constexpr double kStaticGainTestLevel = 1e-3;
+// -18 dBFS: a gate's reference is its open gain, at whichever end of its threshold knob gives it.
+constexpr double kOpenGateTestLevel = .125;
 
 // The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
 const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections) {
@@ -2965,9 +2965,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto* tap = doc.preampTap();
     const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),
         eqSheet = juce::String(playbackDoc.category).containsIgnoreCase("eq");
-    const auto roles = playbackDoc.extra.find("roles");
-    const bool gate = roles != playbackDoc.extra.end() && std::ranges::any_of(roles->second["dynamics"].arrVal,
-        [](const auto& role) { return role["kind"].asString("") == "gate"; });
+    std::string gateThreshold;
+    if (const auto roles = playbackDoc.extra.find("roles"); roles != playbackDoc.extra.end())
+        for (const auto& role : roles->second["dynamics"].arrVal)
+            if (role["kind"].asString("") == "gate")
+                gateThreshold = role["threshold"].asString("");
     {
         const auto lock = lockEngines();
         if (carry) {
@@ -3142,7 +3144,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             compressorJson_ = lightJson;
             compressorCircuit_.store(true, std::memory_order_relaxed);
         }
-        gate_ = gate;
+        gateThreshold_.swap(gateThreshold);
         gainReductionHeld_.store(false, std::memory_order_relaxed);
         staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
@@ -4221,30 +4223,37 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     if (!settled)
         return;
 
+    std::vector<int> thresholds;
+    for (const auto& target : potTargets_)
+        if (const auto group = static_cast<size_t>(target.group); group < potGroupsInCircuit_.size() &&
+            std::ranges::count(potGroupsInCircuit_[group].members, gateThreshold_, &wdf::LiveControlMember::id) > 0)
+            thresholds.push_back(target.index);
     staticGainJob_ = std::async(std::launch::async,
         [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
          sources = baseSourceValues_, ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
          output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
-         resistors = std::move(resistors), levels = gate_ ? kOpenGateTestLevels : kStaticGainTestLevels, inputScale]() mutable {
+         resistors = std::move(resistors), thresholds = std::move(thresholds), inputScale]() mutable {
             StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};
             try {
                 wdf::Engine engine(circuit, fs, grid);
-                if (!engine.setParametersByIndex(pots, varRes, resistors))
-                    return result;
-                engine.reset();
+                const bool gate = !thresholds.empty();
+                const double amplitude = (gate ? kOpenGateTestLevel : kStaticGainTestLevel) * inputScale;
                 // Whole cycles of a tone near 1 kHz, so the output's DC level cancels from the sums.
-                const int settle = static_cast<int>(fs * .05), window = static_cast<int>(fs * .1);
+                const int settle = static_cast<int>(fs * (gate ? .4 : .05)), window = static_cast<int>(fs * .1);
                 const double w = 200. * juce::MathConstants<double>::pi / window;
                 auto values = sources;
                 double gain = 0.;
-                int sample = 0;
-                for (const double level : levels) {
-                    const double amplitude = level * inputScale;
+                for (int end = 0; end <= (gate ? 1 : 0); ++end) {
+                    for (const int threshold : thresholds)
+                        pots.emplace_back(threshold, end);
+                    if (!engine.setParametersByIndex(pots, varRes, resistors))
+                        return result;
+                    engine.reset();
                     double re = 0., im = 0.;
-                    for (int n = -settle; n < window; ++n, ++sample) {
+                    for (int n = -settle; n < window; ++n) {
                         for (const auto& source : ac) {
                             const auto index = static_cast<size_t>(source.index);
-                            values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, sample);
+                            values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, n + settle);
                         }
                         values[input] = amplitude * std::sin(w * n);
                         const double volts = engine.step(values)[output];
@@ -4332,7 +4341,7 @@ void LiveWDFPluginProcessor::meters(float& gainReductionDb, float& envelopeDb) n
 void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outputPower, double voltsRatio,
                                                  int samples) noexcept {
     constexpr double followSeconds = .01, vuSeconds = .065; // a VU needle is within 1 % after 300 ms
-    constexpr double floorPower = 1e-5;
+    constexpr double floorPower = 1e-9;
     const double seconds = samples / sampleRate_;
     const double follow = 1. - std::exp(-seconds / followSeconds);
     grInputPower_ += follow * (inputPower - grInputPower_);
@@ -4344,7 +4353,7 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
         now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
-    else if (gate_)
+    else if (!gateThreshold_.empty())
         now = -60.; // a gate with nothing to pass is shut
     grVuDb_ += (1. - std::exp(-seconds / vuSeconds)) * (now - grVuDb_);
     instantGainReductionDb_.store(static_cast<float>(now), std::memory_order_relaxed);
