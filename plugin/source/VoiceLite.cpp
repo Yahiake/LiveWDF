@@ -264,8 +264,6 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
             midi[static_cast<size_t>(port.kind)] = velocity_.data();
         }
     }
-    if (!midi[13]) // a sheet without a delay
-        midi[13] = midi[8];
     process(midi.data(), out, samples, from, loudness, amount);
 }
 

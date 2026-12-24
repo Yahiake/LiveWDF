@@ -8346,7 +8346,8 @@
    },
    "properties": {
     "label": "LFO Delay",
-    "taper": "Linear"
+    "taper": "Linear",
+    "added": "true"
    },
    "visual": {
     "x": 42,
