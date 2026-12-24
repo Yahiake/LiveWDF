@@ -22,11 +22,13 @@ class MidiCv {
 public:
     // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
     // exact time between samples (a timer resetting an integrator), bent by up to `bendCents` at the knob labelled by its
-    // `bend` property (a log slider) and by the lfo up to `lfoCents` at its `lfo` knob; sub, a flip-flop the same restart toggles; adsr, an
+    // `bend` property (a log slider, or linear with `linearBend`) and by the lfo up to `lfoCents` at its `lfo` knob, its pitch
+    // times the one of `ranges` its `range` switch picks; sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
+    // A pitch with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
@@ -65,7 +67,9 @@ public:
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
-        std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw
+        std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; dco and sub: pitch ratios
+        double range = 1.;                       // dco and sub: the ratio now
+        bool linearBend = false;
         double depth = 1.;
         double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
         double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
@@ -137,7 +141,16 @@ public:
                 port.knobs[0] = part.properties.contains("bend") ? part.properties.at("bend") : "";
                 port.knobs[1] = part.properties.contains("lfo") ? part.properties.at("lfo") : "";
                 port.times[0] = value("bendCents", 0.);
-                port.lfoCents = value("lfoCents", 0.);
+                port.lfoCents = value("lfoCents", 0.), port.linearBend = value("linearBend", 0.) > 0.;
+                if (const auto ranges = part.properties.find("ranges"); ranges != part.properties.end()) {
+                    port.knobs[2] = part.properties.at("range");
+                    for (std::istringstream in(ranges->second); in >> port.range;)
+                        port.steps.push_back(port.range);
+                }
+            }
+            if (port.kind == Kind::pitch && part.properties.contains("glide")) {
+                port.knobs[0] = part.properties.at("glide"), port.knobs[1] = part.properties.at("glideOn");
+                port.times = {value("glideMs", 1.) * 1e-3, value("glideMaxMs", 3000.) * 1e-3, 0., 0.};
             }
             if (port.kind == Kind::adsr) {
                 static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
@@ -166,17 +179,27 @@ public:
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        const auto at = [&](const std::vector<double>& list) { return list[std::min(static_cast<size_t>(std::max(position, 0.)), list.size() - 1)]; };
+        for (auto& port : ports_) {
+            if (!port.steps.empty() && port.knobs[2] == label)
+                port.range = at(port.steps);
+            if (port.kind != Kind::pitch || port.times[0] <= 0.)
+                continue;
+            if (port.knobs[0] == label)
+                glide_ = 12. / (port.times[0] * std::pow(port.times[1] / port.times[0], position) * fs_);
+            if (port.knobs[1] == label && !(glides_ = position >= 1.))
+                behind_ = 0.;
+        }
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[1] == label)
                 port.vibratoCents = port.lfoCents * position;
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
-                port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
+                port.bendCents = port.times[0] * (port.linearBend ? position : (std::pow(10., position) - 1.) / 9.);
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
             }
         for (auto& port : ports_)
             if (port.kind == Kind::lfo && port.knobs[0] == label) {
-                const auto at = [&](const std::vector<double>& list) { return list[std::min(static_cast<size_t>(std::max(position, 0.)), list.size() - 1)]; };
                 port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position) : at(port.steps);
                 port.depth = port.depths.empty() ? 1. : at(port.depths);
             }
@@ -243,9 +266,17 @@ private:
         return (share(position) - share(0.)) / (1. - share(0.));
     }
 
+    /// The semitones the pitch still has to slide at sample `s`.
+    double behind(int s) const noexcept { return std::copysign(std::max(std::abs(behind_) - glide_ * (s - at_), 0.), behind_); }
+
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
         for (auto& port : ports_) {
+            if (port.kind == Kind::pitch && behind_ != 0.) {
+                for (int s = at_; s < to; ++s)
+                    port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.hzPerVolt > 0. ? port.value * std::exp2(behind(s) / 12.) : port.value + behind(s) / 12. * port.perOctave);
+                continue;
+            }
             if (port.kind < Kind::noise && port.pulse == 0) {
                 std::fill(port.buffer.begin() + at_, port.buffer.begin() + to, static_cast<float>(port.kind == Kind::trigger ? port.low : port.value));
                 continue;
@@ -260,6 +291,7 @@ private:
             }
         }
         std::fill(loudness_.begin() + at_, loudness_.begin() + to, struck_);
+        behind_ = behind(to);
         at_ = to;
     }
 
@@ -280,7 +312,8 @@ private:
             return port.volts * port.depth * (4. * std::abs(port.phase - .5) - 1.);
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
-        if ((port.phase += port.hz * port.bendRatio * vibrato / fs_) >= 1.) {
+        const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
+        if ((port.phase += port.hz * port.range * port.bendRatio * vibrato * slide / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
             port.high = !port.high;
         }
@@ -310,6 +343,8 @@ private:
     }
 
     void sound(const Held& note, bool strike) noexcept {
+        if (glides_ && sounding_ >= 0)
+            behind_ += sounding_ - note.note;
         sounding_ = note.note;
         tune();
         if (strike)
@@ -374,6 +409,8 @@ private:
     std::vector<float> loudness_ = std::vector<float>(kMaxBlock, 1.f);
     float struck_ = 1.f;
     int sounding_ = -1;
+    double behind_ = 0., glide_ = 0.;
+    bool glides_ = false;
     bool ownBend_ = false;
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
