@@ -759,6 +759,44 @@ bool checkVoiceTune(const juce::File& instrument) {
     return tuned;
 }
 
+// A cable from the modulation generator into the oscillators' frequency jack bends a held note, whose envelope there rests at
+// 0 V without it; the device loaded again plays unplugged, as before.
+bool checkPatchCable(const juce::File& synth) {
+    LiveWDFPluginProcessor p(false);
+    p.prepareToPlay(kSampleRate, 128);
+    const auto play = [&](bool cable) {
+        std::vector<float> out;
+        if (!p.loadCircuitFromFile(synth))
+            return std::pair(1e9, out);
+        LikeApp::tick(p);
+        const auto pots = p.getPotGroups();
+        for (const auto& [name, to] : {std::pair("VCO MIXER VCO2 LEVEL", 0.f), std::pair("FREQUENCY MODULATION EG1/EXT", .5f), std::pair("MG FREQUENCY", .8f)})
+            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), to);
+        if (auto* jack = p.getAPVTS().getParameter("jack_3"); cable && jack) {
+            jack->setValueNotifyingHost(jack->convertTo0to1(8.f));
+            std::printf("%s: %s\n", jack->getName(64).toRawUTF8(), jack->getCurrentValueAsText().toRawUTF8());
+        }
+        juce::AudioBuffer<float> block(2, 128);
+        size_t last = 0, shortest = 1u << 30, longest = 1;
+        for (int b = 0; b < 600; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            block.clear();
+            p.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            for (size_t i = out.size() - 128; b >= 300 && i < out.size(); ++i)
+                if (out[i - 1] < 0.f && out[i] >= 0.f)
+                    if (const size_t from = std::exchange(last, i); from != 0)
+                        shortest = std::min(shortest, i - from), longest = std::max(longest, i - from);
+        }
+        return std::pair(1200. * std::log2(static_cast<double>(longest) / static_cast<double>(shortest)), out);
+    };
+    const auto off = play(false), cabled = play(true), again = play(false);
+    std::printf("pitch wobble %.0f cents unplugged, %.0f with the cable, %.0f unplugged again\n", off.first, cabled.first, again.first);
+    return std::abs(off.first) < 30. && cabled.first > 200. && again.second == off.second;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -3942,6 +3980,7 @@ const BenchCommand commands[] = {
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},
+    {"--check-patch-cable", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPatchCable(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},

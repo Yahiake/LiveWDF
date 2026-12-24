@@ -2286,6 +2286,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         const int voiceCapSteps = isNonRealtime() ? -1 : !voices_->lite() ? capSteps / 2 : 0;
         if (voiceCapSteps > 0)
             sharedCapSteps -= voiceCapSteps;
+        for (size_t i = 0; i < patches_.size() && patches_[i]; ++i)
+            voices_->patch(i, juce::roundToInt(patches_[i]->load(std::memory_order_relaxed)));
         voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),

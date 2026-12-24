@@ -96,6 +96,13 @@ public:
             voice->cv.setKnob(label, position);
     }
 
+    /// Audio thread, before `finish`: a cable on the Lites' panel. A patched voice can sound with no key, so it stays awake.
+    void patch(size_t input, int source) noexcept {
+        for (auto& voice : voices_)
+            if (voice->liteVoice)
+                voice->liteVoice->patch(input, source), voice->idle = voice->idle && source == 0;
+    }
+
     /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
     const double* liteSum() const noexcept { return liteSum_.data(); }
     long long aborted() const noexcept { return aborted_; }
