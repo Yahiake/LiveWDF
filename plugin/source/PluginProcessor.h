@@ -174,6 +174,9 @@ public:
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
     /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
     static constexpr int kMaxSwitches = 19;
+    /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
+    static constexpr int kMaxPatchJacks = 16;
+    inline static bool patchJacks = chain::synth; // the bench, built as the Rig, sets it before a synth
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -577,6 +580,7 @@ private:
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
+    std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
