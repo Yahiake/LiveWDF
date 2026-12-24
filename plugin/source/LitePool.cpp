@@ -201,6 +201,7 @@ wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::stri
     out.visual = {static_cast<float>(at.x - frame.x), static_cast<float>(at.y - frame.y), 0, false};
     out.values = {{"fullScaleVolts", 1.}};
     out.properties.clear();
+    doc.oversampling = 1;  // else Preview's treble correction, shaped for the real output, scales the volts read here
     return reload(doc);
 }
 
