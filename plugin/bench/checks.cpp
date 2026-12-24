@@ -2786,7 +2786,34 @@ bool checkSwitchParameters(const juce::File& drive) {
         parameter->setValueNotifyingHost(parameter->convertTo0to1(1.f));
     LikeApp::tick(written);
     std::printf("switch written 1 after the state load, plays %d\n", written.slot(1).getSwitchGroupPosition(at));
-    return written.slot(1).getSwitchGroupPosition(at) == 1;
+    if (written.slot(1).getSwitchGroupPosition(at) != 1)
+        return false;
+    // From a throw whose Lite needs no top-end correction to one whose Lite does, with the transport stopped for longer than a still slot is ticked.
+    wdf::LiveWDFDocument document;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(drive.getFullPathName().toStdString(), document, error))
+        return false;
+    for (const std::string drawnFile = document.profileSections.front().modelFile; auto& section : document.profileSections)
+        if (section.modelFile == drawnFile)
+            section.modelInline = FactorySchematics::folder().getChildFile("power-profiles").getChildFile(drawnFile).loadFileAsString()
+                                      .replace("\"fit_warped\": true", "\"fit_warped\": false").toStdString();
+    if (!unit.loadCircuitDocument(document))
+        return false;
+    level();
+    const bool before = LikeApp::corrected(unit);
+    unit.setSwitchGroupPosition(at, 6);
+    const auto rest = [&] {
+        for (int k = 0; k < 40; ++k)
+            LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    };
+    rest();
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 40; ++b)
+        block.clear(), p.processBlock(block, midi);
+    rest();
+    std::printf("throw moved while stopped: corrected %d before, %d after play\n", before, LikeApp::corrected(unit));
+    return !before && LikeApp::corrected(unit);
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
