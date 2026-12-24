@@ -172,8 +172,8 @@ public:
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
-    /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
-    static constexpr int kMaxSwitches = 19;
+    /// The most switches of a factory device (Sequential Prophet-5); each has a host parameter.
+    static constexpr int kMaxSwitches = 20;
     /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
     static constexpr int kMaxPatchJacks = 16;
     inline static bool synthParameters = chain::synth; // the jacks, bend and velocity; the bench, built as the Rig, sets it before a synth
