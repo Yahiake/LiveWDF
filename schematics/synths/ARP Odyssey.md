@@ -59,8 +59,9 @@ Up position first.
 The three PPC pads bend flat, vibrato and sharp by 5 semitones +-1 (M).
 
 ## Readings where the prints are unclear
-| Part | Drawn | Alternative | Why |
+| Part | Used | Alternative | Why |
 |---|---|---|---|
-| B R102 | 270K | 62K | 270K lowers VCO1 by 2.3 octaves in its low range, the panel and S 3 say a hundredfold, 6.6 octaves |
+| B R102 | 62K | 270K | the scan reads 270K, which lowers VCO1 by 2.3 octaves in its low range; the panel and S 3 say a hundredfold, 6.6 octaves |
 | HPF top | 4.4 kHz | 16 kHz | C3 with R13 gives 4.4 kHz; 16 kHz is only printed |
-| VCF module | 4035 drawn | 4075 | S 2: a 4075 takes its place without changes |
+| VCF module | 4075 | 4035 | S 36 draws the 4035; S 2: a 4075 takes its place without changes |
+| Inside of the 4075 | four OTA low-pass stages, set to the printed range and resonance | | inside assumed, module drawing not on disk; S shows only its pins |
