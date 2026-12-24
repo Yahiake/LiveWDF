@@ -507,9 +507,11 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     }
     if (seed) p.parked = false;
     for (int i = 0; i < m; ++i) {
-        const auto& law = p.laws[i];
+        auto& law = p.laws[i];
         p.drive[i] = sense(law.sense, p.open.data());
         if (seed) {
+            law.coupling = 0.0;
+            for (int j = 0; j < m; ++j) law.coupling = std::max(law.coupling, std::abs(p.mutual[i * m + j]));
             if (law.pole >= 0) p.q[i] = opAmpVp_[law.pole];
             else if (law.fet >= 0) {
                 const auto& f = p.fets[law.fet];
@@ -568,7 +570,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 double loaded, step;
                 int evaluations = 0;
                 do {
-                    e = model.evaluateTerminals(vce, vbe);
+                    e = model.evaluateValidatedTerminals(vce, vbe);
                     if (!e.valid || ++evaluations > 40) return false;
                     loaded = 1.0 + load * (e.diB_dVbe - b.conductance);
                     step = (open - vbe - load * (e.iB - b.offset - b.conductance*vbe - b.transconductance*vce)) / loaded;
@@ -653,12 +655,12 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (law.bjt < 0 && law.fet < 0 && !law.ota) return false;
             }
         }
-        // A junction deep in cutoff has no slope (under a picosiemens: the cubic tables never give zero), so its row is
+        // A junction in cutoff answers the other currents with under a ten-thousandth of their correction, so its row is
         // the identity: its correction is its residual, and only the other rows need elimination for the step.
         int n = 0;
         for (int i = 0; i < m; ++i) {
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
-            if (!fet && std::abs(p.slope[i]) < 1e-9) continue;
+            if (!fet && std::abs(p.slope[i]) * p.laws[i].coupling < 1e-4) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;
