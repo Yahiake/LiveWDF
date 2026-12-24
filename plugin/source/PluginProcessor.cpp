@@ -1567,7 +1567,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     ++stillTicks_;
-    if (movement_.seen.exchange(false, std::memory_order_relaxed))
+    if (movement_.seen.exchange(false, std::memory_order_acquire))
         stillTicks_ = 0;
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
@@ -1614,7 +1614,8 @@ void LiveWDFPluginProcessor::timerCallback() {
 
 // What a slot waits for besides a control or a change to the chain. Empty or on its Lite alone, it waits for nothing.
 bool LiveWDFPluginProcessor::tickPending() const {
-    if (copy_ || (nam_ && nam_->poisoned()))
+    const std::unique_lock lock(loadMutex_, std::try_to_lock);
+    if (!lock || copy_ || (nam_ && nam_->poisoned()))
         return true;
     if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return false;
