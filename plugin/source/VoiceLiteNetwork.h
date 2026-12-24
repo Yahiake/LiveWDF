@@ -17,7 +17,7 @@ public:
     std::vector<std::string> knobs() const override { return {"knob1", "knob2"}; }
     std::vector<std::string> outputs() const override { return {"out", "out2", "load1"}; }
 
-    /// `parts`: {"r" or "c": value, "a", "b"}, {"pot": knob, "side": "upper" or "lower", "ohms", "taper", "a", "b"},
+    /// `parts`: {"r" or "c": value, "a", "b"}, {"pot": knob, "side": "upper" or "lower", "ohms", "taper", "least", "a", "b"},
     /// {"switch": knob, "throw", "throws", "a", "b"} or {"opamp": out, "minus", "plus"}. `in1`..`in4` are the inputs, "" is ground.
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
@@ -38,7 +38,7 @@ public:
             if (const double farads = part["c"].asDouble(); farads > 0.) {
                 branch.g = 2. * farads * sampleRate, branch.state = caps_++;
             } else if (part["pot"].type == wdf::json::Type::Number) {
-                branch.pot = static_cast<int>(pots_.size()), branch.lower = part["side"].asString() == "lower", branch.knob = part["pot"].asInt();
+                branch.pot = static_cast<int>(pots_.size()), branch.lower = part["side"].asString() == "lower", branch.knob = part["pot"].asInt(), branch.least = part["least"].asDouble(1.);
                 pots_.emplace_back().load(part);
             } else if (part["switch"].type == wdf::json::Type::Number) {
                 branch.knob = part["switch"].asInt(), branch.last = part["throws"].asInt() - 1, branch.at = part["throw"].asInt(), branch.g = 1. / wdf::kSpdtOpenOhms;
@@ -93,7 +93,7 @@ public:
 private:
     struct Branch {
         int a = 0, b = 0;
-        double g = 0.;
+        double g = 0., least = 1.; // `least`: ohms a pot's side keeps at its end
         int state = -1, pot = -1, knob = 0;
         bool lower = false;
         int last = 0, at = 0; // a switch: its last throw, and the one that closes this branch
@@ -112,7 +112,7 @@ private:
                 moved |= std::exchange(branch.g, g) != g;
             } else if (branch.pot >= 0)
                 if (auto& pot = pots_[static_cast<size_t>(branch.pot)]; pot.moved(knob[branch.knob]))
-                    branch.g = 1. / (branch.lower ? pot.lower() : pot.upper()), moved = true;
+                    branch.g = 1. / std::max(branch.lower ? pot.lower() : pot.upper(), branch.least), moved = true;
         if (!moved && solvedOnce_)
             return true;
         solvedOnce_ = true;

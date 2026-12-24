@@ -2206,7 +2206,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
             throwLites_[variant.modelFile] = modelJson(&variant);
     voiceLites_.clear();
     for (const auto& variant : doc.profileSections)
-        if (variant.type == "voice")
+        if (variant.type == "voice" && (variant.fingerprint.empty() || variant.fingerprint == doc.sectionFingerprint(variant)))
             voiceLites_[variant.id] = modelJson(&variant);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4

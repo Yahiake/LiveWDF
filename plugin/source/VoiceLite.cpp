@@ -224,7 +224,7 @@ void Voice::reset(double shared) noexcept {
     }
 }
 
-void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept {
+void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from) noexcept {
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
     for (const auto& port : ports) {
@@ -238,17 +238,17 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
         const bool accent = port.kind == Kind::accent || (trigger && port.minVelocity > 0);
         midi[port.kind == Kind::slide ? 12 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
-            for (size_t n = 0; n < static_cast<size_t>(samples); ++n)
+            for (size_t n = static_cast<size_t>(from); n < static_cast<size_t>(from + samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);
             midi[static_cast<size_t>(port.kind)] = velocity_.data();
         }
     }
-    process(midi.data(), out, samples);
+    process(midi.data(), out, samples, from);
 }
 
-void Voice::process(const float* const* midi, double* out, int samples) noexcept {
+void Voice::process(const float* const* midi, double* out, int samples, int from) noexcept {
     turn();
-    for (int n = 0; n < samples; ++n) {
+    for (int n = from; n < from + samples; ++n) {
         for (const size_t i : drawn_) {
             const double value = midi[i] ? midi[i][n] : 0.;
             signals_[static_cast<size_t>(midiSignal_[i])] = value;

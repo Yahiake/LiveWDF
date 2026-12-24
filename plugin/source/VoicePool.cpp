@@ -397,16 +397,17 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.idle = true;
         }
     }
-    if (shared_) {
-        if (std::exchange(sharedRevision_, revision_) != revision_)
-            for (const auto& [label, position] : controls_[0].liteMoves)
-                shared_->setKnob(label, position);
-        shared_->process(sums.ports(), liteSum_.data(), samples);
-        for (size_t k = 0; k < sent_.size(); ++k)
-            if (sent_[k] < sharedIn_.size())
-                std::copy_n(shared_->sends()[k].volts.begin(), n, sharedIn_[sent_[k]].begin());
-    }
     now_ += samples;
+}
+
+void VoicePool::playShared(const wdf::MidiCv& sums, double* out, int from, int samples) noexcept {
+    if (std::exchange(sharedRevision_, revision_) != revision_)
+        for (const auto& [label, position] : controls_[0].liteMoves)
+            shared_->setKnob(label, position);
+    shared_->process(sums.ports(), out, samples, from);
+    for (size_t k = 0; k < sent_.size(); ++k)
+        if (sent_[k] < sharedIn_.size())
+            std::copy_n(shared_->sends()[k].volts.begin() + from, samples, sharedIn_[sent_[k]].begin() + from);
 }
 
 }  // namespace livewdf
