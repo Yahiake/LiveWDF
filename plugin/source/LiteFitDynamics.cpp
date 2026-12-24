@@ -1759,6 +1759,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 if (loss < least)
                     least = loss, best = w;
             }
+            if (best.empty())  // cancelled
+                return fail("the tone knobs did not fit");
             base[gb::toneHz] = best[0];
             for (size_t k = 0; k < toned.size(); ++k)
                 tone[toned[k]] = {best[1 + 2 * k], best[2 + 2 * k], shelf(best[1 + 2 * k], best[2 + 2 * k], best[0], 1000)};
@@ -1866,6 +1868,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 if (loss < least)
                     least = loss, best = p;
             }
+            if (best.empty())  // cancelled
+                return least;
             std::string list;
             for (const double v : db)
                 list += " " + std::to_string(v).substr(0, 5);
@@ -1878,6 +1882,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             return std::sqrt(least / static_cast<double>(bands.size()));
         };
         const double before = path(chord, sensed[0], {&pre}), after = path(sensed[0], out[0], {&rumble, &post});
+        if (std::isinf(before) || std::isinf(after))
+            return fail("the path did not fit");
         log("dynamics: the path to the sense " + std::to_string(before) + " dB rms off, from there to the output " + std::to_string(after));
     }
 
@@ -2109,7 +2115,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             s << (i ? ", " : "") << v[i];
         s << "]";
     };
-    s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
+    s << R"({"format": "livewdf-dynamics-light", "version": )" << (kind == gb::Kind::gate || (second && second->side.kind == gb::Kind::gate) ? 3 : 2) << R"(, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
       << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false")
       << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
     auto shown = controls;
