@@ -2657,6 +2657,34 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
     return true;
 }
 
+// DIAG: a 700 Hz tone's level each half second in real time on the plugin's own timers, a switch thrown at 2 s and back at 8 s.
+bool throwToSound(const juce::File& file, float lite, const char* knob, float at, const char* sw) {
+    constexpr int n = 128; LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(p, id, lite);
+    p.prepareToPlay(kSampleRate, n);
+    if (!p.loadCircuitFromFile(file)) return false;
+    const auto pots = wdf::potControlGroups(p.currentDoc_);
+    for (size_t i = 0; i < pots.size(); ++i) if (pots[i].name == knob) setParameter(p, ("pot_" + juce::String(int(i))).toRawUTF8(), at);
+    const auto groups = p.getSwitchGroups(); int g = -1;
+    for (size_t i = 0; i < groups.size(); ++i) if (groups[i].name == sw) g = int(i);
+    if (g < 0) return false;
+    std::thread player([&] {
+        juce::MidiBuffer midi; auto due = std::chrono::steady_clock::now(); double e = 0.; long t = 0;
+        for (int half = 0; half < 24; ++half) {
+            if (half == 4 || half == 16) juce::MessageManager::callAsync([&, half] { p.setSwitchGroupPosition(g, half == 4); });
+            for (int b = 0; b < 188; ++b) {
+                juce::AudioBuffer<float> out(2, n);
+                for (int i = 0; i < n; ++i, ++t) for (int c = 0; c < 2; ++c) out.setSample(c, i, .05f * std::sin(juce::MathConstants<float>::twoPi * 700.f * float(t % 48000) / 48000.f));
+                p.processBlock(out, midi); if (b >= 94) for (int i = 0; i < n; ++i) e += double(out.getSample(0, i)) * out.getSample(0, i);
+                due += std::chrono::microseconds(1000000 * n / 48000); std::this_thread::sleep_until(due);
+            }
+            std::printf("%.1f s: %.2f dB | throw %d side %d preampLight %d eqLight %d derived %d engine %d lite %d\n", half * .5, 10. * std::log10(e / (94 * n)) , p.getSwitchGroupPosition(g), p.sideState_.load(), p.preampLight_, p.eqLight_, p.eqDerived_, p.leftEngine_ != nullptr, p.litePlaying()); e = 0.;
+        }
+        juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    juce::MessageManager::getInstance()->runDispatchLoop(); player.join(); return true;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4300,6 +4328,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--knob-to-sound", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToSound(f, std::atoi(a[3]), a[4])); }},
+    {"--throw-to-sound", true, 7, 7, [](const juce::File& f, int, char** a) { return ok(livewdf::throwToSound(f, float(std::atof(a[3])), a[4], float(std::atof(a[5])), a[6])); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
