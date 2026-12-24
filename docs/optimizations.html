@@ -236,6 +236,15 @@
         <tr><th scope="row">Falls back to</th><td>The full block solve with the real op-amp law, as soon as an op-amp rails or slews.</td></tr>
       </table></div>
 
+      <h3>Op-amp circuits from state to state</h3>
+      <p>A circuit whose only nonlinear parts are op-amps is one straight-line map while every op-amp stays inside its rails and slew limit. When only the output is read, Preview steps the capacitor, inductor and op-amp states directly to their next values with one small matrix, the state-space form of the DK method (Yeh; Holters and Zölzer), and skips every other node. The matrix is composed from the engine's own transfer matrices on the background thread. The other nodes are worked out again only when the regular solver has to take over. A knob in motion plays the regular solver until the matrix for the new setting is ready.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Op-amp equalisers, filters and line stages.</td></tr>
+        <tr><th scope="row">Time</th><td>Engine alone in Preview on a laptop E-core, per 48 kHz sample: API 560 4.9 to 0.5 µs, SSL 82E242 6.0 to 0.5 µs.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Exact up to rounding.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The regular solve, for each sample in which an op-amp rails or slews.</td></tr>
+      </table></div>
+
       <h3>The combined reduction on multi-block circuits</h3>
       <p>The same op-amp reduction also runs on the first suitable block of a circuit that solves as several blocks. On a multi-block circuit a failed reduction costs a block solve on top, so it is only used where replaying a calibration signal never fails a reduction and cuts device evaluations by more than 10%.</p>
       <div class="facts-wrap"><table class="facts">
