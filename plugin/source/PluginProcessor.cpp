@@ -373,7 +373,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         }
     }
-    for (int i = 0; i < LiveWDFPluginProcessor::kMaxPatchJacks; ++i)
+    for (int i = 0; patchJacks && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
 
     return { params.begin(), params.end() };
@@ -423,7 +423,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     // The split amp's power section moves with the amp, which owns the unprefixed parameters.
     for (int i = 0; !(host && slotIndex == chain::ampSlot) && i < kMaxSwitches; ++i)
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
-    for (int i = 0; !host && i < kMaxPatchJacks; ++i)
+    for (int i = 0; patchJacks && !host && i < kMaxPatchJacks; ++i)
         patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
@@ -3410,7 +3410,7 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
         if (auto* param = knobParameters().getParameter(potParameterId(i)))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
-    for (int i = 0; kept.empty() && !host_ && i < kMaxPatchJacks; ++i)
+    for (int i = 0; kept.empty() && patches_[0] && i < kMaxPatchJacks; ++i)
         apvts_.getParameter("jack_" + juce::String(i))->setValueNotifyingHost(0.f);
 }
 
@@ -4198,7 +4198,7 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
     for (const auto& group : groups)
         names.push_back(group.name);
     const bool newDevice = std::exchange(switchesNamed_, names) != names;
-    if (newDevice && !host_) {
+    if (newDevice && patches_[0]) {
         juce::StringArray inputs, outputs{"Off"};
         for (const auto& part : currentDoc_.components)
             if (currentDoc_.instrument && part.properties.contains("jack") && part.properties.contains("label"))
@@ -4555,6 +4555,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
+        for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
+            restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();
         const auto cabinets = OutputEffects::factoryImpulses(false);

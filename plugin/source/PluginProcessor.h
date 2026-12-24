@@ -176,6 +176,7 @@ public:
     static constexpr int kMaxSwitches = 19;
     /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
     static constexpr int kMaxPatchJacks = 16;
+    inline static bool patchJacks = chain::synth; // the bench, built as the Rig, sets it before a synth
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;

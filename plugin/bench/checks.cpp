@@ -724,6 +724,7 @@ bool checkVoiceTune(const juce::File& instrument) {
 // A cable from the modulation generator into the oscillators' frequency jack bends a held note, whose envelope there rests at
 // 0 V without it; the device loaded again plays unplugged, as before.
 bool checkPatchCable(const juce::File& synth) {
+    LiveWDFPluginProcessor::patchJacks = true;
     const auto play = [&](bool cable, bool reload) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
