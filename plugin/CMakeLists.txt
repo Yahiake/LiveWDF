@@ -511,6 +511,8 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_bend_velocity ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-bend-velocity)
     endforeach()
+    add_test(NAME livewdf_ext_input COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Oberheim SEM.livewdf" --check-ext-input)
     add_test(NAME livewdf_patch_cable COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Korg MS-20.livewdf" --check-patch-cable)
     add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
