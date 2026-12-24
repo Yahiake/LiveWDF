@@ -94,6 +94,7 @@ struct CachedParameters {
     const std::atomic<float>* solveQuality = apvts.getRawParameterValue("solve_quality");
     const std::atomic<float>* accurateExport = apvts.getRawParameterValue("accurate_export");
     const std::atomic<float>* export4x = apvts.getRawParameterValue("export_4x");
+    const std::atomic<float>* fullExport = apvts.getRawParameterValue("full_export");
     const std::atomic<float>* noiseHum = apvts.getRawParameterValue("noise_hum");
     const std::atomic<float>* oversampling = apvts.getRawParameterValue("oversampling");
     const std::atomic<float>* cardOversampling = apvts.getRawParameterValue("card_oversampling");
@@ -467,7 +468,7 @@ public:
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
-    bool liteAllowed() const { return compiledPreviewRequested(); }
+    bool liteAllowed() const { return compiledPreviewRequested() && !(isNonRealtime() && *parameters_.fullExport > 0.5f); }
     /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
     bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
     static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
@@ -570,7 +571,7 @@ private:
     const CachedParameters parameters_{apvts_};
     std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
     std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
-    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
+    std::array<juce::RangedAudioParameter*, 15> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;

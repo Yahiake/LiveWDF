@@ -82,6 +82,7 @@ struct LikeApp {
     }
     static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
+    static bool fullReady(const LiveWDFPluginProcessor& processor) { return processor.fullReady(); }
     static void setAutoFull(LiveWDFPluginProcessor& processor, int bits) { processor.autoFull_ = bits; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {

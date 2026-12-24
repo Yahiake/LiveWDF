@@ -381,6 +381,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addBool("ext_noise", 12, "Noise into EXT", false);
     }
+    addBool("full_export", 13, "Full export", false);
 
     return { params.begin(), params.end() };
 }
@@ -398,7 +399,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       apvts_(*this, nullptr, "Parameters", createParameterLayout(chain::rig && !host)), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
-    static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
+    static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "full_export", "noise_hum",
                                                "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                                "lite_dynamics", "lite_drives", "lite_modulation"};
     static_assert(std::size(settings) == std::tuple_size_v<decltype(chainSettings_)>);
@@ -939,7 +940,7 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 
 // The block choices are the Preview configuration: Lite plays the Lite in Preview, which the phone always plays, and Auto
 // too unless planAutoFull gave the block Full; Accurate plays every block Full and only borrows its Lite for a late block.
-// An offline render plays Auto as it was heard when the render began, and an accurate one plays every block Full.
+// An offline render plays Auto as it was heard when the render began, and an accurate or full one plays every block Full.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
