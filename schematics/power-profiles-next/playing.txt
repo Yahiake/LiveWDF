@@ -104,6 +104,7 @@ peavey-5150-lead.json
 pro-co-rat-lm308.json
 pultec-eqp-1a-program-equalizer.json
 pultec-meq-5-mid-range-equalizer.json
+roland-jc-120-preamp.json
 roland-jc-120-whole.json
 roland-jc-120.json
 sola-sound-tone-bender-professional-mk-ii.json
@@ -113,6 +114,7 @@ mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
 mci-jh-400b-channel-summing-amplifier-43e241.json
 ssl-4000-82e26-mix-amplifier.json
 sunn-model-t.json
+thermionic-culture-vulture-overdrive-0-triode-low-pass-1.json
 thermionic-culture-vulture.json
 trident-series-80b-group-mix-amplifier-ed3182.json
 mci-jh-400b-summing-amplifier-43d97.json
