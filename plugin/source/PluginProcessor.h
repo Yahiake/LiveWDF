@@ -1155,7 +1155,7 @@ private:
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;
         int warm = 0, hold = 0;
-        bool paused = false;
+        bool paused = false, cold = false;
     };
     std::array<ModulationLane, 2> modulationLanes_{};
     bool shadowStarted_ = false, shadowStartedRight_ = false;

@@ -1260,8 +1260,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
         (right ? rightShadow : shadowVolts) = playModulationLite(x, read ? (*result.nodes)[static_cast<size_t>(p.lfoFullOut_)] : stepLfo(right), right);
     }
     double playModulationLite(double x, double control, bool right = false) {
-        auto& bbd = right ? p.bbdRight_ : p.bbd_;
-        return bbd.loaded() ? bbd.process(x, control) : (right ? p.modulationRight_ : p.modulation_).process(x, control, color) * p.engineOutputFullScaleVolts_;
+        if (auto& bbd = right ? p.bbdRight_ : p.bbd_; bbd.loaded())
+            return bbd.process(x, control);
+        auto& lite = right ? p.modulationRight_ : p.modulation_;
+        // From rest a Lite clicks on a signal already playing, so it first runs up to this sample unheard.
+        constexpr int runUp = 256;
+        for (int i = std::exchange(p.modulationLanes_[right].cold, false) ? 1 : runUp; i < runUp; ++i)
+            lite.process(x * i / runUp, control, color);
+        return lite.process(x, control, color) * p.engineOutputFullScaleVolts_;
     }
     OutputSample solve(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
         const auto& route = setup.route;
@@ -1742,6 +1748,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const bool lane : {false, true})
             if (fromFull && !(lane ? shadowStartedRight_ : shadowStarted_)) {
                 (lane ? modulationRight_ : modulation_).reset();
+                modulationLanes_[lane].cold = true;
                 if (auto* full = lane ? rightEngine_.get() : leftEngine_.get(); full && (!lane || wantStereo))
                     (lane ? bbdRight_ : bbd_).exchange(*full, true);
             }

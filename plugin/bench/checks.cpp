@@ -1401,16 +1401,18 @@ bool checkModulationToLite(const juce::File& modulation) {
         selectMode(rig, BenchMode::CompiledPreview);
         rig.prepareToPlay(kSampleRate, 128);
         auto& pedal = rig.slot(5);
-        setParameter(pedal, "stereo", 1.f);
+        for (auto* circuit : {&rig, &pedal})
+            setParameter(*circuit, "stereo", 1.f);
         pedal.setBlockLite(false, 0);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true) || !pedal.rightEngine_)
             return false;
-        rig.timedFallback_ = from != cold;
+        rig.timedFallback_ = from == releasing;  // off, no stand-in runs beside Full and no clock cuts it
         bool late = false;
         pedal.forcedAbort_ = [&](int) { return late; };
-        pedal.forcedFallback_ = [](int) { return false; };  // only the forced aborts are late, never the clock
+        if (from == releasing)
+            pedal.forcedFallback_ = [](int) { return false; };  // only the forced aborts are late, never the clock
         std::array<std::vector<double>, 2> out;
         long long sample = 0;
         const auto play = [&](int blocks) {
@@ -1450,14 +1452,13 @@ bool checkModulationToLite(const juce::File& modulation) {
         for (const auto& side : out) {
             // Both tones repeat within 10 ms, so a mean over that is what drifts under them.
             const auto drift = [&](size_t end) { return std::accumulate(side.begin() + static_cast<std::ptrdiff_t>(end) - 480, side.begin() + static_cast<std::ptrdiff_t>(end), 0.) / 480.; };
-            double step = 0., fullStep = 0., slow = 0., fullSlow = 0.;
-            for (size_t i = at - 1920; i < side.size(); ++i) {
-                (i < at ? fullStep : step) = std::max(i < at ? fullStep : step, std::abs(side[i] - side[i - 1]));
-                (i < at ? fullSlow : slow) = std::max(i < at ? fullSlow : slow, std::abs(drift(i)));
+            double step = 0., slow = 0.;
+            for (size_t i = at; i < side.size(); ++i) {
+                step = std::max(step, std::abs(side[i] - side[i - 1]));
+                slow = i < at + 960 ? 0. : std::max(slow, std::abs(drift(i)));  // the ease itself is over by then
             }
-            std::printf("to Lite, case %d: step %.4f (%.4f before), drift %.4f (%.4f before), Full %s, ease %s\n", from, step, fullStep, slow, fullSlow,
-                        stopped ? "stopped" : "solving", eased ? "over" : "left");
-            passed &= step < .06 && slow < .02;
+            std::printf("to Lite, case %d: step %.4f, drift %.4f, Full %s, ease %s\n", from, step, slow, stopped ? "stopped" : "solving", eased ? "over" : "left");
+            passed &= step < .01 && slow < .01;
         }
         passed &= stopped && eased;
     }
