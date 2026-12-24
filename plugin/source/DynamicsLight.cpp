@@ -101,7 +101,7 @@ double greybox::Detector::operator()(double sense) noexcept {
             if (kind_ == Kind::band)
                 whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * std::log(whole_ + top_ * top_);
             if (kind_ == Kind::gate)
-                level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
+                level = top_ + std::min(level, 0.), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
         volts_ = held + charge(level, held);
     }
@@ -119,6 +119,11 @@ void greybox::OutputStage::set(const Values& p, int order, int grid, double rate
     grid_ = grid, volts_ = grid ? std::exp(p[gridVolts]) : 1e9;
     charge_ = -std::expm1(-1. / (rate * std::exp(p[gridCharge]))), keep_ = std::exp(-1. / (rate * std::exp(p[gridRelease])));
     pass_ = std::exp(-2. * std::numbers::pi * 2. / rate);
+}
+
+void greybox::Tone::set(const Values& p, double rate) noexcept {
+    const double g = std::tan(std::numbers::pi * std::min(std::exp(p[toneHz]) / rate, .45));
+    lowTo_ = std::pow(10., p[toneLow] / 20.), highTo_ = std::pow(10., p[toneHigh] / 20.), mix_ = g / (1. + g), glide_ = -std::expm1(-1. / (.01 * rate));
 }
 
 double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
@@ -187,8 +192,11 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
         const auto read = [&](const wdf::json::Value& from, Sidechain& side) {
+            side.direction = number(from["direction"], 0.);
             side.kind = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, from["detector"].asString("rectifier")) - std::begin(greybox::kinds));
             if (side.kind > greybox::Kind::band)
+                return false;
+            if (side.kind == greybox::Kind::gate && root["version"].asInt(0) < 3)  // its level counted from shut, not from open
                 return false;
             for (size_t p = 0; p < greybox::count; ++p) {
                 const auto& entry = from["parameters"][greybox::names[p]];
@@ -204,6 +212,7 @@ bool DynamicsLight::load(const std::string& json, double) {
                         continue;
                     else if (curve.values.size() < 2 || (next.controls[c].throws > 0 && curve.values.size() != static_cast<size_t>(next.controls[c].throws)))
                         return false;
+                    next.toned_ = next.toned_ || p == greybox::toneLow || p == greybox::toneHigh;
                     side.curves.push_back(std::move(curve));
                 }
             }
@@ -299,6 +308,8 @@ greybox::Values DynamicsLight::valuesOf(const Sidechain& side) const noexcept {
         values[curve.parameter] += curve.values.empty() ? curve.law.at(control.fraction(control.position), control.fraction(control.defaultPosition))
                                                         : curveAt(curve.values, control, control.position);
     }
+    if (side.kind == greybox::Kind::gate)
+        greybox::keepOpenEnd(values, side.base[greybox::rest], side.direction == 0. ? direction_ : side.direction);
     return values;
 }
 
@@ -311,12 +322,13 @@ void DynamicsLight::update() noexcept {
         detector_.set(parameters, direction_, first_.kind, rate_);
         if (twoSidechains_) {
             auto second = valuesOf(second_);
-            second[rest] = parameters[rest];
-            secondDetector_.set(second, direction_, second_.kind, rate_);
+            if (second_.direction == 0.)
+                second[rest] = parameters[rest];
+            secondDetector_.set(second, second_.direction == 0. ? direction_ : second_.direction, second_.kind, rate_);
         }
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
-        outputStage_.set(parameters, clipOrder_, grid_, rate_);
+        outputStage_.set(parameters, clipOrder_, grid_, rate_), tone_.set(parameters, rate_);
         inputClip_ = {std::exp(parameters[inputUp]), std::exp(parameters[inputDown]), inputOrder_};
         dirty_ = false;
         return;
@@ -338,6 +350,7 @@ void DynamicsLight::reset() noexcept {
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
+    tone_.reset();
     control_ = photocells_.empty() ? parameters[greybox::rest] : greybox::light(photocells_, 0.);
 }
 
@@ -399,7 +412,8 @@ float DynamicsLight::play(float x) noexcept {
     if (!photocells_.empty())
         control_ = greybox::light(photocells_, control_);
     const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
-    return static_cast<float>(post_.process(low_.process(driven)));
+    const double shaped = post_.process(low_.process(driven));
+    return static_cast<float>(toned_ ? tone_(shaped) : shaped);
 }
 
 void DynamicsLight::end(float* samples, int frames) noexcept {
