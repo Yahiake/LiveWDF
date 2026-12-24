@@ -43,6 +43,7 @@ public:
 /// Makes a module, and plays it over a run of samples with its step inlined.
 struct Factory {
     using Run = void(Module&, const double* const*, double*, const double*, double*, double*, size_t, size_t, int, int);
+    using Four = void(Module* const*, const double* const* const*, const double* const*, double* const*, int, int);
     template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int from, int to) {
         auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
         for (int n = from; n < to; ++n) {
@@ -52,10 +53,14 @@ struct Factory {
             for (size_t o = 0; o < outputs; ++o)
                 out[o * kLine + static_cast<size_t>(n)] = now[o];
         }
-    }) {}
+    }) {
+        if constexpr (requires { std::remove_cvref_t<decltype(*m())>::four; })
+            four = std::remove_cvref_t<decltype(*m())>::four;
+    }
     static constexpr size_t kLine = 33; // a signal's samples in a run, after the last one of the run before
     std::function<std::unique_ptr<Module>()> make;
     Run* run;
+    Four* four = nullptr; // a run of the module in four voices at once
 };
 /// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
 std::map<std::string, Factory>& registry();
@@ -93,6 +98,17 @@ public:
     /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// One voice's share of a block, as `process` takes it.
+    struct Part {
+        Voice* voice;
+        std::array<const float*, midiNames.size()> midi;
+        double* out;
+        const float* loudness;
+        double amount;
+    };
+    Part part(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept;
+    /// Up to four voices of one profile, the modules that can side by side.
+    static void play(std::span<const Part> parts, int samples, int from = 0) noexcept;
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
@@ -115,6 +131,7 @@ private:
         std::vector<double> turned; // its knobs' positions
         int out = 0;               // first output's index in signals_
         Factory::Run* run = nullptr;
+        Factory::Four* four = nullptr;
         std::vector<const double*> from; // where in signals_ its inputs' runs start
         std::vector<double> now;         // its outputs at the last sample
     };
@@ -127,6 +144,8 @@ private:
         double rest = 0.;
     };
     void cross(Jack& jack) noexcept;
+    int hear(const Part& part, int at, int samples) noexcept;
+    void run(size_t slot, int from, int to) noexcept;
     std::vector<Slot> slots_;
     std::vector<std::vector<size_t>> order_; // slots a run plays one after the other; those wired in a loop share an entry
     std::vector<Jack> jacks_;

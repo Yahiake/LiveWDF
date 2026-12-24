@@ -172,7 +172,7 @@ private:
         double level = 1.;    // its velocity's
         VelocityCutoff open;
         double velocityCutoff = 0.;
-        void cover(int samples) noexcept;
+        voicelite::Voice::Part cover(int samples) noexcept;
         void turn() noexcept;
         void run() noexcept;
     };
