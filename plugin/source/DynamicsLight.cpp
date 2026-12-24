@@ -80,11 +80,11 @@ lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, doubl
 }
 
 void greybox::Clip::set(double top, double shift) noexcept {
-    ceiling = top, bias = shift, offset = quickTanh(shift), norm = 1. / (1. - offset * offset);
+    inverse = 1. / top, bias = shift, offset = quickTanh(shift), norm = top / (1. - offset * offset);
 }
 
 double greybox::Clip::operator()(double x) const noexcept {
-    return ceiling * (quickTanh(x / ceiling + bias) - offset) * norm;
+    return (quickTanh(x * inverse + bias) - offset) * norm;
 }
 
 void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
@@ -94,7 +94,7 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
     clip_.set(kind == Kind::gate || kind == Kind::pump || kind == Kind::band ? 1e4 : std::exp(p[ceiling]), p[bias]);
-    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], softness_ = std::exp(p[softness]);
+    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], sharpness_ = std::exp(-p[softness]);
     load_ = kind == Kind::coupled ? std::exp(p[load]) : 0., span_ = std::exp(p[span]);
     attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
@@ -110,8 +110,8 @@ double greybox::Detector::operator()(double sense) noexcept {
     const double step = clipped - y1_, held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
     const auto charge = [&](double level, double into) {
-        const double over = (level - drop_ - into) / softness_;
-        return over < -36. ? 0. : attack_ * softness_ * wdf::detail::omega4(over);
+        const double over = (level - drop_ - into) * sharpness_;
+        return over < -36. ? 0. : attack_ / sharpness_ * wdf::detail::omega4(over);
     };
     if (kind_ == Kind::coupled) {
         coupled_ = block_ * (coupled_ - step), volts_ = held;

@@ -44,7 +44,7 @@ struct KnobLaw {
 
 /// tanh with a ceiling and a bias, unit gain at zero.
 struct Clip {
-    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
+    double inverse = 1e-9, bias = 0., offset = 0., norm = 1e9;
     void set(double top, double shift) noexcept;
     double operator()(double x) const noexcept;
 };
@@ -135,7 +135,7 @@ public:
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., sharpness_ = 20., attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
