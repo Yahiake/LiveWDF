@@ -2285,6 +2285,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs, bool
     }
     if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
         return false;
+    for (int i = 0; lite && i < 20; ++i, juce::Thread::sleep(20)) // the top-end correction comes after the first curve
+        livewdf::LikeApp::tick(eq), ask();
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     if (!lite && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
