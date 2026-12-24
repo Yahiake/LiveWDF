@@ -1328,6 +1328,7 @@ private:
     juce::TimedCallback eqTimer_{[this] { followEqKnobs(); }}; // the sound follows a drag, which the other timer's ticks are too far apart for
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
+    std::unique_ptr<SuperSimplePowerAmp> curveLite_; // a fitted EQ Lite as loaded, off the audio thread
     FollowedCurve<CompressorCurve> compressorCurve_;
     // Loaded from its text when a host first asks for the curve.
     std::string compressorJson_;
