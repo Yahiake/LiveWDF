@@ -13,8 +13,7 @@
   "layout": {
     "pots": [
       "Sensitivity",
-      "Output",
-      "OTA Balance"
+      "Output"
     ]
   },
   "roles": {
