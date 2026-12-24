@@ -121,7 +121,10 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
-        if (build() && screenJunctionBenefit(inputSource, crossed)) return finish({});
+        if (build()) {
+            crossed.resize(omitReverse ? nBjt_ : crossed.size());
+            if (screenJunctionBenefit(inputSource, crossed)) return finish({});
+        }
     }
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
