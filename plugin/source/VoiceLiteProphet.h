@@ -63,20 +63,25 @@ public:
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
-    void reset(const double*, const double* knob, double* out) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
+        // The sources in series with the wiper push their current through the pot too.
+        const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
+        freqVolts_ = freq_.volts(knob[0]), sumLoad_ = rSum_ + source, lowVolts_ = prophet::on(knob[3]) * low_;
+        keyboard_ = prophet::on(knob[2]), modFreq_ = prophet::on(knob[4]), modWidth_ = prophet::on(knob[5]);
+        widthVolts_ = width_.volts(knob[1]) / width_.load, still_ = width(0.);
+    }
+
+    void reset(const double*, const double*, double* out) noexcept override {
         phase_ = 0., up_ = true, pos_ = 0;
-        out[0] = peak_, out[1] = peak_ / 2., out[2] = high_ * width(knob, 0.);
+        out[0] = peak_, out[1] = peak_ / 2., out[2] = high_ * still_;
         for (size_t i = 0; i < rings_.size(); ++i)
             std::ranges::fill(rings_[i], 0.), std::fill_n(rings_[i].begin(), delay_, out[i]);
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        // The sources in series with the wiper push their current through the pot too.
-        const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
-        const double series = tune_ + in[1] + prophet::on(knob[3]) * low_;
-        const double sum = freq_.volts(knob[0]) + series * rSum_ / (rSum_ + source) + prophet::on(knob[2]) * in[0]
-                             + prophet::on(knob[4]) * in[2] * rSum_ / rModFreq_;
-        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = width(knob, in[2]);
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double series = tune_ + in[1] + lowVolts_;
+        const double sum = freqVolts_ + series * rSum_ / sumLoad_ + keyboard_ * in[0] + modFreq_ * in[2] * rSum_ / rModFreq_;
+        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = modWidth_ > 0. ? width(in[2]) : still_;
         const auto jump = [&](size_t wave, double when, double height, double slope) { blep_.add(rings_[wave].data(), pos_, std::max(when, 1e-9), height, slope); };
         for (double at = 0.;;) {
             if (const bool up = phase_ < w; up != up_)
@@ -92,23 +97,24 @@ public:
             else if (edge == .5)
                 jump(1, at, 0., -4. * peak_ * inc);
         }
-        const auto later = static_cast<size_t>((pos_ + delay_) % blep_.taps), now = static_cast<size_t>(pos_);
+        const auto now = static_cast<size_t>(pos_), later = static_cast<size_t>(pos_ + delay_ < blep_.taps ? pos_ + delay_ : pos_ + delay_ - blep_.taps);
         rings_[0][later] += 2. * peak_ * phase_, rings_[1][later] += 2. * peak_ * std::min(phase_, 1. - phase_), rings_[2][later] += up_ ? high_ : 0.;
         for (size_t i = 0; i < rings_.size(); ++i)
             out[i] = std::exchange(rings_[i][now], 0.);
-        pos_ = (pos_ + 1) % blep_.taps;
+        pos_ = pos_ + 1 < blep_.taps ? pos_ + 1 : 0;
     }
 
 private:
     /// The share of a period the pulse is high: half the saw against the width summer's volts.
-    double width(const double* knob, double mod) const noexcept {
-        return std::clamp(rWidthSum_ * (width_.volts(knob[1]) / width_.load - prophet::on(knob[5]) * mod / rModWidth_) / peak_, 0., 1.);
+    double width(double mod) const noexcept {
+        return std::clamp(rWidthSum_ * (widthVolts_ - modWidth_ * mod / rModWidth_) / peak_, 0., 1.);
     }
 
     Blep blep_;
     prophet::Pot freq_, width_;
     std::array<std::vector<double>, 3> rings_;
     double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
+    double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., modFreq_ = 0., modWidth_ = 0., widthVolts_ = 0., still_ = 0.;
     Held speed_;
     int delay_ = 0, pos_ = 0;
     bool up_ = true;
@@ -128,12 +134,15 @@ public:
                && tau0_ > 0.;
     }
 
-    void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., gate_ = attacking_ = false, at_.fill(-1.); }
+    void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., gate_ = attacking_ = false; }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        for (size_t i = 0; i < at_.size(); ++i)
-            if (std::exchange(at_[i], knob[i]) != knob[i])
-                share_[i] = share(knob[i]);
+    void setKnobs(const double* knob) noexcept override {
+        for (size_t i = 0; i < share_.size(); ++i)
+            share_[i] = share(knob[i]);
+        sustain_ = prophet::Pot{supply_, pot_, 2. * rSustain_}.volts(knob[3]) / 2.;
+    }
+
+    void step(const double* in, const double*, double* out) noexcept override {
         if (const bool on = in[0] > threshold_; on != gate_)
             attacking_ = gate_ = on;
         if (attacking_) {
@@ -141,8 +150,7 @@ public:
             if (v_ >= peak_)
                 v_ = peak_, attacking_ = false;
         } else {
-            const double sustain = prophet::Pot{supply_, pot_, 2. * rSustain_}.volts(knob[3]) / 2.;
-            v_ += gate_ ? (sustain - v_) * share_[1] : -v_ * share_[2];
+            v_ += gate_ ? (sustain_ - v_) * share_[1] : -v_ * share_[2];
         }
         out[0] = v_;
     }
@@ -156,8 +164,8 @@ private:
     }
 
     double fs_ = 48000., threshold_ = 0., tau0_ = 0., target_ = 0., peak_ = 0., supply_ = 0., pot_ = 0., rIn_ = 0., rShift_ = 0., shift_ = 0., rGround_ = 0.;
-    double rSustain_ = 0., v_ = 0.;
-    std::array<double, 3> at_{}, share_{};
+    double rSustain_ = 0., sustain_ = 0., v_ = 0.;
+    std::array<double, 3> share_{};
     bool gate_ = false, attacking_ = false;
 };
 
@@ -174,13 +182,20 @@ public:
                && filters::read(p["weights"], weights_, 5);
     }
 
+    void setKnobs(const double* knob) noexcept override {
+        for (size_t osc = 0; osc < amps_.size(); ++osc)
+            amps_[osc] = prophet::Bias{}(pot_.volts(knob[osc]), pot_.load, is_);
+        for (size_t i = 0; i < fed_.size(); ++i)
+            fed_[i] = prophet::on(knob[i + 2]) * weights_[i];
+    }
+
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        const auto fed = [&](size_t i) { return prophet::on(knob[i + 2]) * weights_[i] * (in[i] - (i == 3 ? triOffset_ : 0.)); };
+    void step(const double* in, const double*, double* out) noexcept override {
+        const auto fed = [&](size_t i) { return fed_[i] * (in[i] - (i == 3 ? triOffset_ : 0.)); };
         const auto ota = [&](size_t osc, double volts) {
             const double x = volts / (2. * prophet::vt);
-            return bias_[osc](pot_.volts(knob[osc]), pot_.load, is_) * x * filters::gain(x);
+            return amps_[osc] * x * filters::gain(x);
         };
         out[0] = rFilter_ * prophet::transport * (ota(0, fed(0) + fed(1)) + ota(1, fed(2) + fed(3) + fed(4)));
     }
@@ -188,7 +203,8 @@ public:
 private:
     prophet::Pot pot_;
     std::vector<double> weights_;
-    std::array<prophet::Bias, 2> bias_;
+    std::array<double, 2> amps_{};
+    std::array<double, 5> fed_{}; // the weights of the waves switched on
     double is_ = 0., rFilter_ = 0., triOffset_ = 0.;
 };
 
@@ -207,21 +223,27 @@ public:
                && filters::read(p["weights"], weights_, 3);
     }
 
+    void setKnobs(const double* knob) noexcept override {
+        const auto amps = [&](size_t k, double r) { return prophet::transport * prophet::Bias{}(prophet::Pot{supply_, pot_, r}.volts(knob[k]), r, is_); };
+        env_ = amps(1, rEnv_), modEnv_ = amps(2, rModEnv_), modOsc_ = amps(3, rModOsc_);
+        for (size_t i = 0; i < fed_.size(); ++i)
+            fed_[i] = prophet::on(knob[i + 6]) * weights_[i];
+        cutoff_ = offset_ + prophet::Pot{supply_, pot_, rSum_}.volts(knob[0]), keyboard_ = prophet::on(knob[4]), toFilter_ = prophet::on(knob[5]);
+    }
+
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        const auto amps = [&](size_t k, double r) { return prophet::transport * bias_[k - 1](prophet::Pot{supply_, pot_, r}.volts(knob[k]), r, is_); };
-        const double osc = prophet::on(knob[6]) * weights_[0] * in[2] + prophet::on(knob[7]) * weights_[1] * (in[3] - triOffset_)
-                           + prophet::on(knob[8]) * weights_[2] * in[4], x = osc / (2. * prophet::vt);
-        const double bus = amps(2, rModEnv_) * std::min(in[1] / modEnvFull_, 1.) + amps(3, rModOsc_) * x * filters::gain(x);
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double osc = fed_[0] * in[2] + fed_[1] * (in[3] - triOffset_) + fed_[2] * in[4], x = osc / (2. * prophet::vt);
+        const double bus = modEnv_ * std::min(in[1] / modEnvFull_, 1.) + modOsc_ * x * filters::gain(x);
         out[0] = std::clamp(rBus_ * bus, -prophet::rail, prophet::rail);
-        out[1] = offset_ + prophet::Pot{supply_, pot_, rSum_}.volts(knob[0]) + prophet::on(knob[4]) * (in[0] + keyboardOffset_)
-                 + rSum_ * (amps(1, rEnv_) * std::min(in[1] / envFull_, 1.) + prophet::on(knob[5]) * out[0] / rModFilter_);
+        out[1] = cutoff_ + keyboard_ * (in[0] + keyboardOffset_) + rSum_ * (env_ * std::min(in[1] / envFull_, 1.) + toFilter_ * out[0] / rModFilter_);
     }
 
 private:
     std::vector<double> weights_;
-    std::array<prophet::Bias, 3> bias_; // of the env amount, mod env and mod osc knobs
+    std::array<double, 3> fed_{}; // the weights of the waves switched on
+    double env_ = 0., modEnv_ = 0., modOsc_ = 0., cutoff_ = 0., keyboard_ = 0., toFilter_ = 0.;
     double supply_ = 0., pot_ = 0., is_ = 0., rEnv_ = 0., rModEnv_ = 0., rModOsc_ = 0., envFull_ = 0., modEnvFull_ = 0., rBus_ = 0., rSum_ = 0., rModFilter_ = 0.;
     double offset_ = 0., keyboardOffset_ = 0., triOffset_ = 0.;
 };
@@ -244,15 +266,18 @@ public:
         return hz_ > 0. && loop_.vs > 0.;
     }
 
+    void setKnobs(const double* knob) noexcept override {
+        tail_ = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm_ = feedback_ / (rEmitter_ + 2. * prophet::vt / tail_);
+    }
+
     void reset(const double* in, const double*, double* out) noexcept override {
         loop_ = {false, 1, 1., loop_.vs, loop_.gh, {in[0], in[0], in[0], in[0]}, {}, in[0]};
         heard_ = out[0] = 0.;
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        const double tail = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
+    void step(const double* in, const double*, double* out) noexcept override {
         const double g = g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), held = loop_.sh;
-        heard_ = (loop_.step(in[0], g, rFilter_ * gm * filters::gain(gm * heard_ / tail)) - held) / (1. + loop_.gh);
+        heard_ = (loop_.step(in[0], g, rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)) - held) / (1. + loop_.gh);
         out[0] = std::clamp(gain_ * heard_, -prophet::rail, prophet::rail);
     }
 
@@ -260,7 +285,7 @@ private:
     filters::Tpt4 loop_;
     Held g_;
     prophet::Pot pot_;
-    double fs_ = 48000., hz_ = 0., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., heard_ = 0.;
+    double fs_ = 48000., hz_ = 0., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., heard_ = 0., tail_ = 1., gm_ = 0.;
 };
 
 /// The input is linear up to its diodes' whole current, `in_full` volts.

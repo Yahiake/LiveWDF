@@ -22,13 +22,13 @@ namespace livewdf {
 namespace greybox {
 enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
              coupling, memory, share, rest, average, slope, dryDb, inputUp, inputDown, holdFor, clipUp, clipDown,
-             load, span, gridVolts, gridCharge, gridRelease, count };
+             load, span, gridVolts, gridCharge, gridRelease, toneLow, toneHigh, toneHz, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
                                              "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_average_s", "log_slope_v",
                                              "dry_db", "log_input_up", "log_input_down", "log_hold_s", "log_clip_up", "log_clip_down",
                                              "log_load", "log_span",
-                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
+                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s", "tone_low_db", "tone_high_db", "log_tone_hz"};
 using Values = std::array<double, count>;
 
 /// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
@@ -95,6 +95,22 @@ private:
     double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
 };
 
+/// The tone knobs behind the element: a gain under a corner and one over it, first order.
+class Tone {
+public:
+    void set(const Values& p, double rate) noexcept;
+    double operator()(double x) noexcept {
+        low_ += glide_ * (lowTo_ - low_), high_ += glide_ * (highTo_ - high_);
+        const double step = (x - state_) * mix_, under = step + state_;
+        state_ = under + step;
+        return high_ * x + (low_ - high_) * under;
+    }
+    void reset() noexcept { state_ = 0., low_ = lowTo_, high_ = highTo_; }
+
+private:
+    double low_ = 1., high_ = 1., lowTo_ = 1., highTo_ = 1., mix_ = 0., glide_ = 1., state_ = 0.;
+};
+
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
 /// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
@@ -105,10 +121,14 @@ private:
 /// A coupled one (the tube diodes of the vari-mus) has a coupling capacitor per half wave, 1 / `load` of the one it charges, which
 /// gives up the charge its diode passes on and gets it back through its leak.
 /// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
-/// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
+/// A gate is a logarithmic one that has charged to `ceiling` where the level reaches 1 and keeps its capacitor for `holdFor` after it leaves.
 /// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
 enum class Kind { rectifier, logarithmic, pump, coupled, gate, band };
 inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "coupled", "gate", "band"};
+/// A gate opens to the same volts wherever a range knob rests it.
+inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcept {
+    p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
+}
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate) noexcept;
@@ -214,6 +234,7 @@ public:
         greybox::Kind kind = greybox::Kind::rectifier;
         greybox::Values base{};
         std::vector<Curve> curves;
+        double direction = 0.;  // of a second one that rests at volts of its own, a gate's: the way it leaves them. 0 rests where the first does
     };
 
 private:
@@ -252,6 +273,8 @@ private:
     int cellSwitch_ = -1;
     greybox::OutputStage outputStage_;
     int clipOrder_ = 0, grid_ = 0;
+    greybox::Tone tone_;
+    bool toned_ = false;
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
     bool inputClipFirst_ = false, inputClipBehind_ = false;  // in front of the level knob; behind the element, where the sense is tapped behind the stage that clips
