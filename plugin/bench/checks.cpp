@@ -2459,6 +2459,53 @@ bool checkEqLiteRestored(const juce::File& device) {
     return true;
 }
 
+// An EQ's shipped network is the one its sheet makes now, and at any knobs and switches it steps as the engine does.
+// With `writeTo` it writes the network there instead.
+bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    const auto section = p.currentDoc_.sections().front();
+    const auto input = static_cast<size_t>(p.inSourceIndex_);
+    std::string error;
+    auto network = EqNetwork::of(p.settledControlCircuit_, p.baseSourceValues_, input, p.outNodeIndex_, error);
+    if (!network)
+        return std::fprintf(stderr, "%s\n", error.c_str()), false;
+    network->fingerprint = p.currentDoc_.sectionFingerprint(section);
+    if (writeTo != juce::File())
+        return writeTo.replaceWithText(network->json(), false, false, "\n");
+    const auto shipped = FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
+    if (network->json() != shipped || !(network = EqNetwork::load(shipped)))
+        return std::fprintf(stderr, "%s is not this sheet's: write it again with --write-eq-network\n", section.modelFile.c_str()), false;
+    juce::Random random(1);
+    double worst = 0.;
+    for (int setting = 0; setting < 8; ++setting) {
+        EqLight::Moves pots, varRes, resistors;
+        p.controlMoves(pots, varRes, resistors);
+        for (auto* knobs : {&pots, &varRes})
+            for (auto& [index, position] : *knobs)
+                position = setting < 2 ? setting : random.nextDouble();
+        resistors.clear();
+        for (const auto& contacts : p.switchTargets_)
+            for (const int closed = contacts.resistors[static_cast<size_t>(random.nextInt(static_cast<int>(contacts.resistors.size())))]; const int resistor : contacts.resistors)
+                if (resistor >= 0) resistors.emplace_back(resistor, resistor == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+        const auto exact = EqLight::engineStep(p.settledControlCircuit_, kSampleRate, pots, varRes, resistors, p.baseSourceValues_, input, p.outNodeIndex_, error);
+        const auto step = network->at(kSampleRate, pots, varRes, resistors, error);
+        if (!exact || !step)
+            return std::fprintf(stderr, "%s\n", error.c_str()), false;
+        for (size_t i = 0; i < exact->jacobian.size(); ++i)
+            worst = std::max(worst, std::abs(step->jacobian[i] - exact->jacobian[i]));
+        worst = std::max(worst, std::abs(step->outputDc - exact->outputDc));
+    }
+    std::printf("worst difference from the engine's step %.2e\n", worst);
+    auto edited = p.currentDoc_;
+    std::ranges::find(edited.components, "pot", &wdf::SchematicComponent::type)->properties["taper"] = "W";
+    return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
+}
+
 // An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
 bool checkExportKnobStop(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4120,6 +4167,8 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
+    {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},

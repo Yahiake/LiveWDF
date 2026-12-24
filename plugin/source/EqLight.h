@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EqNetwork.h"
 #include "HostDisplay.h"
 #include "SuperSimplePowerAmp.h"
 
@@ -43,16 +44,20 @@ public:
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
-                                       int output, const std::vector<std::string>& series, std::string& error);
+                                       int output, const std::vector<std::string>& series, std::string& error, const EqNetwork* network = nullptr);
+    /// The circuit's step around its operating point, from the engine itself; `network` takes its place in the rest.
+    static std::optional<LinearStep> engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
+                                                const std::vector<double>& sources, size_t input, int output, std::string& error,
+                                                const std::atomic<bool>* cancelled = nullptr);
     /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
     static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                  const Moves& varRes, const Moves& resistors,
                                                  const std::vector<double>& sources, size_t input, int output,
-                                                 std::string& error, const std::atomic<bool>* cancelled = nullptr);
+                                                 std::string& error, const std::atomic<bool>* cancelled = nullptr, const EqNetwork* network = nullptr);
     /// The response of the circuit's step at `rate`, with `warp` after it when that plays; none when it does not linearise.
     static std::optional<EqCurve> curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                         const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                                        const Model* warp, const std::atomic<bool>& cancelled);
+                                        const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network = nullptr);
 
     void offer(const Model& model);
     /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.

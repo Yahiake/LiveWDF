@@ -126,6 +126,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
+        source/EqNetwork.cpp
         source/EqLight.h
         source/FollowedCurve.h
         source/HostDisplay.cpp
@@ -397,7 +398,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-lite-restored)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
+    add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-export-knob-stop)
     add_test(NAME livewdf_eq_lite_many_sections COMMAND LiveWDF_PluginBench
