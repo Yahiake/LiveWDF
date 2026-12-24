@@ -1,6 +1,8 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 
 namespace wdf {
@@ -141,9 +143,22 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             }
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
+    const bool rejected = !valid;
     for (int j = 0; j < N_; ++j)
         if (!(difference[j] <= std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j])))
             valid = false;
+    if (std::getenv("LIVEWDF_ROUTE_WHY")) {
+        int worst = 0, bad = 0; double wr = 0.0;
+        for (int j = 0; j < N_; ++j) {
+            const double r = difference[j] / std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j]);
+            if (r > 1.0) ++bad;
+            if (r > wr) { wr = r; worst = j; }
+        }
+        std::fprintf(stderr, "junction screen: rejected %d hits %lld of %d bad nodes %d of %d worst node %d over by %.1f dB (rms diff %.3g V, rms signal %.3g V) laws %zu poles %zu buffers %zu\n",
+            int(rejected), (long long)preview.loadedJunctionHits(), blocks*frames, bad, N_, worst, 10.0*std::log10(std::max(wr, 1e-300)),
+            std::sqrt(difference[worst]/(blocks*frames)), std::sqrt(signal[worst]/(blocks*frames)), preview.loadedJunction_.laws.size(),
+            preview.loadedJunction_.linearPoles.size(), preview.loadedJunction_.buffers.size());
+    }
     std::sort(ratios.begin(), ratios.end());
     loadedJunction_ = std::move(preview.loadedJunction_);
     loadedJunction_.seed = true;
