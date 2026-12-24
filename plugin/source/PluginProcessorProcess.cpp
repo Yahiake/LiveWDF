@@ -938,7 +938,7 @@ void LiveWDFPluginProcessor::takeThrowCover() noexcept {
         if (fallbackPhase_ > 0.f)
             throwFade_ = static_cast<int>(kThrowFade * sampleRate_);
         else
-            throwState_.store(0, std::memory_order_release);
+            throwTaken();
     }
 }
 
@@ -962,7 +962,7 @@ void LiveWDFPluginProcessor::playThrowFade(juce::AudioBuffer<float>& part, Play&
                 now.getWritePointer(ch)[i] = old.getSample(ch, i)
                     + (now.getSample(ch, i) - old.getSample(ch, i)) * (1.f - static_cast<float>(std::max(throwFade_ - i, 0)) / fade);
         if ((throwFade_ -= count) <= 0)
-            throwState_.store(0, std::memory_order_release);
+            throwTaken();
     }
 }
 
@@ -2287,6 +2287,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && makeupOffered();
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    playedOutputScale_.store(outputScale, std::memory_order_relaxed);
     if (!canProcess) {
         if (!lock.owns_lock() && !circuitBypassed)
             lockMissed();
