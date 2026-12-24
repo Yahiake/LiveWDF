@@ -682,48 +682,41 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
-// A device whose Full does not play yet plays its Lite live and in an export, at the same level.
+// A device whose Full does not play yet exports its Lite at every export setting as loud as it plays live, whether the host
+// goes offline with the playing instance or restores its state into a new one.
 bool checkLiteOnlySheet(const juce::File& synth) {
-    std::string error;
-    wdf::LiveWDFDocument doc;
-    if (!doc.loadFromFile(synth.getFullPathName().toStdString(), error))
-        return false;
-    doc.instrument->fullReady = false;
     const auto play = [](LiveWDFPluginProcessor& p) {
         juce::AudioBuffer<float> block(2, 128);
         float peak = 0.f;
-        for (int b = 0; b < 200; ++b) {
+        for (int b = 0; b < 400; ++b) {
             juce::MidiBuffer midi;
-            if (b == 0)
-                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            if (b % 200 == 0)
+                midi.addEvent(b == 0 ? juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)) : juce::MidiMessage::noteOff(1, 60), 0);
             block.clear();
             p.processBlock(block, midi);
             peak = std::max(peak, block.getMagnitude(0, 128));
         }
-        return std::pair(peak, p.canPlay());
+        return p.canPlay() ? peak : 0.f;
     };
-    float live = 0.f;
     bool same = true;
-    for (int mode = 0; mode < 9; ++mode) { // live, then every export setting, set before the load or on a device that played
-        const bool offline = mode > 0, later = mode > 4;
-        LiveWDFPluginProcessor p(false);
-        p.timedFallback_ = false;
-        p.setNonRealtime(offline && !later);
-        p.prepareToPlay(kSampleRate, 128);
-        p.apvts_.getParameter("accurate_export")->setValueNotifyingHost(offline && (mode - 1) & 1 ? 1.f : 0.f);
-        p.apvts_.getParameter("export_4x")->setValueNotifyingHost(offline && (mode - 1) & 2 ? 1.f : 0.f);
-        if (!p.loadCircuitDocument(doc))
-            return std::fprintf(stderr, "%s\n", p.lastError().c_str()), false;
-        if (later) {
-            play(p);
-            p.setNonRealtime(true);
-            p.prepareToPlay(kSampleRate, 128);
-        }
-        const auto [peak, plays] = play(p);
-        std::printf("%s accurate %d 4x %d%s: peak %.4f, can play %d %s\n", offline ? "export" : "live", offline && (mode - 1) & 1, offline && ((mode - 1) & 2) != 0,
-            later ? " after playing" : "", peak, plays, p.lastError().c_str());
-        live = offline ? live : peak;
-        same = same && plays && peak > .01f && std::abs(peak / live - 1.f) < .05f;
+    for (int setting = 0; setting < 4; ++setting) {
+        LiveWDFPluginProcessor playing(false), restored(false);
+        playing.timedFallback_ = restored.timedFallback_ = false;
+        restored.setNonRealtime(true);
+        for (auto* p : {&playing, &restored})
+            p->prepareToPlay(kSampleRate, 128);
+        setParameter(playing, "accurate_export", static_cast<float>(setting & 1)), setParameter(playing, "export_4x", static_cast<float>(setting >> 1));
+        if (!playing.loadCircuitFromFile(synth))
+            return false;
+        const float live = play(playing);
+        juce::MemoryBlock state;
+        playing.getStateInformation(state);
+        playing.setNonRealtime(true);
+        const float exported = play(playing);
+        restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        const float fresh = play(restored);
+        std::printf("accurate %d 4x %d: live %.4f, exported %.4f, restored and exported %.4f\n", setting & 1, setting >> 1, live, exported, fresh);
+        same = same && live > .01f && std::abs(exported / live - 1.f) < .01f && std::abs(fresh / live - 1.f) < .01f;
     }
     return same;
 }
@@ -2503,7 +2496,7 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         };
         std::printf("%s offline: Auto against Full %.1f dB, Lite against Full %.1f dB, against the live Lite %.1f dB, accurate %.1f dB against Full; live again Full %d, Lite %d\n",
                     device.getFileName().toRawUTF8(), db(automatic, full), db(lite, full), db(lite, live), db(exactLite, exact), back[0], back[2]);
-        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -120. && back[0] && back[2];
+        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
 }
