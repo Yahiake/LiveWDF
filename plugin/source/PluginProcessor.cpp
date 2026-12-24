@@ -4132,7 +4132,8 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
 }
 
 void LiveWDFPluginProcessor::followEqKnobs() {
-    if (!(host_ ? *host_ : *this).loading() && !waitsForTails() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
+    const std::unique_lock load(loadMutex_, std::try_to_lock);
+    if (load.owns_lock() && !(host_ ? *host_ : *this).loading() && !waitsForTails() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
         deriveEqLight(false);
 }
 
