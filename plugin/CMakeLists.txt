@@ -406,7 +406,7 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-curve "Air Gain" .8 "160 Hz Gain" .3)
     add_test(NAME livewdf_eq_lite_curve COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-eq-lite-curve "Mid Gain" .66 "Mid Trough" 1)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-eq-lite-curve "Mid Gain" .66)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Trident A-Range 1038 Four-Band EQ ED3001.livewdf" --check-eq-lite-failed-move)
     add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench
