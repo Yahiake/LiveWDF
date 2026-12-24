@@ -1,12 +1,16 @@
 #pragma once
 
+#include "EqNetwork.h"
 #include "HostDisplay.h"
 #include "SuperSimplePowerAmp.h"
 
 #include <atomic>
+#include <complex>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +21,12 @@ struct LiveWDFDocument;
 } // namespace wdf
 
 namespace livewdf {
+
+/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one.
+std::vector<std::complex<double>> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, std::complex<double> z,
+                                            size_t below = std::numeric_limits<int>::max());
+/// To one diagonal under the main one, `rows` the outputs' that go with the states.
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::span<double* const> rows, size_t n);
 
 /// An op-amp EQ's Light. Its biquad layers are derived, not fitted: the engine's own step is linearised around
 /// the operating point (op-amps by their linear-region law, transistors at their bias), and every op-amp on all
@@ -43,16 +53,20 @@ public:
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
-                                       int output, const std::vector<std::string>& series, std::string& error);
+                                       int output, const std::vector<std::string>& series, std::string& error, const EqNetwork* network = nullptr);
+    /// The circuit's step around its operating point, from the engine itself; `network` takes its place in the rest.
+    static std::optional<LinearStep> engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
+                                                const std::vector<double>& sources, size_t input, int output, std::string& error,
+                                                const std::atomic<bool>* cancelled = nullptr);
     /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
     static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                  const Moves& varRes, const Moves& resistors,
                                                  const std::vector<double>& sources, size_t input, int output,
-                                                 std::string& error, const std::atomic<bool>* cancelled = nullptr);
+                                                 std::string& error, const std::atomic<bool>* cancelled = nullptr, const EqNetwork* network = nullptr);
     /// The response of the circuit's step at `rate`, with `warp` after it when that plays; none when it does not linearise.
     static std::optional<EqCurve> curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                         const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                                        const Model* warp, const std::atomic<bool>& cancelled);
+                                        const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network = nullptr);
 
     void offer(const Model& model);
     /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.

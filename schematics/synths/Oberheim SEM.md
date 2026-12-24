@@ -14,6 +14,7 @@ factory list until the engine can start its saw core (below).
 | Pulse width | 50K pot 0 .. -15 V through 180K into A5; 50 % at centre (T4) | O p.7 |
 | Sync | VCO 2 hard-synced to VCO 1 | S, PP p.2 |
 | Mixer | three centre-tapped 50K pots: saw left, pulse right, centre off | O p.8, S |
+| Mix EXT | EXT 1 left, EXT 2 right; no noise source of its own, so both hear the plugin's input, full scale at 5 V, or white noise plugged in from the host | S |
 | Filter Frequency / CV / Modulation | 0 .. 10 oct; 1 V/oct inputs; modulation centre off, via A18 | S, O p.7 |
 | Resonance | 50K, peaking, no self-oscillation (D11/D12 limiter) | O p.7, S |
 | Mode | pot LP - notch - HP, click = BP | O p.7, S |

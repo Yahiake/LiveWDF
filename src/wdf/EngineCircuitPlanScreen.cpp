@@ -62,6 +62,7 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
     // a fixed screen only checks validity, so two blocks per segment do
     const size_t played = fixedPlanScreen ? 8 : blocks;
     for (size_t b = 0; b < played; ++b) {
+        leaveStoppedBuild();
         for (size_t i = 0; i < frames; ++i) {
             const double time = (b * frames + i) / rate;
             // Quiet input, clipping, a decaying note, then silence.
@@ -151,7 +152,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
         if (rootFactors_.empty())
             engine->rootFactors_.clear();
     }
-    const bool exact = !affineNodes_.panels.empty();
+    const bool exact = !affineNodes_.states.panels.empty();
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
     candidate.useRoutes(route::Mode::preview);
