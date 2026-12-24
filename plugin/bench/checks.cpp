@@ -506,10 +506,10 @@ bool checkSteps(const juce::File& file) {
     juce::MidiBuffer midi;
     const auto level = [&](LiveWDFPluginProcessor& device) {
         double power = 0.;
-        for (int i = 0; i < 375 * 3 * 128; ++i) {
+        for (int i = 0; i < 375 * 128; ++i) {
             block.setSample(0, i % 128, .3f * static_cast<float>(std::sin(2. * kPi * 1000. * i / kSampleRate))), block.setSample(1, i % 128, block.getSample(0, i % 128));
             if (i % 128 == 127)
-                device.processBlock(block, midi), power += i >= 375 * 2 * 128 ? std::pow(block.getRMSLevel(0, 0, 128), 2.) : 0.;
+                device.processBlock(block, midi), power += std::pow(block.getRMSLevel(0, 0, 128), 2.);
         }
         return 10. * std::log10(power / 375. + 1e-20);
     };
@@ -530,10 +530,14 @@ bool checkSteps(const juce::File& file) {
             fresh.prepareToPlay(kSampleRate, 128);
             fresh.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
             const bool same = waitForBenchmarkPlan(fresh, block, midi, true) && fresh.litePlaying() == lite && device.litePlaying() == lite;
-            const double stepped = level(device), loaded = level(fresh);
-            std::printf("%s %s %d to %d: %.2f ms, %.2f dB, loaded there %.2f dB\n", lite ? "Lite" : "Full", device.getSwitchGroups()[static_cast<size_t>(i)].name.c_str(),
-                        from, from == 0 ? 1 : 0, ms, stepped, loaded);
-            ok = ok && same && ms < 50. && std::abs(stepped - loaded) < .1;
+            // The detector's slow capacitor (the G bus's Auto release) still holds the old throw's reduction, for seconds.
+            double stepped = 0., loaded = 1.;
+            int seconds = 0;
+            for (; seconds < 30 && (seconds < 2 || std::abs(stepped - loaded) >= .1); ++seconds)
+                stepped = level(device), loaded = level(fresh);
+            std::printf("%s %s %d to %d: %.2f ms, %.2f dB, loaded there %.2f dB after %d s\n", lite ? "Lite" : "Full", device.getSwitchGroups()[static_cast<size_t>(i)].name.c_str(),
+                        from, from == 0 ? 1 : 0, ms, stepped, loaded, seconds);
+            ok = ok && same && (!lite || device.lightLeft_->sidechain()->parameters == fresh.lightLeft_->sidechain()->parameters) && ms < 50. && std::abs(stepped - loaded) < .1;
             device.setSwitchGroupPosition(i, from);
             level(device);
         }
