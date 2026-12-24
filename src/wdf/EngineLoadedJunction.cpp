@@ -628,6 +628,17 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, law.weight * std::abs(p.correction[i]));
+            // The network can hold a diode's voltage while its current still sits decades low, and the loaded law only
+            // climbs a factor per correction from there: step from the diode's own tangent, up to where it last played.
+            if (law.diode >= 0 && law.opposite < 0 && law.string < 0 && law.resistance * p.correction[i] > .05) {
+                const double v = x - law.resistance * p.q[i], at = std::min(v, std::max(x - law.resistance * y, vv_[law.sense.port]));
+                double current, g;
+                comp_.of<DiodeDevice>()[law.diode].model.eval(at, current, g);
+                g *= 1000.0;
+                const double loaded = 1.0 + law.resistance * g;
+                p.correction[i] = (1000.0 * current + g * (v - at) - p.q[i]) / loaded;
+                slope = g / loaded;
+            }
             p.slope[i] = slope;
         }
         if (error <= 1.0) break;
