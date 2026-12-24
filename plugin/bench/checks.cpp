@@ -2463,6 +2463,8 @@ bool checkEqLiteRestored(const juce::File& device) {
 // With `writeTo` it writes the network there instead.
 bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, 2.f);
     p.prepareToPlay(kSampleRate, 128);
     if (!p.loadCircuitFromFile(eq))
         return false;
@@ -2499,7 +2501,9 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
         worst = std::max(worst, std::abs(step->outputDc - exact->outputDc));
     }
     std::printf("worst difference from the engine's step %.2e\n", worst);
-    return worst < 1e-6;
+    auto edited = p.currentDoc_;
+    std::ranges::find(edited.components, "pot", &wdf::SchematicComponent::type)->properties["taper"] = "W";
+    return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
 }
 
 // An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.

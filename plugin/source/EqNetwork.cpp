@@ -56,6 +56,11 @@ std::optional<EqNetwork> EqNetwork::of(const wdf::Circuit& circuit, const std::v
     return std::nullopt;
 }
 
+bool EqNetwork::sameTapers(const wdf::Circuit& circuit) const {
+    const auto same = [](const auto& a, const auto& b) { return a.taper == b.taper; };
+    return std::ranges::equal(pots_, circuit.pots, same) && std::ranges::equal(varRes_, circuit.varRes, same);
+}
+
 std::optional<EqNetwork> EqNetwork::load(const std::string& json) {
     Value root;
     std::string error;

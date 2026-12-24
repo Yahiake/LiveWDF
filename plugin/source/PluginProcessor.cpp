@@ -2741,7 +2741,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     EqNetworks eqNetworks;
     std::string refused;
     if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
-        if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
+        if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !shipped->sameTapers(newSettledControlCircuit) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
             || !fixtureNames[0].empty() || !fixtureNames[1].empty())
             shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused);
         if (shipped)
