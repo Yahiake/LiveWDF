@@ -2585,7 +2585,10 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     }
     std::printf("worst difference from the engine's step %.2e\n", worst);
     auto edited = p.currentDoc_;
-    std::ranges::find(edited.components, "pot", &wdf::SchematicComponent::type)->properties["taper"] = "W";
+    const auto pot = std::ranges::find(edited.components, "pot", &wdf::SchematicComponent::type);
+    if (pot == edited.components.end())
+        return worst < 1e-6;
+    pot->properties["taper"] = "W";
     return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
 }
 
