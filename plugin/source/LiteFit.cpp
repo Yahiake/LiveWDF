@@ -1758,8 +1758,10 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             if (level > -100 && harmonics < -50)
                 clean.push_back(i);
         }
-        if (!clean.empty())  // fine knots, so that a clip starts right where the clean stops
+        if (!clean.empty()) {  // fine knots, so that a clip starts right where the clean stops, as smooth a curve as on the coarse ones
+            plan.curvature *= std::pow(static_cast<double>(maxTable) / plan.table, 3);
             plan.table = maxTable;
+        }
         const auto fresh = [&](const std::vector<std::string>& layers) {
             Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table, plan.edges > 0);
             m.knobPairs = false;  // the pairs stay at zero until the last stage: trained from the start they cost the default its fit
