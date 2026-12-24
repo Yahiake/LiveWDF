@@ -4013,8 +4013,11 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         if (voices_)
             voices_->setKnob(name, position);
     }
-    for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g)
+    for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g) {
         midiCv_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+        if (voices_)
+            voices_->setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+    }
 
     // Every pot and switch member goes to the engine in one batch, so a moved
     // ganged group re-derives the linear transfer once, not once per member.
