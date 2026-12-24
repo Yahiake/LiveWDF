@@ -1966,6 +1966,8 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                             model.theta[static_cast<size_t>(at.table + j)] = std::copysign(std::fabs(u) - past + past / (1 + past), u);
                         }
                     }
+            straight = zones(model);
+            model.theta = straighten(std::move(model.theta));
             // A block of parameters solved by one Gauss-Newton step on the per-piece normalised squared error, the columns by finite
             // differences: exact for the last clip's table, where the output is linear in the knots (separable least squares,
             // Golub and Pereyra 1973). A table's curvature penalty is a ridge on its second differences; kept only if the loss drops.
@@ -2067,14 +2069,11 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                         Model m = scanned;
                         m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
                         m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
-                        straight = zones(m);
                         const double loss = solve(m, knots, 0, true);
                         log("clip split " + std::to_string(db) + " dB: list loss " + number(loss));
                         if (loss < best)
                             best = loss, model = std::move(m);
                     }
-                    straight = zones(model);
-                    model.theta = straighten(std::move(model.theta));
                     stage("table solve", 0, best);
                     break;
                 }
