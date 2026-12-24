@@ -78,7 +78,8 @@ struct LikeApp {
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static bool preparing(const LiveWDFPluginProcessor& unit) {
-        return unit.settledTransferJob_.valid() || unit.settledTransferPublished_ || unit.affineJob_.valid() || unit.readyAffine_;
+        return unit.loading() || unit.settledTransferJob_.valid() || unit.settledTransferPublished_ || unit.affineJob_.valid() || unit.readyAffine_ ||
+               std::ranges::any_of(unit.slots_, [](const auto& slot) { return slot && preparing(*slot); });
     }
     static void fixPlans(LiveWDFPluginProcessor& processor) { processor.fixedPlanScreen_ = true; }
     static void tick(LiveWDFPluginProcessor& processor) {
