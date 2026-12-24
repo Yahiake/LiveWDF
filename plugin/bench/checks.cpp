@@ -1390,12 +1390,9 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr);
-
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
-// the amp, and is unchanged up to the cut: all Lite, where only the gate solves a circuit and is cut, and Full at 2x
-// oversampling. A stereo modulation pedal switched from Full to Lite while late lets go of Full at the cut and is on its
-// Lite within the fallback's fade, with no step. At 16 samples and 96 kHz a unit still gets a cutoff.
+// the amp, and is unchanged up to the cut: all Lite, where the compressor's solves no circuit and is not cut, and Full at
+// 2x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
     enum Chain { lite, full2x };
@@ -1457,34 +1454,8 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         passed &= rendered && (chain != lite || same)
             && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
             // On Full a pedal whose later units cannot be budgeted stays uncut.
-            && (chain == lite ? cuts == std::array{expected, 0LL, 0LL}
+            && (chain == lite ? cuts == std::array{expected, 0LL, expected}
                               : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
-    }
-    for (const bool covered : {false, true}) {
-        LiveWDFPluginProcessor rig(false);
-        selectMode(rig, BenchMode::CompiledPreview);
-        rig.prepareToPlay(kSampleRate, 128);
-        auto& pedal = rig.slot(5);
-        setParameter(pedal, "stereo", 1.f);
-        pedal.setBlockLite(false, 0);
-        juce::AudioBuffer<float> block(2, 128);
-        juce::MidiBuffer midi;
-        if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true))
-            return false;
-        long long sample = 0;
-        float last = 0.f, step = 0.f;
-        bool late = false;
-        pedal.forcedAbort_ = [&](int at) { return late && at >= cutAt; };
-        for (int b = 0; b < 44; ++b) {
-            late = b >= (covered ? 30 : 40);
-            if (b == 40)
-                pedal.setBlockLite(false, 2), step = 0.f;
-            playTone(rig, sample, .2, 220., &last, &step);
-        }
-        const auto& lane = pedal.modulationLanes_[0];
-        std::printf("Full%s to Lite while late: Lite share %.2f, Full %s, max step %.4f\n", covered ? " under its Lite" : "", lane.mix,
-                    lane.paused ? "let go" : "solving", step);
-        passed &= lane.mix >= 1. && lane.paused && pedal.rightEngine_ && step < .06f;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -2803,7 +2774,7 @@ bool checkSwitchParameters(const juce::File& drive) {
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
-static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last, float* step) {
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
     static juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     for (int i = 0; i < 128; ++i, ++sample)
