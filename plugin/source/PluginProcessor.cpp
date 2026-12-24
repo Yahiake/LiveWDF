@@ -2351,13 +2351,13 @@ void LiveWDFPluginProcessor::defaultStereo(const wdf::LiveWDFDocument& doc) {
 
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
-    // A host move not yet played belongs to the device being replaced; one made from here on is the new device's.
-    for (auto* parameter : switchParams_)
-        if (parameter)
-            static_cast<SwitchThrow*>(parameter)->moved = false;
     defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
+    // A host move not yet played was meant for the device this one replaces.
+    for (auto* parameter : switchParams_)
+        if (parameter)
+            static_cast<SwitchThrow*>(parameter)->moved = false;
     if (cabinetFollowsSuggestion_)
         selectSuggestedCabinet();
     updateReportedLatency();
