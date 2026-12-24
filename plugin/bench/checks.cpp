@@ -2867,6 +2867,9 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         }
         p.setNonRealtime(offline);
         p.prepareToPlay(kSampleRate, 128);
+        for (int i = 0; fullExport > 0.f && i < 100 && !ready(); ++i) // the host renders once it reads 1
+            LikeApp::tick(p);
+        waited &= fullExport == 0.f || ready();
         for (int at = 0; at < 200 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
