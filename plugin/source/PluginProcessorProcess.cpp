@@ -2042,17 +2042,32 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut && !dynamicsCover_)
         playCutRest(buffer, cutAt);
     // The card's own 1x plays it uncorrected; it moves without a reload.
-    const bool warpCorrected = warps() && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f;
-    if (warpCorrected) {
-        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+    // A Lite that needs it no longer, or needs it again, fades it: heard only once its taps hold what plays now.
+    const int warpFade = static_cast<int>(kThrowFade * sampleRate_), warpFull = EqLight::warpTaps + warpFade, warpTo = warps() ? warpFull : 0;
+    if (warpRamp_ < 0)
+        warpRamp_ = warpTo;
+    const bool warpCorrected = warpCorrected_ && parameters_.cardOversampling->load(std::memory_order_relaxed) < .5f
+        && (warpRamp_ > 0 || (warpTo > 0 && warpLeft_.loaded()));
+    for (int at = 0, count; warpCorrected && at < numSamples; at += count) {
+        const int step = warpRamp_ < warpTo ? 1 : warpRamp_ > warpTo ? -1 : 0;
+        count = step != 0 ? std::min(numSamples - at, static_cast<int>(throwOld_[0].size())) : numSamples - at;
+        for (int ch = 0; step != 0 && ch < std::min(numChannels, 2); ++ch)
+            std::copy_n(buffer.getReadPointer(ch, at), count, throwOld_[static_cast<size_t>(ch)].begin());
+        const bool oneWarp = numChannels > 1 && warpFollows_ && std::equal(buffer.getReadPointer(0, at), buffer.getReadPointer(0, at) + count, buffer.getReadPointer(1, at));
         if (numChannels > 1 && !oneWarp && std::exchange(warpFollows_, false))
             warpRight_.follow(warpLeft_);
-        warpLeft_.process(buffer.getWritePointer(0), numSamples);
+        warpLeft_.process(buffer.getWritePointer(0, at), count);
         if (oneWarp) {
-            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-            warpRight_.idle(numSamples, warpLeft_);
+            buffer.copyFrom(1, at, buffer, 0, at, count);
+            warpRight_.idle(count, warpLeft_);
         } else if (numChannels > 1) {
-            warpRight_.process(buffer.getWritePointer(1), numSamples);
+            warpRight_.process(buffer.getWritePointer(1, at), count);
+        }
+        for (int i = 0; step != 0 && i < count; ++i) {
+            warpRamp_ = std::clamp(warpRamp_ + step, 0, warpFull);
+            const float dry = 1.f - static_cast<float>(std::max(warpRamp_ - EqLight::warpTaps, 0)) / static_cast<float>(warpFade);
+            for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+                buffer.getWritePointer(ch, at)[i] += dry * (throwOld_[static_cast<size_t>(ch)][static_cast<size_t>(i)] - buffer.getSample(ch, at + i));
         }
     }
     // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.

@@ -2192,7 +2192,9 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     };
     const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
-            : !found->modelInline.empty() ? found->modelInline
+            // A player's own Lite without the mark was fitted when every Lite played behind the correction.
+            : !found->modelInline.empty() ? (found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
+                                                                                                           : found->modelInline)
             : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
             : factory(found->modelFile).loadFileAsString().toStdString();
     };
@@ -3013,6 +3015,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
         warpCorrected_ = warpCorrected;
+        warpRamp_ = -1;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.reset();
