@@ -325,6 +325,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         auto& voice = *v;
         voice.cv.finish(samples);
         voice.covered = false;
+        if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
+            voice.idle = false;
         if (voice.idle || frozen(voice))
             continue;
         for (size_t j = 0; j < voice.feeds.size(); ++j) {
