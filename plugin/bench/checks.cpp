@@ -2528,6 +2528,22 @@ bool checkExportKnobStop(const juce::File& device) {
     return !stopped && settled();
 }
 
+// Live, an EQ's Lite follows a knob without the message thread, and ends on the knob's last position.
+bool checkEqLiteFollows(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    for (int move = 0; move <= 20; ++move, juce::Thread::sleep(1))
+        setParameter(p, "pot_0", .2f + .02f * static_cast<float>(move));
+    juce::Thread::sleep(1000);
+    const std::lock_guard lock(p.loadMutex_);
+    EqLight::Moves pots, varRes, resistors;
+    return p.eqDerived_ && !p.eqJob_.valid() && p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -4138,6 +4154,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},

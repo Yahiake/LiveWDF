@@ -466,7 +466,6 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     addListener(&(host ? host : this)->movement_);
     if (!host)
         startTimerHz(10);
-    eqTimer_.startTimerHz(50);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
     oversampler2x_ = std::make_unique<juce::dsp::Oversampling<float>>(
@@ -499,7 +498,7 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
-    eqTimer_.stopTimer();
+    eqFollow_.reset();
     {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
@@ -3423,6 +3422,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
+    if ((eqLight_ || warpCorrected_) && !eqFollow_)
+        eqFollow_.emplace([this] { followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
@@ -4231,9 +4232,15 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
 }
 
 void LiveWDFPluginProcessor::followEqKnobs() {
+    const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire);
+    if (moves == eqMoves_ || waitsForTails())
+        return;
     const std::unique_lock load(loadMutex_, std::try_to_lock);
-    if (load.owns_lock() && !(host_ ? *host_ : *this).loading() && !waitsForTails() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
-        deriveEqLight(false);
+    if (!load.owns_lock() || (switchHandOver_ && sideState_.load(std::memory_order_relaxed) != 7))
+        return;
+    deriveEqLight(false);
+    if (!eqJob_.valid())
+        eqMoves_ = moves;
 }
 
 void LiveWDFPluginProcessor::swapThrowLite() {
@@ -4969,7 +4976,6 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
-    run ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
 }
 
 bool LiveWDFPluginProcessor::settling() const {

@@ -14,6 +14,7 @@
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "FollowedCurve.h"
+#include "KnobWatch.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -523,6 +524,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
+    friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -650,9 +652,12 @@ private:
     // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
     struct Movement : juce::AudioProcessorListener {
         std::atomic<bool> seen{true};
+        std::atomic<std::uint32_t> moves{1};
         void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
-            if (processor->getParameters()[index]->getCategory() >> 16 == 0) // the rest are meters
+            if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
                 seen.store(true, std::memory_order_relaxed);
+                moves.fetch_add(1, std::memory_order_release);
+            }
         }
         void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
     } movement_;
@@ -1351,7 +1356,8 @@ private:
     }
     void deriveEqLight(bool wait);
     void followEqKnobs();
-    juce::TimedCallback eqTimer_{[this] { followEqKnobs(); }}; // the sound follows a drag, which the other timer's ticks are too far apart for
+    std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
+    std::optional<KnobWatch> eqFollow_;
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
