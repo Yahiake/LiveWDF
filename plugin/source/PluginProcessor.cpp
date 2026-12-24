@@ -3148,7 +3148,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(modulationRight_, modulationRight);
         std::swap(bbdRight_, bbdRight);
         std::swap(voiceLite_, newVoice);
-        voiceQuiet_ = sharedQuiet_ = 0;
+        voiceQuiet_ = sharedQuiet_ = 0, voiceSkipped_ = 0;
         voiceLoaded_ = voice;
         voiceVolts_.swap(voiceVolts);
         tremolo_.swap(newTremolo);

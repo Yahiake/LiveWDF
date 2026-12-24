@@ -1342,9 +1342,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
     }
     // With every voice idle and no control moving, the part they share holds the volts it settled at.
     OutputSample solveShared(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
-        const bool sounding = p.voices_->sounding() > 0
+        const bool sounding = p.voices_->sounding() > 0 || p.lfoEngine_ // a chorus keeps its sweep going
             || (setup.route.modulationPlays && p.modulationLanes_[0].mix != (setup.route.modulationLite ? 1. : 0.)); // or fading between the two
-        if (p.sharedQuiet_ >= kQuietSamples && !sounding) {
+        if (p.sharedQuiet_ >= kSettleSeconds * p.getSampleRate() && !sounding) {
             sharedPlayed = std::max(sharedPlayed, ++voiceAt);
             return {p.sharedRest_, nullptr};
         }
@@ -2223,14 +2223,17 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     voicePlays = voiceLoaded_ && playsCv;
     if (voicePlays && !voices_) {
         const auto played = std::span(voiceVolts_).first(static_cast<size_t>(numSamples));
-        if (voiceQuiet_ >= kQuietSamples) {
+        if (voiceQuiet_ >= kSettleSeconds * getSampleRate()) {
             std::ranges::fill(played, voiceLite_.output());
+            voiceSkipped_ += numSamples;
         } else {
+            if (voiceSkipped_ > 0)
+                voiceLite_.skip(std::exchange(voiceSkipped_, 0));
             for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
                 voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
             voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, 0, midiCv_.loudness(), *velocityCutoff_ / 100.);
             const auto [low, high] = std::ranges::minmax(played);
-            voiceQuiet_ = midiCv_.held() < 0 && high - low < kQuietVolts ? voiceQuiet_ + numSamples : 0;
+            voiceQuiet_ = midiCv_.held() < 0 && voiceLite_.settles() && high - low < kQuietVolts ? voiceQuiet_ + numSamples : 0;
         }
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);

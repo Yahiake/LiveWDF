@@ -38,6 +38,11 @@ public:
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
+    /// An oscillator's cycles per sample, and `samples` of them passed unplayed.
+    virtual double cycles() const noexcept { return 0.; }
+    virtual void skip(long long) noexcept {}
+    /// False while it sounds with still inputs and no oscillator of its own: a filter that rings by itself.
+    virtual bool settles() const noexcept { return true; }
 };
 
 using Factory = std::function<std::unique_ptr<Module>()>;
@@ -77,6 +82,13 @@ public:
     /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// Catches up after `samples` it was not played for, its CV and knobs as they last were. It passes over about a whole number
+    /// of the oscillator's cycles, which leaves the filters behind it as they were, and plays the few samples left unheard.
+    void skip(long long samples) noexcept;
+    /// Whether it comes to rest with no key held, so that `skip` leaves it as playing on would have.
+    bool settles() const noexcept {
+        return std::ranges::all_of(slots_, [](const Slot& slot) { return slot.module->settles(); });
+    }
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
@@ -90,6 +102,7 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
+    static constexpr long long kCatchUp = 1024; // the most samples `skip` plays
     void turn() noexcept;
     struct Slot {
         std::unique_ptr<Module> module;

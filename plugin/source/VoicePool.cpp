@@ -6,9 +6,6 @@
 
 namespace livewdf {
 
-namespace {
-}
-
 VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
     : cv(s.doc, src, fs), set(index), out(s.out) {
     if (!s.liteJson.empty()) {

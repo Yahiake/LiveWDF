@@ -762,11 +762,12 @@ bool checkVoiceRest(const juce::File& instrument) {
         juce::AudioBuffer<float> block(2, 128);
         std::array<std::vector<float>, 3> hits;
         long long allocations = 0;
-        for (int b = 0; b < 4500; ++b) {
-            const int at = b % 1500;
-            if (b == 3000)
+        constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
+        for (int b = 0; b < 3 * apart; ++b) {
+            const int at = b % apart;
+            if (b == 2 * apart)
                 processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
-            auto& hit = hits[static_cast<size_t>(b / 1500)];
+            auto& hit = hits[static_cast<size_t>(b / apart)];
             juce::MidiBuffer midi;
             if (at == 10)
                 midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(100)), 0);
