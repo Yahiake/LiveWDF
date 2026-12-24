@@ -2383,10 +2383,9 @@ bool checkEqLiteRestored(const juce::File& device) {
 // An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
 bool checkExportKnobStop(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
-    p.setNonRealtime(true);
+    prepareCalibrationProcessor(p, false, 2.f, false, 64);
     setParameter(p, "accurate_export", 0.f);
     setParameter(p, "solve_quality", 1.f);
-    p.prepareToPlay(kSampleRate, 64);
     if (!p.loadCircuitFromFile(device))
         return false;
     juce::AudioBuffer<float> block(2, 64);
