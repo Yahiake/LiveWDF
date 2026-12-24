@@ -148,7 +148,7 @@ bool isLineLevel(const wdf::LiveWDFDocument& doc) {
 
 // -60 dBFS, far below a compressor's threshold.
 constexpr double kStaticGainTestLevel = 1e-3;
-// -18 dBFS: a gate's reference is its open gain, at whichever end of its threshold knob gives it.
+// -18 dBFS: a gate on Full is open at one end of its threshold knob.
 constexpr double kOpenGateTestLevel = .125;
 
 // The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
@@ -4223,14 +4223,18 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     if (!settled)
         return;
 
+    // A gate's Lite is open with its control rail there; a drawn sidechain opens at one end of the threshold knob.
+    auto sources = baseSourceValues_;
+    if (!gateThreshold_.empty() && dynamicsControl_ >= 0)
+        sources[static_cast<size_t>(dynamicsControl_)] = lightLeft_->sidechain()->openVolts();
     std::vector<int> thresholds;
     for (const auto& target : potTargets_)
-        if (const auto group = static_cast<size_t>(target.group); group < potGroupsInCircuit_.size() &&
+        if (const auto group = static_cast<size_t>(target.group); dynamicsControl_ < 0 && group < potGroupsInCircuit_.size() &&
             std::ranges::count(potGroupsInCircuit_[group].members, gateThreshold_, &wdf::LiveControlMember::id) > 0)
             thresholds.push_back(target.index);
     staticGainJob_ = std::async(std::launch::async,
         [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
-         sources = baseSourceValues_, ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
+         sources = std::move(sources), ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
          output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
          resistors = std::move(resistors), thresholds = std::move(thresholds), inputScale]() mutable {
             StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};

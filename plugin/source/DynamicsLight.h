@@ -196,6 +196,8 @@ public:
     void setKnob(int index, float position) noexcept;
 
     double quiescentVolts() const noexcept { return quiescent_; }
+    /// The control volts with the detector full: a gate wide open.
+    double openVolts() const noexcept { return controlAt(clip_ - diode_); }
     bool whole() const noexcept { return whole_; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
@@ -286,6 +288,7 @@ private:
     double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
+    double controlAt(double level) const noexcept;
     bool bypassed() const noexcept;
     void begin() noexcept;
     float play(float x) noexcept;

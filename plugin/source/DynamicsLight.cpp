@@ -510,10 +510,14 @@ double DynamicsLight::rectify(double input) noexcept {
 
 double DynamicsLight::follow(double rectified) noexcept {
     level_ = lite::follow(level_, rectified, attackMix_, releaseMix_);
+    return controlAt(level_);
+}
+
+double DynamicsLight::controlAt(double level) const noexcept {
     double control = quiescent_;
     for (size_t j = 0; j < knots_.size(); ++j) {
         const double width = j + 1 < knots_.size() ? knots_[j + 1] - knots_[j] : 1.e300;
-        control += slopes_[j] * std::clamp(level_ - knots_[j], 0., width);
+        control += slopes_[j] * std::clamp(level - knots_[j], 0., width);
     }
     return control;
 }

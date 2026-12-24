@@ -532,7 +532,7 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
 // The published reduction is what the output loses against the input from `from` to `to` dBFS.
 bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings) {
     LiveWDFPluginProcessor device(false);
-    if (!openDynamics(device, file, settings, true))
+    if (!openDynamics(device, file, settings, !std::getenv("FULL")))
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
