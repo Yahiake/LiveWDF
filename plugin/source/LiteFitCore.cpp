@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <numbers>
@@ -423,6 +424,21 @@ Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& 
             g[d] = loss[d + 1] < 1e30 ? (loss[d + 1] - loss[0]) / step : 0;
         return loss[0];
     };
+}
+
+double toneHarmonics(const float* piece, int length, double& level) {
+    constexpr int n = 8192;
+    double power[20] = {};
+    for (int h = 1; h < 20; ++h) {
+        std::complex<double> sum = 0;
+        for (int t = 0; t < n; ++t) {
+            const double w = 2 * std::numbers::pi * t / n;
+            sum += (.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) * piece[length - n + t] * std::polar(1., -2 * std::numbers::pi * h * (t % 48) / 48);
+        }
+        power[h > 1 ? 2 : 1] += std::norm(sum / (.21 * n));
+    }
+    level = 10 * std::log10(power[1] + 1e-30);
+    return 10 * std::log10(power[2] + 1e-30) - level;
 }
 
 // The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps,

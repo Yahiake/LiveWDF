@@ -1323,6 +1323,28 @@ public:
         return out;
     }
 
+    // the lowest and highest point the pieces read clip layer l's table at
+    std::pair<double, double> reach(const Model& m, const Pool& pool, std::vector<int> pieces, size_t l) {
+        while (pieces.size() % lanes)
+            pieces.push_back(pieces.back());
+        const Shared s = derive(m, r_);
+        std::vector<std::pair<double, double>> ends(pieces.size() / lanes, {0, 0});
+        parallel(std::ssize(ends), [&](Work& w, size_t, int index) {
+            w.resize(pool.length, m.pattern);
+            Lane ln[lanes];
+            Pack pack{s, w, ln, pool.length, 0};
+            pack.run(pool, pieces.data() + index * lanes, nullptr, 0, 0);
+            const V drive = pack.drive(static_cast<int>(l)), bias = pack.bias(static_cast<int>(l));
+            auto& [low, high] = ends[static_cast<size_t>(index)];
+            for (int t = 0; t < pool.length; t++) {
+                const Step u(load(at(w.s[l][0], t)) * drive + bias);
+                for (int i = 0; i < lanes; i++)
+                    low = std::min<double>(low, u.a[i]), high = std::max<double>(high, u.a[i]);
+            }
+        });
+        return {std::ranges::min(ends, {}, &std::pair<double, double>::first).first, std::ranges::max(ends, {}, &std::pair<double, double>::second).second};
+    }
+
 private:
     template <typename Job> void parallel(int jobs, const Job& job) {
         if (!litefit::parallel(static_cast<int>(work_.size()), static_cast<size_t>(jobs), cancel_, [&](size_t t, size_t i) {
@@ -1776,6 +1798,45 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             if (sum < 0)
                 model.polarity = -model.polarity;
         };
+        // where Full plays a tone clean, every clip's table is a straight line: the music the loss hears hides a bend there, a held note does not
+        std::vector<int> clean;
+        for (int i = 0; pool.tones && i < pool.tones->pieces(); i++) {
+            double level = 0;
+            const double harmonics = toneHarmonics(pool.tones->target.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.tones->length), pool.tones->length, level);
+            if (level > -100 && harmonics < -50)
+                clean.push_back(i);
+        }
+        struct Straight {
+            int first, last;  // its knots in theta
+        };
+        std::vector<Straight> straight;
+        const auto zones = [&](const Model& m) {  // a knot past the tones at both ends: the cubic's slope at a knot takes in the next one
+            std::vector<Straight> found;
+            for (size_t l = 0; !clean.empty() && l < m.pattern.size(); l++)
+                if (m.pattern[l] == clip) {
+                    const auto [low, high] = kernel.reach(m, *pool.tones, clean, l);
+                    const auto knot = [&](double u) { return (std::clamp(u, -tableRange, tableRange) / tableRange + 1) * m.tableN / 2; };
+                    found.push_back({m.layer[l].table + std::max(static_cast<int>(std::floor(knot(low))) - 1, 0),
+                                     m.layer[l].table + std::min(static_cast<int>(std::ceil(knot(high))) + 1, m.tableN)});
+                    log("clean tones reach " + number(low) + " to " + number(high) + " of clip " + std::to_string(l));
+                }
+            return found;
+        };
+        // the straight knots on their least-squares line, a projection: of the parameters going in and of the gradient coming back
+        const auto straighten = [&](Vec v) {
+            for (const auto [from, to] : straight) {
+                const double middle = (from + to) / 2.;
+                double mean = 0, slope = 0, spread = 0;
+                for (int j = from; j <= to; j++) {
+                    mean += v[static_cast<size_t>(j)] / (to - from + 1);
+                    slope += v[static_cast<size_t>(j)] * (j - middle);
+                    spread += (j - middle) * (j - middle);
+                }
+                for (int j = from; j <= to; j++)
+                    v[static_cast<size_t>(j)] = mean + slope / spread * (j - middle);
+            }
+            return v;
+        };
         stage("pool view, flatten", 0, 0);
 
         // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
@@ -1889,6 +1950,18 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             for (size_t i = 0; start && i < model.theta.size(); i++)
                 model.theta[i] *= 1 + .1 * (static_cast<double>(nudge()) / 4294967296. - .5);
 
+            if (!clean.empty())  // the clean tones fill half of each table from the start, straight that far and bending past it
+                for (size_t l = 0; l < model.pattern.size(); l++)
+                    if (const auto& at = model.layer[l]; model.pattern[l] == clip) {
+                        const auto [low, high] = kernel.reach(model, *pool.tones, clean, l);
+                        const double gain = std::log(tableRange / 2 / std::max({-low, high, 1e-6}));
+                        model.theta[static_cast<size_t>(at.in)] += gain;
+                        model.theta[static_cast<size_t>(at.out)] -= gain;
+                        for (int j = 0; j <= model.tableN; j++) {
+                            const double u = tableRange * (2. * j / model.tableN - 1), past = std::max(std::fabs(u) - tableRange / 2, 0.);
+                            model.theta[static_cast<size_t>(at.table + j)] = std::copysign(std::fabs(u) - past + past / (1 + past), u);
+                        }
+                    }
             // A block of parameters solved by one Gauss-Newton step on the per-piece normalised squared error, the columns by finite
             // differences: exact for the last clip's table, where the output is linear in the knots (separable least squares,
             // Golub and Pereyra 1973). A table's curvature penalty is a ridge on its second differences; kept only if the loss drops.
@@ -1931,12 +2004,14 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 double trace = 0;
                 for (size_t i = 0; i < n; i++)
                     trace += A[i * n + i];
-                const double ridge = m.curvature * trace / static_cast<double>(n);
+                const double bend = m.curvature * trace / static_cast<double>(n);
                 for (size_t i = 0; i < n; i++)
                     A[i * n + i] += damping * trace / static_cast<double>(n) + 1e-9 * trace;
                 for (size_t j = 1; table && j + 1 < n; j++) {  // the penalty on the second differences of theta + delta
                     const double* v = m.theta.data() + block[j];
                     const double d2 = v[-1] - 2 * v[0] + v[1], c[3] = {1, -2, 1};
+                    const bool held = std::ranges::any_of(straight, [&](const Straight& s) { return block[j] > s.first && block[j] < s.last; });
+                    const double ridge = held ? 1e3 * trace / static_cast<double>(n) : bend;
                     for (int x = 0; x < 3; x++) {
                         b[j - 1 + static_cast<size_t>(x)] -= ridge * c[x] * d2;
                         for (int y = 0; y <= x; y++)
@@ -1968,6 +2043,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 Model solved = m;
                 for (size_t j = 0; j < n; j++)
                     solved.theta[static_cast<size_t>(block[j])] += b[j];
+                solved.theta = straighten(std::move(solved.theta));
                 const double before = kernel.evaluate(m, pool, first, nullptr), after = kernel.evaluate(solved, pool, first, nullptr);
                 if (after < before)
                     m = std::move(solved);
@@ -1987,11 +2063,14 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                         Model m = scanned;
                         m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
                         m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
+                        straight = zones(m);
                         const double loss = solve(m, knots, 0, true);
                         log("clip split " + std::to_string(db) + " dB: list loss " + number(loss));
                         if (loss < best)
                             best = loss, model = std::move(m);
                     }
+                    straight = zones(model);
+                    model.theta = straighten(std::move(model.theta));
                     stage("table solve", 0, best);
                     break;
                 }
@@ -2003,8 +2082,10 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     v *= f;
             }
             const Objective objective = [&](const Vec& x, Vec& g) {
-                model.theta = x;
-                return kernel.evaluate(model, pool, first, &g);
+                model.theta = straighten(x);
+                const double loss = kernel.evaluate(model, pool, first, &g);
+                g = straighten(std::move(g));
+                return loss;
             };
             // the first sections low cuts (coupling caps) or low shelves (a tone stack): whichever fits the pieces better after a
             // short L-BFGS from the same start goes on, a low cut's zeros on the unit circle turn the bass by up to half a cycle
@@ -2019,7 +2100,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     for (size_t l = 0; shelf && l < model.pattern.size(); l++)  // the shelf starts as a cut where the low cut was
                         if (model.pattern[l] == biquad)
                             model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -18, 18);
-                    model.theta = lbfgs(objective, model.theta, trialIterations, [](int, double, int) {});
+                    model.theta = straighten(lbfgs(objective, model.theta, trialIterations, [](int, double, int) {}));
                     loss.push_back(kernel.evaluate(model, pool, first, nullptr));
                     std::swap(model, trials.back());
                 }
@@ -2036,6 +2117,8 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
                     list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
+            straight = zones(model);
+            model.theta = straighten(std::move(model.theta));
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
             polarityCheck();
@@ -2058,10 +2141,14 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             const auto batchBegan = Clock::now();
             const Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
+            model.theta = straighten(std::move(model.theta));
             adamLoss = kernel.evaluate(model, pool, batch, &g);
+            g = straighten(std::move(g));
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
             report("Adam", static_cast<double>(batchSize) * length);
         });
+        straight = zones(model);
+        model.theta = straighten(std::move(model.theta));
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
 
@@ -2175,6 +2262,18 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             positions.push_back(column(j, i));
     pool.knobs = std::move(knobs);
     pool.positions = std::move(positions);
+    if (pool.tones) {
+        Pool tones = *pool.tones;
+        tones.positions.clear();
+        for (int i = 0; i < tones.pieces(); i++)
+            for (const auto& k : pool.knobs) {
+                const auto at = std::ranges::find(tones.knobs, k.name, &Knob::name);
+                tones.positions.push_back(at == tones.knobs.end() ? static_cast<float>(k.defaultValue) :
+                    pool.tones->positions[static_cast<size_t>(i) * tones.knobs.size() + static_cast<size_t>(at - tones.knobs.begin())]);
+            }
+        tones.knobs = pool.knobs;
+        pool.tones = std::make_shared<Pool>(std::move(tones));
+    }
     return bestStart(starts, threads, logLine, [&](std::uint32_t start, bool holdOut, int each) {
         return fitFrom(start, holdOut, kind, pool, each, cancel, start ? nullptr : progress, start ? nullptr : logLine);
     });

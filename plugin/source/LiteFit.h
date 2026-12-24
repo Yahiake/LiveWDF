@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,9 +53,16 @@ struct Pool {
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
     std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power, eq
+    std::shared_ptr<const Pool> tones;  // Full's 1 kHz at toneLevels and a few knob rows: where it is clean the Lite's clips are straight
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
+
+constexpr double toneLevels[] = {-36, -18, -12, -6, 0};  // dBFS
+// dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`
+double toneHarmonics(const float* piece, int length, double& level);
+// a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones
+bool poolFile(const std::string& path, Pool& pool, bool write);
 
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
 // and iterations, Adam steps, then the list both train on (the first of the kind's best pieces), the samples of each piece

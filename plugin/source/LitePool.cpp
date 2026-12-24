@@ -22,6 +22,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <numbers>
 #include <sstream>
 #include <thread>
 
@@ -473,6 +475,41 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     return true;
 }
 
+bool poolFile(const std::string& path, Pool& pool, bool write) {
+    std::fstream file(path, std::ios::binary | (write ? std::ios::out : std::ios::in));
+    const auto raw = [&](void* p, size_t n) {
+        write ? void(file.write(static_cast<const char*>(p), static_cast<std::streamsize>(n))) : void(file.read(static_cast<char*>(p), static_cast<std::streamsize>(n)));
+    };
+    int sizes[] = {static_cast<int>(pool.knobs.size()), pool.length, pool.pieces()};
+    raw(sizes, sizeof sizes);
+    if (!file)
+        return false;
+    pool.knobs.resize(static_cast<size_t>(sizes[0]));
+    pool.length = sizes[1];
+    for (auto& k : pool.knobs) {
+        int n = static_cast<int>(k.name.size());
+        raw(&n, sizeof n);
+        k.name.resize(static_cast<size_t>(n));
+        raw(k.name.data(), static_cast<size_t>(n));
+        raw(&k.defaultValue, sizeof k.defaultValue); raw(&k.effect, sizeof k.effect); raw(&k.level, sizeof k.level); raw(&k.isSwitch, sizeof k.isSwitch);
+    }
+    raw(&pool.fullScaleVolts, sizeof pool.fullScaleVolts);
+    for (auto* v : {&pool.positions, &pool.input, &pool.target}) {
+        v->resize(static_cast<size_t>(sizes[2]) * (v == &pool.positions ? static_cast<size_t>(sizes[0]) : static_cast<size_t>(sizes[1])));
+        raw(v->data(), v->size() * sizeof(float));
+    }
+    return file.good();
+}
+
+// 1 kHz at each of toneLevels, a piece long each
+static std::vector<float> toneLadder() {
+    std::vector<float> x;
+    for (const double db : toneLevels)
+        for (int t = 0; t < listLength; ++t)
+            x.push_back(static_cast<float>(std::pow(10, db / 20) * std::sin(2 * std::numbers::pi * t / 48)));
+    return x;
+}
+
 static std::string resource(std::string_view name) {
     for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
         if (FactoryImpulseData::originalFilenames[i] == name) {
@@ -605,33 +642,26 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
     const char* cached = std::getenv("LIVEWDF_LITE_POOL");
     Pool& pool = rendered.pool;
-    const auto io = [&](auto& stream, auto&& raw) {
-        int sizes[] = {static_cast<int>(pool.knobs.size()), pool.length, pool.pieces()};
-        raw(sizes, sizeof sizes);
-        pool.knobs.resize(static_cast<size_t>(sizes[0]));
-        pool.length = sizes[1];
-        for (auto& k : pool.knobs) {
-            int n = static_cast<int>(k.name.size());
-            raw(&n, sizeof n);
-            k.name.resize(static_cast<size_t>(n));
-            raw(k.name.data(), static_cast<size_t>(n));
-            raw(&k.defaultValue, sizeof k.defaultValue); raw(&k.effect, sizeof k.effect); raw(&k.level, sizeof k.level); raw(&k.isSwitch, sizeof k.isSwitch);
-        }
-        raw(&pool.fullScaleVolts, sizeof pool.fullScaleVolts);
-        for (auto* v : {&pool.positions, &pool.input, &pool.target}) {
-            v->resize(static_cast<size_t>(sizes[2]) * (v == &pool.positions ? static_cast<size_t>(sizes[0]) : static_cast<size_t>(sizes[1])));
-            raw(v->data(), v->size() * sizeof(float));
-        }
-        return stream.good();
-    };
-    if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
+    if (cached && poolFile(cached, pool, false)) {
     } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics ? 24 : kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take, plan)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
-    } else if (cached) {
-        std::ofstream out(cached, std::ios::binary);
-        io(out, [&](void* p, size_t n) { out.write(static_cast<const char*>(p), static_cast<std::streamsize>(n)); });
+    } else if (cached)
+        poolFile(cached, pool, true);
+    if (!list.empty()) {
+        PoolRender tones;
+        std::vector<ListPiece> ladder;
+        for (int row = -1; row < (std::ranges::all_of(pool.knobs, &Knob::isSwitch) ? 0 : 7); ++row)
+            for (int level = 0; level < std::ssize(toneLevels); ++level)
+                ladder.push_back({1, row, level * std::int64_t{listLength}});
+        if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, {}, tones, result.message, ladder, toneLadder())) {
+            result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
+            return result;
+        }
+        if (cached)
+            poolFile(std::string(cached) + ".tones", tones.pool, true);
+        pool.tones = std::make_shared<Pool>(std::move(tones.pool));
     }
     signal = {};
     if (log)

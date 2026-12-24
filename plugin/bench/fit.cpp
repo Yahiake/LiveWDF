@@ -411,35 +411,21 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
 // of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest counts at that floor) and the
-// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule).
+// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). With the pool's
+// <pool>.tones, also a held 1 kHz: more than 10 dB more harmonics than Full, or than -90 dB, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
-    std::ifstream in(argv[3], std::ios::binary);
-    const auto raw = [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); };
-    int sizes[3] = {};
-    raw(sizes, sizeof sizes);
-    std::vector<std::string> names(static_cast<size_t>(std::clamp(sizes[0], 0, 64)));
-    for (auto& name : names) {
-        int n = 0;
-        raw(&n, sizeof n);
-        name.resize(static_cast<size_t>(std::clamp(n, 0, 256)));
-        raw(name.data(), name.size());
-        char skipped[2 * sizeof(double) + 2];  // default, effect, level, switch
-        raw(skipped, sizeof skipped);
-    }
-    double volts = 0;
-    raw(&volts, sizeof volts);
-    const size_t K = names.size(), L = static_cast<size_t>(std::max(sizes[1], 0)), P = static_cast<size_t>(std::max(sizes[2], 0));
-    std::vector<float> positions(P * K), input(P * L), target(P * L);
-    for (auto* v : {&positions, &input, &target})
-        raw(v->data(), v->size() * sizeof(float));
+    livewdf::litefit::Pool pool, tones;
+    const bool read = livewdf::litefit::poolFile(argv[3], pool, false);
+    const size_t L = static_cast<size_t>(pool.length), P = static_cast<size_t>(pool.pieces());
+    const auto& target = pool.target;
     constexpr int order = 11, n = 1 << order, hop = 512, bands = 40, leadIn = 8192;
     livewdf::SuperSimplePowerAmp lite;
-    if (!in || L < leadIn + n || !lite.load(juce::File(argv[2]).loadFileAsString().toStdString())) {
+    if (!read || L < leadIn + n || !lite.load(juce::File(argv[2]).loadFileAsString().toStdString())) {
         std::fprintf(stderr, "cannot read %s or play %s\n", argv[3], argv[2]);
         return 1;
     }
-    if (volts > 0)
-        lite.followFullScale(volts);
+    if (pool.fullScaleVolts > 0)
+        lite.followFullScale(pool.fullScaleVolts);
     juce::dsp::FFT fft(order);
     const auto mel = [](double hz) { return 2595 * std::log10(1 + hz / 700); };
     std::vector<int> band(n / 2, -1);
@@ -463,15 +449,19 @@ int liteScore(const juce::File&, int, char** argv) {
     constexpr int window = 128;
     double bandError = 0;
     std::vector<double> esr, playedEnergy, fullEnergy, cross;
-    std::vector<float> out(L);
-    for (size_t p = 0; p < P; p++) {
+    std::vector<float> out;
+    const auto play = [&](const livewdf::litefit::Pool& from, size_t p) {
+        const size_t length = static_cast<size_t>(from.length), knobs = from.knobs.size();
         lite.reset();
-        for (size_t j = 0; j < K; j++)
-            if (const int index = lite.knobIndex(names[j]); index >= 0)
-                lite.setKnob(index, positions[p * K + j]);
-        std::copy_n(input.data() + p * L, L, out.data());
-        for (size_t at = 0; at < L; at += 128)
-            lite.process(out.data() + at, static_cast<int>(std::min<size_t>(128, L - at)));
+        for (size_t j = 0; j < knobs; j++)
+            if (const int index = lite.knobIndex(from.knobs[j].name); index >= 0)
+                lite.setKnob(index, from.positions[p * knobs + j]);
+        out.assign(from.input.data() + p * length, from.input.data() + (p + 1) * length);
+        for (size_t at = 0; at < length; at += 128)
+            lite.process(out.data() + at, static_cast<int>(std::min<size_t>(128, length - at)));
+    };
+    for (size_t p = 0; p < P; p++) {
+        play(pool, p);
         const float *full = target.data() + p * L + leadIn, *played = out.data() + leadIn;
         double error = 0, energy = 0;
         for (size_t t = 0; t < L - leadIn; t++) {
@@ -518,7 +508,25 @@ int liteScore(const juce::File&, int, char** argv) {
     std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
                 bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
                 sign < 0 ? '-' : '+', lag);
-    return 0;
+    if (!livewdf::litefit::poolFile(std::string(argv[3]) + ".tones", tones, false))
+        return 0;
+    bool dirty = false;
+    for (size_t p = 0; p < static_cast<size_t>(tones.pieces()); p++) {
+        size_t j = 0;
+        while (j < tones.knobs.size() && tones.positions[p * tones.knobs.size() + j] == static_cast<float>(tones.knobs[j].defaultValue))
+            j++;
+        if (j < tones.knobs.size())  // only the document's own knobs
+            continue;
+        double level = 0;
+        play(tones, p);
+        const double played = livewdf::litefit::toneHarmonics(out.data(), tones.length, level);
+        const double full = livewdf::litefit::toneHarmonics(tones.target.data() + p * static_cast<size_t>(tones.length), tones.length, level);
+        livewdf::litefit::toneHarmonics(tones.input.data() + p * static_cast<size_t>(tones.length), tones.length, level);
+        const bool miss = played > std::max(full, -90.) + 10;
+        dirty = dirty || miss;
+        std::printf("1 kHz at %.0f dBFS: harmonics %.1f dB, Full %.1f dB%s\n", level, played, full, miss ? ", MISS" : "");
+    }
+    return dirty ? 2 : 0;
 }
 
 // A unit's Lite tuned from the shipped one as the app tunes it, scored on 16 stretches of a take (mono f32): <out>/held.target.f32,
