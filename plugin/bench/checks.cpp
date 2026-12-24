@@ -2637,15 +2637,15 @@ bool checkStereoDefault(const juce::File& device) {
     return good;
 }
 
-// A Full compressor in a slot that runs late in every block still compresses, as it does in time.
-bool checkLateCompressor(const juce::File& device) {
-    const auto gain = [&](bool late) {
+// A device in a slot that runs late in every block plays near its level in time, on Full and on Lite, never its input.
+bool checkLateDevice(const juce::File& device) {
+    const auto gain = [&](int lite, bool late) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         auto& unit = p.slot(0);
-        unit.setBlockLite(false, 0);
+        unit.setBlockLite(false, lite);
         if (!unit.loadCircuitFromFile(device) || !waitForBenchmarkPlan(unit, block, midi, true))
             return 0.;
         p.timedFallback_ = late;
@@ -2656,9 +2656,13 @@ bool checkLateCompressor(const juce::File& device) {
             power += playTone(p, sample, 1., 1000.) * (b >= 375);
         return 10. * std::log10(power / 375. / .5);
     };
-    const double full = gain(false), late = gain(true);
-    std::printf("0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", full, late);
-    return full < -3. && std::abs(late - full) < 2.;
+    bool good = true;
+    for (const int lite : {0, 2}) {
+        const double inTime = gain(lite, false), late = gain(lite, true);
+        std::printf("%s, 0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", lite ? "Lite" : "Full", inTime, late);
+        good &= inTime < -3. && std::abs(late - inTime) < 2.;
+    }
+    return good;
 }
 
 // A line-level device in front of another reads the gain it has alone.
@@ -3917,7 +3921,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
-    {"--check-late-compressor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCompressor(f)); }},
+    {"--check-late-device", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateDevice(f)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
