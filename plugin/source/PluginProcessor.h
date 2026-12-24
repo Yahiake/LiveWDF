@@ -527,6 +527,7 @@ private:
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
     friend bool knobToSound(const juce::File&, int, const char*);
+    friend bool biasMoves(const juce::File&);
     friend bool throwToSound(const juce::File&, float, const char*, float, const char*);
     friend bool checkSwitchHeard(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);

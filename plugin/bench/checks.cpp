@@ -2776,6 +2776,36 @@ bool knobToSound(const juce::File& file, int count, const char* knob) {
     return true;
 }
 
+// DIAG: how far each non-linear part's bias current moves over random knob and switch settings.
+bool biasMoves(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(p, id, 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq)) return std::printf("%s: no load\n", eq.getFileName().toRawUTF8()), false;
+    std::vector<double> first, worst; std::vector<std::string> names; juce::Random random(1); std::string kinds;
+    for (int setting = 0; setting < 12; ++setting) {
+        EqLight::Moves pots, varRes, resistors; p.controlMoves(pots, varRes, resistors);
+        if (setting > 0) {
+            for (auto* knobs : {&pots, &varRes}) for (auto& [index, position] : *knobs) position = setting < 3 ? setting - 1 : random.nextDouble();
+            if (setting > 5) { resistors.clear(); for (const auto& contacts : p.switchTargets_) for (const int closed = contacts.resistors[static_cast<size_t>(random.nextInt(static_cast<int>(contacts.resistors.size())))]; const int resistor : contacts.resistors)
+                if (resistor >= 0) resistors.emplace_back(resistor, resistor == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms); }
+        }
+        wdf::Engine base(p.settledControlCircuit_, kSampleRate);
+        if (!base.setParametersByIndex(pots, varRes, resistors)) return std::printf("no set\n"), false;
+        base.reset(); base.step(p.baseSourceValues_, 100, 1e-13);
+        const auto& i = base.rootCurrents();
+        if (setting == 0) {
+            first = i; worst.assign(i.size(), 0.); names.resize(i.size());
+            for (const auto& dev : base.rootLayout().devices) wdf::RootDevices::visit(static_cast<int>(dev.kind), [&]<class D>(D) { for (int q = 0; q < dev.numPorts; ++q) names[size_t(dev.portBase + q)] = dev.kind == wdf::RootKind::OpAmp ? "" : base.compiled().of<D>()[size_t(dev.compIndex)].name + "." + std::to_string(q); });
+        }
+        for (size_t k = 0; k < i.size(); ++k) if (!names[k].empty()) worst[k] = std::max(worst[k], std::abs(i[k] - first[k]) / std::max(1e-9, std::abs(first[k])));
+    }
+    std::printf("BIAS %s, network %d:", eq.getFileName().toRawUTF8(), p.eqNetworks_[0] != nullptr); size_t most = 0, moved = 0, all = 0;
+    for (size_t k = 0; k < worst.size(); ++k) if (!names[k].empty()) { ++all; moved += worst[k] > 1e-6; if (names[most].empty() || worst[k] > worst[most]) most = k; }
+    if (all) std::printf(" %zu of %zu port currents move, most %s by %.2e of %.2e A", moved, all, names[most].c_str(), worst[most], first[most]);
+    std::printf("\n"); return true;
+}
+
 // DIAG: a 700 Hz tone's level each half second in real time on the plugin's own timers, a switch thrown at 2 s and back at 8 s.
 bool throwToSound(const juce::File& file, float lite, const char* knob, float at, const char* sw) {
     constexpr int n = 128; LiveWDFPluginProcessor p(false);
@@ -4473,6 +4503,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--knob-to-sound", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToSound(f, std::atoi(a[3]), a[4])); }},
+    {"--bias-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::biasMoves(f)); }},
     {"--throw-to-sound", true, 7, 7, [](const juce::File& f, int, char** a) { return ok(livewdf::throwToSound(f, float(std::atof(a[3])), a[4], float(std::atof(a[5])), a[6])); }},
     {"--check-switch-heard", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchHeard(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
