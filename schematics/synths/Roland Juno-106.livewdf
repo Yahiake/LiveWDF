@@ -9374,12 +9374,14 @@
    }
   },
   {
-   "id": "R118",
+   "id": "R118_J",
    "type": "res",
    "values": {
     "value": 1650.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 140,
     "y": 168,
@@ -9416,12 +9418,14 @@
    }
   },
   {
-   "id": "R117",
+   "id": "R117_J",
    "type": "res",
    "values": {
     "value": 47000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 154,
     "y": 168,
@@ -9978,12 +9982,14 @@
    }
   },
   {
-   "id": "R103",
+   "id": "R103_J",
    "type": "res",
    "values": {
     "value": 22000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 126,
     "y": 182,
@@ -10399,7 +10405,7 @@
    "model": {
     "file": "roland-juno-106-shared-lite.json"
    },
-   "fingerprint": "52614d9c4aee4268"
+   "fingerprint": "a897aa50c11c729b"
   }
  ]
 }
