@@ -1473,6 +1473,13 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 sources[setup.cabled[j].first] = setup.cabled[j].second[at] * scale;
             for (const auto& port : setup.cvPorts)
                 sources[port.source] = port.buffer[static_cast<size_t>(at)];
+            if (setup.playsCv && engine) {
+                const double by = *p.velocityCutoff_ / 100. * p.midiCv_.loudness()[at];
+                p.openCutoff_[right](*engine, by);
+                // An idle right engine follows, as a settled plan is prepared only for two alike.
+                if (!setup.route.processStereo && p.rightEngine_)
+                    p.openCutoff_[1](*p.rightEngine_, by);
+            }
             // A rail stepping once a block would click through the plate loads, so it ramps to the newest estimate over the block.
             if (p.powerAmpProfileActive_)
                 for (const auto& rail : p.railFollow_)
@@ -2035,6 +2042,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
+    // A synth without a voice pool: velocity levels what its engine and its Lite both played, as the pool levels each voice.
+    if (const double amount = *velocityLevel_ / 100.; setup.playsCv && !voices_ && (amount > 0. || velocityGain_ != 1.)) {
+        const double rate = 1. - std::exp(-4. / (.005 * sampleRate_));
+        for (int s = 0; s < numSamples; ++s) {
+            velocityGain_ += (1. - amount * (1. - midiCv_.loudness()[s]) - velocityGain_) * rate;
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.getWritePointer(ch)[s] *= static_cast<float>(velocityGain_);
+        }
+    }
     applyAmpMakeUp(buffer);
     // A host mutes the whole track on a single NaN/inf sample, so none leaves here, not even a bad host input on the dry path.
     for (int ch = 0; ch < numChannels; ++ch) {
@@ -2173,6 +2189,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
+        midiCv_.setBendRange(*bendRange_);
+        if (voices_)
+            voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100.);
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)
@@ -2204,7 +2223,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (voicePlays && !voices_) {
         for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
             voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
-        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples);
+        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, midiCv_.loudness(), *velocityCutoff_ / 100.);
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
@@ -2234,11 +2253,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
-    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
-        for (int i = 0; i < numSamples; ++i) {
+    const bool cutLate = cutDelay_.getDelay() > 0.f;
+    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch) {
+        if (!cutLate)
+            cutInput_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        for (int i = 0; cutLate && i < numSamples; ++i) {
             cutDelay_.pushSample(ch, buffer.getSample(ch, i));
             cutInput_.setSample(ch, i, cutDelay_.popSample(ch));
         }
+    }
     if (latency == 0)
         conditionInput(block, inputGain, !wantStereo);
     if (dryAvailable) {

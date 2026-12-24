@@ -721,10 +721,59 @@ bool checkVoiceTune(const juce::File& instrument) {
     return tuned;
 }
 
+bool checkBendAndVelocity(const juce::File& synth) {
+    LiveWDFPluginProcessor::synthParameters = true;
+    struct Heard { double hz, rms, bright; };
+    const auto play = [&](bool lite, float cutoff, int velocity, int wheel, float level, float opens) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        p.setBlockLite(false, lite ? 2 : 0);
+        if (!p.loadCircuitFromFile(synth))
+            return Heard{};
+        const auto pots = p.getPotGroups();
+        for (const auto& [name, to] : {std::pair("Cutoff", cutoff), std::pair("Vel to level", 0.f)})
+            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), to);
+        for (const auto& [id, to] : {std::pair("velocity_level", level), std::pair("velocity_cutoff", opens)})
+            if (p.getAPVTS().getParameter(id))
+                setParameter(p, id, to);
+        juce::AudioBuffer<float> block(2, 128);
+        double power = 0., slope = 0., before = 0.;
+        int first = -1, last = 0, rises = 0;
+        for (int b = 0; b < 400; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 20) {
+                midi.addEvent(juce::MidiMessage::pitchWheel(1, wheel), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(velocity)), 0);
+            }
+            block.clear();
+            p.processBlock(block, midi);
+            for (int i = 0; i < 128; before = block.getSample(0, i++))
+                if (const double x = block.getSample(0, i); b >= 200) {
+                    power += x * x, slope += (x - before) * (x - before);
+                    if (before < 0. && x >= 0.)
+                        first = first < 0 ? b * 128 + i : first, last = b * 128 + i, ++rises;
+                }
+        }
+        return Heard{(rises - 1) * kSampleRate / std::max(last - first, 1), std::sqrt(power), std::sqrt(slope / power)};
+    };
+    const auto near = [](double a, double b, double share) { return std::abs(a / b - 1.) < share; };
+    bool good = true;
+    for (const bool lite : {false, true}) {
+        const auto plain = play(lite, .3f, 127, 8192, 0.f, 0.f), soft = play(lite, .3f, 64, 8192, 0.f, 0.f), bent = play(lite, .3f, 64, 16383, 0.f, 0.f),
+                   quiet = play(lite, .3f, 64, 8192, 100.f, 0.f), opened = play(lite, .3f, 64, 8192, 0.f, 100.f), turned = play(lite, .3f + 64.f / 127.f, 64, 8192, 0.f, 0.f);
+        std::printf("%s: bend x%.4f; velocity 64 with no amounts x%.4f, to level x%.4f; brightness %.4f, to cutoff %.4f, with the knob there %.4f\n", lite ? "Lite" : "Full",
+                    bent.hz / soft.hz, soft.rms / plain.rms, quiet.rms / soft.rms, soft.bright, opened.bright, turned.bright);
+        good &= near(bent.hz / soft.hz, std::exp2(2. / 12.), .003) && near(soft.rms, plain.rms, .001) && near(quiet.rms / soft.rms, 64. / 127., .01)
+            && opened.bright > 1.1 * soft.bright && near(opened.bright, turned.bright, .01) && near(opened.rms, turned.rms, .01);
+    }
+    return good;
+}
+
 // A cable from the modulation generator into the oscillators' frequency jack bends a held note, whose envelope there rests at
 // 0 V without it; the device loaded again plays unplugged, as before.
 bool checkPatchCable(const juce::File& synth) {
-    LiveWDFPluginProcessor::patchJacks = true;
+    LiveWDFPluginProcessor::synthParameters = true;
     const auto play = [&](bool cable, bool reload) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
@@ -3996,6 +4045,7 @@ const BenchCommand commands[] = {
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
     {"--check-patch-cable", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPatchCable(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},

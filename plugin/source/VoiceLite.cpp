@@ -148,6 +148,8 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             if (added)
                 next.knobs_.push_back(root["defaults"][label].asDouble(0.5));
             slot.knob.push_back(at->second);
+            if (name == "cutoff" || name == "lpf")
+                next.cutoff_ = at->second, next.cutoffLabel_ = label;
         }
         next.slots_.push_back(std::move(slot));
     }
@@ -221,7 +223,7 @@ void Voice::turn() noexcept {
         return;
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.knob.size(); ++i)
-            slot.turned[i] = knobs_[static_cast<size_t>(slot.knob[i])];
+            slot.turned[i] = std::min(knobs_[static_cast<size_t>(slot.knob[i])] + (slot.knob[i] == cutoff_ ? opened_ : 0.), 1.);
         slot.module->setKnobs(slot.turned.data());
     }
 }
@@ -241,7 +243,7 @@ void Voice::reset(double shared) noexcept {
     }
 }
 
-void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from) noexcept {
+void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept {
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
     for (const auto& port : ports) {
@@ -260,7 +262,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
             midi[static_cast<size_t>(port.kind)] = velocity_.data();
         }
     }
-    process(midi.data(), out, samples, from);
+    process(midi.data(), out, samples, from, loudness, amount);
 }
 
 void Voice::cross(Jack& jack) noexcept {
@@ -276,10 +278,12 @@ void Voice::cross(Jack& jack) noexcept {
     signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
 }
 
-void Voice::process(const float* const* midi, double* out, int samples, int from) noexcept {
+void Voice::process(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
     turn();
     const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
     for (int n = from; n < from + samples; ++n) {
+        if (const double open = loudness ? amount * loudness[n] : 0.; open != opened_)
+            opened_ = open, moved_ = true, turn();
         for (const size_t i : drawn_) {
             const double value = midi[i] ? midi[i][n] : 0.;
             signals_[static_cast<size_t>(midiSignal_[i])] = value;
