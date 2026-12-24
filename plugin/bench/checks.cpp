@@ -571,6 +571,37 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
     return full > 3. && std::abs(lite - full) < 2.;
 }
 
+// At `from` dBFS nothing is reduced; at `to` the published reduction is what the output loses against the input.
+bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings) {
+    LiveWDFPluginProcessor device(false);
+    if (!openDynamics(device, file, settings, true))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](double dbfs) {
+        double power = 0.;
+        for (int b = 0; b < 1500; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+            device.processBlock(block, midi);
+            for (int i = 0; b >= 1312 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power / (188 * 128) + 1e-30);
+    };
+    play(from);
+    for (int wait = 0; wait < 6000 && (!std::isfinite(device.staticGainDb_) || device.gainReductionHeld_); ++wait) {
+        LikeApp::tick(device);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    const double before = play(from), rest = -device.getGainReductionDb();
+    const double lost = to - from - (play(to) - before), meter = -device.getGainReductionDb();
+    std::printf("%s: %+.0f dBFS meter %.2f dB; %+.0f dBFS output loses %.2f dB, meter %.2f dB\n", settings.toRawUTF8(), from, rest, to, lost, meter);
+    return lost > 3. && std::abs(meter - lost) < 1.;
+}
+
 // A fitted dynamics Lite follows Full's gain on programme its fit never heard: 10 ms levels within 20 dB of the loudest, 1 dB rms.
 bool checkDynamicsLiteProgramme(const juce::File& file, const juce::File& wav) {
     juce::AudioFormatManager formats;
@@ -2265,7 +2296,6 @@ static bool checkCompressorCurve(const juce::File& file, const juce::String& set
     if (askForCurve(device, ask) == 0)
         return false;
     std::printf("attack %.2f to %.2f ms, release %.0f to %.0f ms\nin,curve_db,played_db,envelope,gain_reduction\n", curve.attackMs[0], curve.attackMs[1], curve.releaseMs[0], curve.releaseMs[1]);
-    const double toVolts = 20. * std::log10(device.getCircuitOutputFullScaleVolts() / device.getCurrentDocument().inputVoltsPerFullScale());
     double worst = 0.;
     long long sample = 0;
     for (const double dbfs : {-40., -30., -20., -12., -6., 0.}) {
@@ -2280,7 +2310,7 @@ static bool checkCompressorCurve(const juce::File& file, const juce::String& set
             for (int i = 0; b >= 1125 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
         }
-        const double played = 10. * std::log10(2. * power / (375 * 128) + 1e-30) + toVolts;
+        const double played = 10. * std::log10(2. * power / (375 * 128) + 1e-30);
         const double at = (dbfs + 60.) / 72. * (CompressorCurve::points - 1);
         const auto below = static_cast<size_t>(at);
         const double drawn = std::lerp(curve.outDb[below], curve.outDb[below + 1], at - static_cast<double>(below));
@@ -2469,6 +2499,32 @@ bool checkEqLiteRestored(const juce::File& device) {
             return std::fprintf(stderr, "the correction does not follow the oversampling\n"), false;
     }
     return true;
+}
+
+// An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
+bool checkExportKnobStop(const juce::File& device) {
+    LiveWDFPluginProcessor p(false);
+    prepareCalibrationProcessor(p, false, 2.f, false, 64);
+    setParameter(p, "accurate_export", 0.f);
+    setParameter(p, "solve_quality", 1.f);
+    if (!p.loadCircuitFromFile(device))
+        return false;
+    juce::AudioBuffer<float> block(2, 64);
+    juce::MidiBuffer midi;
+    const auto settled = [&] {
+        block.clear();
+        p.processBlock(block, midi);
+        EqLight::Moves pots, varRes, resistors;
+        return p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
+    };
+    bool stopped = true;
+    for (int move = 0; move < 20; ++move) {
+        setParameter(p, "pot_0", .2f + .02f * static_cast<float>(move));
+        stopped = settled();
+    }
+    for (int still = 0; still < 10; ++still)
+        settled();
+    return !stopped && settled();
 }
 
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
@@ -4054,6 +4110,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-eq-curve", true, 3, 99, [](const juce::File& f, int n, char** a) { return ok(checkEqCurve(f, n - 3, a + 3)); }},
@@ -4098,6 +4155,7 @@ const BenchCommand commands[] = {
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
+    {"--check-reduction-meter", true, 5, 6, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkReductionMeter(f, std::stod(a[3]), std::stod(a[4]), n == 6 ? a[5] : "")); }},
     {"--check-dynamics-lite", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkDynamicsLite(f, std::stod(a[3]), n == 5 ? a[4] : "")); }},
 };
 
