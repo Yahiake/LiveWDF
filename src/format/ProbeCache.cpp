@@ -41,11 +41,11 @@ std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, con
 
 std::string ProbeCache::decide(const Circuit& circuit, const char* probe, double fs, size_t input,
                                const std::vector<double>& settings, const std::function<std::string()>& screen) {
-    if (!circuit.probes || fixedPlanScreen)
+    if (!circuit.probes)
         return screen();
     const auto wanted = key(circuit, fs, input, settings);
     for (const auto& entry : circuit.probes->entries())
-        if (entry.probe == probe && entry.key == wanted) {
+        if (!fixedPlanScreen && entry.probe == probe && entry.key == wanted) {
             circuit.probes->add({entry});
             return entry.decision;
         }

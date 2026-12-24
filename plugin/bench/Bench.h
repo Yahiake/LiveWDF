@@ -80,6 +80,7 @@ struct LikeApp {
     static bool preparing(const LiveWDFPluginProcessor& unit) {
         return unit.settledTransferJob_.valid() || unit.settledTransferPublished_ || unit.affineJob_.valid() || unit.readyAffine_;
     }
+    static void fixPlans(LiveWDFPluginProcessor& processor) { processor.fixedPlanScreen_ = true; }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
         for (auto& slot : processor.slots_)

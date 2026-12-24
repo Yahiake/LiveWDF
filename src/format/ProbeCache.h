@@ -23,7 +23,7 @@ public:
     /// Everything a probe's answer depends on. Values count to six digits, since tapers and fitted supplies end in different
     /// last bits per platform; net names and part order follow the drawing's layout, so they do not count.
     static std::string key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings);
-    /// The kept decision of `probe` for this circuit, or `screen`'s, which is then kept.
+    /// The kept decision of `probe` for this circuit, or `screen`'s, which is then kept. A fixed screen always decides anew.
     static std::string decide(const Circuit& circuit, const char* probe, double fs, size_t input,
                               const std::vector<double>& settings, const std::function<std::string()>& screen);
 
