@@ -20,6 +20,24 @@ namespace juce { class File; }
 
 namespace livewdf {
 
+/// Velocity on a solved voice's cutoff pot: the travel its Lite's cutoff knob moves by, at the same sample.
+struct VelocityCutoff {
+    int pot = -1;
+    double drawn = 0., opened = NAN;
+    std::vector<std::pair<int, double>> move = std::vector<std::pair<int, double>>(1);
+    void operator()(wdf::Engine& engine, double by) noexcept {
+        if (pot < 0 || (by == 0. && std::isnan(opened)))
+            return;
+        const auto position = [&] { return engine.pots()[static_cast<size_t>(pot)].position; };
+        if (position() != opened)
+            drawn = position();
+        // Just short of the end, so a knob turned fully up is told apart from one opened that far.
+        if (const double to = by > 0. ? std::min(drawn + by, 1. - 1e-9) : drawn; to != position())
+            move[0] = {pot, to}, engine.setLiveControls(move, {});
+        opened = position();
+    }
+};
+
 class VoicePool {
 public:
     using Moves = std::vector<std::pair<int, double>>;
@@ -65,7 +83,7 @@ public:
         for (auto& voice : voices_)
             voice->pots.clear(), voice->varRes.clear(), voice->resistors.clear(), voice->liteMoves.clear();
     }
-    void mapControl(int group, const std::string& id, bool varRes);
+    void mapControl(int group, const std::string& label, const std::string& id, bool varRes);
     void mapLiteControl(int group, const std::string& label);
     void mapSwitch(int group, const std::vector<std::string>& resistors);
     /// A switch the Lites read as a knob: its throws evenly from 0 to 1. After every mapLiteControl.
@@ -96,6 +114,12 @@ public:
             voice->cv.setKnob(label, position);
     }
 
+    /// Audio thread, before `play`: the bend range in semitones and how far velocity moves the voices' level and cutoff, 0..1.
+    void followMidi(double bendRange, double level, double cutoff) noexcept {
+        velocityLevel_ = level, velocityCutoff_ = cutoff;
+        for (auto& voice : voices_)
+            voice->cv.setBendRange(bendRange);
+    }
     /// Audio thread, before `finish`: a cable on the Lites' panel. A patched voice can sound with no key, so it stays awake.
     void patch(size_t input, int source) noexcept {
         for (auto& voice : voices_)
@@ -137,6 +161,9 @@ private:
         bool covered = false; // its Lite played this block
         std::atomic<long long> aborted{0};
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs);
+        double level = 1.;    // its velocity's
+        VelocityCutoff open;
+        double velocityCutoff = 0.;
         void cover(int samples) noexcept;
         void turn() noexcept;
         void run() noexcept;
@@ -171,6 +198,7 @@ private:
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
+    double velocityLevel_ = 0., velocityCutoff_ = 0.;
     float quietVolts_ = 1e-5f, easeDecay_;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
