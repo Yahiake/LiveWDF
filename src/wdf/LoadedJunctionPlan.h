@@ -24,19 +24,10 @@ struct LoadedJunctionPlan {
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         /// One over the correction the solve stops at: 1e-7, or less where it still moves a port more than a table's error.
         double weight = 0.0;
-        /// Past a megohm the current is the drive over the resistance to within a table's error, and the conductance the
-        /// other laws on that node see would be lost in it, so the tables hold the junction's voltage.
-        bool tabulatesVoltage = false;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
         /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.
         double at(double x, double& slope) const noexcept {
-            const double y = tabulated(x, slope);
-            if (!tabulatesVoltage) return y;
-            slope = (1.0 - slope) / resistance;
-            return (x - y) / resistance;
-        }
-        double tabulated(double x, double& slope) const noexcept {
             const auto& side = x < 0.0 ? below : above;
             if (std::abs(x) <= window || side.empty()) return table.at(x, slope);
             int octave;
