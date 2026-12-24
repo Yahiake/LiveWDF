@@ -20,7 +20,7 @@
 
 namespace wdf {
 
-inline constexpr int kLivePotSlots = 24;
+inline constexpr int kLivePotSlots = 33;
 inline constexpr float kLivePotStep = 0.005f;
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Korg MS-20" amp_file="synths/Korg MS-20.livewdf" reverb_ir_factory="plate-studio">
+  <PARAM id="cab_enabled" value="0"/>
+  <PARAM id="reverb_mix" value="0"/>
+  <KNOB slot="amp" name="VCO1 PW" value="0"/>
+  <KNOB slot="amp" name="PORTAMENTO" value="3"/>
+  <KNOB slot="amp" name="MASTER TUNE" value="5"/>
+  <KNOB slot="amp" name="VCO2 PITCH" value="5.05"/>
+  <KNOB slot="amp" name="VCO MIXER VCO1 LEVEL" value="10"/>
+  <KNOB slot="amp" name="VCO MIXER VCO2 LEVEL" value="9"/>
+  <KNOB slot="amp" name="HPF CUTOFF FREQUENCY" value="3"/>
+  <KNOB slot="amp" name="HPF PEAK" value="7"/>
+  <KNOB slot="amp" name="LPF CUTOFF FREQUENCY" value="4"/>
+  <KNOB slot="amp" name="LPF PEAK" value="8"/>
+  <KNOB slot="amp" name="LPF CUTOFF MODULATION EG2/EXT" value="8"/>
+  <KNOB slot="amp" name="EG2 ATTACK TIME" value="0"/>
+  <KNOB slot="amp" name="EG2 DECAY TIME" value="7"/>
+  <KNOB slot="amp" name="EG2 SUSTAIN LEVEL" value="2"/>
+  <KNOB slot="amp" name="EG2 RELEASE TIME" value="3"/>
+  <KNOB slot="amp" name="VOLUME" value="8"/>
+  <SWITCH slot="amp" name="VCO1 WAVE FORM" value="1"/>
+  <SWITCH slot="amp" name="VCO1 SCALE" value="1"/>
+  <SWITCH slot="amp" name="VCO2 WAVE FORM" value="0"/>
+  <SWITCH slot="amp" name="VCO2 SCALE" value="1"/>
+</Parameters>

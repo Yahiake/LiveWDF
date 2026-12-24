@@ -324,14 +324,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // parameters go after it, as hosts may save automation by index.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
-    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
-        addFloat("pot_" + juce::String(i), 8, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-    for (int place = 1; const auto& slot : chain::circuitSlots) {
-        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
-            continue;
-        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
-        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
-            addFloat(id + "_pot_" + juce::String(i), 8, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (const auto [from, to, version] : {std::array{potsBeforeTwentyFour, 24, 8}, std::array{24, kMaxPotKnobs, 9}}) {
+        for (int i = from; i < to; ++i)
+            addFloat("pot_" + juce::String(i), version, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+        for (int place = 1; const auto& slot : chain::circuitSlots) {
+            if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+                continue;
+            const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+            for (int i = from; i < to; ++i)
+                addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+        }
     }
 
     return { params.begin(), params.end() };
@@ -388,7 +390,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
                                     .getChildFile("LiveWDF").getChildFile("DC starts").getFullPathName().toStdString());
     if (!host) {
         hostDisplay_ = makeHostDisplay(*this);
-        // Not in the state tree: every change there runs its copy timer. New parameters go after these.
+        // Not in the state tree: every change there runs its copy timer. Their index may shift: read-only, they hold no automation.
         const auto meter = [&](const char* id, const char* name, float max, float start, juce::AudioProcessorParameter::Category category) {
             auto* parameter = new juce::AudioParameterFloat(juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(-60.f, max), start,
                 juce::AudioParameterFloatAttributes().withLabel("dB").withAutomatable(false).withCategory(category));
@@ -407,7 +409,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
             if (unit != chain::ampSlot)
                 playingLite(unit, slot(unit).slotPrefix_, "Slot " + juce::String(place++) + " ");
     }
-    startTimerHz(10);
+    runTimers(true);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
     oversampler2x_ = std::make_unique<juce::dsp::Oversampling<float>>(
@@ -440,6 +442,7 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
+    eqTimer_.stopTimer();
     {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
@@ -534,6 +537,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     halfBandPadding_.prepare(spec);
     standInDelay_.prepare(spec);
     cutDelay_.prepare(spec);
+    // Bypass waits as long as the whole rig, at worst the amp and every slot playing an 8 kHz capture through its resampler.
+    dryDelay_.setMaximumDelayInSamples(static_cast<int>(slots_.size() + 1) * (32 + kFallbackCheck + static_cast<int>(16. * sampleRate / 8000.)));
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
     engineLock.unlock();
@@ -4126,6 +4131,11 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         eqJob_ = std::async(std::launch::async, std::move(job));
 }
 
+void LiveWDFPluginProcessor::followEqKnobs() {
+    if (!(host_ ? *host_ : *this).loading() && !waitsForTails() && (!switchHandOver_ || sideState_.load(std::memory_order_relaxed) == 7))
+        deriveEqLight(false);
+}
+
 void LiveWDFPluginProcessor::swapThrowLite() {
     if (throwLitePending_.empty() || throwState_.load(std::memory_order_acquire) != 0)
         return;
@@ -4514,7 +4524,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         state.removeProperty("cabinet_follow_suggested", nullptr);
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
-        laterKnobsSaved_ = legacy("pot_16") != nullptr;
+        savedParameters_.clear();
+        for (const auto* saved : xmlState->getChildWithTagNameIterator("PARAM"))
+            savedParameters_.add(saved->getStringAttribute("id"));
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
@@ -4588,9 +4600,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
-                // Sessions from before the 24 knobs hold the later ones on their sheet alone.
-                if (const auto groups = wdf::potControlGroups(doc); !(host_ ? host_ : this)->laterKnobsSaved_)
-                    for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                // A session from a build with fewer knobs holds the rest on its sheet alone.
+                const auto groups = wdf::potControlGroups(doc);
+                for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
@@ -4823,6 +4836,7 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
+    run ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
     for (auto& slot : slots_)
         if (slot)
             slot->runTimers(run);

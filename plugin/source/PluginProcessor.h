@@ -991,7 +991,7 @@ private:
     /// copies by this one.
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
-    bool laterKnobsSaved_ = false; // the session being restored has the knobs past the first 16
+    juce::StringArray savedParameters_; // ids in the session being restored
     std::shared_ptr<const std::string> cacheDocument_;
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
@@ -1324,6 +1324,8 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
+    void followEqKnobs();
+    juce::TimedCallback eqTimer_{[this] { followEqKnobs(); }}; // the sound follows a drag, which the other timer's ticks are too far apart for
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;
