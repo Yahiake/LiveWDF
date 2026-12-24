@@ -552,16 +552,17 @@ bool checkReductionMeter(const juce::File& file, double from, double to, bool li
     juce::MidiBuffer midi;
     long long sample = 0;
     const auto play = [&](double dbfs) {
-        double power = 0.;
+        double power = 0., mean = 0.;
         for (int b = 0; b < 1500; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
             device.processBlock(block, midi);
             for (int i = 0; b >= 1312 && i < 128; ++i)
-                power += block.getSample(0, i) * block.getSample(0, i);
+                power += block.getSample(0, i) * block.getSample(0, i), mean += block.getSample(0, i);
         }
-        return 10. * std::log10(power / (188 * 128) + 1e-30);
+        mean /= 188 * 128;
+        return 10. * std::log10(std::max(power / (188 * 128) - mean * mean, 1e-30));
     };
     play(from);
     for (int wait = 0; wait < 6000 && !device.measureStaticGain(); ++wait) {
