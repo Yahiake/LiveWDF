@@ -89,8 +89,7 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
     for (int ch = inputChannels; ch < buffer.getNumChannels(); ++ch)
         buffer.clear(ch, 0, buffer.getNumSamples());
     if (inputChannels > 0)
-        processDryDelay(juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, inputChannels),
-                        true, processingLatencySamples_.load(std::memory_order_relaxed));
+        processDryDelay(juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, inputChannels), true, getLatencySamples());
     if (buffer.getNumChannels() > 0)
         outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), {}, waitsForTails());
 }
