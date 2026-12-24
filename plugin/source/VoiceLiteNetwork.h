@@ -5,6 +5,7 @@
 // Nyquist for the trapezoid. `square-bank`: free-running square oscillators.
 
 #include "VoiceLiteDrum.h"
+#include "format/Document.h"
 
 #include <complex>
 
@@ -16,8 +17,8 @@ public:
     std::vector<std::string> knobs() const override { return {"knob1", "knob2"}; }
     std::vector<std::string> outputs() const override { return {"out", "out2", "load1"}; }
 
-    /// `parts`: {"r" or "c": value, "a", "b"}, {"pot": knob, "side": "upper" or "lower", "ohms", "taper", "a", "b"} or
-    /// {"opamp": out, "minus", "plus"}. `in1`..`in4` are the inputs, "" is ground.
+    /// `parts`: {"r" or "c": value, "a", "b"}, {"pot": knob, "side": "upper" or "lower", "ohms", "taper", "least", "a", "b"},
+    /// {"switch": knob, "throw", "throws", "a", "b"} or {"opamp": out, "minus", "plus"}. `in1`..`in4` are the inputs, "" is ground.
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         std::vector<std::string> names{"", "in1", "in2", "in3", "in4"};
@@ -37,14 +38,19 @@ public:
             if (const double farads = part["c"].asDouble(); farads > 0.) {
                 branch.g = 2. * farads * sampleRate, branch.state = caps_++;
             } else if (part["pot"].type == wdf::json::Type::Number) {
-                branch.pot = static_cast<int>(pots_.size()), branch.lower = part["side"].asString() == "lower", branch.knob = part["pot"].asInt();
+                branch.pot = static_cast<int>(pots_.size()), branch.lower = part["side"].asString() == "lower", branch.knob = part["pot"].asInt(), branch.least = part["least"].asDouble(1.);
                 pots_.emplace_back().load(part);
+            } else if (part["switch"].type == wdf::json::Type::Number) {
+                branch.knob = part["switch"].asInt(), branch.last = part["throws"].asInt() - 1, branch.at = part["throw"].asInt(), branch.g = 1. / wdf::kSpdtOpenOhms;
             } else {
                 branch.g = drum::conductance(part["r"].asDouble());
             }
-            if (branch.pot < 0 && branch.g <= 0.)
+            if (branch.pot < 0 ? branch.g <= 0. : pots_.back().ohms <= 0.)
                 return false;
             branches_.push_back(branch);
+            for (const int end : {branch.a, branch.b})
+                if (end >= 1 && end <= 4)
+                    wired_[static_cast<size_t>(end - 1)] = true;
         }
         out_[0] = node(p["out"]), out_[1] = p["out2"].type == wdf::json::Type::String ? node(p["out2"]) : 0;
         limit_ = p["limit"].asDouble(1e9), unknown_ = static_cast<int>(names.size()) - fixed;
@@ -57,39 +63,40 @@ public:
         const std::array<double, 2> middle{.5, .5};
         for (auto& pot : pots_)
             pot.moved(-1.);
-        return turn(middle.data());
+        return solve(middle.data());
     }
 
-    void reset(const double* in, const double* knob, double* out) noexcept override {
-        turn(knob);
+    void setKnobs(const double* knob) noexcept override { solve(knob); }
+
+    void reset(const double* in, const double*, double* out) noexcept override {
         state_ = {};
         std::fill(out, out + 3, 0.);
         std::copy_n(in, 4, first_.begin());
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        turn(knob);
-        std::array<double, 4 + maxCaps> from{};
-        for (size_t i = 0; i < 4; ++i)
-            from[i] = in[i] - first_[i];
-        std::copy_n(state_.begin(), caps_, from.begin() + 4);
-        const auto row = [&](size_t r) {
-            double sum = 0.;
-            for (size_t i = 0; i < static_cast<size_t>(4 + caps_); ++i)
-                sum += solved_[r][i] * from[i];
-            return sum;
-        };
+    void step(const double* in, const double*, double* out) noexcept override {
+        // By column, so the rows' sums run beside each other.
+        std::array<double, 3 + maxCaps> volts{};
+        const auto rows = static_cast<size_t>(3 + caps_);
+        for (size_t c = 0; c < static_cast<size_t>(4 + caps_); ++c) {
+            if (c < 4 && !wired_[c])
+                continue;
+            const double from = c < 4 ? in[c] - first_[c] : state_[c - 4];
+            for (size_t r = 0; r < rows; ++r)
+                volts[r] += solved_[c][r] * from;
+        }
         for (size_t c = 0; c < static_cast<size_t>(caps_); ++c)
-            state_[c] = 2. * row(3 + c) - state_[c];
-        out[0] = std::clamp(row(0), -limit_, limit_), out[1] = row(1), out[2] = row(2);
+            state_[c] = 2. * volts[3 + c] - state_[c];
+        out[0] = std::clamp(volts[0], -limit_, limit_), out[1] = volts[1], out[2] = volts[2];
     }
 
 private:
     struct Branch {
         int a = 0, b = 0;
-        double g = 0.;
+        double g = 0., least = 1.; // `least`: ohms a pot's side keeps at its end
         int state = -1, pot = -1, knob = 0;
         bool lower = false;
+        int last = 0, at = 0; // a switch: its last throw, and the one that closes this branch
     };
     struct Amp {
         int out = 0, minus = 0, plus = 0;
@@ -97,12 +104,15 @@ private:
     static constexpr int fixed = 5, maxCaps = 11, maxNodes = 24, columns = 4 + maxCaps;
 
     /// Solves the nodes for every input and capacitor voltage, then keeps the rows the step needs.
-    bool turn(const double* knob) noexcept {
+    bool solve(const double* knob) noexcept {
         bool moved = false;
         for (auto& branch : branches_)
-            if (branch.pot >= 0)
+            if (branch.last > 0) {
+                const double g = 1. / (std::lround(knob[branch.knob] * branch.last) == branch.at ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+                moved |= std::exchange(branch.g, g) != g;
+            } else if (branch.pot >= 0)
                 if (auto& pot = pots_[static_cast<size_t>(branch.pot)]; pot.moved(knob[branch.knob]))
-                    branch.g = 1. / std::max(branch.lower ? pot.lower() : pot.upper(), 1.), moved = true;
+                    branch.g = 1. / std::max(branch.lower ? pot.lower() : pot.upper(), branch.least), moved = true;
         if (!moved && solvedOnce_)
             return true;
         solvedOnce_ = true;
@@ -150,13 +160,13 @@ private:
                                  : node > 0 && static_cast<size_t>(node - 1) == column ? 1. : 0.;
         };
         for (size_t c = 0; c < static_cast<size_t>(4 + caps_); ++c) {
-            solved_[0][c] = volts(out_[0], c), solved_[1][c] = volts(out_[1], c), solved_[2][c] = 0.;
+            solved_[c][0] = volts(out_[0], c), solved_[c][1] = volts(out_[1], c), solved_[c][2] = 0.;
             for (const auto& b : branches_) {
                 const double across = volts(b.a, c) - volts(b.b, c), stored = b.state >= 0 && c == static_cast<size_t>(4 + b.state) ? 1. : 0.;
                 if (b.state >= 0)
-                    solved_[3 + static_cast<size_t>(b.state)][c] = across;
+                    solved_[c][3 + static_cast<size_t>(b.state)] = across;
                 if (b.a == 1 || b.b == 1)
-                    solved_[2][c] += (b.a == 1 ? b.g : -b.g) * (across - stored);
+                    solved_[c][2] += (b.a == 1 ? b.g : -b.g) * (across - stored);
             }
         }
         return true;
@@ -165,7 +175,8 @@ private:
     std::vector<Branch> branches_;
     std::vector<Amp> amps_;
     std::vector<drum::Pot> pots_;
-    std::array<std::array<double, columns>, 3 + maxCaps> solved_{};
+    std::array<std::array<double, 3 + maxCaps>, columns> solved_{}; // by column: an input or capacitor's share of each output and capacitor
+    std::array<bool, 4> wired_{};
     std::array<double, maxCaps> state_{};
     std::array<double, 4> first_{}; // the inputs' rest, from which everything is measured
     std::array<int, 2> out_{};

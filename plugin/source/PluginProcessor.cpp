@@ -2290,7 +2290,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
             throwLites_[variant.modelFile] = modelJson(&variant);
     voiceLites_.clear();
     for (const auto& variant : doc.profileSections)
-        if (variant.type == "voice")
+        if (variant.type == "voice" && (variant.fingerprint.empty() || variant.fingerprint == doc.sectionFingerprint(variant)))
             voiceLites_[variant.id] = modelJson(&variant);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
@@ -2633,7 +2633,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // An EQ's Lite needs its circuit only to be derived, so it holds no engine either.
     const bool eqWhole = eqLight && factor == 1 && !attemptedStereoLink_;
     bool liteAlone = (liteWhole || eqWhole) && liteByChoice();
-    // A set with its own Lite feeds the shared parts, which then play Full; one Lite for every set is the whole device's.
+    // A set with its own Lite feeds the shared parts, on their own Lite where the sheet has one; one Lite for every set is the whole device's.
     const bool setLites = doc.instrument && lightSection != nullptr && std::ranges::find(doc.instrument->voices, lightSection->id,
         &wdf::LiveWDFDocument::Instrument::Voices::out) != doc.instrument->voices.end();
     std::vector<VoicePool::Set> sets;
@@ -2773,7 +2773,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     std::unique_ptr<VoicePool> newVoices;
     if (!sets.empty()) {
-        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs);
+        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs,
+                                                 setLites && factor == 1 ? voiceLites_["shared"] : std::string{});
         newVoices->startHelpers(newVoices->lite() ? 0 : helperThreads());
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
@@ -2809,7 +2810,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         newDynamics->prepare(newDynamics->whole() ? sampleRate_ : effectiveFs);
     }
     livewdf::voicelite::Voice newVoice;
-    const bool voice = fitted && lightSection->type == "voice" && !setLites && factor == 1 && newVoice.load(lightJson, sampleRate_);
+    const bool voice = fitted && lightSection->type == "voice" && factor == 1
+        && (setLites ? newVoices && newVoices->whole() : newVoice.load(lightJson, sampleRate_));
     std::vector<double> voiceVolts(voice ? wdf::MidiCv::kMaxBlock : 0);
     ModulationLite newModulation;
     BbdLite newBbd;

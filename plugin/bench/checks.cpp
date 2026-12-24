@@ -3082,7 +3082,7 @@ bool checkVoiceSwitches(const juce::File& synth) {
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
         p.timerCallback();
-        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full);
+        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full) && p.voices_ && p.voices_->whole() == !full; // a stale fingerprint puts the shared part on Full
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
