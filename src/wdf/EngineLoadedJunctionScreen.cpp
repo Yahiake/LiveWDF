@@ -81,7 +81,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
 
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};
-    std::vector<double> signal(N_), difference(N_);
+    std::vector<double> signal(N_), difference(N_), genericDifference(N_);
     const auto initial = reference ? reference->node_ : fast.node_;
     auto source = dcValues_;
     bool valid = true;
@@ -138,11 +138,16 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 const double ac = samples[2][k] - initial[j];
                 signal[j] += ac*ac;
                 difference[j] += err*err;
+                if (reference) {
+                    const double genericErr = samples[0][k] - samples[2][k];
+                    genericDifference[j] += genericErr*genericErr;
+                }
             }
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
+    // The route replaces the generic solve, so a node where that solve is further from Fast is no loss.
     for (int j = 0; j < N_; ++j)
-        if (!(difference[j] <= std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j])))
+        if (!(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j], genericDifference[j]})))
             valid = false;
     std::sort(ratios.begin(), ratios.end());
     loadedJunction_ = std::move(preview.loadedJunction_);

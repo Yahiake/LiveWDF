@@ -26,7 +26,6 @@ public:
         dlPoly_ = numbers(p["dl"]);
         axPoly_ = numbers(p["ax"]);
         lcPoly_ = numbers(p["lc"]);
-        events_.reserve(kEvents);
         auto step = numbers(p["table"]), ramp = numbers(p["ramp_table"]);
         const int oversample = p["table_os"].asInt();
         lead_ = p["lead"].asInt();
@@ -75,8 +74,6 @@ public:
                 ring_[static_cast<size_t>(first + j) & kMask] += jump * (step_.at(x) - (x >= 0. ? 1. : 0.))
                                                                 + kink * (ramp_.at(x) - (x > 0. ? x : 0.));
             }
-            if (events_.size() < kEvents)
-                events_.push_back({frac, jump, kink});
         }
         ring_[static_cast<size_t>(at_ + lead_) & kMask] += naive(phase_);
         out[0] = ring_[static_cast<size_t>(at_) & kMask];
@@ -84,11 +81,9 @@ public:
         ++at_;
     }
 
-    std::vector<Event>* events() noexcept override { return &events_; }
-
 private:
     static constexpr int kRing = 64;
-    static constexpr size_t kMask = kRing - 1, kEvents = 64;
+    static constexpr size_t kMask = kRing - 1;
 
     static std::vector<double> numbers(const wdf::json::Value& v) {
         std::vector<double> r;
@@ -119,7 +114,6 @@ private:
     // the band-limited reset and its integral; every tap reads inside them
     wdf::UniformTable<double> step_, ramp_;
     std::array<double, kRing> ring_{};
-    std::vector<Event> events_;
     double rate_ = 48000., phase_ = 0., inc_ = 0., lastVolts_ = NAN, vb_ = 0., dl_ = 0., ax_ = 0., lc_ = 0., resetArea_ = 0.;
     int lead_ = 0, taps_ = 0;
     long long at_ = 0;
