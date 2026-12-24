@@ -83,10 +83,8 @@ struct LikeApp {
     static void fixPlans(LiveWDFPluginProcessor& processor) { processor.fixedPlanScreen_ = true; }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
-        for (auto& slot : processor.slots_)
-            if (slot)
-                slot->timerCallback();
     }
+    static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
@@ -176,6 +174,7 @@ struct WavOptions {
     bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
+    std::vector<std::tuple<int, juce::String, float>> moves; // from the block that holds the sample
     juce::String seriesPath, expectPath;
     juce::MidiBuffer notes;
     int forceFallbackEvery = 0;

@@ -53,10 +53,13 @@ public:
 
     /// `sets` from LiveWDFDocument::makeVoiceDocuments, each with its built engine; `shared` is the shared document's
     /// circuit, whose `voices` sources take the sums and whose nodes feed the voices' `shared` sources.
-    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs);
+    /// `sharedLite`, where the sheet has one, is the shared part's own Lite.
+    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite = {});
     ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
+    /// The shared part plays its Lite too, from `playShared`.
+    bool whole() const noexcept { return shared_ != nullptr; }
     /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
     bool covered() const noexcept { return !lite_ && !voices_.empty() && std::ranges::all_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
 
@@ -69,6 +72,8 @@ public:
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. Each engine gets
     /// `capSteps` work steps (-1: none, offline). Helpers are used only when their late work can detach.
     void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, bool helpers, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
+    /// The shared part's Lite after `finish`, over `samples` from `from` on, at the controls as they stand.
+    void playShared(const wdf::MidiCv& sums, double* out, int from, int samples) noexcept;
     /// The shared engine's solved nodes at sample `at`, which the voices read next block.
     void record(int at, const std::vector<double>& nodes) noexcept {
         for (size_t k = 0; k < sharedNodes_.size(); ++k)
@@ -188,6 +193,9 @@ private:
     void takeControls(Voice& voice) noexcept;
 
     std::vector<Set> sets_;
+    std::unique_ptr<voicelite::Voice> shared_;
+    std::vector<size_t> sent_; // the column of sharedIn_ each of its sends fills
+    long long sharedRevision_ = -1;
     std::vector<std::unique_ptr<Voice>> voices_;
     std::vector<int> first_, next_;
     std::vector<size_t> sumSources_;
