@@ -62,7 +62,7 @@ inline constexpr Option compressors[] = {
     {"Neve-33609J", 1256, 0, 108},
     {"Gates-Sta-Level-M5167", 1662},
     {"EMI-RS124", 748, 0, 73},
-    {"Diamond CPR-1 (Quartz Reference)", 802, 0, 45},
+    {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
     {"MXR Dyna Comp CA3080", 1337, 0, 34},
     {"Fairchild-660", 2050, 0, 94},
     {"Teletronix-LA-2A", 2272, 0, 116},
