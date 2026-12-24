@@ -174,7 +174,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             foldJunctionStates(railedJunction_, outputNode);
         }
         if (taken && routes & route::kept)
-            loadedJunction_.kept.pays = railedJunction_.kept.pays = why("kept inverse", keptInversePays(inputSource));
+            loadedJunction_.kept.pays = railedJunction_.kept.pays = why("kept inverse", keptInversePays(inputSource, requestedPeak));
     }
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();

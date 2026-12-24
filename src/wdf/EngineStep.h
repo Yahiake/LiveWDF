@@ -493,7 +493,7 @@ protected:
     bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
     bool keptCorrection(double tolerance) noexcept;
-    bool keptInversePays(size_t inputSource);
+    bool keptInversePays(size_t inputSource, double peak);
     bool loadedJunctionsHold() const noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});

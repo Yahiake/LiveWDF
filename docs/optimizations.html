@@ -307,7 +307,7 @@
         <tr><th scope="row">Time</th><td>Cutoff-row skip: Uni-Vibe p50 about 25 to 35% faster. The route itself is not measured on its own.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Checked against the full residual every sample. See <a href="#gaps">Known gaps</a> for the BD-2, Guv'nor and MT-2, where this route is being reworked.</td></tr>
         <tr><th scope="row">Falls back to</th><td>The block solve, for that sample.</td></tr>
-        <tr><th scope="row">Kept inverse (off unless LIVEWDF_ROUTES=0xFFFFFFFF)</th><td>Most of a junction Newton step is factorising the matrix. This keeps one inverse over many samples and corrects it for the few laws whose slope moved (Woodbury), as KINSOL and CVODE keep their factors, with a full factorisation as the fallback inside the same twelve corrections. The probe signal times both and keeps the faster one.</td></tr>
+        <tr><th scope="row">Kept inverse (off unless LIVEWDF_ROUTES=0xFFFFFFFF)</th><td>Most of a junction Newton step is factorising the matrix. This keeps one inverse over many samples and corrects it for the few laws whose slope moved (Woodbury), as KINSOL and CVODE keep their factors, with a full factorisation as the fallback inside the same twelve corrections. Each circuit times both on programme-like noise when it loads and keeps the faster one.</td></tr>
       </table></div>
 
       <h3>Knobs that move</h3>
