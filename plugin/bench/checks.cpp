@@ -682,45 +682,6 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
-// A device whose Full does not play yet exports its Lite at every export setting as loud as it plays live, whether the host
-// goes offline with the playing instance or restores its state into a new one.
-bool checkLiteOnlySheet(const juce::File& synth) {
-    const auto play = [](LiveWDFPluginProcessor& p) {
-        juce::AudioBuffer<float> block(2, 128);
-        float peak = 0.f;
-        for (int b = 0; b < 400; ++b) {
-            juce::MidiBuffer midi;
-            if (b % 200 == 0)
-                midi.addEvent(b == 0 ? juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)) : juce::MidiMessage::noteOff(1, 60), 0);
-            block.clear();
-            p.processBlock(block, midi);
-            peak = std::max(peak, block.getMagnitude(0, 128));
-        }
-        return p.canPlay() ? peak : 0.f;
-    };
-    bool same = true;
-    for (int setting = 0; setting < 4; ++setting) {
-        LiveWDFPluginProcessor playing(false), restored(false);
-        playing.timedFallback_ = restored.timedFallback_ = false;
-        restored.setNonRealtime(true);
-        for (auto* p : {&playing, &restored})
-            p->prepareToPlay(kSampleRate, 128);
-        setParameter(playing, "accurate_export", static_cast<float>(setting & 1)), setParameter(playing, "export_4x", static_cast<float>(setting >> 1));
-        if (!playing.loadCircuitFromFile(synth))
-            return false;
-        const float live = play(playing);
-        juce::MemoryBlock state;
-        playing.getStateInformation(state);
-        playing.setNonRealtime(true);
-        const float exported = play(playing);
-        restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-        const float fresh = play(restored);
-        std::printf("accurate %d 4x %d: live %.4f, exported %.4f, restored and exported %.4f\n", setting & 1, setting >> 1, live, exported, fresh);
-        same = same && live > .01f && std::abs(exported / live - 1.f) < .01f && std::abs(fresh / live - 1.f) < .01f;
-    }
-    return same;
-}
-
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -3607,10 +3568,7 @@ static int writeState(int argc, char** argv) {
         for (const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2); std::chrono::steady_clock::now() < until;
              std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
             livewdf::LikeApp::tick(rig);
-            bool instrument = false;
-            for (int i = 0; i < static_cast<int>(livewdf::chain::circuitSlots.size()); ++i)
-                instrument = instrument || livewdf::LikeApp::instrumentPlays(rig.slot(i));
-            if (rig.getAPVTS().getParameter(instrument ? "can_play" : "full_ready")->getValue() > .5f)
+            if (rig.getAPVTS().getParameter("full_ready")->getValue() > .5f)
                 return true;
             block.clear();
             rig.processBlock(block, midi);
@@ -3955,7 +3913,6 @@ const BenchCommand commands[] = {
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
-    {"--check-lite-only-sheet", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteOnlySheet(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},

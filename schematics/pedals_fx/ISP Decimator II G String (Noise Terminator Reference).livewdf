@@ -1346,8 +1346,7 @@
   "inputNode": "in",
   "layout": {
     "pots": [
-      "Threshold",
-      "Unity Trim"
+      "Threshold"
     ]
   },
   "roles": {
