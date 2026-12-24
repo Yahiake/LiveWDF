@@ -2039,6 +2039,10 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs, bool
     }
     if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
         return false;
+    for (int i = 0; lite && i < 200; ++i) { // DIAG: a switch that is not as fitted reloads first
+        livewdf::LikeApp::tick(eq), ask(), std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    if (lite) std::printf("lite %d derived %d preamp %d engine %d\n", livewdf::LikeApp::litePlays(eq), 0, 0, 0);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     if (!lite && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
