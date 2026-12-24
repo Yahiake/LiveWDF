@@ -1,9 +1,10 @@
 #pragma once
 
 // The ARP Odyssey's own modules. Their constants are the sheet's part values.
-// `odyssey-mod`: the CV memory with portamento and transpose, the LFO the keys restart, both envelopes and every knob,
+// `odyssey-mod`: the CV memory with portamento, transpose and the pitch pads, the LFO the keys restart, both envelopes and every knob,
 // summed at the converters into the oscillators' pitches and widths, the filter's opening and the VCA's control current.
-// `odyssey-vco`: both sawtooths with sync, the pulses and the ring modulator sliced from them, and the mixer.
+// `odyssey-vco`: both sawtooths with sync, the pulses and the ring modulator sliced from them, the mixer, and the sample and hold
+// with its own mixer, which also modulates VCO 2 and the filter at audio rate.
 // `odyssey-4075`: the filter module. `odyssey-vca`: the high pass and the CA3080.
 
 #include "VoiceLiteFilters.h"
@@ -31,14 +32,14 @@ struct Node {
 /// Steps every kEvery samples and slides its outputs to each new value.
 class OdysseyMod final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pitch", "gate", "trigger"}; }
+    std::vector<std::string> inputs() const override { return {"pitch", "gate", "trigger", "second", "bend", "wheel", "held"}; }
     std::vector<std::string> knobs() const override {
         return {"portamento", "transpose", "coarse1", "fine1", "lfo1", "env1", "width1", "pwm1", "coarse2", "fine2", "lfo2", "env2", "width2", "pwm2",
                 "range1", "lfo_src1", "env_src1", "pwm_src1", "lfo_src2", "env_src2", "pwm_src2", "rate", "cutoff", "kybd", "lfo_vcf", "env_vcf",
                 "kybd_src", "lfo_src_vcf", "env_src_vcf", "gain", "env_vca", "env_src_vca", "attack_ar", "release_ar", "attack", "decay", "sustain",
-                "release", "adsr_trigger", "ar_trigger", "repeat"};
+                "release", "adsr_trigger", "ar_trigger", "repeat", "lag", "sh_trigger"};
     }
-    std::vector<std::string> outputs() const override { return {"hz1", "hz2", "width1", "width2", "open", "amps"}; }
+    std::vector<std::string> outputs() const override { return {"hz1", "hz2", "width1", "width2", "open", "amps", "strike", "fm2", "fm_vcf"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
@@ -60,7 +61,11 @@ public:
         std::copy_n(knob, count, turned_.begin());
         const auto on = [&](Knob k) { return knob[k] > .5; };
         const auto ohms = [&](Knob k) { return 1e6 * odyssey::audio(knob[k]); };
-        const auto into = [](double share, double ohms) { return share / (ohms + odyssey::kPot * share * (1. - share)); };
+        const auto into = [](double share, double ohms, double source = 0.) {
+            const double all = odyssey::kPot + source;
+            return share * odyssey::kPot / all / (ohms + share * odyssey::kPot * (all - share * odyssey::kPot) / all);
+        };
+        lagRate_ = -std::expm1(-dt_ / ((10e3 + ohms(lag)) * .047e-6));
         glideRate_ = -std::expm1(-dt_ / ((ohms(portamento) + 60.) * .47e-6)), up_ = 3. + 2. * (1. - 2. * knob[transpose]);
         const double low = 470. + odyssey::kPot * odyssey::audio(knob[rate]), high = odyssey::kPot + 470. - low;
         ramp_ = 13.37 * low / (low + high) / ((390e3 + odyssey::parallel(low, high)) * .1e-6) * dt_;
@@ -88,7 +93,7 @@ public:
             node.slide(-15., knob[cutoff], 150e3);
             return node.volts();
         };
-        cutoffOf_ = {pin(0.), pin(0.) - pin(1.), 106.45e3 * into(knob[kybd], 100e3), 106.45e3 * into(knob[lfoVcf], 33.8e3), 106.45e3 * into(knob[envVcf], 100e3)};
+        cutoffOf_ = {pin(0.), pin(0.) - pin(1.), 106.45e3 * into(knob[kybd], 100e3), 106.45e3 * (on(lfoSrcVcf) ? into(knob[lfoVcf], 33.8e3) : into(knob[lfoVcf], 33e3, 13e3)), 106.45e3 * into(knob[envVcf], 100e3)};
         const double g = 1. / (68e3 + odyssey::kPot * knob[gain] * (1. - knob[gain])), e = 1. / (47e3 + odyssey::kPot * depth * (1. - depth));
         ampsOf_ = {15. * knob[gain] * g / (g + e), depth * e / (g + e), 1. / (g + e)};
     }
@@ -127,6 +132,8 @@ public:
         wait_ += static_cast<int>(ticks * kEvery - samples);
         for (const double back : {1., 0.}) { // it slides from the last tick's volts to this one's
             stand(from + (n - back) * ramp_);
+            if (back == 0. && turned_[shTrigger] <= .5 && n * ramp_ > 4. * kTop)
+                out[6] = 1.; // the last of the samples taken meanwhile
             for (int k = 0; k < 4; ++k)
                 round();
             now_ = to_;
@@ -144,13 +151,19 @@ public:
         advance(knob);
         now_ = to_, slope_ = {};
         std::ranges::copy(now_, out);
+        out[6] = 0., out[7] = fm_[0], out[8] = fm_[1];
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
+        out[6] = 0.;
         gate_ |= in[1] > 6., struck_ |= in[2] > 6. && !pulse_, pulse_ = in[2] > 6.;
         if (wait_ == 0) {
-            pitch_ = in[0], now_ = to_;
+            pitch_ = in[0], second_ = in[3], wheel_ = in[5], sampled_ = in[6], now_ = to_;
+            if (std::exchange(pad_, in[4]) != in[4]) // the outer pads through two diodes either way into 10K and 150K
+                for (int k = 0; k < 5; ++k)
+                    bend_ = std::copysign(pads_.current(std::abs(in[4]), kPads) * kPads / 15., -in[4]);
             advance(knob);
+            out[6] = strikes_, out[7] = fm_[0], out[8] = fm_[1];
             for (size_t i = 0; i < slope_.size(); ++i)
                 slope_[i] = (to_[i] - now_[i]) / kEvery;
             wait_ = kEvery, gate_ = struck_ = false;
@@ -167,7 +180,7 @@ private:
     enum Knob { portamento, transpose, coarse1, fine1, lfo1, env1, width1, pwm1, coarse2, fine2, lfo2, env2, width2, pwm2,
                 range1, lfoSrc1, envSrc1, pwmSrc1, lfoSrc2, envSrc2, pwmSrc2, rate, cutoff, kybd, lfoVcf, envVcf,
                 kybdSrc, lfoSrcVcf, envSrcVcf, gain, envVca, envSrcVca, attackAr, releaseAr, attack, decay, sustain,
-                release, adsrTrigger, arTrigger, repeat, count };
+                release, adsrTrigger, arTrigger, repeat, lag, shTrigger, count };
     static constexpr int kSecond = coarse2 - coarse1;
 
     /// The volts at an oscillator's exponential converter. `modulation` stands at the LFO slider, `envelope` at the other.
@@ -199,6 +212,8 @@ private:
                 square_ = !square_, triangle_ = (triangle_ > 0. ? 1. : -1.) * (kTop - past);
         }
         round();
+        strikes_ = on(shTrigger) ? struck_ : square_ && !was;
+        lag_ += (sampled_ - lag_) * lagRate_;
         const bool repeats = square_ && (gate_ || on(repeat));
 
         // ADSR: C8 between three diodes
@@ -237,13 +252,12 @@ private:
             sine_ -= std::clamp(f / (g + kDiodeIs * e / kDiodeSlope), -.1, .1);
         }
     }
-    double key() const noexcept { return up_ - cv_; }
+    double key() const noexcept { return up_ - cv_ + bend_ - .1 * wheel_ * triangle_; } // the middle pad passes the LFO's triangle
     double hertz(size_t v, double open) const noexcept {
         const auto on = [&](Knob k) { return turned_[k] > .5; };
-        // a volt on the other input lifts VCO 2 alone, so its low range is VCO 1's
         const double lfo = v == 0 && on(lfoSrc1) ? (square_ ? 12.78 : 0.) : v == 1 && on(lfoSrc2) ? 0. : sine_;
         const auto& [none, perKey, perLfo, perOpen] = pitchOf_[v];
-        const double volts = none + perKey * (v == 0 && on(range1) ? kLowRange : key()) + perLfo * lfo + perOpen * (on(v ? envSrc2 : envSrc1) ? open : 0.);
+        const double volts = none + perKey * (v == 1 ? key() + second_ : on(range1) ? kLowRange : key()) + perLfo * lfo + perOpen * (on(v ? envSrc2 : envSrc1) ? open : lag_ * kBehind1K);
         return std::min(261.626 * std::exp2((volts - middle_) * octave_), .45 * rate_);
     }
 
@@ -260,19 +274,24 @@ private:
 
         // The filter's summing amplifier, then its converter
         const auto& [shut, perVolt, ofKey, ofLfo, ofEnv] = cutoffOf_;
-        const double sum = ofKey * (on(kybdSrc) ? 0. : key()) + ofLfo * (on(lfoSrcVcf) ? sine_ : 0.) + ofEnv * (on(envSrcVcf) ? ar : adsr);
-        const double hz = std::exp2(table(lawVolts_, law_, shut + perVolt * std::clamp(sum, -13.3, 13.3)));
+        const double sum = ofKey * (on(kybdSrc) ? 0. : key()) + ofLfo * (on(lfoSrcVcf) ? sine_ : lag_) + ofEnv * (on(envSrcVcf) ? ar : adsr);
+        const double pin = shut + perVolt * std::clamp(sum, -13.3, 13.3), octaves = table(lawVolts_, law_, pin);
+        // the S/H mixer's sound itself: octaves a volt at VCO 2 and, along the converter's slope here, at the filter
+        fm_ = {on(lfoSrc2) ? pitchOf_[1][2] * octave_ : 0., on(kybdSrc) ? (table(lawVolts_, law_, pin + .01) - octaves) * 100. * perVolt * ofKey : 0.};
+        const double hz = std::exp2(octaves);
         to_[4] = std::tan(std::numbers::pi * std::min(hz, .45 * rate_) / rate_);
         // Q1's emitter takes VCA GAIN and the envelope at a diode drop
         to_[5] = base_.current(ampsOf_[0] + ampsOf_[1] * (on(envSrcVca) ? adsr : ar), ampsOf_[2]);
     }
 
-    static constexpr double kLowRange = -6.5;
+    static constexpr double kLowRange = -6.5, kBehind1K = 100. / 101., kPads = 9.375e3;
     std::vector<double> lawVolts_, law_;
     double rate_ = 48000., dt_ = 0., octave_ = 1., middle_ = 0.;
     double pitch_ = 3., cv_ = 0., triangle_ = 0., sine_ = 0., held_ = 0., c8_ = 0., c7_ = 0.;
-    bool square_ = false, gate_ = false, struck_ = false, pulse_ = false, attacking_ = false;
-    tb303::Junction attack_, decay_, release_, attackAr_, releaseAr_, base_;
+    double second_ = 0., wheel_ = 0., pad_ = 0., bend_ = 0., sampled_ = 0., lag_ = 0., lagRate_ = 0.;
+    std::array<double, 2> fm_{};
+    bool square_ = false, gate_ = false, struck_ = false, pulse_ = false, attacking_ = false, strikes_ = false;
+    tb303::Junction attack_, decay_, release_, attackAr_, releaseAr_, base_, pads_{kDiodeIs, 2. * kDiodeSlope, 0.};
     double glideRate_ = 0., up_ = 0., ramp_ = 0., attackOhms_ = 0., decayOhms_ = 0., releaseOhms_ = 0., attackArOhms_ = 0., releaseArOhms_ = 0.;
     double floor_ = 0., adsrShare_ = 0., arShare_ = 0.;
     std::array<std::array<double, 4>, 2> pitchOf_{};
@@ -286,14 +305,14 @@ private:
 
 class OdysseyVco final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"hz1", "hz2", "width1", "width2", "white", "pink"}; }
-    std::vector<std::string> knobs() const override { return {"sync", "source", "wave1", "wave2", "level", "level1", "level2", "pink"}; }
-    std::vector<std::string> outputs() const override { return {"mix"}; }
+    std::vector<std::string> inputs() const override { return {"hz1", "hz2", "width1", "width2", "white", "pink", "strike", "fm2", "fm_vcf", "open"}; }
+    std::vector<std::string> knobs() const override { return {"sync", "source", "wave1", "wave2", "level", "level1", "level2", "pink", "sh_wave", "sh_source", "sh1", "sh2"}; }
+    std::vector<std::string> outputs() const override { return {"mix", "held", "open"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         if (!blep_.load(block["tables"]["blep"]))
             return false;
-        dt_ = 1. / sampleRate, delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
+        dt_ = 1. / sampleRate, track_ = -std::expm1(-dt_ / 60e-6), fall_ = std::exp(-dt_ / 1e-3), delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         ring_.resize(static_cast<size_t>(blep_.taps));
         block_ = -std::expm1(-1. / (227e3 * .44e-6 * sampleRate)); // C1 and C13 into the filter's 3.3K
         return delay_ == blep_.delay && delay_ < blep_.taps;
@@ -314,12 +333,19 @@ public:
             else
                 saw_[k - 1] = pulse ? 0. : kSaw * gain, pulse_[k - 1] = pulse ? kPulse * gain : 0.;
         }
+        // The sample and hold's mixer: both sliders into 10K, then a gain of 5.7. Its slider loads VCO 1's output or VCO 2's pulse
+        const bool square1 = knob[8] > .5, square2 = knob[9] > .5;
+        saw_[0] *= square1 ? 1. : kLoaded, pulse_[0] *= square1 ? kLoaded : 1., pulse_[1] *= square2 ? kLoaded : 1.;
+        const auto amps = [](double share) { return 1. / (odyssey::kPot + odyssey::kPot * share * (1. - share)); };
+        const double all = (amps(knob[10]) + amps(knob[11]) + 1e-4) / 5.7, one = knob[10] * amps(knob[10]) / all, two = knob[11] * amps(knob[11]) / all;
+        shSaw_ = square1 ? 0. : 4.9 * kLoaded * one, shPulse_ = {square1 ? kPulse * kLoaded * one : 0., square2 ? kPulse * kLoaded * two : 0.};
+        shNoise_ = square2 ? 0. : two, shRest_ = (square1 ? .35 : .55) * one + (square2 ? .35 * two : 0.);
     }
 
-    void reset(const double*, const double*, double* out) noexcept override {
+    void reset(const double* in, const double*, double* out) noexcept override {
         phase_ = {0., .37}, high_ = {}, pos_ = 0, rest_ = 0., started_ = false;
         std::ranges::fill(ring_, 0.);
-        out[0] = 0.;
+        out[0] = out[1] = held_ = strike_ = 0., out[2] = in[9];
     }
 
     double offCycle(long long samples) const noexcept override {
@@ -339,11 +365,28 @@ public:
         phase_[1] -= std::floor(phase_[1]);
         for (size_t k = 0; k < 2; ++k)
             high_[k] = phase_[k] >= rise_[k];
+        strike_ = in[6] * kStrike;
         return true;
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const auto& inc = inc_ = {in[0] * dt_, in[1] * dt_};
+        inc_ = {in[0] * dt_, in[1] * dt_}, out[2] = in[9];
+        if (in[6] > 0.)
+            strike_ = kStrike;
+        if (strike_ > 0. || in[7] != 0. || in[8] != 0.) {
+            const double heard = shRest_ + shSaw_ * phase_[0] + shPulse_[0] * high_[0] + shPulse_[1] * high_[1] + shNoise_ * in[5];
+            if (in[7] != 0.)
+                inc_[1] = std::min(inc_[1] * std::exp2(in[7] * heard), .45);
+            if (in[8] != 0.)
+                out[2] = std::min(in[9] * std::exp2(in[8] * heard), 6.3);
+            // Q1 conducts until its gate, falling to -15 V in 1 ms, is 2.1 V below the sound
+            if (strike_ > 0. && (strike_ *= fall_) - 15. > heard - 2.1)
+                held_ += (heard - held_) * track_;
+            else
+                strike_ = 0.;
+        }
+        out[1] = held_;
+        const auto& inc = inc_;
         const auto& rise = rise_ = {1. - in[2], 1. - in[3]};
         for (size_t k = 0; k < 2; ++k)
             if (const bool high = phase_[k] >= rise[k]; high != high_[k])
@@ -387,6 +430,7 @@ public:
 
 private:
     static constexpr double kSaw = 4.51, kPulse = 4.28, kRing = 5.09; // peak to peak at the mixer's switches
+    static constexpr double kLoaded = .969, kStrike = 27.1; // 3.3K into another slider; the square's rise through C3
 
     void edge(size_t k, bool high, double fallen, double at) noexcept {
         const bool same = high_[0] == high_[1];
@@ -406,6 +450,8 @@ private:
     std::vector<double> ring_;
     std::array<double, 2> phase_{}, saw_{}, pulse_{}, inc_{}, rise_{1., 1.}, stood_{};
     std::array<bool, 2> high_{};
+    double shSaw_ = 0., shNoise_ = 0., shRest_ = 0., held_ = 0., strike_ = 0., track_ = 0., fall_ = 0.;
+    std::array<double, 2> shPulse_{};
     double dt_ = 0., level_ = 0., rest_ = 0., block_ = 0.;
     bool sync_ = false, ringing_ = false, started_ = false;
     int delay_ = 0, pos_ = 0, noise_ = 4;

@@ -104,3 +104,23 @@ TEST_CASE("A noise source holds the share of each sample its shift register's ou
         reference.clock();
     }
 }
+
+TEST_CASE("The second voltage spans the held keys and falls with the last") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    doc.instrument->priority = "low";
+    wdf::SchematicComponent second;
+    second.id = "SECOND";
+    second.type = "src";
+    second.properties["cv"] = "second";
+    second.values = {{"volts", 1.}};
+    doc.components = {second};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "SECOND";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t messages[][3] = {{0x90, 60, 100}, {0x90, 72, 100}, {0x80, 60, 0}, {0x80, 72, 0}};
+    for (int i = 0; i < 4; ++i)
+        cv.play(i + 1, messages[i], 3);
+    cv.finish(8);
+    CHECK(std::vector(cv.ports()[0].buffer.begin(), cv.ports()[0].buffer.begin() + 5) == std::vector{0.f, 0.f, 1.f, 0.f, 0.f});
+}
