@@ -1180,7 +1180,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int tapSteps = 0, blockDone = 0, unitSteps = 0, cutStep = -1, chunkFrom = 0;
     const int stepsPerSample = p.useHalfBand_ ? 2 : setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
     const int oversampling = !p.useHalfBand_ && setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
-    const double easeDecay = std::exp(-4. / (kFallbackFadeIn * p.sampleRate_ * stepsPerSample));
     clk::time_point blockStart{}, lastTap = setup.solveStart, fadeCutoff = clk::time_point::max();
     std::chrono::duration<double> fallbackBudget{};
     float *rightFlag = nullptr, *rightShadowTap = nullptr;
@@ -1267,28 +1266,16 @@ struct LiveWDFPluginProcessor::ChunkRun {
             return bbd.process(x, control);
         auto& lite = right ? p.modulationRight_ : p.modulation_;
         // From rest a Lite clicks on a signal already playing, so it first runs up to this sample unheard.
-        constexpr int runUp = 256;
+        constexpr int runUp = 128;
         for (int i = std::exchange(p.modulationLanes_[right].cold, false) ? 1 : runUp; i < runUp; ++i)
             lite.process(x * i / runUp, control, color);
         return lite.process(x, control, color) * p.engineOutputFullScaleVolts_;
     }
-    // A switch to the Lite starts from the last volts played, before a down-sampler, whose filter would smear the step.
-    double easeIn(bool right, double volts) {
-        auto& lane = p.modulationLanes_[right];
-        if (std::exchange(lane.entering, false))
-            lane.ease = lane.last - volts;
-        volts += lane.ease;
-        lane.ease = std::abs(lane.ease) > 1e-9 ? lane.ease * easeDecay : 0.;
-        return lane.last = volts;
-    }
     OutputSample solve(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
         const auto& route = setup.route;
+        if (!route.modulationPlays)
+            return p.exactStep(engine, sources, sample * scale, settings);
         const bool lane = &engine == p.rightEngine_.get();
-        if (!route.modulationPlays) {
-            const auto result = p.exactStep(engine, sources, sample * scale, settings);
-            p.modulationLanes_[lane].last = result.volts;
-            return result;
-        }
         auto& mix = p.modulationLanes_[lane].mix;
         wdf::Engine* right = rightLite ? p.rightEngine_.get() : nullptr;
         // Leaving Lite, the paused full engine first runs unheard for two seconds of solved samples: its stale states take
@@ -1340,17 +1327,17 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 std::ranges::copy(sources, p.svRight_.begin());
                 held = p.exactStep(*right, p.svRight_, in * scale, settings).volts;
             }
-            volts = easeIn(true, held + mix * (volts - held));
+            volts = held + mix * (volts - held);
             out = static_cast<float>(compensate(volts, makeup)) * setup.outputScale;
         }
         auto& held = p.modulationLanes_[lane].held;
         if (!runFull) {
             p.modulationLanes_[lane].paused = true;
-            return {easeIn(lane, held + mix * (lite - held)), nullptr};
+            return {held + mix * (lite - held), nullptr};
         }
         auto result = p.exactStep(engine, sources, sample * scale, settings);
         held = result.volts;
-        result.volts = easeIn(lane, held + mix * (lite - held));
+        result.volts += mix * (lite - result.volts);
         return result;
     }
     // The left lane. The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
@@ -1781,7 +1768,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (modulationLanes_[0].mix == 0. && !(shadowStarted_ && modulationLanes_[0].paused))
             run.followFull(*leftEngine_, *lfoEngine_);
         for (auto& lane : modulationLanes_)
-            lane.mix = lane.resume = 1., lane.hold = 0, lane.entering = true;
+            lane.mix = lane.resume = 1., lane.hold = 0;
         fallbackPhase_ = 0.f, fallbackHold_ = 0;
     }
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
@@ -1925,9 +1912,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         run.rightLite = route.modulationPlays && lfoEngine_ && wantStereo && rightEngine_ ? rightData : nullptr;
         maxAbsOut = run.runChannel(false, 0, numSamples);
         if (route.modulationPlays) {
-            const auto right = std::exchange(modulationLanes_[1], modulationLanes_[0]);
-            if (run.rightLite)
-                modulationLanes_[1].held = right.held, modulationLanes_[1].last = right.last, modulationLanes_[1].ease = right.ease;
+            modulationLanes_[1] = {modulationLanes_[0].mix, modulationLanes_[0].resume, modulationLanes_[1].held, modulationLanes_[0].warm,
+                                   modulationLanes_[0].hold, modulationLanes_[0].paused};
             if (lfoRight_)
                 lfoRight_->copyStateFrom(*lfoEngine_);
         }

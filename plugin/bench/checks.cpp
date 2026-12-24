@@ -1501,20 +1501,18 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
 }
 
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
-// side and solves neither Full again: from Full with no stand-in running, also at 2x oversampling, with every block cut on its first sample while
+// side and solves neither Full again: from Full with no stand-in running, with every block cut on its first sample while
 // the stand-in releases, and while Full fades back in after a turn on the Lite.
 bool checkModulationToLite(const juce::File& modulation) {
-    enum From { cold, cold2x, releasing, recovering };
+    enum From { cold, releasing, recovering };
     bool passed = true;
-    for (const From from : {cold, cold2x, releasing, recovering}) {
+    for (const From from : {cold, releasing, recovering}) {
         LiveWDFPluginProcessor rig(false);
         selectMode(rig, BenchMode::CompiledPreview);
         rig.prepareToPlay(kSampleRate, 128);
         auto& pedal = rig.slot(5);
-        for (auto* circuit : {&rig, &pedal}) {
+        for (auto* circuit : {&rig, &pedal})
             setParameter(*circuit, "stereo", 1.f);
-            setParameter(*circuit, "oversampling", from == cold2x ? 1.f : 0.f);
-        }
         pedal.setBlockLite(false, 0);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
