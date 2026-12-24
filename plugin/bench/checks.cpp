@@ -2378,6 +2378,53 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6;
 }
 
+// DIAG: ms from a knob write to the first block that sounds different, N instances turned at once, on the plugin's own timers.
+bool knobToSound(const juce::File& file, int count, const char* knob) {
+    using clock = std::chrono::steady_clock; constexpr int n = 128;
+    const auto ms = [](auto from) { return std::chrono::duration<double, std::milli>(clock::now() - from).count(); };
+    std::vector<std::unique_ptr<LiveWDFPluginProcessor>> all; std::vector<double> inserts;
+    for (int i = 0; i < count; ++i) {
+        const auto from = clock::now();
+        auto p = std::make_unique<LiveWDFPluginProcessor>(false);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches) setParameter(*p, id, 2.f);
+        p->prepareToPlay(kSampleRate, n);
+        if (!p->loadCircuitFromFile(file)) return false;
+        inserts.push_back(ms(from)); all.push_back(std::move(p));
+    }
+    int pot = -1; const auto groups = wdf::potControlGroups(all[0]->currentDoc_);
+    for (int i = static_cast<int>(groups.size()); i-- > 0;) if (juce::String(groups[static_cast<size_t>(i)].name).containsIgnoreCase(knob)) pot = i;
+    if (pot < 0) return std::fprintf(stderr, "no knob\n"), false;
+    std::vector<double> waits; int never = 0;
+    std::thread player([&] {
+        std::vector<juce::AudioBuffer<float>> last(static_cast<size_t>(count));
+        juce::MidiBuffer midi; auto due = clock::now(), wrote = due; std::vector<bool> heard(static_cast<size_t>(count), true);
+        for (int block = 0; block < 13 * 375 * 2; ++block) { // a move every 2 s, of a tone whose period is one block
+            if (block % 750 == 0 && block > 0) {
+                for (size_t i = 0; i < heard.size(); ++i) if (!heard[i]) ++never;
+                wrote = clock::now();
+                for (size_t i = 0; i < heard.size(); ++i) setParameter(*all[i], ("pot_" + juce::String(pot)).toRawUTF8(), block / 750 % 2 ? .8f : .3f), heard[i] = false;
+            }
+            for (size_t i = 0; i < heard.size(); ++i) {
+                juce::AudioBuffer<float> out(2, n);
+                for (int s = 0; s < n; ++s) for (int c = 0; c < 2; ++c) out.setSample(c, s, .05f * (std::sin(juce::MathConstants<float>::twoPi * s / n) + std::sin(juce::MathConstants<float>::twoPi * 8 * s / n) + std::sin(juce::MathConstants<float>::twoPi * 27 * s / n)));
+                all[i]->processBlock(out, midi);
+                if (!heard[i]) { float d = 0.f, m = 0.f; for (int s = 0; s < n; ++s) d = std::max(d, std::abs(out.getSample(0, s) - last[i].getSample(0, s))), m = std::max(m, std::abs(out.getSample(0, s)));
+                    if (d > 1e-3f * m) { waits.push_back(ms(wrote)); heard[i] = true; } }
+                last[i] = std::move(out);
+            }
+            due += std::chrono::microseconds(1000000 * n / 48000); std::this_thread::sleep_until(due);
+        }
+        juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    player.join();
+    std::ranges::sort(waits); std::ranges::sort(inserts); const auto& p = *all[0];
+    if (waits.empty()) return std::printf("KNOB nothing heard\n"), false;
+    std::printf("KNOB %s x%d: to sound median %.0f ms, worst %.0f ms, moves %zu, never %d | insert median %.0f ms, first differs | derived %d network %d engine %d\n", groups[static_cast<size_t>(pot)].name.c_str(), count,
+                waits[waits.size() / 2], waits.back(), waits.size(), never, inserts[inserts.size() / 2], p.eqDerived_, p.eqNetworks_[0] != nullptr, p.leftEngine_ != nullptr);
+    return true;
+}
+
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
 bool checkLiteEveryThrow(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
@@ -3951,6 +3998,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--knob-to-sound", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::knobToSound(f, std::atoi(a[3]), a[4])); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-eq-lite-many-sections", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteManySections(f)); }},

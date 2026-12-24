@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "EqLight.h"
 
 #include "format/Document.h"
@@ -691,7 +692,8 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     for (size_t k = 0; k <= bins; ++k) {
         // A coupling capacitor zeroes both at DC, so the lowest bin is read half a bin up.
         const double w = std::numbers::pi * std::max(.5, static_cast<double>(k)) / bins;
-        const double log = std::log(std::abs(fineSweep.at(std::polar(1., w / over))) / std::abs(coarseSweep.at(std::polar(1., w))));
+        const auto was = [](const Linear& l, double at) { return std::abs(l.row(l.n).at(resolvent(l.a, l.b, l.n, std::polar(1., at)))); };
+        const double log = std::getenv("OLD_SWEEP") ? std::log(was(*fine, w / over) / was(*coarse, w)) : std::log(std::abs(fineSweep.at(std::polar(1., w / over))) / std::abs(coarseSweep.at(std::polar(1., w))));
         ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
     }
     std::vector<Complex> spectrum(size), twiddle(size);
@@ -703,6 +705,7 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
         spectrum[k] = spectrum[(size - k) % size] = ratio[low] + (at - static_cast<double>(low)) * (ratio[low + 1] - ratio[low]);
     }
     const auto transform = [&](const std::vector<Complex>& x, bool inverse) {
+        if (std::getenv("OLD_SWEEP")) { std::vector<Complex> y(size); for (size_t k = 0; k < size; ++k) for (size_t j = 0; j < size; ++j) y[k] += x[j] * (inverse ? twiddle[k * j % size] : std::conj(twiddle[k * j % size])); if (inverse) for (auto& v : y) v /= static_cast<double>(size); return y; }
         // Radix-2 (Cooley and Tukey), the inputs in bit-reversed order.
         std::vector<Complex> y(size);
         for (size_t k = 0, reversed = 0; k < size; ++k) {

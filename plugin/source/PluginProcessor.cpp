@@ -2656,7 +2656,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // The shipped network is the drawn sheet's; another unit's values, a source or load, or an edited sheet make their own from the circuit.
     EqNetworks eqNetworks;
     std::string refused;
-    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 ? EqNetwork::load(lightJson) : std::nullopt) {
+    if (auto shipped = eqLight && inSrcIdx >= 0 && outIdx >= 0 && !std::getenv("NO_EQ_NETWORK") ? EqNetwork::load(lightJson) : std::nullopt) {
         if (shipped->fingerprint != doc.sectionFingerprint(*lightSection) || !playingUnits_[0].ideal() || !playingUnits_[1].ideal()
             || !fixtureNames[0].empty() || !fixtureNames[1].empty())
             shipped = EqNetwork::of(newSettledControlCircuit, baseSources, static_cast<size_t>(inSrcIdx), outIdx, refused);
@@ -4836,7 +4836,7 @@ bool LiveWDFPluginProcessor::finishLoad() {
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
     run ? startTimerHz(10) : stopTimer();
-    run ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
+    run && !std::getenv("SLOW_TICK") ? eqTimer_.startTimerHz(50) : eqTimer_.stopTimer();
     for (auto& slot : slots_)
         if (slot)
             slot->runTimers(run);
