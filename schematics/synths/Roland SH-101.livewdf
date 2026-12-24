@@ -12,7 +12,7 @@
    {
     "count": 1,
     "notes": [],
-    "out": "OUTPUT",
+    "out": "VOICE",
     "in": [],
     "parts": [
      "OCT_L",
@@ -399,8 +399,6 @@
      "BR30",
      "BR29",
      "BC12",
-     "BR28",
-     "ROUT",
      "R151",
      "R150",
      "TR29",
@@ -19859,7 +19857,7 @@
    "type": "net_label",
    "values": {},
    "properties": {
-    "name": "j36"
+    "name": "VOICE"
    },
    "visual": {
     "x": 206,
@@ -19887,7 +19885,7 @@
    "type": "net_label",
    "values": {},
    "properties": {
-    "name": "j36"
+    "name": "VOICE"
    },
    "visual": {
     "x": 220,
@@ -19909,88 +19907,6 @@
    }
   },
   {
-   "id": "BR28",
-   "type": "res",
-   "values": {
-    "value": 1000.0
-   },
-   "properties": {},
-   "visual": {
-    "x": 232,
-    "y": 546,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "N977",
-   "type": "net_label",
-   "values": {},
-   "properties": {
-    "name": "j36"
-   },
-   "visual": {
-    "x": 234,
-    "y": 544,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "N978",
-   "type": "net_label",
-   "values": {},
-   "properties": {
-    "name": "OUTPUT"
-   },
-   "visual": {
-    "x": 234,
-    "y": 548,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "ROUT",
-   "type": "res",
-   "values": {
-    "value": 1000000.0
-   },
-   "properties": {},
-   "visual": {
-    "x": 246,
-    "y": 546,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "N979",
-   "type": "net_label",
-   "values": {},
-   "properties": {
-    "name": "OUTPUT"
-   },
-   "visual": {
-    "x": 248,
-    "y": 544,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "G980",
-   "type": "gnd",
-   "values": {},
-   "properties": {},
-   "visual": {
-    "x": 246,
-    "y": 550,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
    "id": "R151",
    "type": "res",
    "values": {
@@ -20005,7 +19921,7 @@
    }
   },
   {
-   "id": "N981",
+   "id": "N977",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20019,7 +19935,7 @@
    }
   },
   {
-   "id": "N982",
+   "id": "N978",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20047,7 +19963,7 @@
    }
   },
   {
-   "id": "N983",
+   "id": "N979",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20061,7 +19977,7 @@
    }
   },
   {
-   "id": "G984",
+   "id": "G980",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -20087,7 +20003,7 @@
    }
   },
   {
-   "id": "N985",
+   "id": "N981",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20101,7 +20017,7 @@
    }
   },
   {
-   "id": "N986",
+   "id": "N982",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20115,7 +20031,7 @@
    }
   },
   {
-   "id": "G987",
+   "id": "G983",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -20141,7 +20057,7 @@
    }
   },
   {
-   "id": "N988",
+   "id": "N984",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20155,7 +20071,7 @@
    }
   },
   {
-   "id": "N989",
+   "id": "N985",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20183,7 +20099,7 @@
    }
   },
   {
-   "id": "N990",
+   "id": "N986",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20197,7 +20113,7 @@
    }
   },
   {
-   "id": "RAIL991",
+   "id": "RAIL987",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -20227,7 +20143,7 @@
    }
   },
   {
-   "id": "N992",
+   "id": "N988",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20241,7 +20157,7 @@
    }
   },
   {
-   "id": "N993",
+   "id": "N989",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20255,7 +20171,7 @@
    }
   },
   {
-   "id": "RAIL994",
+   "id": "RAIL990",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -20285,7 +20201,7 @@
    }
   },
   {
-   "id": "N995",
+   "id": "N991",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20299,7 +20215,7 @@
    }
   },
   {
-   "id": "N996",
+   "id": "N992",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20327,7 +20243,7 @@
    }
   },
   {
-   "id": "N997",
+   "id": "N993",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20341,7 +20257,7 @@
    }
   },
   {
-   "id": "RAIL998",
+   "id": "RAIL994",
    "type": "rail",
    "values": {
     "dc": 5.0
@@ -20371,7 +20287,7 @@
    }
   },
   {
-   "id": "N999",
+   "id": "N995",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20385,7 +20301,7 @@
    }
   },
   {
-   "id": "G1000",
+   "id": "G996",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -20414,7 +20330,7 @@
    }
   },
   {
-   "id": "N1001",
+   "id": "N997",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20428,7 +20344,7 @@
    }
   },
   {
-   "id": "N1002",
+   "id": "N998",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20442,7 +20358,7 @@
    }
   },
   {
-   "id": "N1004",
+   "id": "N1000",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20470,7 +20386,7 @@
    }
   },
   {
-   "id": "N1005",
+   "id": "N1001",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20484,7 +20400,7 @@
    }
   },
   {
-   "id": "N1006",
+   "id": "N1002",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20512,7 +20428,7 @@
    }
   },
   {
-   "id": "N1007",
+   "id": "N1003",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20526,7 +20442,7 @@
    }
   },
   {
-   "id": "N1008",
+   "id": "N1004",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20554,7 +20470,7 @@
    }
   },
   {
-   "id": "N1009",
+   "id": "N1005",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20568,7 +20484,7 @@
    }
   },
   {
-   "id": "N1010",
+   "id": "N1006",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20582,7 +20498,7 @@
    }
   },
   {
-   "id": "G1011",
+   "id": "G1007",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -20608,7 +20524,7 @@
    }
   },
   {
-   "id": "N1012",
+   "id": "N1008",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20622,7 +20538,7 @@
    }
   },
   {
-   "id": "N1013",
+   "id": "N1009",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20650,7 +20566,7 @@
    }
   },
   {
-   "id": "N1014",
+   "id": "N1010",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20664,7 +20580,7 @@
    }
   },
   {
-   "id": "RAIL1015",
+   "id": "RAIL1011",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -20694,7 +20610,7 @@
    }
   },
   {
-   "id": "N1016",
+   "id": "N1012",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20708,7 +20624,7 @@
    }
   },
   {
-   "id": "N1017",
+   "id": "N1013",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20722,7 +20638,7 @@
    }
   },
   {
-   "id": "RAIL1018",
+   "id": "RAIL1014",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -20752,7 +20668,7 @@
    }
   },
   {
-   "id": "N1019",
+   "id": "N1015",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20766,7 +20682,7 @@
    }
   },
   {
-   "id": "RAIL1020",
+   "id": "RAIL1016",
    "type": "rail",
    "values": {
     "dc": 5.0
@@ -20796,7 +20712,7 @@
    }
   },
   {
-   "id": "N1021",
+   "id": "N1017",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20810,7 +20726,7 @@
    }
   },
   {
-   "id": "N1022",
+   "id": "N1018",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20838,7 +20754,7 @@
    }
   },
   {
-   "id": "N1023",
+   "id": "N1019",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20852,7 +20768,7 @@
    }
   },
   {
-   "id": "N1024",
+   "id": "N1020",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20866,7 +20782,7 @@
    }
   },
   {
-   "id": "N1025",
+   "id": "N1021",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20894,7 +20810,7 @@
    }
   },
   {
-   "id": "N1026",
+   "id": "N1022",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20908,7 +20824,7 @@
    }
   },
   {
-   "id": "RAIL1027",
+   "id": "RAIL1023",
    "type": "rail",
    "values": {
     "dc": 5.0
@@ -20938,7 +20854,7 @@
    }
   },
   {
-   "id": "N1028",
+   "id": "N1024",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20952,7 +20868,7 @@
    }
   },
   {
-   "id": "G1029",
+   "id": "G1025",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -20978,7 +20894,7 @@
    }
   },
   {
-   "id": "N1030",
+   "id": "N1026",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -20992,7 +20908,7 @@
    }
   },
   {
-   "id": "N1031",
+   "id": "N1027",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21025,7 +20941,7 @@
    }
   },
   {
-   "id": "N1032",
+   "id": "N1028",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21039,7 +20955,7 @@
    }
   },
   {
-   "id": "N1033",
+   "id": "N1029",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21053,7 +20969,7 @@
    }
   },
   {
-   "id": "N1034",
+   "id": "N1030",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21081,7 +20997,7 @@
    }
   },
   {
-   "id": "N1035",
+   "id": "N1031",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21095,7 +21011,7 @@
    }
   },
   {
-   "id": "N1036",
+   "id": "N1032",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21123,7 +21039,7 @@
    }
   },
   {
-   "id": "N1037",
+   "id": "N1033",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21137,7 +21053,7 @@
    }
   },
   {
-   "id": "N1038",
+   "id": "N1034",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21165,7 +21081,7 @@
    }
   },
   {
-   "id": "N1039",
+   "id": "N1035",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21179,7 +21095,7 @@
    }
   },
   {
-   "id": "N1040",
+   "id": "N1036",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21207,7 +21123,7 @@
    }
   },
   {
-   "id": "N1041",
+   "id": "N1037",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21221,7 +21137,7 @@
    }
   },
   {
-   "id": "RAIL1042",
+   "id": "RAIL1038",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21251,7 +21167,7 @@
    }
   },
   {
-   "id": "N1043",
+   "id": "N1039",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21265,7 +21181,7 @@
    }
   },
   {
-   "id": "N1044",
+   "id": "N1040",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21279,7 +21195,7 @@
    }
   },
   {
-   "id": "RAIL1045",
+   "id": "RAIL1041",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21309,7 +21225,7 @@
    }
   },
   {
-   "id": "N1046",
+   "id": "N1042",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21323,7 +21239,7 @@
    }
   },
   {
-   "id": "N1047",
+   "id": "N1043",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21356,7 +21272,7 @@
    }
   },
   {
-   "id": "N1048",
+   "id": "N1044",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21370,7 +21286,7 @@
    }
   },
   {
-   "id": "N1049",
+   "id": "N1045",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21384,7 +21300,7 @@
    }
   },
   {
-   "id": "N1050",
+   "id": "N1046",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21412,7 +21328,7 @@
    }
   },
   {
-   "id": "N1051",
+   "id": "N1047",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21426,7 +21342,7 @@
    }
   },
   {
-   "id": "G1052",
+   "id": "G1048",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -21452,7 +21368,7 @@
    }
   },
   {
-   "id": "N1053",
+   "id": "N1049",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21466,7 +21382,7 @@
    }
   },
   {
-   "id": "N1054",
+   "id": "N1050",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21480,7 +21396,7 @@
    }
   },
   {
-   "id": "N1055",
+   "id": "N1051",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21494,7 +21410,7 @@
    }
   },
   {
-   "id": "RAIL1056",
+   "id": "RAIL1052",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21510,7 +21426,7 @@
    }
   },
   {
-   "id": "G1057",
+   "id": "G1053",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -21536,7 +21452,7 @@
    }
   },
   {
-   "id": "N1058",
+   "id": "N1054",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21550,7 +21466,7 @@
    }
   },
   {
-   "id": "N1059",
+   "id": "N1055",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21578,7 +21494,7 @@
    }
   },
   {
-   "id": "N1060",
+   "id": "N1056",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21592,7 +21508,7 @@
    }
   },
   {
-   "id": "N1061",
+   "id": "N1057",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21620,7 +21536,7 @@
    }
   },
   {
-   "id": "N1062",
+   "id": "N1058",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21634,7 +21550,7 @@
    }
   },
   {
-   "id": "N1063",
+   "id": "N1059",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21648,7 +21564,7 @@
    }
   },
   {
-   "id": "N1064",
+   "id": "N1060",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21662,7 +21578,7 @@
    }
   },
   {
-   "id": "RAIL1065",
+   "id": "RAIL1061",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21678,7 +21594,7 @@
    }
   },
   {
-   "id": "G1066",
+   "id": "G1062",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -21704,7 +21620,7 @@
    }
   },
   {
-   "id": "N1067",
+   "id": "N1063",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21718,7 +21634,7 @@
    }
   },
   {
-   "id": "N1068",
+   "id": "N1064",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21746,7 +21662,7 @@
    }
   },
   {
-   "id": "N1069",
+   "id": "N1065",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21760,7 +21676,7 @@
    }
   },
   {
-   "id": "N1070",
+   "id": "N1066",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21788,7 +21704,7 @@
    }
   },
   {
-   "id": "N1071",
+   "id": "N1067",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21802,7 +21718,7 @@
    }
   },
   {
-   "id": "RAIL1072",
+   "id": "RAIL1068",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21832,7 +21748,7 @@
    }
   },
   {
-   "id": "RAIL1073",
+   "id": "RAIL1069",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21848,7 +21764,7 @@
    }
   },
   {
-   "id": "N1074",
+   "id": "N1070",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21880,7 +21796,7 @@
    }
   },
   {
-   "id": "N1075",
+   "id": "N1071",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21894,7 +21810,7 @@
    }
   },
   {
-   "id": "N1076",
+   "id": "N1072",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21908,7 +21824,7 @@
    }
   },
   {
-   "id": "RAIL1077",
+   "id": "RAIL1073",
    "type": "rail",
    "values": {
     "dc": 5.0
@@ -21938,7 +21854,7 @@
    }
   },
   {
-   "id": "RAIL1078",
+   "id": "RAIL1074",
    "type": "rail",
    "values": {
     "dc": 14.4
@@ -21954,7 +21870,7 @@
    }
   },
   {
-   "id": "N1079",
+   "id": "N1075",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21968,7 +21884,7 @@
    }
   },
   {
-   "id": "N1080",
+   "id": "N1076",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -21996,7 +21912,7 @@
    }
   },
   {
-   "id": "N1081",
+   "id": "N1077",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22010,7 +21926,7 @@
    }
   },
   {
-   "id": "G1082",
+   "id": "G1078",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -22036,7 +21952,7 @@
    }
   },
   {
-   "id": "G1083",
+   "id": "G1079",
    "type": "gnd",
    "values": {},
    "properties": {},
@@ -22048,7 +21964,7 @@
    }
   },
   {
-   "id": "N1084",
+   "id": "N1080",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22062,7 +21978,7 @@
    }
   },
   {
-   "id": "N1085",
+   "id": "N1081",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22090,7 +22006,7 @@
    }
   },
   {
-   "id": "N1086",
+   "id": "N1082",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22104,7 +22020,7 @@
    }
   },
   {
-   "id": "N1087",
+   "id": "N1083",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22132,7 +22048,7 @@
    }
   },
   {
-   "id": "N1088",
+   "id": "N1084",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22146,7 +22062,7 @@
    }
   },
   {
-   "id": "N1089",
+   "id": "N1085",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22174,7 +22090,7 @@
    }
   },
   {
-   "id": "N1090",
+   "id": "N1086",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22188,7 +22104,7 @@
    }
   },
   {
-   "id": "N1091",
+   "id": "N1087",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22202,7 +22118,7 @@
    }
   },
   {
-   "id": "N1092",
+   "id": "N1088",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22230,7 +22146,7 @@
    }
   },
   {
-   "id": "N1093",
+   "id": "N1089",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22244,7 +22160,7 @@
    }
   },
   {
-   "id": "N1094",
+   "id": "N1090",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22277,7 +22193,7 @@
    }
   },
   {
-   "id": "N1095",
+   "id": "N1091",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22291,7 +22207,7 @@
    }
   },
   {
-   "id": "N1096",
+   "id": "N1092",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22305,7 +22221,7 @@
    }
   },
   {
-   "id": "N1097",
+   "id": "N1093",
    "type": "net_label",
    "values": {},
    "properties": {
@@ -22319,6 +22235,88 @@
    }
   },
   {
+   "id": "BR28",
+   "type": "res",
+   "values": {
+    "value": 1000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 8,
+    "y": 646,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "N1094",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOICE"
+   },
+   "visual": {
+    "x": 10,
+    "y": 644,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "N1095",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTPUT"
+   },
+   "visual": {
+    "x": 10,
+    "y": 648,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RLOAD",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 22,
+    "y": 646,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "N1096",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTPUT"
+   },
+   "visual": {
+    "x": 24,
+    "y": 644,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G1097",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 22,
+    "y": 650,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
    "id": "BJ1",
    "type": "scope",
    "values": {},
@@ -22327,7 +22325,7 @@
     "label": "OUTPUT"
    },
    "visual": {
-    "x": 8,
+    "x": 36,
     "y": 646,
     "rotation": 0,
     "flipped": false
@@ -22341,7 +22339,7 @@
     "name": "OUTPUT"
    },
    "visual": {
-    "x": 13,
+    "x": 41,
     "y": 646,
     "rotation": 0,
     "flipped": false
@@ -22353,7 +22351,7 @@
    "values": {},
    "properties": {},
    "visual": {
-    "x": 8,
+    "x": 36,
     "y": 652,
     "rotation": 0,
     "flipped": false
@@ -22367,7 +22365,7 @@
    },
    "properties": {},
    "visual": {
-    "x": 22,
+    "x": 50,
     "y": 646,
     "rotation": 0,
     "flipped": false
@@ -22381,7 +22379,7 @@
     "name": "OUTPUT"
    },
    "visual": {
-    "x": 22,
+    "x": 50,
     "y": 646,
     "rotation": 0,
     "flipped": false
@@ -22427,7 +22425,7 @@
  },
  "profileSections": [
   {
-   "id": "OUTPUT",
+   "id": "VOICE",
    "type": "voice",
    "model": {
     "file": "roland-sh-101-lite.json"
