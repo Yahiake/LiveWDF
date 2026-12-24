@@ -1513,7 +1513,7 @@ bool checkModulationToLite(const juce::File& modulation) {
         auto& pedal = rig.slot(5);
         for (auto* circuit : {&rig, &pedal}) {
             setParameter(*circuit, "stereo", 1.f);
-            circuit->getAPVTS().getParameter("oversampling")->setValueNotifyingHost(from == cold2x ? 1.f : 0.f);
+            setParameter(*circuit, "oversampling", from == cold2x ? 1.f : 0.f);
         }
         pedal.setBlockLite(false, 0);
         juce::AudioBuffer<float> block(2, 128);
