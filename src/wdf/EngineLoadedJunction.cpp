@@ -577,7 +577,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
                 }
                 p.correction[i] = y - p.q[i];
-                error = std::max(error, law.weight * std::abs(p.correction[i]));
+                error = std::max(error, law.weight * std::abs(p.correction[i] / p.matrix[i*m+i]));
                 continue;
             }
             if (law.resistor >= 0) {
