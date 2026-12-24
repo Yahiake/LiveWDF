@@ -19,13 +19,7 @@
 
 namespace livewdf::voicelite {
 
-/// A reset an oscillator reports for synced or sub oscillators, in the sample it happens: `fraction` of a sample into it,
-/// a jump of `step` volts and a slope change of `slope` volts per sample.
-struct Event {
-    double fraction = 0., step = 0., slope = 0.;
-};
-
-/// The module interface: named inputs (volts per sample), knobs (0..1 per sample), outputs (volts per sample).
+/// The module interface: named inputs (volts per sample), knobs (0..1, still within a block), outputs (volts per sample).
 class Module {
 public:
     virtual ~Module() = default;
@@ -35,12 +29,12 @@ public:
     /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
+    /// What only the knobs set, worked out when one has moved and before the first reset.
+    virtual void setKnobs(const double*) noexcept {}
     /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
-    /// Resets reported since the last call (oscillators only); the list is cleared by the caller.
-    virtual std::vector<Event>* events() noexcept { return nullptr; }
 };
 
 using Factory = std::function<std::unique_ptr<Module>()>;
@@ -62,7 +56,7 @@ public:
     static constexpr std::array<const char*, 12> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "slide"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
-    /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
+    /// Knobs by the document's control label, 0..1, heard from the next process() on.
     void setKnob(const std::string& label, double position) noexcept;
     void reset() noexcept;
     /// The volts at `out` last played, its rest level after a load or reset.
@@ -77,17 +71,21 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
+    void turn() noexcept;
     struct Slot {
         std::unique_ptr<Module> module;
         bool lagged = false;       // an oscillator with a declared output lag: its MIDI is not delayed
         std::vector<int> in, knob; // indexes into signals_ / knobs_
+        std::vector<double> turned; // its knobs' positions
         int out = 0;               // first output's index in signals_
     };
     std::vector<Slot> slots_;
-    std::vector<double> signals_, knobs_, inScratch_, knobScratch_;
+    std::vector<double> signals_, knobs_, inScratch_;
     std::map<std::string, int> knobIndex_;
     std::vector<float> velocity_ = std::vector<float>(wdf::MidiCv::kMaxBlock);
     std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
+    std::vector<size_t> drawn_; // the MIDI signals a module reads
+    bool moved_ = true;
     std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
     int lag_ = 0, at_ = 0, choke_ = -1;
     int output_ = -1;
