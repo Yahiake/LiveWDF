@@ -2461,12 +2461,12 @@ bool checkPlaysWithEditor(const juce::File& device) {
     return blocks == 1 && !early && canPlay();
 }
 
-// Offline with Accurate export off every block plays Full at the Preview solve, whatever its choice, and its Lite again live.
+// Offline with Accurate export off a block on Lite plays its Lite and any other Full; with it on every block plays Full.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
-    const auto play = [](const juce::File& device, float choice, bool offline, bool& back) {
+    const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
-        setParameter(p, "accurate_export", 0.f), setParameter(p, "export_4x", 0.f);
+        setParameter(p, "accurate_export", accurate), setParameter(p, "export_4x", fourTimes);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             setParameter(p, id, choice);
         p.prepareToPlay(kSampleRate, 128);
@@ -2491,18 +2491,19 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
     };
     bool passed = true;
     for (const auto& device : devices) {
-        std::array<bool, 4> back{};
-        const auto full = play(device, 0.f, true, back[0]), automatic = play(device, 1.f, true, back[1]), lite = play(device, 2.f, true, back[2]);
+        std::array<bool, 6> back{};
+        const auto full = play(device, 0.f, true, back[0]), automatic = play(device, 1.f, true, back[1]), lite = play(device, 2.f, true, back[2], 0.f, 1.f);
         const auto live = play(device, 2.f, false, back[3]);
-        const auto db = [&](const std::vector<float>& x) {
+        const auto exact = play(device, 0.f, true, back[4], 1.f), exactLite = play(device, 2.f, true, back[5], 1.f);
+        const auto db = [](const std::vector<float>& x, const std::vector<float>& of) {
             double power = 1e-30, difference = 0.;
-            for (size_t i = 0; i < full.size() && x.size() == full.size(); ++i)
-                power += full[i] * full[i], difference += (x[i] - full[i]) * (x[i] - full[i]);
-            return x.size() == full.size() && power > 1e-3 ? 10. * std::log10(difference / power + 1e-30) : 0.;
+            for (size_t i = 0; i < of.size() && x.size() == of.size(); ++i)
+                power += of[i] * of[i], difference += (x[i] - of[i]) * (x[i] - of[i]);
+            return x.size() == of.size() && power > 1e-3 ? 10. * std::log10(difference / power + 1e-30) : 0.;
         };
-        std::printf("%s against Full offline: Auto %.1f dB, Lite %.1f dB, Lite live %.1f dB; live again Full %d, Lite %d\n", device.getFileName().toRawUTF8(),
-                    db(automatic), db(lite), db(live), back[0], back[2]);
-        passed &= db(automatic) < -120. && db(lite) < -120. && db(live) > -60. && back[0] && back[2];
+        std::printf("%s offline: Auto against Full %.1f dB, Lite against Full %.1f dB, against the live Lite %.1f dB, accurate %.1f dB against Full; live again Full %d, Lite %d\n",
+                    device.getFileName().toRawUTF8(), db(automatic, full), db(lite, full), db(lite, live), db(exactLite, exact), back[0], back[2]);
+        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -120. && back[0] && back[2];
     }
     return passed;
 }
