@@ -274,9 +274,9 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode) {
 bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     auto& p = loadedJunction_;
     auto& map = p.states;
-    // A plan starting cold, and a knob in motion, play the route that keeps every node.
+    // A plan starting cold or still on an earlier knob position, and a knob in motion, play the route over every node.
     if (!plays(route::states) || !plays(route::junction) || map.inputs.empty() || p.seed || !hasLoadedJunctionPreview() ||
-        hasAdjustedLiveTransfer() || lamp_.length || count < size_t(nsrc_))
+        p.controlRevision != liveControlRevision() || hasAdjustedLiveTransfer() || lamp_.length || count < size_t(nsrc_))
         return false;
     const int m = int(p.laws.size());
     loadSources(sources, count);
