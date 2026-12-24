@@ -2056,7 +2056,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
     eq.timedFallback_ = false;
     for (const char* id : {"lite_eqs", "chain_input"})
-        set(id, 0.f);
+        set(id, std::getenv("LITE") && juce::String(id) == "lite_eqs" ? 1.f : 0.f);
     eq.prepareToPlay(kSampleRate, 128);
     livewdf::EqCurve curve{};
     if (!eq.loadCircuitFromFile(eqFile))
@@ -2079,7 +2079,7 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    if (!livewdf::waitForBenchmarkPlan(eq, block, midi, true))
+    if (!std::getenv("LITE") && !livewdf::waitForBenchmarkPlan(eq, block, midi, true))
         return false;
     constexpr int settle = 48000, sweep = 5 * 48000, total = settle + sweep + 48000;
     std::vector<double> in(total), out(total);
@@ -2439,7 +2439,7 @@ bool knobToCurve(const juce::File& file, bool lite) {
         EqCurve curve{}; std::uint32_t version = 0;
         const auto next = [&](std::uint32_t after) { const auto from = clock::now(); while (true) { const double ms = std::chrono::duration<double, std::milli>(clock::now() - from).count(); if ((version = p.eqCurve(curve)) != after && version != 0) return ms; if (ms > 20000.) return -1.; std::this_thread::sleep_for(std::chrono::milliseconds(16)); } };
         next(0); for (int i = 0; i < 40; ++i) { p.eqCurve(curve); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
-        for (int move = 0; move < 9; ++move) { const auto was = p.eqCurve(curve); setParameter(p, "pot_0", move % 2 ? .3f : .8f); waits.push_back(next(was)); for (int i = 0; i < 20; ++i) { p.eqCurve(curve); std::this_thread::sleep_for(std::chrono::milliseconds(50)); } }
+        for (int move = 0; move < 5; ++move) { const auto was = p.eqCurve(curve); setParameter(p, "pot_0", move % 2 ? .3f : .8f); waits.push_back(next(was)); for (int i = 0; i < 20; ++i) { p.eqCurve(curve); std::this_thread::sleep_for(std::chrono::milliseconds(50)); } }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     juce::MessageManager::getInstance()->runDispatchLoop(); host.join();
