@@ -1344,7 +1344,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     OutputSample solveShared(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
         const bool sounding = p.voices_->sounding() > 0 || p.lfoEngine_ // a chorus keeps its sweep going
             || (setup.route.modulationPlays && p.modulationLanes_[0].mix != (setup.route.modulationLite ? 1. : 0.)); // or fading between the two
-        if (p.sharedQuiet_ >= kSettleSeconds * p.getSampleRate() && !sounding) {
+        if (p.sharedQuiet_ >= kSettleSeconds * p.acSampleRate_ && !sounding) {
             sharedPlayed = std::max(sharedPlayed, ++voiceAt);
             return {p.sharedRest_, nullptr};
         }
@@ -2249,7 +2249,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     voicePlays = voiceLoaded_ && playsCv;
     if (voicePlays && !voices_) {
         const auto played = std::span(voiceVolts_).first(static_cast<size_t>(numSamples));
-        if (voiceQuiet_ >= kSettleSeconds * getSampleRate()) {
+        if (voiceQuiet_ >= kSettleSeconds * sampleRate_) {
             std::ranges::fill(played, voiceLite_.output());
             voiceSkipped_ += numSamples;
         } else {
