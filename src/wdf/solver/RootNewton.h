@@ -363,15 +363,15 @@ public:
 
     struct Why {
         std::atomic<long long> passes{0}, iters{0}, scaled{0}, limited{0}, backtracks{0}, maxed{0}, notReached{0};
-        std::atomic<long long> nRed{0}, K{0}, zred{0}, stepNs{0}, searchNs{0}, kinds[16]{};
+        std::atomic<long long> nRed{0}, K{0}, zred{0}, stepNs{0}, asmNs{0}, searchNs{0}, kinds[16]{};
         std::atomic<long long> hist[8]{}, start[6]{}, contract[5]{}, contractScaled[5]{}, contractLimited[5]{};
         static int bucket(double r) { return r < 0.01 ? 0 : r < 0.1 ? 1 : r < 0.5 ? 2 : r < 1.0 ? 3 : 4; }
         ~Why() {
             if (!passes) return;
             std::fprintf(stderr, "WHY passes %lld iters %lld (%.2f/pass) scaled %lld limited %lld backtracks %lld maxed %lld notReached %lld\n",
                 passes.load(), iters.load(), double(iters) / double(passes), scaled.load(), limited.load(), backtracks.load(), maxed.load(), notReached.load());
-            std::fprintf(stderr, "WHY nRed %lld K %lld zred %lld step %.1f us/iter search %.1f us/iter device kinds:", nRed.load(), K.load(), zred.load(),
-                1e-3 * double(stepNs) / double(std::max(1LL, iters.load())), 1e-3 * double(searchNs) / double(std::max(1LL, iters.load())));
+            std::fprintf(stderr, "WHY nRed %lld K %lld zred %lld assemble %.1f step %.1f us/iter search %.1f us/iter device kinds:", nRed.load(), K.load(), zred.load(),
+                1e-3 * double(asmNs) / double(std::max(1LL, iters.load())), 1e-3 * double(stepNs) / double(std::max(1LL, iters.load())), 1e-3 * double(searchNs) / double(std::max(1LL, iters.load())));
             for (auto& k : kinds) std::fprintf(stderr, " %lld", k.load());
             std::fprintf(stderr, "\nWHY iters/pass 0,1,2,3,4,5-8,9-16,17+:");
             for (auto& h : hist) std::fprintf(stderr, " %lld", h.load());
@@ -466,6 +466,7 @@ public:
             tPhase = tick();
             const auto whyT0 = clk::now();
             const bool solved = newtonStep(ctx, [&] {
+                why().asmNs += std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - whyT0).count();
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
                 tPhase = tick();
@@ -542,8 +543,9 @@ public:
             {
                 auto& w = why(); ++w.iters; ++whyIt;
                 w.searchNs += std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - whyT1).count();
-                if (!w.nRed) {
-                    w.nRed = ctx.nRed; w.K = ctx.K; w.zred = ctx.Zred.empty() ? 0 : 1;
+                if (ctx.nRed > w.nRed) {
+                    w.nRed = ctx.nRed; w.K = ctx.K; w.zred = (ctx.Zred.empty() ? 0 : 1) + (ctx.zPanels ? 10 : 0) + (ctx.dropZeroCorrections ? 100 : 0);
+                    for (auto& k : w.kinds) k = 0;
                     for (const auto& dev : ctx.rootDevices) w.kinds[std::min(15, static_cast<int>(dev.kind))] += dev.numActiveRows * 100 + 1;
                 }
                 const long long lim = ctx.limitHits - whyLimitBefore;
