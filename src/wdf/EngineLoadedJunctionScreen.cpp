@@ -2,7 +2,6 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
-#include <optional>
 
 namespace wdf {
 
@@ -62,16 +61,10 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
     // solve alone sits near −87 dB of Fast on the MT-2.
-    // a fixed screen takes no timing decision, so the generic solve only plays for the cutoff guards
-    std::optional<Engine> reference;
-    if (!fixedPlanScreen || !crossedCutoffs.empty())
-        reference.emplace(circuit_, fs_);
-    Engine preview(circuit_, fs_), fast(circuit_, fs_);
-    if ((reference && reference->Z_ != Z_) || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
-    if (reference) {
-        reference->prepareCircuitPlan();
-        reference->useRoutes(route::Mode::preview);
-    }
+    Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
+    if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
+    reference.prepareCircuitPlan();
+    reference.useRoutes(route::Mode::preview);
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
     preview.prepareCircuitPlan();
@@ -83,7 +76,7 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};
     std::vector<double> signal(N_), difference(N_), genericDifference(N_);
-    const auto initial = reference ? reference->node_ : fast.node_;
+    const auto initial = reference.node_;
     auto source = dcValues_;
     bool valid = true;
     std::array<std::vector<double>, 3> samples;
@@ -100,9 +93,7 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
         // Alternate the timed order without charging waveform comparison to a path.
         for (int pass = 0; pass < 2; ++pass) {
             const int mode = (b+pass)%2;
-            if (!mode && !reference)
-                continue;
-            Engine& engine = mode ? preview : *reference;
+            Engine& engine = mode ? preview : reference;
             const auto start = std::chrono::steady_clock::now();
             for (int i = 0; i < frames; ++i) {
                 source[inputSource] = dcValues_[inputSource] + input[i];
@@ -140,10 +131,8 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 const double ac = samples[2][k] - initial[j];
                 signal[j] += ac*ac;
                 difference[j] += err*err;
-                if (reference) {
-                    const double genericErr = samples[0][k] - samples[2][k];
-                    genericDifference[j] += genericErr*genericErr;
-                }
+                const double genericErr = samples[0][k] - samples[2][k];
+                genericDifference[j] += genericErr*genericErr;
             }
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
