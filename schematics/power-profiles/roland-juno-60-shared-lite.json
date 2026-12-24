@@ -1,0 +1,24 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "sends": {"NOISE": "noise.out"},
+  "modules": [
+    {"id": "noise", "type": "network", "params": {"parts": [{"pot": 0, "side": "upper", "a": "in1", "b": "w", "ohms": 1000.0, "taper": "Linear", "least": 0.1}, {"pot": 0, "side": "lower", "a": "w", "b": "", "ohms": 1000.0, "taper": "Linear", "least": 0.1}], "out": "w"}, "knobs": {"knob1": "Noise"}},
+    {"id": "summer", "type": "network", "params": {"parts": [{"r": 27000.0, "a": "in1", "b": "a"}, {"c": 4.7e-11, "a": "a", "b": ""}], "out": "a", "limit": 13.5}, "knobs": {}},
+    {"id": "filter", "type": "network", "params": {"parts": [{"c": 1e-05, "a": "in1", "b": "hpin"}, {"r": 33000.0, "a": "hpin", "b": ""}, {"switch": 1, "throw": 0, "throws": 4, "a": "hpin", "b": "hp"}, {"switch": 1, "throw": 1, "throws": 4, "a": "hpin", "b": "c1"}, {"switch": 1, "throw": 2, "throws": 4, "a": "hpin", "b": "c2"}, {"switch": 1, "throw": 3, "throws": 4, "a": "hpin", "b": "c3"}, {"c": 2.2e-08, "a": "c1", "b": "hp"}, {"c": 1e-08, "a": "c2", "b": "hp"}, {"c": 4.7e-09, "a": "c3", "b": "hp"}, {"r": 470000.0, "a": "hp", "b": ""}, {"r": 33000.0, "a": "hp", "b": "n6"}, {"r": 33000.0, "a": "n6", "b": "v6"}, {"opamp": "v6", "minus": "n6", "plus": ""}, {"pot": 0, "side": "upper", "a": "v6", "b": "lev", "ohms": 1000.0, "taper": "Linear", "least": 0.1}, {"pot": 0, "side": "lower", "a": "lev", "b": "", "ohms": 1000.0, "taper": "Linear", "least": 0.1}, {"opamp": "pre1", "minus": "pre1", "plus": "lev"}, {"r": 22000.0, "a": "pre1", "b": "pre2"}, {"r": 22000.0, "a": "pre2", "b": "pre3"}, {"c": 8.2e-10, "a": "pre2", "b": "pre4"}, {"c": 6.8e-10, "a": "pre3", "b": ""}, {"opamp": "pre4", "minus": "pre4", "plus": "pre3"}, {"r": 22000.0, "a": "pre4", "b": "pre5"}, {"r": 22000.0, "a": "pre5", "b": "pre6"}, {"c": 1.8e-09, "a": "pre5", "b": "bbd"}, {"c": 2.7e-10, "a": "pre6", "b": ""}, {"opamp": "bbd", "minus": "bbd", "plus": "pre6"}], "out": "pre1", "out2": "bbd"}, "knobs": {"knob1": "VCA Level", "knob2": "HPF"}},
+    {"id": "line", "type": "bbd", "params": {"stages": 256, "clock_hz": 36500, "period_s_per_volt": 2.88e-06, "input_bias": 0, "output_bias": 0, "input_swing": 1.15, "gain": 1, "transfer_loss": 3.4e-05, "knee_width": 0.077, "even_order": 0.017, "slow_clock_loss_db": 1}, "knobs": {"on": "Chorus"}},
+    {"id": "output", "type": "network", "params": {"parts": [{"r": 5200.0, "a": "in1", "b": "bo"}, {"r": 22000.0, "a": "bo", "b": "p1"}, {"r": 22000.0, "a": "p1", "b": "p2"}, {"c": 8.2e-10, "a": "p1", "b": "p3"}, {"c": 6.8e-10, "a": "p2", "b": ""}, {"opamp": "p3", "minus": "p3", "plus": "p2"}, {"r": 22000.0, "a": "p3", "b": "p4"}, {"r": 22000.0, "a": "p4", "b": "p5"}, {"c": 1.8e-09, "a": "p4", "b": "wet"}, {"c": 2.7e-10, "a": "p5", "b": ""}, {"opamp": "wet", "minus": "wet", "plus": "p5"}, {"r": 47000.0, "a": "in2", "b": "s8"}, {"r": 39000.0, "a": "wet", "b": "s8"}, {"r": 100000.0, "a": "s8", "b": "o"}, {"opamp": "o", "minus": "s8", "plus": ""}], "out": "o", "limit": 13.5}, "knobs": {}}
+  ],
+  "wires": [
+    {"from": "midi.white", "to": "noise.in1"},
+    {"from": "midi.shared", "to": "summer.in1"},
+    {"from": "summer.out", "to": "filter.in1"},
+    {"from": "filter.out2", "to": "line.in"},
+    {"from": "midi.lfo", "to": "line.clock"},
+    {"from": "line.out", "to": "output.in1"},
+    {"from": "filter.out", "to": "output.in2"}
+  ]
+}
