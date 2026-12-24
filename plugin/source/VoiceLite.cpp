@@ -19,7 +19,6 @@
 #include "VoiceLiteVca.h"
 
 #include <algorithm>
-#include <ranges>
 
 namespace livewdf::voicelite {
 
@@ -199,42 +198,29 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             return false;
         next.sends_.push_back({net, found->second, std::vector<float>(wdf::MidiCv::kMaxBlock)});
     }
-    next.signals_.assign(line(signals), 0.);
+    const auto& last = next.slots_.back();
+    const int played = last.out + static_cast<int>(last.module->outputs().size());
+    const bool forward = std::ranges::none_of(next.slots_, [&](const Slot& slot) {
+        return std::ranges::any_of(slot.in, [&](int from) { return from >= slot.out && from < played; });
+    });
+    const bool pitched = std::ranges::any_of(next.slots_, [&](const Slot& slot) {
+        return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[0] || from == next.midiDelayed_[0]; });
+    });
+    if (forward && pitched && next.jacks_.empty())
+        next.run_ = Factory::kRun;
+    next.signals_.assign(next.line(signals), 0.);
     size_t widest = 1;
-    for (auto& slot : next.slots_)
+    for (auto& slot : next.slots_) {
         widest = std::max(widest, slot.in.size()), slot.turned.resize(slot.knob.size()), slot.now.resize(slot.module->outputs().size());
+        for (const int from : slot.in)
+            slot.from.push_back(&next.signals_[next.line(from)]);
+    }
     next.inScratch_.assign(widest, 0.);
     for (size_t i = 0; i < midiNames.size(); ++i)
         if (std::ranges::any_of(next.slots_, [&](const Slot& slot) {
                 return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[i] || from == next.midiDelayed_[i]; });
             }))
             next.drawn_.push_back(i);
-    // A wire back to an earlier module, or to itself, brings the sample before.
-    const size_t count = next.slots_.size();
-    std::vector<std::vector<char>> feeds(count, std::vector<char>(count)); // [a][b]: b hears a, over any number of wires
-    for (size_t m = 0; m < count; ++m)
-        for (const int from : next.slots_[m].in) {
-            size_t source = 0;
-            while (source < count && (from < next.slots_[source].out || from >= next.slots_[source].out + static_cast<int>(next.slots_[source].now.size())))
-                ++source;
-            if (source < count)
-                feeds[source][m] = true;
-            next.slots_[m].from.push_back(&next.signals_[line(from) + (source < count && source >= m ? 0 : 1)]);
-        }
-    for (size_t k = 0; k < count; ++k)
-        for (size_t a = 0; a < count; ++a)
-            for (size_t b = 0; b < count; ++b)
-                feeds[a][b] |= feeds[a][k] && feeds[k][b];
-    for (std::vector<char> done(count); std::ranges::count(done, 0) > 0;)
-        for (size_t m = 0; m < count; ++m) {
-            const auto looped = [&](size_t a) { return a == m || (feeds[a][m] && feeds[m][a]); };
-            if (done[m] || !std::ranges::all_of(std::views::iota(size_t{0}, count), [&](size_t a) { return done[a] || looped(a) || !feeds[a][m]; }))
-                continue;
-            auto& together = next.order_.emplace_back();
-            for (size_t a = 0; a < count; ++a)
-                if (looped(a))
-                    together.push_back(a), done[a] = true;
-        }
     *this = std::move(next);
     reset();
     return true;
@@ -265,7 +251,7 @@ void Voice::reset(double shared) noexcept {
     at_ = 0;
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.in.size(); ++i)
-            inScratch_[i] = signals_[line(slot.in[i])];
+            inScratch_[i] = *slot.from[i];
         std::ranges::fill(slot.now, 0.);
         slot.module->reset(inScratch_.data(), slot.turned.data(), slot.now.data());
         for (size_t o = 0; o < slot.now.size(); ++o)
@@ -304,43 +290,63 @@ void Voice::cross(Jack& jack) noexcept {
     const double in = jack.fade * jack.fade * (3. - 2. * jack.fade), out = 1. - in;
     const auto volts = [&](int source) {
         const auto& tap = taps_[static_cast<size_t>(source)];
-        return tap.signal < 0 ? tap.rest : signals_[line(tap.signal)];
+        return tap.signal < 0 ? tap.rest : signals_[static_cast<size_t>(tap.signal)];
     };
-    signals_[line(jack.signal) + 1] = volts(jack.from) * out + volts(jack.to) * in;
-    signals_[line(jack.signal + 1) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
+    signals_[static_cast<size_t>(jack.signal)] = volts(jack.from) * out + volts(jack.to) * in;
+    signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
 }
 
-void Voice::process(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
-    turn();
-    const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
+void Voice::playRuns(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
     for (int n = from, count; n < from + samples; n += count) {
         if (const double open = loudness ? amount * loudness[n] : 0.; open != opened_)
             opened_ = open, moved_ = true, turn();
-        count = patched ? 1 : std::min(from + samples - n, static_cast<int>(Factory::kLine) - 1); // a cable brings the sample before
+        count = std::min(from + samples - n, static_cast<int>(run_));
         if (loudness)
             count = static_cast<int>(std::find_if(loudness + n, loudness + n + count, [&](float v) { return v != loudness[n]; }) - (loudness + n));
         for (const size_t i : drawn_)
             for (int k = 0; k < count; ++k) {
+                const auto now = static_cast<size_t>((at_ + k) % kMaxLag), at = static_cast<size_t>(k);
                 const double value = midi[i] ? midi[i][n + k] : 0.;
-                signals_[line(midiSignal_[i]) + 1 + static_cast<size_t>(k)] = value;
-                signals_[line(midiDelayed_[i]) + 1 + static_cast<size_t>(k)] = delayLine_[i][static_cast<size_t>((at_ + k + kMaxLag - lag_) % kMaxLag)];
-                delayLine_[i][static_cast<size_t>((at_ + k) % kMaxLag)] = value;
+                signals_[line(midiSignal_[i]) + at] = value;
+                signals_[line(midiDelayed_[i]) + at] = delayLine_[i][(now + static_cast<size_t>(kMaxLag - lag_)) % kMaxLag];
+                delayLine_[i][now] = value;
             }
         at_ = (at_ + count) % kMaxLag;
+        for (auto& slot : slots_)
+            slot.run(*slot.module, slot.from.data(), inScratch_.data(), slot.turned.data(), slot.now.data(), &signals_[line(slot.out)], slot.in.size(), slot.now.size(), count);
+        double* const played = &signals_[line(output_)];
+        std::copy_n(played, count, out + n);
+        for (auto& send : sends_)
+            std::copy_n(&signals_[line(send.from)], count, send.volts.begin() + n);
+        *played = played[count - 1]; // output() reads it
+    }
+}
+
+void Voice::process(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
+    turn();
+    if (run_ > 1)
+        return playRuns(midi, out, samples, from, loudness, amount);
+    const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
+    for (int n = from; n < from + samples; ++n) {
+        if (const double open = loudness ? amount * loudness[n] : 0.; open != opened_)
+            opened_ = open, moved_ = true, turn();
+        for (const size_t i : drawn_) {
+            const double value = midi[i] ? midi[i][n] : 0.;
+            signals_[static_cast<size_t>(midiSignal_[i])] = value;
+            signals_[static_cast<size_t>(midiDelayed_[i])] = delayLine_[i][static_cast<size_t>((at_ + kMaxLag - lag_) % kMaxLag)];
+            delayLine_[i][static_cast<size_t>(at_)] = value;
+        }
+        at_ = (at_ + 1) % kMaxLag;
         for (size_t j = 0; patched && j < jacks_.size(); ++j)
             cross(jacks_[j]);
-        for (const auto& together : order_)
-            for (int k = 0, step = together.size() > 1 ? 1 : count; k < count; k += step)
-                for (const size_t m : together) {
-                    auto& slot = slots_[m];
-                    slot.run(*slot.module, slot.from.data(), inScratch_.data(), slot.turned.data(), slot.now.data(), &signals_[line(slot.out) + 1], slot.in.size(), slot.now.size(), k, k + step);
-                }
-        std::copy_n(&signals_[line(output_) + 1], count, out + n);
+        for (auto& slot : slots_) {
+            for (size_t i = 0; i < slot.in.size(); ++i)
+                inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
+            slot.module->step(inScratch_.data(), slot.turned.data(), &signals_[static_cast<size_t>(slot.out)]);
+        }
+        out[n] = signals_[static_cast<size_t>(output_)];
         for (auto& send : sends_)
-            for (int k = 0; k < count; ++k)
-                send.volts[static_cast<size_t>(n + k)] = static_cast<float>(signals_[line(send.from) + 1 + static_cast<size_t>(k)]);
-        for (size_t at = 0; at < signals_.size(); at += Factory::kLine)
-            signals_[at] = signals_[at + static_cast<size_t>(count)];
+            send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
 }
 
