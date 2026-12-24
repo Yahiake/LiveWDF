@@ -2236,12 +2236,11 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
         return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
     };
-    // A newer Lite plays where the device ships none, or for a whole amp, once power-profiles-next/playing.txt lists it.
+    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
     const auto factory = [](const std::string& file) {
-        const auto shipped = FactorySchematics::folder().getChildFile("power-profiles").getChildFile(file);
         const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
-        return shipped.existsAsFile() || !juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
-            ? shipped : newer.getChildFile(file);
+        return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
+            ? newer : newer.getSiblingFile("power-profiles")).getChildFile(file);
     };
     const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
