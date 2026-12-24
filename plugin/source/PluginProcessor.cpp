@@ -1395,6 +1395,7 @@ void LiveWDFPluginProcessor::dropCurves() {
     eqCurve_.drop();
     compressorCurve_.drop();
     staticGain_.drop();
+    staticGainScale_ = std::numeric_limits<double>::quiet_NaN();
     compressorLite_.reset();
 }
 
@@ -1630,15 +1631,13 @@ bool LiveWDFPluginProcessor::tickPending() const {
         return true;
     if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return false;
-    const auto& gainKey = measuredStaticGainKey_;
     return leftEngine_ || lfoEngine_ || voices_ || isNonRealtime() || liteSwitched() || (eqLight_ && !eqDerived_)
         || sideState_.load(std::memory_order_relaxed) != 0 || throwState_.load(std::memory_order_relaxed) != 0 || !throwLitePending_.empty()
-        || settledTransferJob_.valid() || staticGainJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
+        || settledTransferJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
         || unitTunes_->finished || gatedSwitchChanged_ || switchHandOver_ || unitsChanged_ || liveControlUpdateFailed_
         || attemptedPowerAmpIn_ != powerAmpIn()
         || attemptedLiteFallback_ != liteFallback::on.load(std::memory_order_relaxed)
-        || (dynamicsCircuit_.load(std::memory_order_relaxed)
-            && (gainReductionHeld_ || gainKey.size() < 2 || gainKey[1] != playedInputScale_.load(std::memory_order_relaxed)));
+        || (dynamicsCircuit_.load(std::memory_order_relaxed) && staticGainScale_ != playedInputScale_.load(std::memory_order_relaxed));
 }
 
 void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
@@ -4286,6 +4285,7 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
 }
 
 bool LiveWDFPluginProcessor::measureStaticGain() {
+    staticGainScale_ = std::numeric_limits<double>::quiet_NaN();
     const bool due = staticGain_.due();
     if (StaticGain gain; staticGain_.read(gain) != 0) {
         staticShutDb_.store(gain.shutDb, std::memory_order_relaxed);
@@ -4299,8 +4299,10 @@ bool LiveWDFPluginProcessor::measureStaticGain() {
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
-    if (!staticGain_.moved(std::move(key)))
+    if (!staticGain_.moved(std::move(key))) {
+        staticGainScale_ = inputScale;
         return true;
+    }
 
     // A gate opens and shuts at the ends of its Lite's control rail, or of a drawn sidechain's threshold knob.
     const int rail = gate_ ? dynamicsControl_ : -1;

@@ -1337,6 +1337,7 @@ private:
     /// The meter's reference, and how far below it a shut gate sits.
     struct StaticGain { double db = 0., shutDb = -60.; };
     FollowedCurve<StaticGain> staticGain_;
+    double staticGainScale_ = std::numeric_limits<double>::quiet_NaN(); // the input scale the reference was measured at, none until it is current
     /// The meter keeps the last reference while the next is measured. True once it is the current knobs' own.
     bool measureStaticGain();
     void measureEqCurve();
