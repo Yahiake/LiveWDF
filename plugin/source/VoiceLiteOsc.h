@@ -44,17 +44,18 @@ struct Blep {
             for (const auto& v : p[key].arrVal) dst->push_back(v.asDouble());
         return taps > 0 && over > 0 && step.size() == static_cast<size_t>(taps * over) && ramp.size() == step.size();
     }
-    double look(const std::vector<double>& t, double tau) const noexcept {
-        const double x = std::clamp(tau * over, 0., static_cast<double>(t.size()) - 1.000001);
-        const auto i = static_cast<size_t>(x);
-        const double w = x - static_cast<double>(i);
-        return t[i] * (1 - w) + t[std::min(i + 1, t.size() - 1)] * w;
-    }
     /// Adds an event at fraction d after the previous sample (jump h, slope change m per sample) to ring[pos..].
     void add(double* ring, int pos, double d, double h, double m) const noexcept {
+        const double last = static_cast<double>(step.size()) - 1.000001;
         for (int k = 0; k < taps; ++k) {
-            const double tau = k + 1 - d;
-            ring[(pos + k) % taps] += h * (look(step, tau) - (tau >= delay ? 1. : 0.)) + m * (look(ramp, tau) - std::max(tau - delay, 0.));
+            const double tau = k + 1 - d, x = std::clamp(tau * over, 0., last);
+            const auto i = static_cast<size_t>(x);
+            const double w = x - static_cast<double>(i);
+            const auto at = [&](const std::vector<double>& t) { return t[i] * (1 - w) + t[i + 1] * w; };
+            double residual = h * (at(step) - (tau >= delay ? 1. : 0.));
+            if (m != 0.)
+                residual += m * (at(ramp) - std::max(tau - delay, 0.));
+            ring[pos + k < taps ? pos + k : pos + k - taps] += residual;
         }
     }
 };
@@ -87,7 +88,6 @@ public:
         if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size())
             return false;
         ring.assign(3 * static_cast<size_t>(blep.taps), 0.);
-        ev.reserve(1);
         gridIndex.resize(grid.size());
         for (size_t i = 0; i < grid.size(); ++i) gridIndex[i] = static_cast<double>(i);
         return true;
@@ -97,7 +97,6 @@ public:
         std::fill(out, out + 4, 0.);
         phase = 0., pos = 0, prevW = -1.;
         std::fill(ring.begin(), ring.end(), 0.);
-        ev.clear();
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -118,7 +117,6 @@ public:
             blep.add(rs, pos, d, sj, 0.);
             blep.add(rt, pos, d, tj, tk * inc);
             blep.add(rp, pos, d, h - l, 0.);
-            ev.push_back({d, sj, 0.});
         }
         const double b = p - w;
         if (std::floor(b) > std::floor(a)) blep.add(rp, pos, std::clamp((std::floor(b) - a) / (b - a), 1e-9, 1.), l - h, 0.);
@@ -133,8 +131,6 @@ public:
         rs[pos] = rt[pos] = rp[pos] = 0.;
         pos = (pos + 1) % T;
     }
-
-    std::vector<Event>* events() noexcept override { return &ev; }
 
 private:
     /// What the tables give at a pitch voltage, looked up again only when it moves; `row` is the residuals' fractional row.
@@ -157,7 +153,6 @@ private:
 
     Blep blep;
     std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, ring;
-    std::vector<Event> ev;
     Shape shape;
     double fs = 48000., sharkTri = 0., sharkSaw = 0., phase = 0., prevW = -1.;
     int pos = 0;

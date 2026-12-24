@@ -531,13 +531,15 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
     // no drawn one was fitted.
     std::vector<ProfileSection> result;
     for (const auto& entry : profileSections) {
+        if (std::ranges::find(result, entry.type, &ProfileSection::type) != result.end())
+            continue;
         const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
             return !section.when.empty() && section.type == entry.type && sectionSwitchedAsFitted(section);
         });
         const auto drawn = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
             return section.when.empty() && section.type == entry.type;
         });
-        if (std::ranges::find(result, entry.type, &ProfileSection::type) == result.end() && (variant != profileSections.end() || drawn != profileSections.end()))
+        if (variant != profileSections.end() || drawn != profileSections.end())
             result.push_back(variant != profileSections.end() ? *variant : *drawn);
     }
     const auto* tap = preampTap();
