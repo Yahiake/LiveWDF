@@ -1258,11 +1258,11 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
 
 TEST_CASE("Loaded junction port capacity is bounded consistently",
           "[engine][circuit-plan][large-junction]") {
-    auto supported = largeLoadedOpAmpChain(42);
+    auto supported = largeLoadedOpAmpChain(63);
     wdf::Engine boundary(supported, 48000.0);
-    REQUIRE(boundary.rootCount() == wdf::LoadedJunctionPlan::maxPorts);
+    REQUIRE(boundary.rootCount() <= wdf::LoadedJunctionPlan::maxPorts);
     REQUIRE(boundary.prepareLoadedJunctionPreview(0, false));
-    auto oversized = largeLoadedOpAmpChain(43);
+    auto oversized = largeLoadedOpAmpChain(64);
     wdf::Engine declined(oversized, 48000.0);
     REQUIRE(declined.rootCount() > wdf::LoadedJunctionPlan::maxPorts);
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));

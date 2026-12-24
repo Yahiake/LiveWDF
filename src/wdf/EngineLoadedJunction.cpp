@@ -32,10 +32,20 @@ double sense(const Plan::Term& term, const double* v) {
 
 using detail::dot;
 struct FetPoint { double id, did_ds, did_gs; bool valid; };
-[[gnu::always_inline]] inline FetPoint fetPoint(const Compiled& comp, RootKind kind, int device, double vgs, double vds) {
+/// The current at a stamp's port, with its slopes against that port's voltage and the controlling one.
+[[gnu::always_inline]] inline FetPoint fetPoint(const Compiled& comp, const Plan::FetStamp& f, double vgs, double vds) {
+    if (f.kind == RootKind::Bjt) {
+        const auto& model = comp.of<BjtDevice>()[f.device].model;
+        if (f.port < f.control) {
+            const auto e = model.evaluateTerminals(vds, vgs);
+            return {e.iC, e.diC_dVce, e.diC_dVbe, e.valid};
+        }
+        const auto e = model.evaluateTerminals(vgs, vds);
+        return {e.iB, e.diB_dVbe, e.diB_dVce, e.valid};
+    }
     const auto point = [](const auto& e) { return FetPoint{e.id, e.did_ds, e.did_gs, e.valid}; };
-    return kind == DeviceKind::Mosfet ? point(comp.of<MosfetDevice>()[device].model.evaluate(vgs, vds))
-                                      : point(comp.of<JfetDevice>()[device].model.evaluate(vgs, vds));
+    return f.kind == RootKind::Mosfet ? point(comp.of<MosfetDevice>()[f.device].model.evaluate(vgs, vds))
+                                      : point(comp.of<JfetDevice>()[f.device].model.evaluate(vgs, vds));
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
@@ -75,7 +85,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
-    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
+    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 192 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
     if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
@@ -142,6 +152,26 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.strings.push_back(std::move(pair));
         }
     }
+    const auto addFet = [&](RootKind kind, int device, int port, int control, int emitter = -1) {
+        Plan::FetStamp f{device, port, control, 0.0, 0.0, 0.0, kind};
+        const auto e = fetPoint(comp_, f, vv_[control], vv_[port]);
+        f.conductance = e.did_ds;
+        f.transconductance = e.did_gs;
+        f.offset = e.id - e.did_ds * vv_[port] - e.did_gs * vv_[control];
+        const auto stamp = [&](int row, double sign) {
+            p.injection.push_back({row, static_cast<int>(p.laws.size()), sign * .001});
+            p.linear.push_back({row, port, sign * e.did_ds});
+            p.linear.push_back({row, control, sign * e.did_gs});
+            p.constant[row] += sign * f.offset;
+        };
+        stamp(port, 1.0);
+        if (emitter >= 0) stamp(emitter, -1.0);
+        p.laws.emplace_back();
+        p.laws.back().sense = {port, -1, 1.0};
+        p.laws.back().fet = static_cast<int>(p.fets.size());
+        p.fets.push_back(f);
+        return e.valid;
+    };
     for (const auto& d : rootLayout_.devices) {
         const int r = d.portBase, ci = d.compIndex;
         const int j = static_cast<int>(p.laws.size());
@@ -176,7 +206,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
-            if (b.keepsFullCard(sign * vv_[r + 1])) return decline("transistor off at rest plays its full card");
+            if (b.keepsFullCard(sign * vv_[r + 1])) {
+                if (!addFet(d.kind, ci, r, r + 1, r + 2) || !addFet(d.kind, ci, r + 1, r, r + 2))
+                    return decline("transistor invalid at operating point");
+                continue;
+            }
             if (bufferTransistors[ci]) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
@@ -242,17 +276,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r, g * amp.outputVoltageWeight()});
             p.injection.push_back({r, j, -g});
         } else if (d.kind == RootKind::Jfet || d.kind == RootKind::Mosfet) {
-            const auto e = fetPoint(comp_, d.kind, ci, vv_[r + 1], vv_[r]);
-            if (!e.valid) return decline("FET model invalid at operating point");
-            const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
-            p.laws.emplace_back();
-            p.laws.back().sense = {r, -1, 1.0};
-            p.laws.back().fet = static_cast<int>(p.fets.size());
-            p.injection.push_back({r, j, .001});
-            p.fets.push_back({ci, r, e.did_ds, e.did_gs, c, d.kind});
-            p.linear.push_back({r, r, e.did_ds});
-            p.linear.push_back({r, r + 1, e.did_gs});
-            p.constant[r] = c;
+            if (!addFet(d.kind, ci, r, r + 1)) return decline("FET model invalid at operating point");
         } else {
             return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
                            "dbx200 crossover present");
@@ -260,7 +284,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > 32) return decline("more than 32 junction laws");
+    if (m > 64) return decline("more than 64 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -480,7 +504,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             if (law.pole >= 0) p.q[i] = opAmpVp_[law.pole];
             else if (law.fet >= 0) {
                 const auto& f = p.fets[law.fet];
-                p.q[i] = 1000.0*(ii_[f.port]-f.offset-f.conductance*vv_[f.port]-f.transconductance*vv_[f.port+1]);
+                p.q[i] = 1000.0*(ii_[f.port]-f.offset-f.conductance*vv_[f.port]-f.transconductance*vv_[f.control]);
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
@@ -531,9 +555,9 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     dds *= 1000.0;
                 } else {
                     const auto& f = p.fets[law.fet];
-                    gate = &p.voltageMap[(f.port + 1) * m];
-                    const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
-                    const auto e = fetPoint(comp_, f.kind, f.device, vgs, vds);
+                    gate = &p.voltageMap[f.control * m];
+                    const double vgs = p.open[f.control] + dot(gate, p.q.data(), m);
+                    const auto e = fetPoint(comp_, f, vgs, vds);
                     if (!e.valid) return false;
                     y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
                     dds = 1000.0 * (e.did_ds - f.conductance);
