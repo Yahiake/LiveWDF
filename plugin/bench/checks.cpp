@@ -2607,7 +2607,19 @@ bool checkSwitchParameters(const juce::File& drive) {
     auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
     for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
         LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
+    if (restored.slot(1).getSwitchGroupPosition(at) != 1 || restoredSensitivity->getValue() != sensitivity->getValue())
+        return false;
+    // A host writes right after its state load, and a wrapper passes on only what differs from the parameter.
+    unit.setSwitchGroupPosition(at, 3);
+    p.getStateInformation(saved);
+    LiveWDFPluginProcessor written(false);
+    written.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto* parameter = written.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
+    if (parameter->getValue() != parameter->convertTo0to1(1.f))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(1.f));
+    LikeApp::tick(written);
+    std::printf("switch written 1 after the state load, plays %d\n", written.slot(1).getSwitchGroupPosition(at));
+    return written.slot(1).getSwitchGroupPosition(at) == 1;
 }
 
 // Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
