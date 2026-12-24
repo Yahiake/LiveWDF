@@ -1862,13 +1862,10 @@ int refreshCompiled(const juce::File& file) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
         }
-    std::map<std::string, std::map<std::string, std::string>> found;
-    for (const auto& [probe, key, decision] : doc.compiled->entries())
-        found[probe][key] = decision;
     wdf::json::Value compiled;
-    for (const auto& [probe, decisions] : found)
-        for (const auto& [key, decision] : decisions)
-            compiled[probe][key] = decision;
+    const auto found = doc.compiled->entries();
+    for (const auto& [probe, key, decision] : found)
+        compiled[probe][key] = decision;
     std::string line;
     if (!found.empty()) {
         compiled["key"] = doc.compiledKey();
@@ -1879,7 +1876,7 @@ int refreshCompiled(const juce::File& file) {
     std::string rest = text.substr(2);
     if (rest.starts_with("  \"compiled\": "))
         rest.erase(0, rest.find('\n') + 1);
-    std::printf("%s: %d decisions\n", file.getFileName().toRawUTF8(), static_cast<int>(doc.compiled->entries().size()));
+    std::printf("%s: %d decisions\n", file.getFileName().toRawUTF8(), static_cast<int>(found.size()));
     return ok(file.replaceWithText("{\n" + line + rest, false, false, nullptr));
 }
 
