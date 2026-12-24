@@ -31,6 +31,7 @@ std::map<std::string, Factory>& registry() {
         {"cem3310", [] { return std::make_unique<Cem3310>(); }},
         {"cem3320", [] { return std::make_unique<Cem3320>(); }},
         {"prophet-mixer", [] { return std::make_unique<ProphetMixer>(); }},
+        {"prophet-glide", [] { return std::make_unique<ProphetGlide>(); }},
         {"prophet-wheel", [] { return std::make_unique<ProphetWheel>(); }},
         {"prophet-mod", [] { return std::make_unique<ProphetMod>(); }},
         {"prophet-vca", [] { return std::make_unique<ProphetVca>(); }},
@@ -88,13 +89,13 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
     return values[i - 1] * (1. - w) + values[i] * w;
 }
 
-bool Voice::load(const std::string& json, double sampleRate) {
+bool Voice::load(const std::string& json, double sampleRate, int voice) {
     wdf::json::Value root;
     std::string error;
-    return wdf::json::Value::parse(json, root, error) && load(root, sampleRate);
+    return wdf::json::Value::parse(json, root, error) && load(root, sampleRate, voice);
 }
 
-bool Voice::load(const wdf::json::Value& root, double sampleRate) {
+bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
     if (root["kind"].asString() != "voice")
         return false;
     Voice next;
@@ -138,6 +139,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         }
         if (!slot.module->load(entry, sampleRate))
             return false;
+        slot.module->setVoice(voice);
         slot.out = signals;
         for (const auto& name : slot.module->outputs())
             signal[block["id"].asString() + "." + name] = signals++;

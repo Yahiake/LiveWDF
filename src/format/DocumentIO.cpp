@@ -85,6 +85,8 @@ std::string LiveWDFDocument::toJson() const {
                 json::Value entry;
                 entry["count"] = set.count;
                 entry["assign"] = set.rotate ? "rotate" : "oldest";
+                if (!set.unison.empty())
+                    entry["unison"] = set.unison;
                 entry["notes"] = std::vector<json::Value>(set.notes.begin(), set.notes.end());
                 entry["out"] = set.out;
                 entry["in"] = std::vector<json::Value>(set.in.begin(), set.in.end());
@@ -248,6 +250,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 auto& set = doc.instrument->voices.emplace_back();
                 set.count = std::max(1, entry["count"].asInt(1));
                 set.rotate = entry["assign"].asString("oldest") == "rotate";
+                set.unison = entry["unison"].asString();
                 for (const auto& note : entry["notes"].arrVal)
                     set.notes.push_back(note.asInt());
                 set.out = entry["out"].asString();

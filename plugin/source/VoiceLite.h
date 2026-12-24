@@ -33,6 +33,8 @@ public:
     /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
+    /// Before the first reset: which of an instrument's voices this is, for what differs between them.
+    virtual void setVoice(int) noexcept {}
     /// What only the knobs set, worked out when one has moved and before the first reset.
     virtual void setKnobs(const double*) noexcept {}
     /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
@@ -58,8 +60,8 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 class Voice {
 public:
     static constexpr std::array<const char*, 15> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "slide", "noise", "lfo_saw", "lfo_square"};
-    bool load(const std::string& json, double sampleRate);
-    bool load(const wdf::json::Value& root, double sampleRate);
+    bool load(const std::string& json, double sampleRate, int voice = 0);
+    bool load(const wdf::json::Value& root, double sampleRate, int voice = 0);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
     void setKnob(const std::string& label, double position) noexcept;
     void reset() noexcept;

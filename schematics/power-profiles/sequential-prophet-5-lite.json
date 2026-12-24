@@ -5,6 +5,20 @@
  "out": "vca.out",
  "modules": [
   {
+   "id": "glide",
+   "type": "prophet-glide",
+   "params": {
+    "base_volts": 0.2629,
+    "tail": 0.00048,
+    "most": 0.000147,
+    "c": 1e-07
+   },
+   "knobs": {
+    "glide": "Glide",
+    "unison": "Unison"
+   }
+  },
+  {
    "id": "filter_env",
    "type": "cem3310",
    "params": {
@@ -247,6 +261,10 @@
  ],
  "wires": [
   {
+   "from": "midi.pitch",
+   "to": "glide.pitch"
+  },
+  {
    "from": "midi.gate",
    "to": "filter_env.gate"
   },
@@ -255,7 +273,7 @@
    "to": "amp_env.gate"
   },
   {
-   "from": "midi.pitch",
+   "from": "glide.pitch",
    "to": "osc_b.pitch"
   },
   {
@@ -263,7 +281,7 @@
    "to": "osc_b.bend"
   },
   {
-   "from": "midi.pitch",
+   "from": "glide.pitch",
    "to": "osc_a.pitch"
   },
   {
@@ -275,7 +293,7 @@
    "to": "osc_a.mod"
   },
   {
-   "from": "midi.pitch",
+   "from": "glide.pitch",
    "to": "mod.pitch"
   },
   {
