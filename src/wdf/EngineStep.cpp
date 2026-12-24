@@ -498,6 +498,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    using clk = std::chrono::steady_clock;
+    clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
+    if (playsStateStep() && tryStateStep(sourceValues, sourceCount)) {
+        if (profileOn_) {
+            ++prof_.samples;
+            prof_.solve += std::chrono::duration<double>(clk::now() - tPhase).count();
+        }
+        return node_;
+    }
+    settleNodes();
     evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
@@ -521,12 +531,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     std::memcpy(nodeSafe_.data(), node_.data(), static_cast<size_t>(N_) * sizeof(double));
 
-    using clk = std::chrono::steady_clock;
-    clk::time_point tPhase{};
-    if (profileOn_) {
-        tPhase = clk::now();
-        ++prof_.samples;
-    }
+    prof_.samples += profileOn_;
     const auto tock = [&](double& acc) {
         if (profileOn_) {
             const auto now = clk::now();
@@ -591,7 +596,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if (plays(route::affine) && tryAffineNodes(sourceValues, sourceCount, tol)) {
+    if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
