@@ -767,7 +767,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 const auto i = static_cast<size_t>(std::ranges::find(places, turned(q, to)) - places.begin());
                 return std::abs(decibels(openOut[i] / openOut[0])) > 1 || std::abs(decibels(openSensed[i] / openSensed[0])) > 1;
             };
-            if (!turns(0) && !turns(1)) {
+            if (gates || (!turns(0) && !turns(1))) {  // a gate's rows each have their own sense
                 candidates.push_back(q);
                 for (const double to : {0., drawn[q] / 2, (1 + drawn[q]) / 2, 1.})
                     scan.push_back(turned(q, to));
@@ -789,7 +789,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 positions.push_back(scan[4 * k + (silent(4 * k) ? 1 : 0)]);
                 positions.push_back(scan[4 * k + (silent(4 * k + 3) ? 2 : 3)]);
                 moved.push_back(candidates[k]);
-            }
+            } else
+                log("dynamics: " + controls[candidates[k]].name + " leaves the control alone");
         }
     }
     log("dynamics: levels of " + std::to_string(places.size()) + " knob positions, " + std::to_string(moved.size()) + " knobs move the detector");
@@ -1484,12 +1485,13 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     break;
                 error = least, now = best->second, free.push_back(best->first);
             }
-            if (error > 1.5 * rms(base, rows[0]) + .1) {  // an equaliser in the sidechain
-                const std::vector<gb::Param> response{gb::driveDb, gb::shelfLow, gb::shelfHz, gb::shelfQ, gb::shelfHigh};
-                const std::array<gb::Values, 2> tried{refit(base, response, at), refit(base, response, at + 1)};
-                if (const double e = std::max(rms(tried[0], rows[at]), rms(tried[1], rows[at + 1])); e < .7 * error)
-                    error = e, now = tried, free = response;
-            }
+            // values that only help together (a release that shares its capacitor with the attack), or an equaliser in the sidechain
+            for (const auto& all : {timing, std::vector<gb::Param>{gb::driveDb, gb::shelfLow, gb::shelfHz, gb::shelfQ, gb::shelfHigh}})
+                if (error > 1.5 * rms(base, rows[0]) + .1) {
+                    const std::array<gb::Values, 2> tried{refit(base, all, at), refit(base, all, at + 1)};
+                    if (const double e = std::max(rms(tried[0], rows[at]), rms(tried[1], rows[at + 1])); e < .7 * error)
+                        error = e, now = tried, free = all;
+                }
             for (const auto p : free) {
                 std::vector<std::pair<double, double>> offset;
                 for (const size_t e : {size_t{0}, size_t{1}})
