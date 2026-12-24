@@ -513,7 +513,7 @@
           "FILTMOD",
           "P_R52P",
           "AMOUNT",
-          "IN1",
+          "EXT",
           "B4_R78",
           "B4_C23",
           "B4_R66",
@@ -25159,15 +25159,31 @@
       }
     },
     {
-      "id": "IN1",
-      "type": "in",
+      "id": "EXT",
+      "type": "src",
       "values": {
-        "referenceMillivoltsRms": 100.0
+        "dc": 0.0,
+        "volts": 0.8
       },
+      "properties": {
+        "cv": "ext",
+        "label": "External Signal Input"
+      },
+      "visual": {
+        "x": 10,
+        "y": 698,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXT_GND",
+      "type": "gnd",
+      "values": {},
       "properties": {},
       "visual": {
-        "x": 8,
-        "y": 696,
+        "x": 10,
+        "y": 702,
         "rotation": 0,
         "flipped": false
       }
@@ -25205,7 +25221,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "extin"
+        "name": "extw"
       },
       "visual": {
         "x": 24,
@@ -25962,7 +25978,8 @@
       "type": "pot",
       "values": {
         "totalR": 1000000.0,
-        "pos": 0.0001
+        "pos": 0.0001,
+        "taperMid": 0.1
       },
       "properties": {
         "label": "External Input Volume",
@@ -25981,7 +25998,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "extout"
+        "name": "extin"
       },
       "visual": {
         "x": 262,
@@ -26035,7 +26052,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "extw"
+        "name": "extout"
       },
       "visual": {
         "x": 276,

@@ -37,6 +37,7 @@ std::map<std::string, Factory>& registry() {
         {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
         {"contour", [] { return std::make_unique<Contour>(); }},
         {"glide-hold", [] { return std::make_unique<Glide>(); }},
+        {"preamp", [] { return std::make_unique<Preamp>(); }},
         {"mixer", [] { return std::make_unique<Mixer>(); }},
         {"dco", [] { return std::make_unique<Dco>(); }},
         {"sum", [] { return std::make_unique<Sum>(); }},

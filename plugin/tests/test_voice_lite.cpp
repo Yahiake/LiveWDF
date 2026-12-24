@@ -126,10 +126,35 @@ bool semiModularPlays(const char* path) {
     return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
 }
 
+// The Minimoog with its oscillators off: silent, whistling at full Emphasis, and passing the external input when switched on.
+bool minimoogFilterPlays(const char* path) {
+    std::ifstream file(path);
+    const std::string profile{std::istreambuf_iterator<char>(file), {}};
+    const auto volts = [&](double emphasis, double external) {
+        livewdf::voicelite::Voice voice;
+        if (!voice.load(profile, 48000.))
+            return 0.;
+        for (const auto& [knob, position] : {std::pair{"Osc 1 On", 0.}, {"Loudness Sustain", 1.}, {"External Input Volume", .5}, {"External Input On", external}, {"Emphasis", emphasis}})
+            voice.setKnob(knob, position);
+        std::vector<float> pitch(48000, 2.f), gate(48000, 10.f), input(48000);
+        for (size_t n = 0; n < input.size(); ++n)
+            input[n] = .1f * static_cast<float>(std::sin(2. * std::numbers::pi * 220. * static_cast<double>(n) / 48000.));
+        std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> midi{pitch.data(), gate.data()};
+        midi[12] = input.data();
+        std::vector<double> out(48000);
+        voice.process(midi.data(), out.data(), 48000);
+        const auto [low, high] = std::minmax_element(out.end() - 9600, out.end());
+        return *high - *low;
+    };
+    const double silent = volts(0., 0.), whistle = volts(1., 0.), external = volts(0., 1.);
+    std::printf("Minimoog filter: %.6f V alone, %.3f V whistling, %.3f V from the external input\n", silent, whistle, external);
+    return silent < 1e-3 && whistle > .1 && external > .1;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !minimoogFilterPlays(argv[4]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

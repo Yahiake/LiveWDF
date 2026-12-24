@@ -187,6 +187,7 @@ public:
         hpB0_ = k / (1. + k);
         hpA1_ = (1. - k) / (1. + k);
         loop_.gh = std::tan(std::numbers::pi * fh / sampleRate);
+        hiss_ = p["noise_v_rthz"].asDouble() * std::sqrt(1.5 * sampleRate) * 0x1p-31;
         return true;
     }
 
@@ -203,7 +204,8 @@ public:
             maps(knob[0], knob[1], in[1]);
         const double u0 = in[0] - hpStart_, hp = hpB0_ * u0 + hpZ_;
         hpZ_ = -hpB0_ * u0 - hpA1_ * hp;
-        const double y = yGain_ * loop_.step(xGain_ * hp, g_, kNow_);
+        random_ = random_ * 1664525u + 1013904223u; // the transistors' own noise, which starts the whistle at full resonance
+        const double y = yGain_ * loop_.step(xGain_ * (hp + hiss_ * static_cast<int32_t>(random_)), g_, kNow_);
         out[0] = gN_ * y + z1_;
         z1_ = gN_ * b1_ * y - a1_ * out[0] + z2_;
         z2_ = gN_ * b2_ * y - a2_ * out[0];
@@ -246,6 +248,8 @@ private:
     std::array<std::vector<double>, 4> corrCol_;
     double rate_ = 48000., a_ = 0., gamma_ = 1., cut0_ = 0., octavesPerVolt_ = 1., xGain_ = 1., yGain_ = 1.;
     double hpB0_ = 1., hpA1_ = 0., hpStart_ = 0., hpZ_ = 0., z1_ = 0., z2_ = 0.;
+    double hiss_ = 0.;
+    uint32_t random_ = 1;
     double lastCut_ = NAN, lastRes_ = NAN, lastCv_ = NAN, g_ = 0., kNow_ = 0., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0., gN_ = 1.;
 };
 
