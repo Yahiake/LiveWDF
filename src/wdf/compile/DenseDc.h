@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -17,6 +18,19 @@
 #include "spice/RootTransfer.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/DenseTopology.h"
+
+namespace wdf {
+
+/// A thread that builds engines for an owner that can go away points this at the owner's flag, and the builds' longest
+/// loops leave by a throw once it is set. Not a std::exception, which the callers take for a rejected circuit.
+struct BuildStopped {};
+inline constinit thread_local const std::atomic<bool>* buildStop = nullptr;
+inline void leaveStoppedBuild() {
+    if (buildStop && *buildStop)
+        throw BuildStopped{};
+}
+
+}  // namespace wdf
 
 namespace wdf::engine {
 
@@ -41,6 +55,7 @@ public:
                           const std::vector<double>* capVolts = nullptr,
                           DirectTransfer* direct = nullptr,
                           bool gminOnEveryNode = false) {
+        leaveStoppedBuild();
         const bool savedStatic = eng.staticMode_;
         eng.staticMode_ = true;
         struct StaticModeGuard {

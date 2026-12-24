@@ -56,12 +56,13 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 12> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "slide"};
+    static constexpr std::array<const char*, 13> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "slide"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
     void setKnob(const std::string& label, double position) noexcept;
-    void reset() noexcept;
+    /// At rest, with `shared` volts on the shared net.
+    void reset(double shared = 0.) noexcept;
     /// Plugs output jack `source`, counted from 1 (0: none), into input jack `input`; the volts cross over in 10 ms.
     void patch(size_t input, int source) noexcept {
         if (input < jacks_.size())
@@ -69,16 +70,23 @@ public:
     }
     /// The volts at `out` last played, its rest level after a load or reset.
     double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
-    /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
-    /// `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
-    void process(const float* const* midi, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`. Plays the
+    /// `samples` from `from` on, in every buffer; `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
+    void process(const float* const* midi, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
     /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
-    /// `choke` the trigger of the note the profile names in "choke".
-    void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
+    void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
+    /// A net the shared part's Lite hands the voices, from the profile's "sends" (net: "module.output"), over the last block.
+    struct Send {
+        std::string net;
+        int from = 0;
+        std::vector<float> volts;
+    };
+    const std::vector<Send>& sends() const noexcept { return sends_; }
 
 private:
     static constexpr int kMaxLag = 16;
@@ -109,6 +117,7 @@ private:
     std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
     std::vector<size_t> drawn_; // the MIDI signals a module reads
     bool moved_ = true;
+    std::vector<Send> sends_;
     std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
     int lag_ = 0, at_ = 0, choke_ = -1;
     int output_ = -1, cutoff_ = -1;

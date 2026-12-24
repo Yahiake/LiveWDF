@@ -4,6 +4,7 @@
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
+#include "wdf/RuntimeKernels.h"
 
 namespace wdf {
 
@@ -57,6 +58,15 @@ struct LoadedJunctionPlan {
         int row, col;
         double value;
     };
+    // The same solve from one sample's states to the next, for a caller that reads the output alone (EngineAffineNodes.cpp):
+    // `drives` gives the laws' drives and the FET gates, `rest` the next states, linear poles, `nodes` and `ports`.
+    struct StateMap {
+        detail::TransferMap drives, rest;
+        std::vector<int> nodes, ports;
+        std::vector<double> inputs, played, controls;
+        bool ahead = false;
+    };
+    StateMap states;
     std::vector<Law> laws;
     std::vector<LoadedDiodeString> strings;
     std::vector<FetStamp> fets;

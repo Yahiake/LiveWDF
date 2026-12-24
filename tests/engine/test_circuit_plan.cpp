@@ -1350,6 +1350,48 @@ TEST_CASE("Tube Preview follows the Soldano normal preamp changes without reject
     CHECK(peakError / document.outputFullScaleVolts() < .001);
 }
 
+TEST_CASE("Junction state steps mixed with all-node samples play what all-node samples play", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::foldJunctionStates;
+        using EngineStep::loadedJunction_;
+        using EngineStep::railedJunction_;
+    };
+    const auto file = GENERATE("schematics/studio/dynamics/API-2500.livewdf", "schematics/studio/dynamics/Lindell-7X-500-VIN.livewdf");
+    CAPTURE(file);
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile(file, error));
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    Candidate preview(circuit, 48000.), reference(circuit, 48000.);
+    const int output = preview.nodeIndex(document.outputNet());
+    for (auto* engine : {&preview, &reference}) {
+        engine->prepareLiveControls();
+        REQUIRE(engine->prepareLoadedJunctionPreview(input, false));
+    }
+    REQUIRE(preview.foldJunctionStates(preview.loadedJunction_, output));
+    preview.foldJunctionStates(preview.railedJunction_, output);
+    const unsigned routes = wdf::route::forMode(wdf::route::Mode::preview) & ~wdf::route::states;
+    reference.useRoutes(wdf::route::Mode::preview, routes);
+    const double position = circuit.pots[0].position;
+    auto sources = preview.dcValues();
+    double difference = 0., peak = 0.;
+    for (int i = 0; i < 6000; ++i) {
+        preview.useRoutes(wdf::route::Mode::preview, routes | (i % 97 < 80 ? wdf::route::states : 0u));
+        // A knob that returns to where the maps were built leaves the transfer unadjusted but the junction maps moved.
+        if (i == 1000 || i == 1100)
+            for (auto* engine : {&preview, &reference})
+                REQUIRE(engine->setLiveControls({{0, i == 1000 ? .5 * position : position}}, {}));
+        sources[input] = (i < 2000 ? .5 : i < 3000 ? 12. : 0.) * std::sin(.13 * i);
+        const double expected = reference.step(sources)[output];
+        difference = std::max(difference, std::abs(preview.step(sources)[output] - expected));
+        peak = std::max(peak, std::abs(expected));
+    }
+    CHECK(preview.affineNodePreviewHits() > 4000);
+    CHECK(difference < 1e-6 * peak);
+}
+
 TEST_CASE("Preview with every route off plays a random catalogue pick like Preview with all of them",
           "[engine][circuit-plan][routes]") {
     const char* replay = std::getenv("LIVEWDF_ROUTES_SEED");

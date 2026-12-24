@@ -82,6 +82,7 @@ public:
         job_.reset();
         return asked_.exchange(false, std::memory_order_relaxed);
     }
+    bool waits() const noexcept { return job_ || asked_.load(std::memory_order_relaxed); }
     bool moved(std::vector<double> key) {
         const std::lock_guard lock(mutex_);
         if (key == key_)
