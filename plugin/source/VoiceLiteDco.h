@@ -45,23 +45,29 @@ public:
         return !terms_.empty();
     }
 
-    void reset(const double* in, const double* knob, double* out) noexcept override {
-        for (auto& term : terms_)
-            term.held = term.source(in, knob);
-        step(in, knob, out);
-    }
-
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        double sum = 0.;
+    void setKnobs(const double* knob) noexcept override {
         for (auto& term : terms_) {
-            term.held += (term.source(in, knob) - term.held) * term.charge;
-            if (term.on >= 0 && std::abs(knob[term.on] - term.at) > .25)
-                continue;
+            term.passes = term.on < 0 || std::abs(knob[term.on] - term.at) <= .25;
+            term.turned = term.invert >= 0 && knob[term.invert] > .5;
             if (term.pot >= 0 && term.track.moved(knob[term.pot])) {
                 const double lower = term.track.lower();
                 term.share = lower / term.track.ohms, term.series = lower * (1. - term.share);
             }
-            sum += (term.low + (term.held - term.low) * term.share) / (term.r + term.series);
+        }
+    }
+
+    void reset(const double* in, const double* knob, double* out) noexcept override {
+        for (auto& term : terms_)
+            term.held = term.source(in);
+        step(in, knob, out);
+    }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        double sum = 0.;
+        for (auto& term : terms_) {
+            term.held += (term.source(in) - term.held) * term.charge;
+            if (term.passes)
+                sum += (term.low + (term.held - term.low) * term.share) / (term.r + term.series);
         }
         out[0] = offset_ + rf_ * sum;
     }
@@ -70,10 +76,11 @@ private:
     struct Term {
         int in = -1, pot = -1, on = -1, invert = -1;
         double at = 0., volts = 0., low = 0., r = 1., charge = 1., held = 0., share = 1., series = 0.;
+        bool passes = true, turned = false;
         drum::Pot track;
-        double source(const double* from, const double* knob) const noexcept {
+        double source(const double* from) const noexcept {
             const double v = in >= 0 ? from[in] : volts;
-            return invert >= 0 && knob[invert] > .5 ? -v : v;
+            return turned ? -v : v;
         }
     };
     std::vector<std::string> inputs_, knobs_;
@@ -131,9 +138,10 @@ public:
         }
         phase_ = to;
         double slope;
-        ring_[static_cast<size_t>((at_ + static_cast<int>(blep_.delay)) % blep_.taps)] += level(phase_, slope);
+        const int later = at_ + static_cast<int>(blep_.delay);
+        ring_[static_cast<size_t>(later < blep_.taps ? later : later - blep_.taps)] += level(phase_, slope);
         const double y = std::exchange(ring_[static_cast<size_t>(at_)], 0.);
-        at_ = (at_ + 1) % blep_.taps;
+        at_ = at_ + 1 < blep_.taps ? at_ + 1 : 0;
         held_ += (y - held_) * couple_;
         out[0] = y - held_;
     }
