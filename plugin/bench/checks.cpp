@@ -2837,8 +2837,9 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         juce::MidiBuffer midi;
         if (heardFull >= 0) {
             LikeApp::setAutoFull(p, heardFull);
-            block.clear();
-            p.processBlock(block, midi);
+            juce::AudioBuffer<float> sample(2, 1); // a whole block would move an LFO on from the reference's
+            sample.clear();
+            p.processBlock(sample, midi);
         }
         p.setNonRealtime(offline);
         p.prepareToPlay(kSampleRate, 128);
