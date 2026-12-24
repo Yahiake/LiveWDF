@@ -204,6 +204,7 @@ public:
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
+    bool fitWarped = false;  // as SuperSimplePowerAmp's
     double sense = 0.;
     std::vector<std::string> removed;
     std::string controlPart, sensePart;

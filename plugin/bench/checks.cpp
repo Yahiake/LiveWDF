@@ -1909,7 +1909,8 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
     return aligned;
 }
 
-// A card whose document asks for 2x plays Accurate at the chain's 1x as at the chain's 2x, and Preview at 1x with the warp undone.
+// A card whose document asks for 2x plays Accurate at the chain's 1x as at the chain's 2x, and Preview at 1x with the warp undone:
+// by the filter on Full, by its fit on a Lite alone.
 static bool checkCardOversampling(const juce::File& cardFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -1920,12 +1921,12 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     juce::AudioBuffer<float> tone(1, clip.getNumSamples());
     for (int i = 0; i < tone.getNumSamples(); ++i)
         tone.setSample(0, i, .003f * static_cast<float>(std::sin(2. * std::numbers::pi * 20000. * i / kSampleRate)));
-    const auto render = [&](int oversampling, float card, float preview, bool withTone = false) {
+    const auto render = [&](int oversampling, float card, float preview, bool withTone = false, float lite = 0.f) {
         const auto& in = withTone ? tone : clip;
         livewdf::LiveWDFPluginProcessor processor;
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(preview);
         for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(lite);
         setOversampling(processor, oversampling);
         auto& own = *processor.getAPVTS().getParameter("card_oversampling");
         own.setValueNotifyingHost(own.convertTo0to1(card));
@@ -1957,12 +1958,52 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
             sum += double(y[i]) * std::polar(1., -2. * std::numbers::pi * 20000. * static_cast<double>(i) / kSampleRate);
         return 20. * std::log10(std::abs(sum) + 1e-30);
     };
+    // A move to a throw whose Lite was fitted without the filter fades it, to its end within the block and not back.
+    // Such a Lite plays alike on Auto, beside its engine, and on Lite.
+    wdf::LiveWDFDocument fitted;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(cardFile.getFullPathName().toStdString(), fitted, error))
+        return false;
+    const auto lastBlock = [&](float choice, bool unmark) {
+        livewdf::LiveWDFPluginProcessor processor;
+        const auto choose = [&](float lite) {
+            for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+                setParameter(processor, id, lite);
+        };
+        prepareCalibrationProcessor(processor, true, 2.f, false, 512);
+        choose(1.f);
+        livewdf::LikeApp::keepAutoOnLite(processor);
+        juce::AudioBuffer<float> block(2, 512);
+        juce::MidiBuffer midi;
+        if (!processor.loadCircuitDocument(fitted) || !livewdf::waitForBenchmarkPlan(processor, block, midi, true))
+            return std::vector<float>{};
+        for (int at = 0; at < 16 * 512; at += 512) {
+            if (at == 15 * 512)
+                choose(choice), livewdf::LikeApp::tick(processor), unmark ? livewdf::LikeApp::unmark(processor) : void();
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, tone, 0, at, 512);
+            processor.processBlock(block, midi);
+        }
+        return std::vector<float>(block.getReadPointer(0), block.getReadPointer(0) + 512);
+    };
+    const auto stays = lastBlock(1.f, false), moves = lastBlock(1.f, true);
+    float first = 1.f, most = 0.f, faded = 0.f;
+    for (size_t i = 0; i < std::min(stays.size(), moves.size()); ++i) {
+        const float off = std::abs(moves[i] - stays[i]);
+        first = i == 0 ? off : first, most = std::max(most, off), faded = i < 384 ? 0.f : std::max(faded, off);
+    }
+    for (auto& section : fitted.profileSections)
+        section.modelInline = livewdf::FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString()
+                                  .replace("\"fit_warped\": true", "\"fit_warped\": false").toStdString();
+    const auto onAuto = lastBlock(1.f, false), onLite = lastBlock(2.f, false);
+    std::printf("Unmarked Lite: first sample %.3g off, at most %.3g, faded %.3g; Auto %s Lite\n", first, most, faded, onAuto == onLite ? "as" : "unlike");
     const double fine = level(render(0, 3.f, 1.f, true));
-    const double corrected = level(render(0, 0.f, 1.f, true)) - fine, plain = level(render(0, 1.f, 1.f, true)) - fine;
-    std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak; Preview 20 kHz against 4x: card %.2f dB, 1x %.2f dB\n",
-                apart(card, chain), apart(card, before), corrected, plain);
+    const double corrected = level(render(0, 0.f, 1.f, true)) - fine, plain = level(render(0, 1.f, 1.f, true)) - fine,
+                 lite = level(render(0, 0.f, 1.f, true, 1.f)) - fine;
+    std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak; Preview 20 kHz against 4x: card %.2f dB, 1x %.2f dB, Lite %.2f dB\n",
+                apart(card, chain), apart(card, before), corrected, plain, lite);
     return card.size() == static_cast<size_t>(clip.getNumSamples()) && chain.size() == card.size() && apart(card, chain) < 1e-5 && apart(card, before) > 1e-3
-        && std::abs(corrected) < .1 && std::abs(plain) > 1.;
+        && std::abs(corrected) < .1 && std::abs(plain) > 1. && std::abs(lite) < 1. && first < .1f * most && faded > .9f * most && onAuto == onLite;
 }
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
