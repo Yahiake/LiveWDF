@@ -312,7 +312,7 @@ public:
     void reset(const double*, const double*, double* out) noexcept override { state_ = argument_ = {}, drive_ = out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
         // Each pair is a gain at the last sample's argument, so the loop solves in one pass; the stages' divisions run abreast
-        std::array<double, 4> g, held, gain;
+        std::array<double, 4> held, gain;
         for (size_t i = 0; i < 4; ++i) {
             const double x = argument_[i] * argument_[i];
             const double top = 34459425. + x * (4729725. + x * (135135. + x * (990. + x))), bottom = 34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.)));
