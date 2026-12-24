@@ -3446,7 +3446,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
-    if ((eqLight_ || warpCorrected_) && !eqFollow_)
+    if ((eqLight_ || warpCorrected_ || curveLite_) && !eqFollow_)
         eqFollow_.emplace([this] { return followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
