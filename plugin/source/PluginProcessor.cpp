@@ -4720,6 +4720,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     trim->setValueNotifyingHost(trim->convertTo0to1(48.f * input->getValue() - 24.f));
                     input->setValueNotifyingHost(knobParameters().getParameter(potParameterId(1))->getValue());
                 }
+                const auto savedParts = doc.components;
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
                 bool missing = chosenOnly;
                 if (const auto drawn = factory && file.isAChildOf(FactorySchematics::folder()) ? factorySheet(file, err) : nullptr) {
@@ -4732,10 +4733,15 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
-                // A session from a build with fewer knobs holds the rest on its sheet alone.
+                // A session from a build with fewer knobs holds the rest on its sheet alone, and one from before a sheet's
+                // added knob has only that parameter's unused value.
+                const auto addedSince = [&](const wdf::LiveControlGroup& group) {
+                    const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
+                    return part->properties.contains("added") && std::ranges::find(savedParts, part->id, &wdf::SchematicComponent::id) == savedParts.end();
+                };
                 const auto groups = wdf::potControlGroups(doc);
                 for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)) || addedSince(groups[static_cast<size_t>(i)]))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};

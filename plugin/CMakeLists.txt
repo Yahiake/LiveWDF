@@ -515,6 +515,8 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
+    add_test(NAME livewdf_added_knobs COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-added-knobs)
     add_test(NAME livewdf_voice_rest COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/TR-808.livewdf" --check-voice-rest)
     foreach(kit TR-808 TR-909)

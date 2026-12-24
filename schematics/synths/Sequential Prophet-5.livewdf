@@ -11,359 +11,6 @@
   },
   "components": [
     {
-      "id": "KFINE",
-      "type": "pot",
-      "values": {
-        "totalR": 10.0,
-        "pos": 0.0
-      },
-      "properties": {
-        "label": "Osc B Fine"
-      },
-      "visual": {
-        "x": 16,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "KFINE_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "fine4"
-      },
-      "visual": {
-        "x": 18,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "KFINE_w",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "fine"
-      },
-      "visual": {
-        "x": 21,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "KFINE_g",
-      "type": "gnd",
-      "values": {},
-      "properties": {},
-      "visual": {
-        "x": 16,
-        "y": 1092,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RFINE",
-      "type": "res",
-      "values": {
-        "value": 1270.4
-      },
-      "properties": {},
-      "visual": {
-        "x": 32,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RFINE_s",
-      "type": "rail",
-      "values": {
-        "dc": 10.67
-      },
-      "properties": {
-        "label": "s/h"
-      },
-      "visual": {
-        "x": 32,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RFINE_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "fine4"
-      },
-      "visual": {
-        "x": 34,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "u441_RFN",
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 48,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "u441_RFN_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "fine"
-      },
-      "visual": {
-        "x": 50,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "u441_RFN_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "sb"
-      },
-      "visual": {
-        "x": 50,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc0",
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 64,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc0_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "oa"
-      },
-      "visual": {
-        "x": 66,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc0_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "ia"
-      },
-      "visual": {
-        "x": 66,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc1",
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 80,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc1_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "ob"
-      },
-      "visual": {
-        "x": 82,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc1_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "ib"
-      },
-      "visual": {
-        "x": 82,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc2",
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 96,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc2_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "oc"
-      },
-      "visual": {
-        "x": 98,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc2_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "ic"
-      },
-      "visual": {
-        "x": 98,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc3",
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 112,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc3_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "od"
-      },
-      "visual": {
-        "x": 114,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_ROc3_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "id"
-      },
-      "visual": {
-        "x": 114,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_RQS",
-      "type": "res",
-      "values": {
-        "value": 1517.0
-      },
-      "properties": {},
-      "visual": {
-        "x": 128,
-        "y": 1088,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_RQS_a",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "qin"
-      },
-      "visual": {
-        "x": 130,
-        "y": 1086,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "U469_RQS_b",
-      "type": "net_label",
-      "values": {},
-      "properties": {
-        "name": "U469_qb"
-      },
-      "visual": {
-        "x": 130,
-        "y": 1090,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "KEY",
       "type": "src",
       "values": {
@@ -26759,6 +26406,360 @@
       }
     },
     {
+      "id": "KFINE",
+      "type": "pot",
+      "values": {
+        "totalR": 10.0,
+        "pos": 0.0
+      },
+      "properties": {
+        "label": "Osc B Fine",
+        "added": "true"
+      },
+      "visual": {
+        "x": 16,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine4"
+      },
+      "visual": {
+        "x": 18,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_w",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine"
+      },
+      "visual": {
+        "x": 21,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KFINE_g",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 16,
+        "y": 1092,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE",
+      "type": "res",
+      "values": {
+        "value": 1270.4
+      },
+      "properties": {},
+      "visual": {
+        "x": 32,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE_s",
+      "type": "rail",
+      "values": {
+        "dc": 10.67
+      },
+      "properties": {
+        "label": "s/h"
+      },
+      "visual": {
+        "x": 32,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RFINE_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine4"
+      },
+      "visual": {
+        "x": 34,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN",
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 48,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "fine"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "u441_RFN_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sb"
+      },
+      "visual": {
+        "x": 50,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 64,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "oa"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc0_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ia"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 80,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ob"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc1_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ib"
+      },
+      "visual": {
+        "x": 82,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 96,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "oc"
+      },
+      "visual": {
+        "x": 98,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc2_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ic"
+      },
+      "visual": {
+        "x": 98,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 112,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "od"
+      },
+      "visual": {
+        "x": 114,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_ROc3_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "id"
+      },
+      "visual": {
+        "x": 114,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS",
+      "type": "res",
+      "values": {
+        "value": 1517.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 128,
+        "y": 1088,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS_a",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "qin"
+      },
+      "visual": {
+        "x": 130,
+        "y": 1086,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U469_RQS_b",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "U469_qb"
+      },
+      "visual": {
+        "x": 130,
+        "y": 1090,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
       "id": "LFOSAW",
       "type": "src",
       "values": {
@@ -26958,7 +26959,8 @@
         "pos": 0.5
       },
       "properties": {
-        "label": "LFO Frequency"
+        "label": "LFO Frequency",
+        "added": "true"
       },
       "visual": {
         "x": 64,
@@ -27055,7 +27057,8 @@
         "pos": 0.0
       },
       "properties": {
-        "label": "Wheel-Mod Source Mix"
+        "label": "Wheel-Mod Source Mix",
+        "added": "true"
       },
       "visual": {
         "x": 96,
@@ -28327,7 +28330,8 @@
         "pos": 0.0
       },
       "properties": {
-        "label": "Modulation Wheel"
+        "label": "Modulation Wheel",
+        "added": "true"
       },
       "visual": {
         "x": 112,
