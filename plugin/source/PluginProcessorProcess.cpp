@@ -1340,6 +1340,21 @@ struct LiveWDFPluginProcessor::ChunkRun {
         result.volts += mix * (lite - result.volts);
         return result;
     }
+    // With every voice idle and no control moving, the part they share holds the volts it settled at.
+    OutputSample solveShared(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+        const bool sounding = p.voices_->sounding() > 0
+            || (setup.route.modulationPlays && p.modulationLanes_[0].mix != (setup.route.modulationLite ? 1. : 0.)); // or fading between the two
+        if (p.sharedQuiet_ >= kQuietSamples && !sounding) {
+            sharedPlayed = std::max(sharedPlayed, ++voiceAt);
+            return {p.sharedRest_, nullptr};
+        }
+        const auto result = solve(engine, sources, sample, scale);
+        if (setup.inIdx >= 0 || sounding || std::abs(result.volts - p.sharedRest_) >= kQuietVolts)
+            p.sharedQuiet_ = 0, p.sharedRest_ = result.volts;
+        else
+            ++p.sharedQuiet_;
+        return result;
+    }
     // The left lane. The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
     OutputSample solveLeft(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
         const bool shadow = fallback && modulationStandIn && p.lfoEngine_;
@@ -1351,7 +1366,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     aborted->setDeadline(clk::time_point::min());
         if ((missed && (standIn || standbyTap)) || cutStep >= 0)
             return {lastLeft.volts, nullptr};
-        const auto result = solve(engine, sources, sample, scale);
+        const auto result = p.voices_ && !setup.route.processStereo && !setup.route.linked && !rightLite ? solveShared(engine, sources, sample, scale)
+                                                                                                        : solve(engine, sources, sample, scale);
         if (shadow)
             shadowAfter(engine, result, false, sample * scale / setup.presetInput);
         if (unitCut && ((result.nodes && engine.lastAborted()) || (p.lfoEngine_ && p.lfoEngine_->lastAborted())))
@@ -2180,6 +2196,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             midiCv_.play(offset, bytes, size);
             if (voices_)
                 voices_->play(offset, bytes, size);
+            voiceQuiet_ = sharedQuiet_ = 0;
         };
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             play(0, held.bytes.data(), held.size);
@@ -2205,9 +2222,16 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // A voice pool plays its own copies; in lite mode their sum goes into voiceVolts_ after finish().
     voicePlays = voiceLoaded_ && playsCv;
     if (voicePlays && !voices_) {
-        for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
-            voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
-        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, 0, midiCv_.loudness(), *velocityCutoff_ / 100.);
+        const auto played = std::span(voiceVolts_).first(static_cast<size_t>(numSamples));
+        if (voiceQuiet_ >= kQuietSamples) {
+            std::ranges::fill(played, voiceLite_.output());
+        } else {
+            for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
+                voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
+            voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, 0, midiCv_.loudness(), *velocityCutoff_ / 100.);
+            const auto [low, high] = std::ranges::minmax(played);
+            voiceQuiet_ = midiCv_.held() < 0 && high - low < kQuietVolts ? voiceQuiet_ + numSamples : 0;
+        }
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;

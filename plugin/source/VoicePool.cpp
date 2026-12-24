@@ -7,7 +7,6 @@
 namespace livewdf {
 
 namespace {
-constexpr int kQuietSamples = 4096; // released voices quieter than this long stop costing anything
 }
 
 VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
@@ -310,7 +309,10 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
     int engines = 0;
     for (auto& v : voices_) {
         auto& voice = *v;
-        voice.cv.finish(samples);
+        if (voice.idle && voice.ease == 0.f && !voice.engine)
+            voice.cv.rest(samples);
+        else
+            voice.cv.finish(samples);
         voice.covered = false;
         if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
             voice.idle = false;
@@ -403,7 +405,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 liteSum_[s] += voice.covered ? levelled(voice.liteOutput[s]) : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
-            if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
+            if (live && voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= kQuietSamples)
                 voice.idle = true;
         }
     }

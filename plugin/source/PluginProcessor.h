@@ -1158,6 +1158,9 @@ private:
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
+    // Samples since the output last moved with no key held, of the voice Lite without a pool and of a pool's shared part.
+    int voiceQuiet_ = 0, sharedQuiet_ = 0;
+    double sharedRest_ = 0.;
     std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
     double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
