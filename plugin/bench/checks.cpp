@@ -1501,18 +1501,20 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
 }
 
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
-// side and solves neither Full again: from Full with no stand-in running, with every block cut on its first sample while
+// side and solves neither Full again: from Full with no stand-in running, also at 2x oversampling, with every block cut on its first sample while
 // the stand-in releases, and while Full fades back in after a turn on the Lite.
 bool checkModulationToLite(const juce::File& modulation) {
-    enum From { cold, releasing, recovering };
+    enum From { cold, cold2x, releasing, recovering };
     bool passed = true;
-    for (const From from : {cold, releasing, recovering}) {
+    for (const From from : {cold, cold2x, releasing, recovering}) {
         LiveWDFPluginProcessor rig(false);
         selectMode(rig, BenchMode::CompiledPreview);
         rig.prepareToPlay(kSampleRate, 128);
         auto& pedal = rig.slot(5);
-        for (auto* circuit : {&rig, &pedal})
+        for (auto* circuit : {&rig, &pedal}) {
             setParameter(*circuit, "stereo", 1.f);
+            circuit->getAPVTS().getParameter("oversampling")->setValueNotifyingHost(from == cold2x ? 1.f : 0.f);
+        }
         pedal.setBlockLite(false, 0);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -1556,6 +1558,7 @@ bool checkModulationToLite(const juce::File& modulation) {
         };
         const auto at = out[0].size();
         const auto before = fulls();
+        const auto cutsBefore = pedal.cutSamples_;
         late = from == releasing;
         pedal.setBlockLite(false, 2), play(100);
         const bool stopped = fulls() == before, eased = pedal.easeOffset_ == std::array<float, 2>{};
@@ -1570,7 +1573,7 @@ bool checkModulationToLite(const juce::File& modulation) {
             std::printf("to Lite, case %d: step %.4f, drift %.4f, Full %s, ease %s\n", from, step, slow, stopped ? "stopped" : "solving", eased ? "over" : "left");
             passed &= step < .01 && slow < .01;
         }
-        passed &= stopped && eased;
+        passed &= stopped && eased && pedal.cutSamples_ - cutsBefore == (from == releasing ? 100 * 128 : 0);
     }
     return passed;
 }
