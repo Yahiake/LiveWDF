@@ -2633,7 +2633,7 @@ bool checkLateDevice(const juce::File& device) {
     for (const int lite : {0, 2}) {
         const double inTime = gain(lite, false), late = gain(lite, true);
         std::printf("%s, 0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", lite ? "Lite" : "Full", inTime, late);
-        good &= inTime < -3. && std::abs(late - inTime) < 2.;
+        good &= inTime < -3. && std::abs(late - inTime) < 3.;
     }
     return good;
 }

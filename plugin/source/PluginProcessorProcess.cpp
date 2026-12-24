@@ -1348,8 +1348,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
         const auto result = solve(engine, sources, sample, scale);
         if (shadow)
             shadowAfter(engine, result, false, sample * scale / setup.presetInput);
-        // A modulation Lite plays on with its sweep held where the cutoff stopped its LFO.
-        if (unitCut && !setup.route.modulationLite && ((result.nodes && engine.lastAborted()) || (p.lfoEngine_ && p.lfoEngine_->lastAborted())))
+        // A modulation Lite, heard alone or beside a warming Full, plays on with its sweep held where the cutoff stopped its LFO.
+        if (unitCut && !setup.route.modulationPlays && ((result.nodes && engine.lastAborted()) || (p.lfoEngine_ && p.lfoEngine_->lastAborted())))
             cutStep = unitSteps - 1;
         return result;
     }
@@ -1365,8 +1365,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
         if (rightShadowTap)
             shadowAfter(engine, result, true, sample * scale / setup.presetInput);
         rightHeld = result.volts;
-        if (unitCut && ((result.nodes && engine.lastAborted()) || p.lfoRight_->lastAborted()))
-            rightMissAt = s;
         if (!rightFlag)
             return result;
         rightRejected |= result.nodes && engine.lastStateRejected();
