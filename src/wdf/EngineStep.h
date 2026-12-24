@@ -199,6 +199,11 @@ public:
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
+    bool setParametersByIndex(const std::vector<std::pair<int, double>>& pots, const std::vector<std::pair<int, double>>& varRes,
+                              const std::vector<std::pair<int, double>>& resistors) {
+        settleNodes();
+        return EngineCompile::setParametersByIndex(pots, varRes, resistors);
+    }
     void copyStateFrom(EngineStep& other) {
         other.settleNodes();
         capState_ = other.capState_;
@@ -485,6 +490,7 @@ protected:
     LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
+    bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
     bool loadedJunctionsHold() const noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,

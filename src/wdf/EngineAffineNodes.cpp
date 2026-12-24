@@ -204,9 +204,9 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
 
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
 bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode) {
-    if (plan.laws.empty() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
+    if (outputNode < 0 || plan.laws.empty() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
         !latches_.empty() || exact_ || !heldRails_.empty())
-        return decline("photoresistor, bucket brigade, latch or held rail");
+        return decline("no output, photoresistor, bucket brigade, latch or held rail");
     auto& map = plan.states;
     map.nodes = {outputNode};
     const auto read = [&](int node) { if (node >= 0) map.nodes.push_back(node); };
@@ -285,6 +285,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     map.drives.apply(map.inputs);
     std::copy_n(map.drives.out.begin(), m, p.drive.begin());
     for (size_t f = 0; f < p.fets.size(); ++f) p.open[p.fets[f].port + 1] = map.drives.out[m + f];
+    bool railed = false;
     const auto play = [&] {
         if (!solveLoadedJunctions()) return false;
         std::ranges::copy(p.q, map.inputs.end() - m);
@@ -293,9 +294,10 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         for (const auto& pole : p.linearPoles) {
             const auto& amp = opAmps_[pole.device];
             const double slew = opAmpMaxDv_[pole.device];
-            if (amp.softRails || !(*row >= amp.railLow() && *row <= amp.railHigh()) ||
-                (slew > 0.0 && std::abs(*row - opAmpVp_[pole.device]) > slew))
-                return false;
+            if (amp.softRails) return false;
+            railed = !(*row >= amp.railLow() && *row <= amp.railHigh()) ||
+                     (slew > 0.0 && std::abs(*row - opAmpVp_[pole.device]) > slew);
+            if (railed) return false;
             ++row;
         }
         for (size_t n = 0; n < map.nodes.size(); ++n)
@@ -304,7 +306,14 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         return loadedJunctionsHold();
     };
     if (!play()) {
+        // The route over every node would repeat this solve: hand the sample to the railed plan or the generic solve.
         p.q = p.accepted;
+        settleNodes();
+        if (!railed || !swapRailedJunctions()) {
+            p.seed = true;
+            p.misses = std::min(6, p.misses + 1);
+            p.cooldown = 1 << (p.misses - 1);
+        }
         return false;
     }
     const double* row = map.rest.out.data();
@@ -334,7 +343,10 @@ void EngineStep::settleNodes() noexcept {
     if (std::exchange(loadedJunction_.states.ahead, false)) {
         // Play the last sample again over every node, from the states and controls it started with.
         auto& map = loadedJunction_.states;
+        const double* saved = map.played.data();
         const auto exchange = [&] {
+            // The replay may have swapped in the railed plan.
+            auto& map = (loadedJunction_.states.played.data() == saved ? loadedJunction_ : railedJunction_).states;
             auto at = std::swap_ranges(capState_.begin(), capState_.end(), map.played.begin() + 1);
             at = std::swap_ranges(indState_.begin(), indState_.end(), at) + nsrc_;
             std::swap_ranges(opAmpVp_.begin(), opAmpVp_.end(), at);

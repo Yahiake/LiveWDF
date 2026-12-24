@@ -435,6 +435,15 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     return true;
 }
 
+/// Play the plan whose op-amps are all junction laws; false when there is none.
+bool EngineStep::swapRailedJunctions() noexcept {
+    if (railedJunction_.laws.empty()) return false;
+    std::swap(loadedJunction_, railedJunction_);
+    loadedJunction_.seed = true;
+    loadedJunction_.cooldown = loadedJunction_.misses = 0;
+    return true;
+}
+
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
     if (!hasLoadedJunctionPreview())
         return false;
@@ -512,11 +521,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
-            if (railedJunction_.laws.empty()) return false;
-            std::swap(loadedJunction_, railedJunction_);
-            loadedJunction_.seed = true;
-            loadedJunction_.cooldown = loadedJunction_.misses = 0;
-            return tryLoadedJunctionRoot();
+            return swapRailedJunctions() && tryLoadedJunctionRoot();
         }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
