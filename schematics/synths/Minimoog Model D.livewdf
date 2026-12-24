@@ -29593,7 +29593,8 @@
       },
       "properties": {
         "label": "Noise Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "added": "true"
       },
       "visual": {
         "x": 50,

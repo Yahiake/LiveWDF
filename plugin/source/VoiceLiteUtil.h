@@ -164,6 +164,7 @@ private:
 class Noise final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {}; }
+    std::vector<std::string> knobs() const override { return {"on", "mix", "wheel", "to_osc", "to_filter"}; }
     std::vector<std::string> outputs() const override { return {"white", "pink", "red"}; }
 
     bool load(const wdf::json::Value& block, double) override {
@@ -179,6 +180,11 @@ public:
         return sigma > 0;
     }
 
+    /// Heard through the mixer's switch or the modulation path; a drum's noise names no knobs and always runs.
+    void setKnobs(const double* knob) noexcept override {
+        heard = knob[0] > 0. || (std::min(knob[1], knob[2]) > 1e-3 && knob[3] + knob[4] > 0.);
+    }
+
     void reset(const double*, const double*, double* out) noexcept override {
         std::fill(out, out + 3, 0.);
         uint64_t x = seed + 0x9E3779B97F4A7C15ull;
@@ -189,6 +195,10 @@ public:
     }
 
     void step(const double*, const double*, double* out) noexcept override {
+        if (!heard) {
+            std::fill(out, out + 3, 0.);
+            return;
+        }
         // `flat` is the engine's own white source: evenly spread, the same rms
         const double u1 = uniform();
         const double x = flat ? sigma * std::sqrt(3.) * (2. * u1 - 1.) : sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * uniform());
@@ -216,7 +226,7 @@ private:
     std::vector<std::vector<double>> sos[3];
     std::vector<double> z[3];
     double sigma = 0.;
-    bool flat = false;
+    bool flat = false, heard = true;
     uint64_t seed = 1, state = 1;
 };
 

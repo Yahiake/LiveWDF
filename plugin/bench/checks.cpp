@@ -792,6 +792,42 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A session keeps the knobs its sheet gained later, and one saved before them opens with those as drawn.
+bool checkAddedKnobs(const juce::File& instrument) {
+    LiveWDFPluginProcessor source(false);
+    wdf::LiveWDFDocument sheet, chosen;
+    std::string error;
+    if (!source.loadCircuitFromFile(instrument) || !wdf::LiveWDFDocument::fromJson(instrument.loadFileAsString().toStdString(), sheet, error))
+        return false;
+    std::map<juce::String, float> added;
+    for (int i = 0; const auto& group : wdf::potControlGroups(sheet)) {
+        const auto& part = *std::ranges::find(sheet.components, group.members.front().id, &wdf::SchematicComponent::id);
+        if (part.properties.contains("added"))
+            added["pot_" + juce::String(i)] = static_cast<float>(part.values.at("pos"));
+        ++i;
+    }
+    bool right = !added.empty();
+    for (const auto& [id, drawn] : added)
+        source.getAPVTS().getParameter(id)->setValueNotifyingHost(.75f);
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    const auto opens = [&](bool older) {
+        LiveWDFPluginProcessor restored(false);
+        restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        for (const auto& [id, drawn] : added)
+            right &= std::abs(restored.getAPVTS().getParameter(id)->getValue() - (older ? drawn : .75f)) < 1e-4f;
+    };
+    opens(false);
+    auto xml = LiveWDFPluginProcessor::readState(state.getData(), static_cast<int>(state.getSize()));
+    if (!wdf::LiveWDFDocument::fromJson(xml->getStringAttribute("livewdf_chosen").toStdString(), chosen, error))
+        return false;
+    std::erase_if(chosen.components, [](const auto& part) { return part.properties.contains("added"); });
+    xml->setAttribute("livewdf_chosen", juce::String(chosen.toJson()));
+    juce::AudioProcessor::copyXmlToBinary(*xml, state);
+    opens(true);
+    return right;
+}
+
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -4380,6 +4416,7 @@ const BenchCommand commands[] = {
     {"--check-voice-level", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLevel(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
+    {"--check-added-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAddedKnobs(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
