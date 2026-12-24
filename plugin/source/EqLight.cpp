@@ -222,9 +222,22 @@ std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<d
     return x;
 }
 
+// A transfer to one tap: the row of the step's Jacobian that gives the tap's value, and the input's direct share.
+struct Tap {
+    std::vector<double> c;
+    double d = 0.;
+    bool clamp = false;
+    float low = 0.f, high = 0.f;
+    Complex at(const std::vector<Complex>& x) const {
+        Complex sum = d;
+        for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
+        return sum;
+    }
+};
+
 // To Hessenberg form by Householder reflections: the output of a frequency sweep then solves in n^2 per frequency instead
 // of n^3 (Laub, "Efficient multivariable frequency response computations", 1981).
-void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::vector<double>& c, size_t n) {
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::initializer_list<std::span<Tap>> taps, size_t n) {
     std::vector<double> v(n);
     for (size_t k = 0; k + 2 < n; ++k) {
         double norm = 0., square = 0.;
@@ -241,22 +254,10 @@ void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::vector<do
         for (size_t j = 0; j < n; ++j) reflect(&a[j], n);
         for (size_t i = 0; i < n; ++i) reflect(&a[i * n], 1);
         reflect(b.data(), 1);
-        reflect(c.data(), 1);
+        for (const auto& group : taps)
+            for (auto& tap : group) reflect(tap.c.data(), 1);
     }
 }
-
-// A transfer to one tap: the row of the step's Jacobian that gives the tap's value, and the input's direct share.
-struct Tap {
-    std::vector<double> c;
-    double d = 0.;
-    bool clamp = false;
-    float low = 0.f, high = 0.f;
-    Complex at(const std::vector<Complex>& x) const {
-        Complex sum = d;
-        for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
-        return sum;
-    }
-};
 
 // Structural roots sit exactly on -1 (a bilinear capacitor), +1 (a coupling capacitor) or 0; QR only lands near
 // them, so they are snapped there to cancel exactly. Roots this close to the origin change no audible sample.
@@ -535,11 +536,11 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
                                                const std::vector<double>& sources, size_t input, int output,
                                                const std::vector<std::string>& series, std::string& error, const EqNetwork* network) try {
     double gyratorRatio = 0.;
-    const auto linear = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error);
+    auto linear = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error);
     if (!linear)
         return nullptr;
     const size_t n = linear->n;
-    const auto &a = linear->a, &b = linear->b;
+    auto &a = linear->a, &b = linear->b;
 
     // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
     const auto& opAmps = linear->rails;
@@ -620,12 +621,13 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         fromAt = tapAt;
     }
 
+    toHessenberg(a, b, {taps, others}, n);
     // The layers below their clamps must be the circuit itself; anything else plays Full.
     for (const double hz : {30., 300., 3000., 15000.}) {
         const Complex z = std::polar(1., 2. * std::numbers::pi * std::min(hz, .45 * rate) / rate);
         Complex cascade = 1.;
         for (const auto& [layer, gain] : derived) cascade *= gain * response(layer, z);
-        const Complex exact = out.at(resolvent(a, b, n, z));
+        const Complex exact = taps.back().at(resolvent(a, b, n, z, 1));
         if (std::abs(cascade - exact) > 1e-4 * std::abs(exact) + 1e-9) {
             error = "the derived layers miss the circuit by " + std::to_string(20. * std::log10(std::abs(cascade - exact) / std::abs(exact)))
                 + " dB at " + std::to_string(static_cast<int>(hz)) + " Hz";
@@ -634,7 +636,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     }
     // How much sooner the worst op-amp off the series path rails than the first series one, over the band.
     for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
-        const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
+        const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate), 1);
         const auto drive = [&](const Tap& tap) { return std::abs(tap.at(x)) / std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
         double first = 0.;
         for (size_t t = 0; t + 1 < taps.size(); ++t) first = std::max(first, drive(taps[t]));
@@ -670,7 +672,7 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     const double cap = std::log(4.);
     const auto gainOf = [](Linear& linear) {
         auto out = linear.row(linear.n);
-        toHessenberg(linear.a, linear.b, out.c, linear.n);
+        toHessenberg(linear.a, linear.b, {std::span(&out, 1)}, linear.n);
         return [&linear, out = std::move(out)](double w) { return std::abs(out.at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w), 1))); };
     };
     const auto coarseGain = gainOf(*coarse), fineGain = gainOf(*fine);
@@ -735,7 +737,7 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     if (!linear)
         return std::nullopt;
     auto out = linear->row(linear->n);
-    toHessenberg(linear->a, linear->b, out.c, linear->n);
+    toHessenberg(linear->a, linear->b, {std::span(&out, 1)}, linear->n);
     std::array<float, 256> impulse{1.f};
     if (warp)
         SuperSimplePowerAmp(warp->layers).process(impulse.data(), static_cast<int>(impulse.size()));
