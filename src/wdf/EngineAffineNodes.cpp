@@ -12,12 +12,12 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
     affineNodes_ = {};
     if (!nOpAmp_ || K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
         powerSagEnabled_ || hasAdjustedLiveTransfer() || staticMode_)
-        return false;
+        return decline("not op-amps alone");
     // The clipped-root certificate excludes positive-feedback latches even if
     // their locally linear equations have a perfectly small residual.
     AffineRootPlan root;
     if (!buildAffineRoot(root))
-        return false;
+        return decline("op-amp rails soft, output class AB or clipped root not unique");
     const int m = nOpAmp_;
     if (int(root.rows.size()) != m)
         return false;
@@ -29,7 +29,7 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
     const int out = N_ + m;
     if (size_t(width) * out > 1'000'000 ||
         size_t(width) * out * (nLive_ + m) > 30'000'000)
-        return false;
+        return decline("map too large");
     AffineNodePlan plan;
     plan.inputs.resize(width);
     plan.outputs.resize(out);

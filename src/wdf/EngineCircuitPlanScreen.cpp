@@ -32,9 +32,11 @@ double profileSeconds() noexcept {
 template<size_t blocks = 32, bool moveControls = false>
 bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int output,
                         bool referenceCompiled, std::chrono::steady_clock::time_point stop,
-                        bool testOverload = false) {
+                        bool testOverload = false, bool exact = false) {
     if (fixedPlanScreen == 2)
         return false;
+    const double tolerance = exact ? Engine::kDefaultTolerance : Engine::kFastLiveTolerance;
+    double worst = 0., peak = 0.;
     constexpr size_t frames = 128;
     using Clock = std::chrono::steady_clock;
     std::array<std::array<double, blocks>, 2> elapsed{};
@@ -93,7 +95,7 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
                 }
                 sources[input] = drive[i];
                 audio[mode][i] = engine.step(sources, Engine::kDefaultMaxIterations,
-                                             Engine::kFastLiveTolerance)[output];
+                                             tolerance)[output];
                 if (engine.lastStateRejected() || !std::isfinite(audio[mode][i]) ||
                     (!fixedPlanScreen && (i % 16) == 15 && Clock::now() >= stop))
                     return false;
@@ -103,10 +105,16 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
                 return false;
             misses[mode] += elapsed[mode][b] > secondsPerBlock;
         }
-        for (size_t i = 0; i < frames; ++i)
-            if (std::abs(audio[1][i] - audio[0][i]) > 2e-6 + 1e-5 * std::abs(audio[0][i]))
+        for (size_t i = 0; i < frames; ++i) {
+            const double difference = std::abs(audio[1][i] - audio[0][i]);
+            if (difference > 2e-6 + 1e-5 * std::abs(audio[0][i]))
                 return false;
+            worst = std::max(worst, difference);
+            peak = std::max(peak, std::abs(audio[0][i]));
+        }
     }
+    if (exact && worst > 1e-9 * peak)
+        return false;
     if (fixedPlanScreen)
         return true;
     for (auto& times : elapsed)
@@ -123,7 +131,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
     settleNodes();
     if (inputSource >= dcValues_.size() || outputNode < 0 || outputNode >= N_) {
         affineNodes_ = {};
-        return false;
+        return decline("no input or output");
     }
     if (!buildAffineNodePreview(outputOnly ? outputNode : -1))
         return false;
@@ -132,7 +140,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
     // leaves a fallback factorization from the overload test attached.
     if (reference.Z_ != Z_ || reference.Xe_ != Xe_ || reference.Xr_ != Xr_) {
         affineNodes_ = {};
-        return false;
+        return decline("screen engines differ in network");
     }
     for (Engine* engine : {&candidate, &reference}) {
         engine->prepareCircuitPlan();
@@ -145,7 +153,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
     candidate.affineNodes_.revision = candidate.linearRebuilds();
     candidate.useRoutes(route::Mode::preview);
     const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
-    const bool passed = winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true) &&
+    const bool passed = winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true, outputOnly) &&
                         candidate.affineNodePreviewHits() > 0;
     if (passed) {
         candidate.prepareAffineMotion();
@@ -163,7 +171,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
     } else {
         affineNodes_ = {};
     }
-    return passed;
+    return passed || decline("screen: replay differs or is not faster");
 }
 
 bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode) {
