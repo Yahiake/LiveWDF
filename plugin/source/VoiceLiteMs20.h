@@ -1,8 +1,8 @@
 #pragma once
 
-// The Korg MS-20's own modules with its patch panel unpatched. Their parameters are the sheet's part values.
+// The Korg MS-20's own modules with its patch panel. Their parameters are the sheet's part values.
 // `ms20-mod`: the key-down detector, both envelopes, the modulation generator and the knobs, summed into the oscillators'
-// sweep, the two filters' openings and the VCA's base current.
+// sweep, the two filters' openings and the VCA's base current; and the patch board's sample and hold, modulation VCA and wheel.
 // `ms20-vco`: portamento, both falling sawtooths, the waveforms and ring modulator sliced from them, and the mixer.
 // `ms20-vcf`: the two KORG35 filters, each two transistors as current-steered resistors with its feedback through diodes
 // across the amplifier, then the transistor VCA and its output amplifier.
@@ -18,6 +18,7 @@ namespace livewdf::voicelite {
 namespace ms20 {
 using tb303::kVt, tb303::parallel, tb303::read;
 constexpr double kSwing = 13.1; // the RC4558's output on +-15 V
+constexpr double kHigh = 4.78;  // that behind a diode and 4.3K over 2.7K, as at every logic output jack
 
 inline double audio(double position) noexcept { return std::clamp(wdf::taperFraction(position, wdf::PotTaper::Log, .15), 1e-4, 1. - 1e-4); }
 /// What a 100K modulation knob passes into a 100K resistor at a summing node.
@@ -31,6 +32,8 @@ inline double secant(double x) noexcept {
     const double square = x * x;
     return 1. + x / 2. + square * (1. / 6. + x / 24. + square * (1. / 120. + x / 720.));
 }
+/// The volts at a jack: its normal's until a plug lifts it, then the cable's.
+inline double plugged(const double* jack, double normal) noexcept { return normal * (1. - jack[1]) + jack[0]; }
 } // namespace ms20
 
 /// A KORG35 with its parts: Q2 from pin 3 to pin 4 and Q3 from pin 4 to pin 5 share a base, so each conducts by its ends'
@@ -90,29 +93,34 @@ private:
     double h1_ = 0., h2_ = 0., settle_ = 0., bend_ = 0., v4_ = 0., v5_ = 0., s1_ = 0., s2_ = 0., ground_ = 0., lift_ = 0., old4_ = 0., old5_ = 0.;
 };
 
-/// Steps every kEvery samples and slides its outputs to each new value.
+/// Steps every kEvery samples and slides its outputs to each new value; with a cable in, which may carry audio, every sample.
 class Ms20Mod final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"gate"}; }
     std::vector<std::string> knobs() const override {
         return {"tune", "fm_mg", "fm_eg1", "hpf", "hpf_mg", "hpf_eg2", "lpf", "lpf_mg", "lpf_eg2", "mg_wave", "mg_rate",
-                "delay1", "attack1", "release1", "hold2", "attack2", "decay2", "sustain2", "release2"};
+                "delay1", "attack1", "release1", "hold2", "attack2", "decay2", "sustain2", "release2", "wheel", "momentary"};
     }
-    std::vector<std::string> outputs() const override { return {"sweep", "hpf", "lpf", "gain"}; }
+    std::vector<std::string> outputs() const override {
+        return {"sweep", "hpf", "lpf", "gain", "kbd_trig", "eg1", "eg1_reverse", "eg2_reverse", "triangle", "rectangle", "sampled", "mvca", "wheel", "momentary"};
+    }
+    std::vector<std::string> jacks() const override {
+        return {"total", "freq", "hpf", "lpf", "gain", "trig", "trig1", "sample", "clock", "mvca", "mvca_control"};
+    }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        dt_ = kEvery / sampleRate;
+        rate_ = sampleRate;
         return ms20::read(block["params"], {{"C17", &c17_}, {"C22", &c22_}, {"C38", &c38_}, {"C39", &c39_}, {"C40", &c40_}, {"C42", &c42_}, {"R194", &r194_},
                                             {"VR27", &vr27_}, {"VR30", &vr30_}, {"VR26", &vr26_}, {"R154", &r154_}, {"channel", &channel_}, {"peak", &peak_}, {"reach", &reach_},
                                             {"retrigger", &retrigger_}, {"VR7_pos", &trim_[0]}, {"VR8_pos", &trim_[1]}, {"VFN", &vfn_}, {"pair_vt", &pairVt_}});
     }
 
-    void reset(const double*, const double* knob, double* out) noexcept override {
-        t2_ = kIdle, c39_v_ = 0., ec1_ = 10., c42_v_ = 15., ec2_ = 0., triangle_ = 0., rising_ = true, down_ = high1_ = attacking_ = false, releasing_ = true;
-        strike_ = 0., wait_ = 0, base_ = {3.58e-14 / 12.5, ms20::kVt, 0.};
-        std::ranges::fill(turned_, NAN);
+    void reset(const double* in, const double* knob, double* out) noexcept override {
+        t2_ = kIdle, c39_v_ = 0., ec1_ = 10., c42_v_ = 15., ec2_ = 0., triangle_ = 0., rising_ = true, down_ = struck_ = high1_ = attacking_ = false, releasing_ = true;
+        strike_ = sampled_ = light_ = 0., wait_ = 0, base_ = {3.58e-14 / 12.5, ms20::kVt, 0.};
+        pace(kEvery);
         for (int i = 0; i < 50; ++i)
-            advance(false, knob);
+            advance(false, in + 1, knob);
         now_ = to_, slope_ = {};
         std::ranges::copy(now_, out);
     }
@@ -120,10 +128,16 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         if (wait_ == 0) {
             now_ = to_;
-            advance(in[0] > 2.5, knob);
+            const double* jack = in + 1;
+            bool cabled = false;
+            for (int k = 0; k < jackCount; ++k)
+                cabled |= jack[2 * k + 1] > 0.;
+            if (const int every = cabled ? 1 : kEvery; every != every_)
+                pace(every);
+            advance(in[0] > 2.5, jack, knob);
             for (size_t i = 0; i < slope_.size(); ++i)
-                slope_[i] = (to_[i] - now_[i]) / kEvery;
-            wait_ = kEvery;
+                slope_[i] = (to_[i] - now_[i]) / every_;
+            wait_ = every_;
         }
         --wait_;
         for (size_t i = 0; i < slope_.size(); ++i)
@@ -133,7 +147,10 @@ public:
 private:
     static constexpr int kEvery = 16;
     static constexpr double kIdle = 11.9; // the detector's capacitor behind 1M, loaded by the Schmitt trigger's 11M
-    enum Knob { tune, fmMg, fmEg1, hpf, hpfMg, hpfEg2, lpf, lpfMg, lpfEg2, mgWave, mgRate, delay1, attack1, release1, hold2, attack2, decay2, sustain2, release2, count };
+    enum Knob { tune, fmMg, fmEg1, hpf, hpfMg, hpfEg2, lpf, lpfMg, lpfEg2, mgWave, mgRate, delay1, attack1, release1, hold2, attack2, decay2, sustain2, release2, wheel, momentary, count };
+    enum Jack { total, freq, hpfFreq, lpfFreq, gain, trig, trig1, sample, clock, mvca, mvcaControl, jackCount };
+
+    void pace(int every) noexcept { every_ = every, dt_ = every / rate_, turned_[0] = NAN; }
 
     void turn(const double* knob) noexcept {
         if (std::equal(turned_.begin(), turned_.end(), knob))
@@ -165,21 +182,26 @@ private:
             depth_[i] = ms20::depth(knob[std::array{fmMg, fmEg1, hpfMg, hpfEg2, lpfMg, lpfEg2}[i]]);
     }
 
-    void advance(bool gate, const double* knob) noexcept {
+    void advance(bool gate, const double* jacks, const double* knob) noexcept {
         turn(knob);
-        const double before = t2_;
+        const auto at = [&](Jack jack, double normal) { return ms20::plugged(jacks + 2 * jack, normal); };
         t2_ += ((gate ? -kIdle : kIdle) - t2_) * rate17_;
-        if (const bool down = down_ ? t2_ < 1.2 : t2_ < -1.2; down != std::exchange(down_, down) && down && before > t2_)
+        down_ = down_ ? t2_ < 1.2 : t2_ < -1.2;
+        // The volts that let Q20's and Q22's base go: .55 across 33K, through 100K and a diode, less the jack's diode
+        constexpr double pulled = 2.15;
+        const double key = down_ ? 0. : ms20::kHigh, both = at(trig, key);
+        const bool struck = both < pulled, struck1 = at(trig1, both) < pulled;
+        if (struck != std::exchange(struck_, struck) && struck)
             strike_ = retrigger_;
 
         // EG1: C39 behind DELAY fires a Schmitt trigger, which empties C38 through ATTACK and refills it through RELEASE
-        c39_v_ = down_ ? c39_v_ + (15. - c39_v_) * rate39_ : c39_v_ - c39_v_ * empty39_;
-        const double node = down_ ? c39_v_ + (15. - c39_v_) * r194_ / ohms39_ : c39_v_;
+        c39_v_ = struck1 ? c39_v_ + (15. - c39_v_) * rate39_ : c39_v_ - c39_v_ * empty39_;
+        const double node = struck1 ? c39_v_ + (15. - c39_v_) * r194_ / ohms39_ : c39_v_;
         high1_ = node > (high1_ ? 6.75 : 8.25);
         ec1_ += ((high1_ ? 0. : 10.) - ec1_) * rate1_[high1_];
 
         // EG2: C42 behind HOLD delays the release, and every new key forces a short one so the attack starts again
-        c42_v_ = down_ ? 0. : c42_v_ + (15. - c42_v_) * rate42_;
+        c42_v_ = struck ? 0. : c42_v_ + (15. - c42_v_) * rate42_;
         strike_ -= dt_;
         const bool releasing = strike_ > 0. || c42_v_ > 8.25;
         if (std::exchange(releasing_, releasing) != releasing)
@@ -198,59 +220,81 @@ private:
             triangle_ = rising_ ? top - past * fall_ : past * rise_ - top;
             triangle_ = std::clamp(triangle_, -top, top), rising_ = !rising_;
         }
-        const double mg = .99 * triangle_, eg1 = -.5 * ec1_, eg2 = ec2_ - sustain_;
+        const double mg = at(total, .99 * triangle_), eg1 = at(freq, -.5 * ec1_), eg2 = ec2_ - sustain_;
 
         // positive volts lower the pair's reference side by 1.1 x 100 / 5210 of them
         to_[0] = std::exp((fixed_ + depth_[0] * mg + depth_[1] * eg1) * 1.1 * 100. / 5210. / pairVt_);
         for (size_t k = 0; k < 2; ++k) {
-            const double volts = std::clamp((offset_[k] + (depth_[2 + 2 * k] * mg + depth_[3 + 2 * k] * eg2) / 100e3) / sum_[k] * (1. + 100. / 4.7), -ms20::kSwing, ms20::kSwing);
+            const double eg = at(k ? lpfFreq : hpfFreq, eg2);
+            const double volts = std::clamp((offset_[k] + (depth_[2 + 2 * k] * mg + depth_[3 + 2 * k] * eg) / 100e3) / sum_[k] * (1. + 100. / 4.7), -ms20::kSwing, ms20::kSwing);
             // the KORG35's R1 and R2 into its diode-connected transistor, which carries R3's current
             constexpr double g = 1. / 47e3 + 1. / 896.8;
             to_[1 + k] = Korg35::kOpen * std::exp(-(volts / 47e3 + vfn_ * 220. / 15220. / 896.8 + 3.1e-5) / g / ms20::kVt);
         }
-        to_[3] = base_.current(ec2_ / 1.1, 1.0909e6);
+        // D22 lifts the node between EG2's 100K and the base's 1M, whose 0.6 V loads it
+        const double lift = jacks[2 * gain + 1] > 0. ? lift_.current(jacks[2 * gain] - (ec2_ / 1.1 * 1e6 + .6 * 90.9e3) / 1.0909e6, 83.3e3) * 90.9e3 : 0.;
+        to_[3] = base_.current(ec2_ / 1.1 + lift, 1.0909e6);
+
+        // The sample and hold follows while its clock is high: 0.1 uF behind 470 ohms and the 2SK30A
+        if (at(clock, 4.69) > 1.36)
+            sampled_ += (std::clamp(jacks[2 * sample], -ms20::kSwing, ms20::kSwing) - sampled_) * -std::expm1(-dt_ / (737. * .1e-6));
+        // The modulation VCA's lamp current in mA, from TR1's base behind 10K (and EG1's divider), and the photocell it lights
+        const double eg1Out = 5. - .5 * ec1_, base = .857 * eg1Out * (1. - jacks[2 * mvcaControl + 1]) + .909 * jacks[2 * mvcaControl];
+        const double lit = std::pow(std::clamp((1.03 * (base - .67) + .4545) / 1.06 / 4., 0., 1.), .9);
+        light_ += (lit - light_) * -std::expm1(-dt_ / (lit > light_ ? .005 : .03));
+
+        to_[4] = key, to_[5] = eg1Out, to_[6] = .5 * ec1_, to_[7] = -eg2, to_[8] = triangle_, to_[9] = rising_ ? 0. : ms20::kHigh;
+        to_[10] = sampled_, to_[11] = std::clamp(jacks[2 * mvca] * light_, -ms20::kSwing, ms20::kSwing);
+        to_[12] = 15. * (2. * knob[wheel] - 1.), to_[13] = knob[momentary] > .5 ? 0. : ms20::kHigh;
     }
 
     double c17_ = 0., c22_ = 0., c38_ = 0., c39_ = 0., c40_ = 0., c42_ = 0., r194_ = 0., vr27_ = 0., vr30_ = 0., vr26_ = 0., r154_ = 0., channel_ = 0., peak_ = 0., reach_ = 0.;
-    double retrigger_ = 0., vfn_ = 0., pairVt_ = 1., dt_ = 0.;
+    double retrigger_ = 0., vfn_ = 0., pairVt_ = 1., rate_ = 48000., dt_ = 0.;
     std::array<double, 2> trim_{}, rate1_{}, offset_{}, sum_{1., 1.};
     std::array<double, 6> depth_{};
     std::array<double, count> turned_{};
     double ohms39_ = 1., rate17_ = 0., rate39_ = 0., empty39_ = 0., rate42_ = 0., rateAttack_ = 0., rateDecay_ = 0., rateRelease_ = 0., sustain_ = 0., rise_ = 0., fall_ = 0., fixed_ = 0.;
-    double t2_ = 0., c39_v_ = 0., ec1_ = 0., c42_v_ = 0., ec2_ = 0., triangle_ = 0., strike_ = 0.;
-    bool down_ = false, high1_ = false, releasing_ = true, attacking_ = false, rising_ = true;
-    tb303::Junction base_;
-    std::array<double, 4> now_{}, to_{}, slope_{};
-    int wait_ = 0;
+    double t2_ = 0., c39_v_ = 0., ec1_ = 0., c42_v_ = 0., ec2_ = 0., triangle_ = 0., strike_ = 0., sampled_ = 0., light_ = 0.;
+    bool down_ = false, struck_ = false, high1_ = false, releasing_ = true, attacking_ = false, rising_ = true;
+    tb303::Junction base_, lift_;
+    std::array<double, 14> now_{}, to_{}, slope_{};
+    int wait_ = 0, every_ = kEvery;
 };
 
 class Ms20Vco final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"pitch", "sweep"}; }
     std::vector<std::string> knobs() const override { return {"portamento", "wave1", "pw", "scale1", "wave2", "pitch2", "scale2", "level1", "level2"}; }
-    std::vector<std::string> outputs() const override { return {"mix"}; }
+    std::vector<std::string> outputs() const override { return {"mix", "kbd_cv", "white", "pink"}; }
+    std::vector<std::string> jacks() const override { return {"cv", "cv2"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         if (!ms20::read(block["params"], {{"hz_per_volt", &hertz_}, {"C6", &c6_}, {"VR10", &vr10_}, {"R30", &r30_}, {"reset_s", &dead_}, {"saw_vpp", &saw_},
                                           {"diode_drop", &drop_}, {"noise_rms", &noise_}, {"pair_vt", &pairVt_}})
             || !blep_.load(block["tables"]["blep"]))
             return false;
+        pinkRate_ = -std::expm1(-1. / (220e3 * 22e-9 * sampleRate));
         rate_ = sampleRate, delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         ring_.resize(static_cast<size_t>(blep_.taps));
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
     void reset(const double* in, const double*, double* out) noexcept override {
-        cv_ = in[0], phase_ = {0., .37}, high_ = {}, pos_ = 0, out[0] = 0.;
+        cv_ = in[0], phase_ = {0., .37}, high_ = {}, pos_ = 0, pink_ = 0.;
+        std::fill_n(out, 4, 0.);
         std::ranges::fill(ring_, 0.), std::ranges::fill(turned_, NAN);
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         turn(knob);
         cv_ += (in[0] - cv_) * glide_;
+        // the keyboard source stands before the ladder's 2.94K over 4.27K, the jacks after it
+        constexpr double ladder = 4.27 / 7.21;
+        const double cv = cv_ * (1. - in[3]) + in[2] / ladder;
+        const std::array volts{cv, cv * (1. - in[5]) + in[4] / ladder};
         std::array<double, 2> inc;
         for (size_t k = 0; k < 2; ++k) {
-            const double hz = std::max(cv_ * in[1] * ratio_[k], 0.);
+            const double hz = std::max(volts[k] * in[1] * ratio_[k], 0.);
             inc[k] = std::min(hz / (1. + hz * dead_) / rate_, .45);
         }
         // Every reset and comparator edge of the sample in time order, as the ring modulator reads both comparators
@@ -308,10 +352,13 @@ public:
         }
         ring_[static_cast<size_t>((pos_ + delay_) % blep_.taps)] += sum;
         out[0] = -std::exchange(ring_[static_cast<size_t>(pos_)], 0.);
-        if (wave_[0] == Wave::noise) {
-            seed_ ^= seed_ << 13, seed_ ^= seed_ >> 7, seed_ ^= seed_ << 17;
-            out[0] -= noise_ * gain_[0] * std::sqrt(3.) * (static_cast<double>(seed_ >> 11) * 0x1p-52 - 1.);
-        }
+        seed_ ^= seed_ << 13, seed_ ^= seed_ >> 7, seed_ ^= seed_ << 17;
+        const double white = static_cast<double>(seed_ >> 11) * 0x1p-52 - 1.;
+        if (wave_[0] == Wave::noise)
+            out[0] -= noise_ * gain_[0] * std::sqrt(3.) * white;
+        out[1] = cv_ * ladder, out[2] = noise_ * std::sqrt(3.) * white;
+        // 220K and .022 uF over 6.8K, where the white output has 50K over 10K
+        out[3] = pink_ += (out[2] * (220. / 6.8 / 5.) - pink_) * pinkRate_;
         pos_ = (pos_ + 1) % blep_.taps;
     }
 
@@ -355,7 +402,7 @@ private:
     std::array<double, 2> phase_{}, ratio_{}, gain_{}, rise_{};
     std::array<bool, 2> high_{};
     std::array<Wave, 2> wave_{};
-    double hertz_ = 0., c6_ = 0., vr10_ = 0., r30_ = 0., dead_ = 0., saw_ = 1., drop_ = 0., noise_ = 0., pairVt_ = 1., rate_ = 48000., glide_ = 1., cv_ = 0.;
+    double hertz_ = 0., c6_ = 0., vr10_ = 0., r30_ = 0., dead_ = 0., saw_ = 1., drop_ = 0., noise_ = 0., pairVt_ = 1., rate_ = 48000., glide_ = 1., cv_ = 0., pink_ = 0., pinkRate_ = 0.;
     std::uint64_t seed_ = 0x9e3779b97f4a7c15;
     int delay_ = 0, pos_ = 0;
 };
@@ -363,8 +410,8 @@ private:
 class Ms20Vcf final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"in", "hpf", "lpf", "gain"}; }
-    std::vector<std::string> knobs() const override { return {"hpf_peak", "lpf_peak"}; }
-    std::vector<std::string> outputs() const override { return {"out"}; }
+    std::vector<std::string> knobs() const override { return {"hpf_peak", "lpf_peak", "volume"}; }
+    std::vector<std::string> outputs() const override { return {"out", "signal", "phones"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         double c1, c2, c34;
@@ -382,7 +429,8 @@ public:
     void reset(const double*, const double*, double* out) noexcept override {
         for (auto& filter : filter_)
             filter.reset();
-        high_ = low_ = emitter_ = amps_ = held_ = out[0] = 0.;
+        high_ = low_ = emitter_ = amps_ = held_ = coupled_ = 0.;
+        std::fill_n(out, 3, 0.);
         std::ranges::fill(turned_, NAN);
     }
 
@@ -393,11 +441,16 @@ public:
                 const double p = std::clamp(knob[k], 1e-4, 1. - 1e-4), low = ms20::parallel(10e3 * p, 5.82e3);
                 peak_[k] = low / (low + ms20::parallel(10e3 * (1. - p), 2.2e3)) * 220. / 5820.;
             }
+            // 1K and VOLUME, whose wiper carries the phones amplifiers' two 4.7K
+            const double low = ms20::parallel(10e3 * std::clamp(knob[2], 1e-4, 1.), 2.35e3), all = 1e3 + 10e3 * (1. - knob[2]) + low;
+            level_ = low / all, couple_ = -std::expm1(-dt_ / (all * 1e-6));
         }
         // Each stage takes the one before it a sample late, so a processor works on all three at once
         out[0] = amplify(low_, in[3]);
         low_ = filter_[1].process(high_ * 47. / 2247., 0., in[2], peak_[1]);
         high_ = filter_[0].process(0., in[0] * 47. / 20047., in[1], peak_[0]);
+        coupled_ += (out[0] - coupled_) * couple_;
+        out[1] = (out[0] - coupled_) * level_, out[2] = std::clamp(-27. / 4.7 * out[1], -ms20::kSwing, ms20::kSwing);
     }
 
 private:
@@ -416,10 +469,10 @@ private:
     }
 
     std::array<Korg35, 2> filter_;
-    std::array<double, 2> turned_{};
+    std::array<double, 3> turned_{};
     std::array<double, 2> peak_{};
     double c35_ = 1., r118_ = 0., forward_ = 1., reverse_ = 1., dt_ = 0., smooth_ = 1.;
-    double high_ = 0., low_ = 0., emitter_ = 0., amps_ = 0., held_ = 0.;
+    double high_ = 0., low_ = 0., emitter_ = 0., amps_ = 0., held_ = 0., coupled_ = 0., couple_ = 0., level_ = 0.;
 };
 
 } // namespace livewdf::voicelite
