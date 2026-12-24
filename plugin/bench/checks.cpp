@@ -1537,6 +1537,82 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
+// A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
+// side and solves neither Full again: from Full with no stand-in running, with every block cut on its first sample while
+// the stand-in releases, and while Full fades back in after a turn on the Lite.
+bool checkModulationToLite(const juce::File& modulation) {
+    enum From { cold, releasing, recovering };
+    bool passed = true;
+    for (const From from : {cold, releasing, recovering}) {
+        LiveWDFPluginProcessor rig(false);
+        selectMode(rig, BenchMode::CompiledPreview);
+        rig.prepareToPlay(kSampleRate, 128);
+        auto& pedal = rig.slot(5);
+        for (auto* circuit : {&rig, &pedal})
+            setParameter(*circuit, "stereo", 1.f);
+        pedal.setBlockLite(false, 0);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true) || !pedal.rightEngine_)
+            return false;
+        rig.timedFallback_ = from == releasing;  // off, no stand-in runs beside Full and no clock cuts it
+        bool late = false;
+        pedal.forcedAbort_ = [&](int) { return late; };
+        if (from == releasing)
+            pedal.forcedFallback_ = [](int) { return false; };  // only the forced aborts are late, never the clock
+        std::array<std::vector<double>, 2> out;
+        long long sample = 0;
+        const auto play = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b) {
+                for (int i = 0; i < 128; ++i, ++sample)
+                    for (int ch = 0; ch < 2; ++ch)
+                        block.setSample(ch, i, static_cast<float>(.2 * std::sin(2. * kPi * (200. + 100. * ch) * static_cast<double>(sample) / kSampleRate)));
+                rig.processBlock(block, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    out[static_cast<size_t>(ch)].insert(out[static_cast<size_t>(ch)].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+            }
+        };
+        const auto within = [](double share) { return share > 0. && share < 1.; };
+        play(80);
+        if (from == releasing) {
+            late = true, play(2), late = false;
+            for (int b = 0; b < 100 && !within(pedal.fallbackPhase_); ++b)
+                play(1);
+            passed &= within(pedal.fallbackPhase_);
+        } else if (from == recovering) {
+            pedal.setBlockLite(false, 2), play(40), pedal.setBlockLite(false, 0);
+            for (int b = 0; b < 1000 && !within(pedal.modulationLanes_[0].mix); ++b)
+                play(1);
+            passed &= within(pedal.modulationLanes_[0].mix);
+        }
+        const auto fulls = [&] {
+            std::array<double, 8> volts;
+            for (size_t k = 0; k < volts.size(); ++k)
+                volts[k] = (k % 2 ? pedal.rightEngine_ : pedal.leftEngine_)->getCapacitorState(k / 2);
+            return volts;
+        };
+        const auto at = out[0].size();
+        const auto before = fulls();
+        const auto cutsBefore = pedal.cutSamples_;
+        late = from == releasing;
+        pedal.setBlockLite(false, 2), play(100);
+        const bool stopped = fulls() == before, eased = pedal.easeOffset_ == std::array<float, 2>{};
+        for (const auto& side : out) {
+            // Both tones repeat within 10 ms, so a mean over that is what drifts under them.
+            const auto drift = [&](size_t end) { return std::accumulate(side.begin() + static_cast<std::ptrdiff_t>(end) - 480, side.begin() + static_cast<std::ptrdiff_t>(end), 0.) / 480.; };
+            double step = 0., slow = 0.;
+            for (size_t i = at; i < side.size(); ++i) {
+                step = std::max(step, std::abs(side[i] - side[i - 1]));
+                slow = i < at + 960 ? 0. : std::max(slow, std::abs(drift(i)));  // the ease itself is over by then
+            }
+            std::printf("to Lite, case %d: step %.4f, drift %.4f, Full %s, ease %s\n", from, step, slow, stopped ? "stopped" : "solving", eased ? "over" : "left");
+            passed &= step < .01 && slow < .01;
+        }
+        passed &= stopped && eased && pedal.cutSamples_ - cutsBefore == (from == releasing ? 100 * 128 : 0);
+    }
+    return passed;
+}
+
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
 // the amp, and is unchanged up to the cut: all Lite, where the compressor's solves no circuit and is not cut, and Full at
 // 2x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
@@ -4427,6 +4503,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
+    {"--check-modulation-to-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationToLite(f)); }},
     {"--check-late-device", true, 3, 4, [](const juce::File& f, int n, char**) { return ok(livewdf::checkLateDevice(f, n == 4)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
