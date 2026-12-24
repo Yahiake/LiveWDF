@@ -152,8 +152,8 @@ private:
 
 class SemMixer final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"saw1", "pulse1", "saw2", "pulse2", "env", "lfo"}; }
-    std::vector<std::string> knobs() const override { return {"mix1", "mix2", "mod", "source"}; }
+    std::vector<std::string> inputs() const override { return {"saw1", "pulse1", "saw2", "pulse2", "ext", "env", "lfo"}; }
+    std::vector<std::string> knobs() const override { return {"mix1", "mix2", "mix3", "mod", "source"}; }
     std::vector<std::string> outputs() const override { return {"out", "cv"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
@@ -176,12 +176,13 @@ public:
             const size_t i = 2 * vco + (knob[vco] > .5);
             out[0] += (in[i] - dc_[i]) * rMix_ * tap_.fromEnd(knob[vco], rMix_);
         }
-        out[1] = std::copysign(rSum_ * tap_.fromEnd(knob[2], rMod_), knob[2] - .5) * sem::source(knob[3], in[4], in[5]);
+        out[0] += (in[4] - dc_[4]) * rMix_ * tap_.fromEnd(knob[2], rMix_); // both ways, as EXT 1 and 2 hear the same
+        out[1] = std::copysign(rSum_ * tap_.fromEnd(knob[3], rMod_), knob[3] - .5) * sem::source(knob[4], in[5], in[6]);
     }
 
 private:
     sem::CentreTap tap_;
-    std::array<double, 4> dc_{};
+    std::array<double, 5> dc_{};
     double rMix_ = 0., rSum_ = 0., rMod_ = 0., leak_ = 0.;
 };
 

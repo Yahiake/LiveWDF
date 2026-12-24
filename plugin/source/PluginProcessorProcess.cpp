@@ -1591,6 +1591,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
     playedSincePrepare_.store(true, std::memory_order_relaxed);
+    movement_.played.store(true, std::memory_order_relaxed);
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
     if (!host_ && !pipelineChunk_) {
         liveMidi.inputs.playAtStart(midiMessages);
@@ -2317,6 +2318,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             sharedCapSteps -= voiceCapSteps;
         for (size_t i = 0; i < patches_.size() && patches_[i]; ++i)
             voices_->patch(i, juce::roundToInt(patches_[i]->load(std::memory_order_relaxed)));
+        voices_->plug(*extNoise_ > .5f ? nullptr : buffer.getReadPointer(0));
         voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),

@@ -526,8 +526,12 @@ private:
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
+<<<<<<< HEAD
     friend bool knobToSound(const juce::File&, int, const char*);
     friend bool throwToSound(const juce::File&, float, const char*, float, const char*);
+=======
+    friend bool checkSwitchHeard(const juce::File& eq);
+>>>>>>> perf/eq-first-move
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -548,7 +552,8 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
-    friend bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings);
+    friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
+    friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -589,21 +594,21 @@ private:
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
     std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
-    inline static const std::atomic<float> twoSemitones_{2.f}, noVelocity_{0.f};
-    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &noVelocity_, *velocityCutoff_ = &noVelocity_;
+    inline static const std::atomic<float> twoSemitones_{2.f}, none_{0.f};
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
     struct Movement : juce::AudioProcessorListener {
-        std::atomic<bool> seen{true};
+        std::atomic<bool> seen{true}, played{false};
         std::atomic<std::uint32_t> moves{1};
         juce::SharedResourcePointer<KnobThread> knobs;
         void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
             if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
                 seen.store(true, std::memory_order_relaxed);
                 moves.fetch_add(1, std::memory_order_release);
-                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
+                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so while that plays the tick keeps it awake
                     knobs->wake();
             }
         }
@@ -919,7 +924,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && (liteFitted() & 2) && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -1345,19 +1350,21 @@ private:
     /// Gain reduction: level followers on the circuit's input and output, against
     /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
     std::atomic<bool> dynamicsCircuit_{false};
-    std::atomic<bool> gainReductionHeld_{false};
     std::atomic<double> playedInputScale_{1.0}, playedOutputScale_{1.0};
-    std::string gateThreshold_; // a gate's threshold part, from the sheet's roles
+    bool gate_ = false;
+    std::string gateThreshold_; // a gate's threshold part
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f}, inputLevelDb_{-120.f};
     juce::RangedAudioParameter *gainReductionMeter_ = nullptr, *envelopeMeter_ = nullptr;
     std::array<juce::AudioParameterChoice*, chain::circuitSlots.size()> playingLiteReadouts_{}; // the amp's place holds the whole instance's
-    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
+    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()}, staticShutDb_{-60.};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
     double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
-    struct StaticGain { std::vector<double> key; double db; };
-    std::future<StaticGain> staticGainJob_;
-    std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
-    void measureStaticGain();
+    /// The meter's reference, and how far below it a shut gate sits.
+    struct StaticGain { double db = 0., shutDb = -60.; };
+    FollowedCurve<StaticGain> staticGain_;
+    double staticGainScale_ = std::numeric_limits<double>::quiet_NaN(); // the input scale the reference was measured at, none until it is current
+    /// The meter keeps the last reference while the next is measured. True once it is the current knobs' own.
+    bool measureStaticGain();
     void measureEqCurve();
     void measureCompressorCurve();
     void dropCurves();
