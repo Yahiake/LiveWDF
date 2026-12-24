@@ -401,10 +401,9 @@ bool checkGainReduction(const juce::File& file) {
     if (release != switches.end())
         processor.setSwitchGroupPosition(static_cast<int>(release - switches.begin()), 0);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (!std::isfinite(processor.staticGainDb_.load())) {
+    while (!processor.measureStaticGain()) {
         if (std::chrono::steady_clock::now() > deadline)
             return false;
-        processor.measureStaticGain();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
@@ -446,23 +445,39 @@ bool checkGainReduction(const juce::File& file) {
     }
 
     const auto pots = processor.getPotGroups();
+    const auto threshold = std::ranges::find(pots, "Threshold", &wdf::LiveControlGroup::name);
+    if (threshold == pots.end())
+        return false;
+    auto* dragged = processor.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(threshold - pots.begin())));
+    const float from = dragged->getValue();
+    int moves = 0;
+    constexpr int ticks = 30;
+    for (int tick = 0; tick < ticks; ++tick) {
+        const float before = processor.getGainReductionDb();
+        for (int b = 0; b < 38; ++b) {
+            dragged->setValueNotifyingHost(from + (from > .5f ? -.4f : .4f) * static_cast<float>(tick * 38 + b) / (ticks * 38));
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+        }
+        LikeApp::tick(processor);
+        moves += std::abs(processor.getGainReductionDb() - before) > .01f;
+    }
+    std::printf("Threshold dragged for 3 s: the meter moved in %d of %d ticks\n", moves, ticks);
+    ok = ok && moves >= ticks * 3 / 4;
+    dragged->setValueNotifyingHost(from);
     const auto makeup = std::find_if(pots.begin(), pots.end(),
         [](const auto& control) { return control.name == "Make-up"; });
     if (makeup == pots.end())
         return false;
     auto* knob = processor.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(makeup - pots.begin())));
     knob->setValueNotifyingHost(0.f);
-    const auto [movingOut, movingLow, movingHigh] = play(0.);
-    juce::ignoreUnused(movingOut);
-    ok = ok && std::abs(movingLow - compressed) < .01f && std::abs(movingHigh - compressed) < .01f;
-
-    processor.timerCallback();
-    processor.timerCallback();
+    play(0.);
     const auto referenceDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (processor.gainReductionHeld_.load(std::memory_order_relaxed)) {
+    while (!processor.measureStaticGain()) {
         if (std::chrono::steady_clock::now() > referenceDeadline)
             return false;
-        processor.timerCallback();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     const auto [makeupQuietOut, makeupQuietLow, makeupQuietHigh] = play(-40.);
@@ -470,8 +485,7 @@ bool checkGainReduction(const juce::File& file) {
     const double makeupDrop = settledOut - makeupQuietOut - 40.;
     ok = ok && makeupQuietLow > -.5f && std::abs(makeupDrop - compressedDrop) < .1
         && std::abs(settledLow - compressed) < .5f && std::abs(settledHigh - compressed) < .5f;
-    std::printf("Make-up down: moving meter %.2f to %.2f dB, settled meter %.2f to %.2f dB, output drop %.2f dB\n",
-        movingLow, movingHigh, settledLow, settledHigh, makeupDrop);
+    std::printf("Make-up down: meter %.2f to %.2f dB, output drop %.2f dB\n", settledLow, settledHigh, makeupDrop);
     juce::ignoreUnused(makeupQuietHigh);
     std::printf("-40 dBFS: meter %.2f to %.2f dB\nGain reduction meter: %s\n", quietLow, quietHigh, ok ? "PASS" : "FAIL");
     return ok;
@@ -531,35 +545,66 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
     return full > 3. && std::abs(lite - full) < 2.;
 }
 
-// At `from` dBFS nothing is reduced; at `to` the published reduction is what the output loses against the input.
-bool checkReductionMeter(const juce::File& file, double from, double to, const juce::String& settings) {
+// At `from` dBFS nothing is reduced; at `to` the published reduction is what the output loses against the input, and stays so in silence.
+bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings) {
     LiveWDFPluginProcessor device(false);
-    if (!openDynamics(device, file, settings, true))
+    if (!openDynamics(device, file, settings, lite))
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
     const auto play = [&](double dbfs) {
-        double power = 0.;
+        double power = 0., mean = 0.;
         for (int b = 0; b < 1500; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
             device.processBlock(block, midi);
             for (int i = 0; b >= 1312 && i < 128; ++i)
-                power += block.getSample(0, i) * block.getSample(0, i);
+                power += block.getSample(0, i) * block.getSample(0, i), mean += block.getSample(0, i);
         }
-        return 10. * std::log10(power / (188 * 128) + 1e-30);
+        mean /= 188 * 128;
+        return 10. * std::log10(std::max(power / (188 * 128) - mean * mean, 1e-30));
     };
     play(from);
-    for (int wait = 0; wait < 6000 && (!std::isfinite(device.staticGainDb_) || device.gainReductionHeld_); ++wait) {
-        LikeApp::tick(device);
+    for (int wait = 0; wait < 6000 && !device.measureStaticGain(); ++wait) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     const double before = play(from), rest = -device.getGainReductionDb();
     const double lost = to - from - (play(to) - before), meter = -device.getGainReductionDb();
-    std::printf("%s: %+.0f dBFS meter %.2f dB; %+.0f dBFS output loses %.2f dB, meter %.2f dB\n", settings.toRawUTF8(), from, rest, to, lost, meter);
-    return lost > 3. && std::abs(meter - lost) < 1.;
+    play(-200.);
+    const double silent = -device.getGainReductionDb();
+    std::printf("%s: %+.0f dBFS meter %.2f dB; %+.0f dBFS output loses %.2f dB, meter %.2f dB, in silence %.2f dB\n", settings.toRawUTF8(), from, rest, to, lost, meter, silent);
+    return lost > 3. && std::abs(meter - std::min(lost, 90.)) < 1. && std::abs(silent - meter) < 1.;
+}
+
+// Recalling a session with another device drops the first one's reference and measures the new one's; until then a gate reads 0.
+bool checkRecalledReference(const juce::File& first, const juce::File& second) {
+    LiveWDFPluginProcessor device(false), fresh(false);
+    juce::MidiBuffer midi;
+    const auto play = [&](LiveWDFPluginProcessor& unit) {
+        juce::AudioBuffer<float> silence(2, 128);
+        for (int b = 0; b < 400; ++b)
+            silence.clear(), unit.processBlock(silence, midi);
+    };
+    const auto measure = [&](LiveWDFPluginProcessor& unit) {
+        play(unit);
+        for (int wait = 0; wait < 6000 && !unit.measureStaticGain(); ++wait)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return unit.staticGainDb_.load();
+    };
+    if (!openDynamics(device, first, {}, true) || !openDynamics(fresh, second, {}, true))
+        return false;
+    const double before = measure(device), expected = measure(fresh);
+    juce::MemoryBlock state;
+    fresh.getStateInformation(state);
+    device.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    play(device);
+    const bool dropped = !std::isfinite(device.staticGainDb_.load());
+    const float waiting = device.getGainReductionDb();
+    const double after = measure(device);
+    std::printf("reference %.2f dB, recalled %.2f dB for %.2f dB; meter before it %.2f dB\n", before, after, expected, static_cast<double>(waiting));
+    return dropped && std::abs(waiting) < .01f && std::abs(before - expected) > .1 && std::abs(after - expected) < .1;
 }
 
 // A fitted dynamics Lite follows Full's gain on programme its fit never heard: 10 ms levels within 20 dB of the loudest, 1 dB rms.
@@ -631,6 +676,38 @@ bool checkHeldMidi(const juce::File& voice) {
     }
     std::printf("held %.1f dB, released %.1f dB\n", 20. * std::log10(held / 50. + 1e-20), 20. * std::log10(released / 50. + 1e-20));
     return released < .1 * held;
+}
+
+// A session from before the Level knob, saved with another device's knob left in its place, plays at its old level.
+bool checkVoiceLevel(const juce::File& voice) {
+    const auto play = [&](float level, bool old) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(voice))
+            return 0.;
+        setParameter(p, "pot_6", level);
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+        if (old)
+            xml->removeAttribute("voice_level");
+        juce::AudioProcessor::copyXmlToBinary(*xml, state);
+        p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        juce::AudioBuffer<float> block(2, 128);
+        double power = 0.;
+        for (int b = 0; b < 300; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            block.clear();
+            p.processBlock(block, midi);
+            power += block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+        }
+        return 10. * std::log10(power / 300. + 1e-30);
+    };
+    const double drawn = play(.5f, false), up = play(1.f, false), old = play(1.f, true);
+    std::printf("Level at 5 %.2f dB, at 10 %.2f dB, at 10 in an old session %.2f dB\n", drawn, up, old);
+    return std::abs(up - drawn - 20.) < .1 && std::abs(old - drawn) < .01;
 }
 
 // Six held notes and a seventh that takes over the oldest voice: the take-over keeps that voice's level, so no step
@@ -843,6 +920,37 @@ bool checkPatchCable(const juce::File& synth) {
     std::printf("pitch wobble %.0f cents unplugged, %.0f with the cable, %.0f unplugged again\n", off.first, cabled.first, again.first);
     return std::abs(off.first) < 30. && cabled.first > 200.
         && std::ranges::equal(again.second, off.second, [](float a, float b) { return std::abs(a - b) < 1e-6f; });
+}
+
+// The SEM's Mix EXT brings in the plugin's input, or noise once it is plugged in, and neither at its centre.
+bool checkExtInput(const juce::File& synth) {
+    LiveWDFPluginProcessor::synthParameters = true;
+    const auto play = [&](bool noise, float input, float mix) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(synth))
+            return 0.;
+        const auto pots = p.getPotGroups();
+        for (const auto& [name, to] : {std::pair("Mix VCO 1", .5f), std::pair("Mix VCO 2", .5f), std::pair("Filter Frequency", 1.f), std::pair("Mix EXT", mix)})
+            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), to);
+        setParameter(p, "ext_noise", noise);
+        juce::AudioBuffer<float> block(2, 128);
+        double power = 0.;
+        for (int b = 0; b < 600; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, input * static_cast<float>(std::sin(2. * std::numbers::pi * 440. * (b * 128 + i) / kSampleRate)));
+            p.processBlock(block, midi);
+            power += b >= 300 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+        }
+        return 10. * std::log10(power / 300. + 1e-30);
+    };
+    const double off = play(true, 1.f, .5f), noise = play(true, 0.f, 1.f), input = play(false, 1.f, 1.f), left = play(false, 1.f, 0.f);
+    std::printf("Mix EXT at its centre %.1f dB, noise %.1f dB, input %.1f dB, on the left %.1f dB\n", off, noise, input, left);
+    return off < -100. && noise > -40. && input > -40. && std::abs(input - left) < .1;
 }
 
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
@@ -1392,10 +1500,9 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         && retaken >= 0 && retaken <= 30;
 }
 
-// A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
-// either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
-// Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
-// still gets a cutoff.
+// A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
+// the amp, and is unchanged up to the cut: all Lite, where the compressor's solves no circuit and is not cut, and Full at
+// 2x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
     enum Chain { lite, full2x };
@@ -1457,34 +1564,8 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         passed &= rendered && (chain != lite || same)
             && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
             // On Full a pedal whose later units cannot be budgeted stays uncut.
-            && (chain == lite ? cuts == std::array{expected, expected, expected}
+            && (chain == lite ? cuts == std::array{expected, 0LL, expected}
                               : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
-    }
-    {
-        LiveWDFPluginProcessor processor(false);
-        selectMode(processor, BenchMode::CompiledPreview);
-        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-        processor.prepareToPlay(48000., 128);
-        juce::AudioBuffer<float> block(2, 128);
-        juce::MidiBuffer midi;
-        if (!processor.loadCircuitFromFile(amp) || !processor.slot(0).loadCircuitFromFile(comp) || !waitForBenchmarkPlan(processor, block, midi, true)
-            || !waitForBenchmarkPlan(processor.slot(0), block, midi, true))
-            return false;
-        const auto place = std::ranges::find(processor.order_, 0) - processor.order_.begin();
-        float compIn = 0.f, compOut = 0.f;
-        processor.unitTap_ = [&](int at, const juce::AudioBuffer<float>& tap) {
-            if (at == place - 1)
-                compIn = tap.getRMSLevel(0, 0, 128);
-            if (at == place)
-                compOut = tap.getRMSLevel(0, 0, 128);
-        };
-        processor.slot(0).forcedAbort_ = [](int) { return true; };
-        for (int i = 0; i < 128; ++i)
-            block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(i))), block.setSample(1, i, block.getSample(0, i));
-        processor.processBlock(block, midi);
-        std::printf("compressor cut from its first sample: in %.4f out %.4f rms\n", compIn, compOut);
-        passed &= compIn > 0.f && std::abs(compOut / compIn - 1.f) < .01f;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -2534,7 +2615,8 @@ bool checkExportKnobStop(const juce::File& device) {
     return !stopped && settled();
 }
 
-// Live, an EQ's Lite takes a drag's positions more often than the message thread's ten times a second, and ends on the last.
+// Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved on
+// the message thread or by a host's audio thread, and with nothing moving its thread never wakes.
 bool checkEqLiteFollows(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
@@ -2542,18 +2624,51 @@ bool checkEqLiteFollows(const juce::File& eq) {
     p.prepareToPlay(kSampleRate, 128);
     if (!p.loadCircuitFromFile(eq))
         return false;
-    EqLight::Moves pots, varRes, resistors;
-    std::vector<double> taken;
-    int models = 0;
-    for (int move = 0; move < 1000; ++move, juce::Thread::sleep(1)) {
-        setParameter(p, "pot_0", static_cast<float>(move) * .001f);
-        if (const std::lock_guard lock(p.loadMutex_); std::exchange(taken, std::get<2>(p.eqTaken_.first)) != taken)
-            ++models;
+    const auto tick = [&](int count) {
+        for (int i = 0; i < count; ++i, juce::Thread::sleep(100))
+            p.timerCallback();
+    };
+    bool follows = true;
+    for (const bool onAudio : {false, true}) {
+        int models = 0;
+        std::atomic<bool> dragged{false};
+        const auto drag = [&] {
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            std::vector<double> taken;
+            for (int move = 0; move <= 400; ++move, juce::Thread::sleep(3)) {
+                setParameter(p, "pot_0", static_cast<float>(move) / 400.f);
+                if (onAudio)
+                    block.clear(), p.processBlock(block, midi);
+                if (const std::lock_guard lock(p.loadMutex_); std::exchange(taken, std::get<2>(p.eqTaken_.first)) != taken)
+                    ++models;
+            }
+            dragged = true;
+        };
+        if (onAudio) {
+            std::thread host(drag);
+            while (!dragged)
+                tick(1);
+            host.join();
+        } else
+            drag();
+        tick(15);
+        const auto wakes = p.movement_.knobs->wakes();
+        tick(10);
+        EqLight::Moves pots, varRes, resistors;
+        const bool ends = std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors), sleeps = p.movement_.knobs->wakes() == wakes;
+        std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "message", models, ends, sleeps);
+        follows = follows && models > 20 && ends && sleeps;
     }
-    juce::Thread::sleep(1000);
-    std::printf("%d models in a drag of a second\n", models);
-    const std::lock_guard lock(p.loadMutex_);
-    return models > 20 && std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors);
+    // Closed while it loads, with a knob on the move.
+    for (int ms = 0; ms < 40; ms += 2) {
+        LiveWDFPluginProcessor closing(false);
+        closing.prepareToPlay(kSampleRate, 128);
+        closing.loadAsync([&closing, &eq] { return closing.loadCircuitFromFile(eq); }, {}, nullptr);
+        setParameter(closing, "pot_0", .3f);
+        juce::Thread::sleep(ms);
+    }
+    return follows;
 }
 
 // The reduced matrix a sweep solves gives the step's own response at every frequency.
@@ -2585,6 +2700,34 @@ bool checkEqSweep(const juce::File& eq) {
     }
     std::printf("worst difference from the unreduced step %.1f dB\n", 20. * std::log10(worst));
     return worst < 1e-6;
+}
+
+// On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
+bool checkSwitchHeard(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    p.timedFallback_ = false;
+    setParameter(p, "lite_eqs", 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto play = [&] {
+        for (int i = 0; i < 188; ++i) {
+            if (i % 37 == 0)
+                p.timerCallback();
+            block.clear();
+            p.processBlock(block, midi);
+        }
+    };
+    play();
+    const auto switches = p.getSwitchGroups();
+    const auto trough = std::ranges::find(switches, std::string("Mid Trough"), &wdf::LiveControlGroup::name);
+    if (trough == switches.end())
+        return false;
+    p.setSwitchGroupPosition(static_cast<int>(trough - switches.begin()), 1);
+    play();
+    return p.eqLight_ && p.sideState_.load() == 0;
 }
 
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
@@ -2795,6 +2938,31 @@ bool checkSlotQuality(const juce::File& eq) {
     return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
+// A removed instance does not wait for its running load or for the Full plan built after one.
+bool checkRemoval(const juce::File& device) {
+    double slowest = 0.;
+    for (const bool loading : {true, false})
+        for (const int ms : {0, 30, 100, 300}) {
+            auto p = std::make_unique<LiveWDFPluginProcessor>(false);
+            p->prepareToPlay(kSampleRate, 128);
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                setParameter(*p, id, 0.f);
+            if (loading)
+                p->loadAsync([&unit = *p, &device] { return unit.loadCircuitFromFile(device); });
+            else if (!p->loadCircuitFromFile(device))
+                return false;
+            else
+                LikeApp::tick(*p);
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            const auto began = std::chrono::steady_clock::now();
+            p.reset();
+            const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            std::printf("removed %3d ms into the %s: %.0f ms\n", ms, loading ? "load" : "plan", took);
+            slowest = std::max(slowest, took);
+        }
+    return slowest < 500.;
+}
+
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
 // the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
 // and a saved state brings the throw back, also into the running instance. An amp restored on Lite keeps its drawn Lead Lite.
@@ -2954,15 +3122,16 @@ bool checkStereoDefault(const juce::File& device) {
     return good;
 }
 
-// A Full compressor in a slot that runs late in every block still compresses, as it does in time.
-bool checkLateCompressor(const juce::File& device) {
-    const auto gain = [&](bool late) {
+// A device in a slot that runs late in every block plays near its level in time, on Full and on Lite, never its input. A
+// compressor whose Lite still solves a circuit has no gain to go by yet (`passes`), so it passes its input.
+bool checkLateDevice(const juce::File& device, bool passes) {
+    const auto gain = [&](int lite, bool late) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         auto& unit = p.slot(0);
-        unit.setBlockLite(false, 0);
+        unit.setBlockLite(false, lite);
         if (!unit.loadCircuitFromFile(device) || !waitForBenchmarkPlan(unit, block, midi, true))
             return 0.;
         p.timedFallback_ = late;
@@ -2973,9 +3142,13 @@ bool checkLateCompressor(const juce::File& device) {
             power += playTone(p, sample, 1., 1000.) * (b >= 375);
         return 10. * std::log10(power / 375. / .5);
     };
-    const double full = gain(false), late = gain(true);
-    std::printf("0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", full, late);
-    return full < -3. && std::abs(late - full) < 2.;
+    bool good = true;
+    for (const int lite : {0, 2}) {
+        const double inTime = gain(lite, false), late = gain(lite, true);
+        std::printf("%s, 0 dBFS tone: %+.2f dB in time, %+.2f dB late\n", lite ? "Lite" : "Full", inTime, late);
+        good &= inTime < -3. && std::abs(late - (passes ? 0. : inTime)) < 2.;
+    }
+    return good;
 }
 
 // A line-level device in front of another reads the gain it has alone.
@@ -3134,7 +3307,7 @@ bool checkVoiceSwitches(const juce::File& synth) {
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
         p.timerCallback();
-        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full);
+        shown = shown && p.playingLiteReadouts_[chain::ampSlot]->getIndex() == int(!full) && p.voices_ && p.voices_->whole() == !full; // a stale fingerprint puts the shared part on Full
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
@@ -4199,6 +4372,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
+    {"--check-switch-heard", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchHeard(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},
@@ -4211,6 +4385,7 @@ const BenchCommand commands[] = {
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
+    {"--check-removal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkRemoval(f)); }},
     {"--check-line-level", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLineLevel(f, juce::File(a[3]))); }},
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
@@ -4232,21 +4407,24 @@ const BenchCommand commands[] = {
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
+    {"--check-voice-level", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLevel(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
+    {"--check-ext-input", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExtInput(f)); }},
     {"--check-patch-cable", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPatchCable(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
-    {"--check-late-compressor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCompressor(f)); }},
+    {"--check-late-device", true, 3, 4, [](const juce::File& f, int n, char**) { return ok(livewdf::checkLateDevice(f, n == 4)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
     {"--check-dynamics-lite-programme", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkDynamicsLiteProgramme(f, juce::File(a[3]))); }},
     {"--check-compressor-curve", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(checkCompressorCurve(f, n == 5 ? a[4] : "", std::stod(a[3]))); }},
-    {"--check-reduction-meter", true, 5, 6, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkReductionMeter(f, std::stod(a[3]), std::stod(a[4]), n == 6 ? a[5] : "")); }},
+    {"--check-reduction-meter", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkReductionMeter(f, std::stod(a[3]), std::stod(a[4]), a[5] == std::string_view("lite"), n == 7 ? a[6] : "")); }},
+    {"--check-recalled-reference", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkRecalledReference(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-dynamics-lite", true, 4, 5, [](const juce::File& f, int n, char** a) { return ok(livewdf::checkDynamicsLite(f, std::stod(a[3]), n == 5 ? a[4] : "")); }},
 };
 

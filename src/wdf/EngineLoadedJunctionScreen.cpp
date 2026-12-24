@@ -26,6 +26,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
     constexpr int quietSamples = 512, hotSamples = 512;
     constexpr double hotDrive = 4.0;
     for (int n = 0; n < quietSamples + hotSamples; ++n) {
+        leaveStoppedBuild();
         const bool hot = n >= quietSamples;
         const double t = (n % quietSamples)/fs_;
         const double pulse = n % quietSamples < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
@@ -88,6 +89,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     std::array<std::vector<double>, 3> samples;
     for (auto& s : samples) s.resize(size_t(N_)*frames);
     for (int b = 0; b < blocks; ++b) {
+        leaveStoppedBuild();
         std::array<double, frames> input{};
         for (int i = 0; i < frames; ++i) {
             const double t = (b*frames+i)/fs_;

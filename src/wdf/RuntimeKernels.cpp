@@ -3,6 +3,7 @@
 #include "wdf/DenseSolveKernels.h"
 
 #include <algorithm>
+#include <array>
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
 #if defined(_MSC_VER)
@@ -111,6 +112,30 @@ const RuntimeKernels& runtimeKernels() noexcept {
 #else
     return baselineKernels;
 #endif
+}
+
+TransferMap::TransferMap(const std::vector<double>& rows, int width) {
+    // The kernel subtracts, so the panels hold the negated rows. It adds a panel's columns in one chain; short panels let
+    // the next chains overlap it.
+    constexpr int chain = 12, lanes = transferPanelWidth;
+    const int count = int(rows.size()) / width;
+    out.resize((count + lanes - 1) / lanes * lanes);
+    for (int r = 0; r < count; r += lanes)
+        for (int col = 0; col < width; ++col) {
+            std::array<double, lanes> lane{};
+            for (int i = 0; i < std::min(lanes, count - r); ++i) lane[i] = -rows[size_t(r + i) * width + col];
+            if (std::ranges::count(lane, 0.0) == lanes) continue;
+            if (panels.empty() || panels.back().node != r || panels.back().colCount == chain)
+                panels.push_back({r, int(columns.size()), 0, values.size()});
+            ++panels.back().colCount;
+            columns.push_back(col);
+            values.insert(values.end(), lane.begin(), lane.end());
+        }
+}
+
+void TransferMap::apply(const std::vector<double>& x) noexcept {
+    std::ranges::fill(out, 0.0);
+    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x.data(), out.data());
 }
 
 bool solveData(double* matrix, double* rhs, int size) {
