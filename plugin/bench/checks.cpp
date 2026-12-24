@@ -1429,7 +1429,7 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             && (chain == lite ? cuts == std::array{expected, 0LL, 0LL}
                               : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
     }
-    {
+    for (const bool covered : {false, true}) {
         LiveWDFPluginProcessor rig(false);
         selectMode(rig, BenchMode::CompiledPreview);
         rig.prepareToPlay(kSampleRate, 128);
@@ -1441,17 +1441,19 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         if (!pedal.loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(pedal, block, midi, true))
             return false;
         long long sample = 0;
-        float last = 0.f, fullStep = 0.f, lateStep = 0.f;
-        for (int b = 0; b < 40; ++b)
-            playTone(rig, sample, .2, 220., &last, &fullStep);
-        pedal.setBlockLite(false, 2);
-        pedal.forcedAbort_ = [](int at) { return at >= cutAt; };
-        for (int b = 0; b < 4; ++b)
-            playTone(rig, sample, .2, 220., &last, &lateStep);
+        float last = 0.f, step = 0.f;
+        bool late = false;
+        pedal.forcedAbort_ = [&](int at) { return late && at >= cutAt; };
+        for (int b = 0; b < 44; ++b) {
+            late = b >= (covered ? 30 : 40);
+            if (b == 40)
+                pedal.setBlockLite(false, 2), step = 0.f;
+            playTone(rig, sample, .2, 220., &last, &step);
+        }
         const auto& lane = pedal.modulationLanes_[0];
-        std::printf("Full to Lite while late: Lite share %.2f, Full %s, max step %.4f late vs %.4f on Full\n", lane.mix, lane.paused ? "let go" : "solving",
-                    lateStep, fullStep);
-        passed &= lane.mix >= 1. && lane.paused && pedal.rightEngine_ && lateStep <= 2.f * fullStep;
+        std::printf("Full%s to Lite while late: Lite share %.2f, Full %s, max step %.4f\n", covered ? " under its Lite" : "", lane.mix,
+                    lane.paused ? "let go" : "solving", step);
+        passed &= lane.mix >= 1. && lane.paused && pedal.rightEngine_ && step < .06f;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);

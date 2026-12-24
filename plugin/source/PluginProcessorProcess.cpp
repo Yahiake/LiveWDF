@@ -844,6 +844,7 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
         liteAdapt_->interrupt();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         standInOffset_ = {};
+        fallbackPhase_ = 0.f, fallbackHold_ = 0;
         return;
     }
     float* out = buffer.getWritePointer(0);
@@ -1270,7 +1271,13 @@ struct LiveWDFPluginProcessor::ChunkRun {
         const bool lane = &engine == p.rightEngine_.get();
         auto& mix = p.modulationLanes_[lane].mix;
         wdf::Engine* right = rightLite ? p.rightEngine_.get() : nullptr;
-        if (route.modulationLite && mix == 0.) {
+        auto& resume = p.modulationLanes_[lane].resume;
+        if (route.modulationLite && mix == 0. && p.fallbackPhase_ > 0.f) {
+            // The Lite already covers a late Full: it goes on from the share it is heard at.
+            mix = resume = .5 - .5 * std::cos(juce::MathConstants<double>::pi * p.fallbackPhase_);
+            if (!p.modulationLanes_[lane].paused)
+                followFull(engine, *p.lfoEngine_);
+        } else if (route.modulationLite && mix == 0.) {
             p.modulation_.reset();
             p.modulationRight_.reset();
             p.bbd_.exchange(engine, true);
@@ -1287,7 +1294,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
         const int warmSamples = static_cast<int>(2. * p.sampleRate_);
         int& warm = p.modulationLanes_[lane].warm;
         const bool warming = !route.modulationLite && mix >= 1. && warm < warmSamples;
-        auto& resume = p.modulationLanes_[lane].resume;
         auto& laneCut = lane ? rightFadeCut : fadeCut;
         if (!laneCut.load(std::memory_order_relaxed) && ((lane ? fadeCut : rightFadeCut).load(std::memory_order_relaxed)
             || (resume > 0. && (!route.modulationLite || resume < 1.) && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
