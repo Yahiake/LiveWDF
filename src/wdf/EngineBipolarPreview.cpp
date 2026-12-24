@@ -298,6 +298,7 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
     constexpr int samples = 1152;
     Values inputs(samples), reference(samples);
     for (int i = 0; i < samples; ++i) {
+        leaveStoppedBuild();
         const double phase = 2. * std::numbers::pi * i / fs_;
         const double level = i < 64 ? 0. : i < 384 ? .15 : i < 896 ? qualificationPeak : .25;
         inputs[i] = p.biasInput + level * (.64 * std::sin(137. * phase)
@@ -461,6 +462,7 @@ void Engine::qualifyBipolarControlMotion(size_t source, int output) {
                 oracle.reset();
                 if (verify) candidate.qualifiedControls[k] = range;
                 for (int i = 0; i < frames; ++i) {
+                    leaveStoppedBuild();
                     if (i % segment == 0 && !setPosition(sequence[i / segment])) return false;
                     const double t = 2. * std::numbers::pi * i / fs_;
                     double drive = verify
@@ -557,6 +559,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
     auto sources = oracle.dcValues();
     Values expected(frames), rendered(frames);
     for (int i = 0; i < frames; ++i) {
+        leaveStoppedBuild();
         sources[source] = plan.biasInput + stimulus.input[i];
         const auto& nodes = oracle.step(sources);
         if (!oracle.lastConverged() || oracle.lastStateRejected() || !std::isfinite(nodes[output])) return;
@@ -584,6 +587,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
         stepFast(i);
     Values physicalTimes;
     for (int begin = timedStart; begin + block <= timedEnd; begin += block) {
+        leaveStoppedBuild();
         const auto start = Clock::now();
         for (int i = begin; i < begin + block; ++i)
             stepFast(i);
@@ -612,6 +616,8 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
         Values times;
         auto start = Clock::now();
         for (int i = 0; i < frames; ++i) {
+            if (i % block == 0)
+                leaveStoppedBuild();
             const int offset = i - timedStart;
             if (offset >= 0 && i < timedEnd && offset % block == 0) start = Clock::now();
             sources[source] = plan.biasInput + stimulus.input[i];
@@ -776,6 +782,7 @@ bool Engine::setLiveControls(const std::vector<std::pair<int, double>>& pots, co
         releaseBipolarPreview();
         bipolarPreview_->transfer = -1;
     }
+    settleNodes();
     return EngineStep::setLiveControls(pots, rheostats, resistors);
 }
 

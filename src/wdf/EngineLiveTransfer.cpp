@@ -168,7 +168,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
-        why("junction", prepareLoadedJunctionPreview(inputSource));
+        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && states) {
+            why("junction states", foldJunctionStates(loadedJunction_, outputNode));
+            foldJunctionStates(railedJunction_, outputNode);
+        }
     }
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
@@ -230,8 +233,10 @@ void EngineStep::prepareLampReplay(bool quick) {
         std::vector<double> sources;
         for (const auto& s : circuit_.src) sources.push_back(s.dc);
         for (const auto& s : circuit_.isrc) sources.push_back(s.dc);
-        for (int n = 0; n < 30 * lamp_.length && !lamp_.period; ++n)
+        for (int n = 0; n < 30 * lamp_.length && !lamp_.period; ++n) {
+            leaveStoppedBuild();
             step(sources);
+        }
         lamp_.alone.clear();
         if (!lamp_.period) {
             lamp_.held = 0.0;
@@ -503,6 +508,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         return false;
 
     releaseBipolarPreview();
+    settleNodes();
     setup.owner_ = nullptr;
     auto& preparedEngine = *setup.prepared_;
     if (preparedEngine.hasRecoveryState())
