@@ -244,6 +244,9 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         return;
     }
     if (status == 0x90 && velocity > 0) {
+        if (std::ranges::all_of(voices_, [](const auto& v) { return v->note < 0; }))
+            for (auto& voice : voices_)
+                voice->cv.delayLfo(offset);
         const auto strike = [&](size_t set) {
             const auto same = std::ranges::find_if(voices_, [&](const auto& v) { return v->set == static_cast<int>(set) && v->note == note; });
             auto& voice = same != voices_.end() ? **same : pick(set);

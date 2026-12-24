@@ -150,7 +150,9 @@
      "SW27",
      "SW27_AN",
      "BSW1",
-     "BSW1_AN"
+     "BSW1_AN",
+     "VR2",
+     "VR2_AN"
     ]
    }
   ]
@@ -418,11 +420,13 @@
     "dc": 0.0,
     "volts": 5.0,
     "minHz": 0.1,
-    "maxHz": 30.0
+    "maxHz": 30.0,
+    "delayMs": 3000.0
    },
    "properties": {
     "cv": "lfo",
     "rate": "LFO Rate",
+    "delay": "LFO Delay",
     "label": "LFO"
    },
    "visual": {
@@ -10362,12 +10366,16 @@
    }
   },
   {
-   "id": "OUT1",
-   "type": "out",
+   "id": "VR2",
+   "type": "pot",
    "values": {
-    "fullScaleVolts": 1.0
+    "totalR": 50000.0,
+    "pos": 0.0
    },
-   "properties": {},
+   "properties": {
+    "label": "LFO Delay",
+    "taper": "Linear"
+   },
    "visual": {
     "x": 14,
     "y": 196,
@@ -10376,14 +10384,110 @@
    }
   },
   {
-   "id": "L502",
+   "id": "V502",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 14,
+    "y": 194,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L503",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR2W"
+   },
+   "visual": {
+    "x": 19,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G504",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 200,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR2_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L505",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR2W"
+   },
+   "visual": {
+    "x": 30,
+    "y": 194,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G506",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 200,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "OUT1",
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L507",
    "type": "net_label",
    "values": {},
    "properties": {
     "name": "OUTL"
    },
    "visual": {
-    "x": 14,
+    "x": 42,
     "y": 196,
     "rotation": 0,
     "flipped": false
@@ -10405,7 +10509,7 @@
    "model": {
     "file": "roland-juno-106-shared-lite.json"
    },
-   "fingerprint": "a897aa50c11c729b"
+   "fingerprint": "2ca1956eb62f9caf"
   }
  ]
 }

@@ -26,7 +26,7 @@ public:
     // times the one of `ranges` its `range` switch picks; sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
+    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
     // A pitch with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
@@ -70,7 +70,7 @@ public:
         std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; dco and sub: pitch ratios
         double range = 1.;                       // dco and sub: the ratio now
         bool linearBend = false;
-        double depth = 1.;
+        double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
         double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
         double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
         int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
@@ -130,7 +130,8 @@ public:
             port.value = at->dc;
             if (port.kind == Kind::lfo) {
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
-                port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
+                port.knobs[1] = part.properties.contains("delay") ? part.properties.at("delay") : "";
+                port.times = {value("minHz", 1.), value("maxHz", 1.), 0., value("delayMs", 0.) * 1e-3};
                 for (auto [key, to] : {std::pair{"rates", &port.steps}, std::pair{"depths", &port.depths}})
                     if (const auto list = part.properties.find(key); list != part.properties.end())
                         for (std::istringstream in(list->second); in >> port.times[2];)
@@ -204,6 +205,9 @@ public:
                 port.depth = port.depths.empty() ? 1. : at(port.depths);
             }
         for (auto& port : ports_)
+            if (port.kind == Kind::lfo && port.knobs[1] == label)
+                port.opens = 1. / std::max(position * port.times[3] * fs_, 1.);
+        for (auto& port : ports_)
             for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
                 if (port.knobs[k] == label) {
                     // A segment's time is reaching within 1 % of its target, about 4.6 time constants; the attack
@@ -244,6 +248,13 @@ public:
             for (auto& port : ports_)
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
         }
+    }
+
+    /// The first key after none starts the lfo's delay, in every voice.
+    void delayLfo(int offset) noexcept {
+        fill(offset);
+        for (auto& port : ports_)
+            port.opening = 0.;
     }
 
     /// Fills the rest of the block; the buffers then hold `samples` values each.
@@ -326,7 +337,8 @@ private:
         }
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
-            return port.volts * port.depth * (4. * std::abs(port.phase - .5) - 1.);
+            port.opening = std::min(port.opening + port.opens, 1.);
+            return port.volts * port.depth * port.opening * (4. * std::abs(port.phase - .5) - 1.);
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
         const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
