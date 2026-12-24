@@ -174,6 +174,9 @@ public:
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
     /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
     static constexpr int kMaxSwitches = 19;
+    /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
+    static constexpr int kMaxPatchJacks = 16;
+    inline static bool synthParameters = chain::synth; // the jacks, bend and velocity; the bench, built as the Rig, sets it before a synth
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -578,6 +581,9 @@ private:
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
+    std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
+    inline static const std::atomic<float> twoSemitones_{2.f}, noVelocity_{0.f};
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &noVelocity_, *velocityCutoff_ = &noVelocity_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
@@ -1115,6 +1121,8 @@ private:
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
+    std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
+    double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;
@@ -1323,6 +1331,8 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
+    /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
+    bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
     FollowedCurve<CompressorCurve> compressorCurve_;
@@ -1351,6 +1361,7 @@ private:
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
+    int warpRamp_ = -1; // samples into its fade; -1 after a load, which starts it full with a curve and at 0 without
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
     std::optional<std::vector<double>> eqDerivedKey_; // none until derived: a device without knobs has an empty key
