@@ -54,6 +54,48 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
+namespace {
+constexpr int screenBlocks = 24, screenFrames = 32;
+double screenInput(int block, int frame, double rate) {
+    const double t = (block*screenFrames+frame)/rate, a = block < 5 ? .008 : 1.2;
+    return block > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
+}
+}
+
+/// Whether this plan's junctions solve faster from a kept inverse than from a factorisation per step, on the screen's signal.
+bool EngineStep::keptInversePays(size_t inputSource) {
+    if (fixedPlanScreen) return fixedPlanScreen == 1;
+    if (inputSource >= dcValues_.size()) return decline("no probe source");
+    std::array<Engine, 2> engines{Engine(circuit_, fs_), Engine(circuit_, fs_)};
+    for (const bool kept : {false, true}) {
+        auto& engine = engines[kept];
+        if (engine.Z_ != Z_) return decline("screen engines differ in network");
+        engine.loadedJunction_ = loadedJunction_;
+        engine.loadedJunction_.revision = engine.linearRebuilds();
+        engine.loadedJunction_.controlRevision = engine.liveControlRevision();
+        engine.loadedJunction_.kept.pays = kept;
+        engine.useRoutes(route::Mode::preview, route::forMode(route::Mode::preview) | route::kept);
+    }
+    std::array<double, screenBlocks> ratios;
+    auto source = dcValues_;
+    for (int b = 0; b < screenBlocks; ++b) {
+        leaveStoppedBuild();
+        std::array<double, 2> times;
+        for (int pass = 0; pass < 2; ++pass) {
+            const int kept = (b + pass) % 2;
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < screenFrames; ++i) {
+                source[inputSource] = dcValues_[inputSource] + screenInput(b, i, fs_);
+                engines[kept].step(source, kDefaultMaxIterations, kFastLiveTolerance);
+            }
+            times[kept] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        }
+        ratios[b] = times[1] / std::max(1e-12, times[0]);
+    }
+    std::ranges::sort(ratios);
+    return ratios[screenBlocks/2] < .92 || decline("not faster");
+}
+
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
@@ -80,7 +122,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     preview.loadedJunction_.controlRevision = preview.liveControlRevision();
     preview.useRoutes(route::Mode::preview);
 
-    constexpr int blocks = 24, frames = 32;
+    constexpr int blocks = screenBlocks, frames = screenFrames;
     std::array<double, blocks> ratios{};
     std::vector<double> signal(N_), difference(N_), genericDifference(N_);
     const auto initial = reference ? reference->node_ : fast.node_;
@@ -91,11 +133,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     for (int b = 0; b < blocks; ++b) {
         leaveStoppedBuild();
         std::array<double, frames> input{};
-        for (int i = 0; i < frames; ++i) {
-            const double t = (b*frames+i)/fs_;
-            const double a = b < 5 ? .008 : 1.2;
-            input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
-        }
+        for (int i = 0; i < frames; ++i) input[i] = screenInput(b, i, fs_);
         double times[2]{};
         // Alternate the timed order without charging waveform comparison to a path.
         for (int pass = 0; pass < 2; ++pass) {

@@ -74,11 +74,13 @@ constexpr long long kWorkCapPerStep = 64;
 /// shape at load (a structure check, a test replay or both) and leaves a plan only when it matches; a `tryX` that
 /// returns false unless that plan is current and solves the sample; one line in `EngineStep::solveRootByRoute`. The
 /// mode also sets the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=<mask>
-/// keeps only those routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
+/// keeps only those routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone. `kept` plays
+/// only when the mask names it (0xFFFFFFFF).
 namespace route {
 enum Route : unsigned {
     closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
-    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192, states = 16384
+    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192, states = 16384,
+    kept = 32768
 };
 enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
