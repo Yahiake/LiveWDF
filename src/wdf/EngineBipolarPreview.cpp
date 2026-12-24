@@ -1,3 +1,4 @@
+#include "format/ProbeCache.h"
 #include "wdf/Engine.h"
 #include "wdf/BipolarPreviewQualification.h"
 
@@ -409,8 +410,18 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
         if (!qualify(*bipolarPreview_)) bipolarPreview_ = std::move(full);
     }
     bipolarPreview_->rearmFrames = std::clamp(int(std::round(.002 * fs_)), 32, 1024);
-    if (std::isfinite(requestedPeak) && requestedPeak > qualificationPeak && requestedPeak <= lim_.maxNodeVolts)
-        qualifyBipolarPreviewRange(inputSource, outputNode, requestedPeak, allowPad);
+    if (std::isfinite(requestedPeak) && requestedPeak > qualificationPeak && requestedPeak <= lim_.maxNodeVolts) {
+        // The scale in percent, 0 for none.
+        const int percent = std::atoi(ProbeCache::decide(circuit_, "bipolar", fs_, inputSource,
+            {requestedPeak, double(allowPad), double(gridCurrent_)}, [&] {
+                qualifyBipolarPreviewRange(inputSource, outputNode, requestedPeak, allowPad);
+                return std::to_string(bipolarPreview_->peak == requestedPeak ? int(100. * bipolarPreview_->scale) : 0);
+            }).c_str());
+        if (percent > 0) {
+            bipolarPreview_->scale = percent / 100.;
+            bipolarPreview_->peak = requestedPeak;
+        }
+    }
     qualifyBipolarControlMotion(inputSource, outputNode);
     return true;
 }

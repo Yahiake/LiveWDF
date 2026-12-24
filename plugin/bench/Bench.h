@@ -79,6 +79,9 @@ struct LikeApp {
     // An instrument has no input to compile a plan for, so full_ready stays 0 while it plays as chosen.
     static bool instrumentPlays(const LiveWDFPluginProcessor& unit) { return unit.voices_ && !unit.liteSwitched() && unit.sideState_ == 0; }
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
+    static bool preparing(const LiveWDFPluginProcessor& unit) {
+        return unit.settledTransferJob_.valid() || unit.settledTransferPublished_ || unit.affineJob_.valid() || unit.readyAffine_;
+    }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
         for (auto& slot : processor.slots_)

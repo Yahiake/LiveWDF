@@ -1,0 +1,40 @@
+#pragma once
+
+// What probing a circuit at load decided, kept in its sheet's `compiled` block so the next load decides the same without
+// probing: a compiled-artifact cache like Vulkan's pipeline cache and ccache. A hit is used as is, any other key probes.
+
+#include <functional>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "spice/Circuit.h"
+
+namespace wdf {
+
+class ProbeCache {
+public:
+    // Bump when a screen, its test signal or a route it chooses changes, then refresh the sheets (--refresh-compiled).
+    static constexpr int version = 1;
+    struct Entry {
+        std::string probe, key, decision;
+    };
+
+    /// Everything a probe's answer depends on. Values count to six digits, since tapers and fitted supplies end in different
+    /// last bits per platform; net names and part order follow the drawing's layout, so they do not count.
+    static std::string key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings);
+    /// The kept decision of `probe` for this circuit, or `screen`'s, which is then kept.
+    static std::string decide(const Circuit& circuit, const char* probe, double fs, size_t input,
+                              const std::vector<double>& settings, const std::function<std::string()>& screen);
+
+    void add(const std::vector<Entry>& entries);
+    std::vector<Entry> entries() const;
+
+    std::string sheetKey;  // LiveWDFDocument::compiledKey() when a refresh wrote the block; CI finds a stale sheet by it
+
+private:
+    mutable std::mutex mutex_;
+    std::vector<Entry> entries_;  // last used last
+};
+
+} // namespace wdf

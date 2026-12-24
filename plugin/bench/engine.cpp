@@ -1830,6 +1830,61 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
     return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
 }
 
+// Writes what probing the sheet decides into its `compiled` block, on one line so the drawing's own text stays. The timed
+// half of a screen can flip on a busy machine, so each answer is what most of five loads gave.
+int refreshCompiled(const juce::File& file) {
+    constexpr int loads = 5;
+    const auto text = file.loadFileAsString().toStdString();
+    wdf::LiveWDFDocument drawn;
+    if (std::string error; !text.starts_with("{\n") || !wdf::LiveWDFDocument::fromJson(text, drawn, error)) {
+        std::fprintf(stderr, "%s: %s\n", file.getFileName().toRawUTF8(), error.c_str());
+        return 1;
+    }
+    std::map<std::pair<std::string, std::string>, std::map<std::string, int>> votes;
+    for (int load = 0; load < loads; ++load)
+        for (const double rate : {44100., 48000.})
+            for (const bool lite : {false, true}) {
+                auto doc = drawn;
+                doc.compiled = std::make_shared<wdf::ProbeCache>();
+                livewdf::LiveWDFPluginProcessor processor;
+                selectMode(processor, BenchMode::CompiledPreview);
+                for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+                    if (!lite)
+                        setParameter(processor, id, 0.f);
+                processor.setPlayConfigDetails(2, 2, rate, 128);
+                processor.prepareToPlay(rate, 128);
+                if (!processor.loadCircuitDocument(doc)) {
+                    std::fprintf(stderr, "%s: %s\n", file.getFileName().toRawUTF8(), processor.lastError().c_str());
+                    return 1;
+                }
+                juce::AudioBuffer<float> block(2, 128);
+                juce::MidiBuffer midi;
+                for (int idle = 0; idle < 20; idle = livewdf::LikeApp::preparing(processor) ? 0 : idle + 1) {
+                    livewdf::LikeApp::tick(processor);
+                    block.clear();
+                    processor.processBlock(block, midi);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                for (const auto& [probe, key, decision] : doc.compiled->entries())
+                    ++votes[{probe, key}][decision];
+            }
+    wdf::json::Value compiled;
+    for (const auto& [probe, decisions] : votes) {
+        const auto most = std::ranges::max_element(decisions, {}, [](const auto& vote) { return vote.second; });
+        compiled["key"] = drawn.compiledKey();
+        compiled[probe.first][probe.second] = most->first;
+        if (decisions.size() > 1)
+            std::printf("%s: %s %s split, kept %s\n", file.getFileName().toRawUTF8(), probe.first.c_str(), probe.second.c_str(), most->first.c_str());
+    }
+    auto line = votes.empty() ? std::string() : "  \"compiled\": " + compiled.serialize(0) + ",\n";
+    std::erase(line, '\n');
+    std::string rest = text.substr(2);
+    if (rest.starts_with("  \"compiled\": "))
+        rest.erase(0, rest.find('\n') + 1);
+    std::printf("%s: %d decisions\n", file.getFileName().toRawUTF8(), static_cast<int>(votes.size()));
+    return ok(file.replaceWithText("{\n" + line + (line.empty() ? "" : "\n") + rest, false, false, nullptr));
+}
+
 const BenchCommand commands[] = {
     {"--check-external-impedance-defaults", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkExternalImpedanceDefaults()); }},
     {"--check-rigs-load-on-phone-stack", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkRigsLoadOnPhoneStack(juce::File(a[2]))); }},
@@ -1844,6 +1899,7 @@ const BenchCommand commands[] = {
     {"--plugin-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runPluginProbe(f, a[3], p->drive, p->freq) : 1; }},
+    {"--refresh-compiled", true, 3, 3, [](const juce::File& f, int, char**) { return refreshCompiled(f); }},
     {"--validate", true, 3, 3, [](const juce::File& f, int, char**) { return runValidation(f); }},
     {"--wiring", true, 3, 3, [](const juce::File& f, int, char**) { return runWiring(f); }},
     {"--sweep", true, 3, 3, [](const juce::File& f, int, char**) { return runSweep(f); }},

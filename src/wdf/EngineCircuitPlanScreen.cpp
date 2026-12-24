@@ -1,3 +1,4 @@
+#include "format/ProbeCache.h"
 #include "wdf/Engine.h"
 
 #include <chrono>
@@ -143,16 +144,21 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
     candidate.useRoutes(route::Mode::preview);
-    const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
-    const bool passed = winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true) &&
-                        candidate.affineNodePreviewHits() > 0;
+    const std::vector<double> settings{double(gridCurrent_), double(affineRoot_.rows.empty()), double(rootFactors_.empty())};
+    const bool passed = ProbeCache::decide(circuit_, "affine", fs_, inputSource, settings, [&] {
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        return winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true) &&
+               candidate.affineNodePreviewHits() > 0 ? "1" : "0";
+    }) == "1";
     if (passed) {
         candidate.prepareAffineMotion();
         if (candidate.affineNodes_.motion) {
-            const auto hits = candidate.affineRootHits();
-            const auto moveStop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
-            if (!winsPlaybackScreen<32, true>(candidate, reference, inputSource, outputNode, true, moveStop) ||
-                candidate.affineRootHits() == hits)
+            if (ProbeCache::decide(circuit_, "motion", fs_, inputSource, settings, [&] {
+                    const auto hits = candidate.affineRootHits();
+                    const auto moveStop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+                    return winsPlaybackScreen<32, true>(candidate, reference, inputSource, outputNode, true, moveStop) &&
+                           candidate.affineRootHits() != hits ? "1" : "0";
+                }) != "1")
                 candidate.affineNodes_.motion.reset();
             candidate.resetAffineMotion();
         }
@@ -176,13 +182,20 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
         inputSource < candidate.dcValues().size() && candidate.dcValues() == reference.dcValues() &&
         outputNode >= 0 && outputNode < candidate.N_ && outputNode < reference.N_) {
         const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        const auto wins = [&](bool compiled) {
+            std::vector<double> settings{double(compiled), double(candidate.hasAffineRootPlan()), double(gridCurrent_), double(planOnly_)};
+            settings.insert(settings.end(), affineMasks_.begin(), affineMasks_.begin() + maskCount_);
+            return ProbeCache::decide(circuit_, "plan", rate_, inputSource, settings, [&] {
+                return winsPlaybackScreen(candidate, reference, inputSource, outputNode, compiled, stop) ? "1" : "0";
+            }) == "1";
+        };
         if (candidate.hasAffineRootPlan()) {
             // Pay for a direct candidate only if it beats the already prepared
             // nonlinear predictor. Compare both from the same physical reset.
             auto direct = std::move(reference.affineRoot_);
             const auto initialFactors = reference.rootFactors_;
             const auto initialPivots = reference.rootPivots_;
-            if (winsPlaybackScreen(candidate, reference, inputSource, outputNode, true, stop))
+            if (wins(true))
                 reference.affineRoot_ = std::move(direct);
             else
                 candidate.affineRoot_ = {};
@@ -192,7 +205,7 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
                 engine->reset();
             }
         }
-        if (winsPlaybackScreen(candidate, reference, inputSource, outputNode, false, stop)) {
+        if (wins(false)) {
             // Screening can refactor the candidate at a hot sample. Publish
             // the same initial tangent to both newly installed channels.
             candidate.rootFactors_ = reference.rootFactors_;

@@ -8,6 +8,7 @@
 #include <complex>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -487,6 +488,8 @@ struct Dbx200Bias {
 using RootDevices = RootList<TriodeDevice, DiodeDevice, ControlledResDevice, PentodeDevice,
                              JfetDevice, MosfetDevice, BjtDevice, OpAmpDevice>;
 
+class ProbeCache;
+
 struct Circuit {
     std::vector<Res> res;
     std::vector<Cap> cap;
@@ -505,6 +508,9 @@ struct Circuit {
     std::vector<BucketBrigade> bucketBrigades;
     std::vector<RmsDetector> rmsDetectors;
     std::vector<Dbx200Bias> dbx200Biases;
+    /// Where a sheet's probes keep what they decided, and its parts and wiring as a hash; a hand-built circuit has neither.
+    std::shared_ptr<ProbeCache> probes;
+    std::string sheet;
     // Names of equivalent voltages eliminated by an exact reduction.
     std::vector<std::pair<std::string, std::string>> nodeAliases;
     // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.

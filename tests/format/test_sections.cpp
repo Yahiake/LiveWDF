@@ -131,3 +131,12 @@ TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections
     CHECK(netOf(doc, control->part, control->pin) == netOf(doc, "RE", "a"));
 }
 
+TEST_CASE("Every factory sheet's compiled block is its circuit's as drawn now", "[format][compiled]") {
+    for (const auto& file : std::filesystem::recursive_directory_iterator("schematics")) {
+        if (file.path().extension() != ".livewdf")
+            continue;
+        const auto doc = load(file.path().string());
+        INFO(file.path().string() << ": run LiveWDF_PluginBench <sheet> --refresh-compiled");
+        CHECK((doc.compiled->entries().empty() || doc.compiled->sheetKey == doc.compiledKey()));
+    }
+}

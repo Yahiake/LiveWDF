@@ -1,3 +1,4 @@
+#include "format/ProbeCache.h"
 #include "wdf/Engine.h"
 
 #include <chrono>
@@ -8,9 +9,8 @@ namespace wdf {
 // This probe nominates op-amps on their linear branch and transistors whose
 // base-emitter voltage barely moves. The same conditions are checked again
 // on each actual sample, including signals absent from the probe.
-void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
+void EngineStep::replayJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                        std::vector<bool>& buffers) const {
-    if (linearAmps.empty() && buffers.empty()) return;
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return;
@@ -53,7 +53,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
-bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return decline("no probe source");
@@ -159,6 +159,36 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
     return true;
+}
+
+void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
+                                       std::vector<bool>& buffers) const {
+    if (linearAmps.empty() && buffers.empty()) return;
+    auto bits = ProbeCache::decide(circuit_, "devices", fs_, inputSource, {}, [&] {
+        replayJunctionDevices(inputSource, linearAmps, buffers);
+        std::string found;
+        for (const auto* flags : {&linearAmps, &buffers})
+            for (const bool flag : *flags) found += flag ? '1' : '0';
+        return found;
+    });
+    bits.resize(linearAmps.size() + buffers.size(), '0');
+    for (size_t i = 0; i < bits.size(); ++i)
+        (i < linearAmps.size() ? linearAmps[i] : buffers[i - linearAmps.size()]) = bits[i] == '1';
+}
+
+// The answer, then the transistors that left their reverse cutoff.
+bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+    const auto& p = loadedJunction_;
+    declineReason_ = "screen: decided before";
+    auto bits = ProbeCache::decide(circuit_, "junction", fs_, inputSource,
+        {double(p.laws.size()), double(p.buffers.size()), double(p.reverseCutoffs.size()), double(p.linearPoles.size())}, [&] {
+            std::string found(1, replayJunctionBenefit(inputSource, crossedCutoffs) ? '1' : '0');
+            for (const auto crossed : crossedCutoffs) found += crossed ? '1' : '0';
+            return found;
+        });
+    bits.resize(1 + crossedCutoffs.size(), '0');
+    for (size_t i = 0; i < crossedCutoffs.size(); ++i) crossedCutoffs[i] = bits[1 + i] == '1';
+    return bits[0] == '1';
 }
 
 } // namespace wdf
