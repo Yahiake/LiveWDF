@@ -641,8 +641,8 @@
         <div><dt>2026-12-16</dt><dd>Preview Full is not slower than before the 12-10 device-list refactor once a rig has played a few seconds: the Fuzz Face, Neve 1073, Twin and Triple Rectifier are faster, and the Twin with a Small Clone is level. What still costs time is designed: a modulation pedal switched to Full plays its Lite while Full warms for two seconds, and while playing live its BBD Lite runs beside Full every sample as the stand-in.</dd></div>
         <div><dt>2026-12-17</dt><dd>Fast goes: you pick Accurate or Preview. A session saved on Fast opens in Preview.</dd></div>
         <div><dt>2026-12-21</dt><dd>A comparator caught between its rails retries from the end of its swing, so a gate's hysteresis snap solves in the sample it happens.</dd></div>
-        <div><dt>2026-12-24</dt><dd>A synth voice's Lite plays each module over 32 samples before the next, and only modules wired in a loop go sample by sample. Its summing nodes work out their weights when a knob moves, not every sample.</dd></div>
-        <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters side by side, four to a vector register in single precision; a voice on its own stays in double. Same filter maths, with one division per stage instead of two.</dd></div>
+        <div><dt>2026-12-24</dt><dd>A pitched synth voice whose wires all run forward plays each module of its Lite over 32 samples before the next. Drums, and voices with a wire back or a cable, keep going sample by sample: many small modules that each wait on their own last sample are faster taking turns. Its summing nodes work out their weights when a knob moves, not every sample.</dd></div>
+        <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters in pairs, two doubles to a vector register, to the bit as each plays alone. Four single-precision lanes took half the time in the loop but were dropped: in the Prophet, and in the Juno at full resonance, they drift further than one rounding error in the input does. The loop divides once per stage instead of twice.</dd></div>
       </dl>
     </section>
   </main>

@@ -19,7 +19,6 @@
 #include "VoiceLiteVca.h"
 
 #include <algorithm>
-#include <ranges>
 
 namespace livewdf::voicelite {
 
@@ -121,7 +120,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         if (type == registry().end())
             return false;
         Slot slot;
-        slot.module = type->second.make(), slot.run = type->second.run, slot.four = type->second.four;
+        slot.module = type->second.make(), slot.run = type->second.run, slot.two = type->second.two;
         slot.lagged = block["lag"].asInt(0) > 0;
         auto entry = block;
         entry["tables"] = root["tables"];
@@ -199,42 +198,29 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
             return false;
         next.sends_.push_back({net, found->second, std::vector<float>(wdf::MidiCv::kMaxBlock)});
     }
-    next.signals_.assign(line(signals), 0.);
+    const auto& last = next.slots_.back();
+    const int played = last.out + static_cast<int>(last.module->outputs().size());
+    const bool forward = std::ranges::none_of(next.slots_, [&](const Slot& slot) {
+        return std::ranges::any_of(slot.in, [&](int from) { return from >= slot.out && from < played; });
+    });
+    const bool pitched = std::ranges::any_of(next.slots_, [&](const Slot& slot) {
+        return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[0] || from == next.midiDelayed_[0]; });
+    });
+    if (forward && pitched && next.jacks_.empty())
+        next.run_ = Factory::kRun;
+    next.signals_.assign(next.line(signals), 0.);
     size_t widest = 1;
-    for (auto& slot : next.slots_)
+    for (auto& slot : next.slots_) {
         widest = std::max(widest, slot.in.size()), slot.turned.resize(slot.knob.size()), slot.now.resize(slot.module->outputs().size());
+        for (const int from : slot.in)
+            slot.from.push_back(&next.signals_[next.line(from)]);
+    }
     next.inScratch_.assign(widest, 0.);
     for (size_t i = 0; i < midiNames.size(); ++i)
         if (std::ranges::any_of(next.slots_, [&](const Slot& slot) {
                 return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[i] || from == next.midiDelayed_[i]; });
             }))
             next.drawn_.push_back(i);
-    // A wire back to an earlier module, or to itself, brings the sample before.
-    const size_t count = next.slots_.size();
-    std::vector<std::vector<char>> feeds(count, std::vector<char>(count)); // [a][b]: b hears a, over any number of wires
-    for (size_t m = 0; m < count; ++m)
-        for (const int from : next.slots_[m].in) {
-            size_t source = 0;
-            while (source < count && (from < next.slots_[source].out || from >= next.slots_[source].out + static_cast<int>(next.slots_[source].now.size())))
-                ++source;
-            if (source < count)
-                feeds[source][m] = true;
-            next.slots_[m].from.push_back(&next.signals_[line(from) + (source < count && source >= m ? 0 : 1)]);
-        }
-    for (size_t k = 0; k < count; ++k)
-        for (size_t a = 0; a < count; ++a)
-            for (size_t b = 0; b < count; ++b)
-                feeds[a][b] |= feeds[a][k] && feeds[k][b];
-    for (std::vector<char> done(count); std::ranges::count(done, 0) > 0;)
-        for (size_t m = 0; m < count; ++m) {
-            const auto looped = [&](size_t a) { return a == m || (feeds[a][m] && feeds[m][a]); };
-            if (done[m] || !std::ranges::all_of(std::views::iota(size_t{0}, count), [&](size_t a) { return done[a] || looped(a) || !feeds[a][m]; }))
-                continue;
-            auto& together = next.order_.emplace_back();
-            for (size_t a = 0; a < count; ++a)
-                if (looped(a))
-                    together.push_back(a), done[a] = true;
-        }
     *this = std::move(next);
     reset();
     return true;
@@ -265,7 +251,7 @@ void Voice::reset(double shared) noexcept {
     at_ = 0;
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.in.size(); ++i)
-            inScratch_[i] = signals_[line(slot.in[i])];
+            inScratch_[i] = *slot.from[i];
         std::ranges::fill(slot.now, 0.);
         slot.module->reset(inScratch_.data(), slot.turned.data(), slot.now.data());
         for (size_t o = 0; o < slot.now.size(); ++o)
@@ -275,7 +261,7 @@ void Voice::reset(double shared) noexcept {
 
 void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept {
     const Part one = part(ports, out, samples, from, loudness, amount);
-    play({&one, 1}, samples, from);
+    process(one.midi.data(), out, samples, from, loudness, amount);
 }
 
 Voice::Part Voice::part(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept {
@@ -309,87 +295,97 @@ void Voice::cross(Jack& jack) noexcept {
     const double in = jack.fade * jack.fade * (3. - 2. * jack.fade), out = 1. - in;
     const auto volts = [&](int source) {
         const auto& tap = taps_[static_cast<size_t>(source)];
-        return tap.signal < 0 ? tap.rest : signals_[line(tap.signal)];
+        return tap.signal < 0 ? tap.rest : signals_[static_cast<size_t>(tap.signal)];
     };
-    signals_[line(jack.signal) + 1] = volts(jack.from) * out + volts(jack.to) * in;
-    signals_[line(jack.signal + 1) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
+    signals_[static_cast<size_t>(jack.signal)] = volts(jack.from) * out + volts(jack.to) * in;
+    signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
 }
 
-void Voice::process(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
-    Part one{this, {}, out, loudness, amount};
-    std::copy_n(midi, midiNames.size(), one.midi.begin());
-    play({&one, 1}, samples, from);
-}
-
-/// Takes in up to `samples` of CV at `at`, and returns how many: a run ends where a knob or a cable moves.
+/// Takes in up to `samples` of CV at `at`, as far as the knobs stand still, and returns how many.
 int Voice::hear(const Part& part, int at, int samples) noexcept {
-    const auto& [voice, midi, out, loudness, amount] = part;
-    if (const double open = loudness ? amount * loudness[at] : 0.; open != opened_)
+    const float* const loudness = part.loudness;
+    if (const double open = loudness ? part.amount * loudness[at] : 0.; open != opened_)
         opened_ = open, moved_ = true;
     turn();
-    int count = std::min(samples, static_cast<int>(Factory::kLine) - 1);
-    if (std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; })) {
-        count = 1; // a cable brings the sample before
-        for (auto& jack : jacks_)
-            cross(jack);
-    }
+    int count = std::min(samples, static_cast<int>(run_));
     if (loudness)
         count = static_cast<int>(std::find_if(loudness + at, loudness + at + count, [&](float v) { return v != loudness[at]; }) - (loudness + at));
-    for (const size_t i : drawn_)
-        for (int k = 0; k < count; ++k)
-            signals_[line(midiSignal_[i]) + 1 + static_cast<size_t>(k)] = midi[i] ? midi[i][at + k] : 0.;
     return count;
 }
 
-void Voice::run(size_t m, int from, int to) noexcept {
-    auto& slot = slots_[m];
-    slot.run(*slot.module, slot.from.data(), inScratch_.data(), slot.turned.data(), slot.now.data(), &signals_[line(slot.out) + 1], slot.in.size(), slot.now.size(), from, to);
-}
-
 void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
+    if (parts[0].voice->run_ == 1) {
+        for (const auto& [voice, midi, out, loudness, amount] : parts)
+            voice->process(midi.data(), out, samples, from, loudness, amount);
+        return;
+    }
     for (int n = from, count; n < from + samples; n += count) {
         count = from + samples - n;
         for (const auto& part : parts)
             count = part.voice->hear(part, n, count);
-        for (const auto& [voice, midi, out, loudness, amount] : parts) {
-            for (const size_t i : voice->drawn_)
+        for (const auto& part : parts) {
+            auto& v = *part.voice;
+            for (const size_t i : v.drawn_)
                 for (int k = 0; k < count; ++k) {
-                    auto& late = voice->delayLine_[i];
-                    voice->signals_[line(voice->midiDelayed_[i]) + 1 + static_cast<size_t>(k)] = late[static_cast<size_t>((voice->at_ + k + kMaxLag - voice->lag_) % kMaxLag)];
-                    late[static_cast<size_t>((voice->at_ + k) % kMaxLag)] = voice->signals_[line(voice->midiSignal_[i]) + 1 + static_cast<size_t>(k)];
+                    const auto now = static_cast<size_t>((v.at_ + k) % kMaxLag), at = static_cast<size_t>(k);
+                    const double value = part.midi[i] ? part.midi[i][n + k] : 0.;
+                    v.signals_[v.line(v.midiSignal_[i]) + at] = value;
+                    v.signals_[v.line(v.midiDelayed_[i]) + at] = v.delayLine_[i][(now + static_cast<size_t>(kMaxLag - v.lag_)) % kMaxLag];
+                    v.delayLine_[i][now] = value;
                 }
-            voice->at_ = (voice->at_ + count) % kMaxLag;
+            v.at_ = (v.at_ + count) % kMaxLag;
         }
-        for (size_t g = 0; g < parts[0].voice->order_.size(); ++g) {
-            const auto& together = parts[0].voice->order_[g];
-            if (const auto& slot = parts[0].voice->slots_[together[0]]; slot.four && together.size() == 1 && parts.size() > 1) {
-                std::array<Module*, 4> modules;
-                std::array<const double* const*, 4> in;
-                std::array<const double*, 4> knob;
-                std::array<double*, 4> to{};
-                for (size_t v = 0; v < 4; ++v) { // a lane without a voice of its own plays the first one's, unheard
-                    auto& own = parts[v < parts.size() ? v : 0].voice->slots_[together[0]];
-                    modules[v] = own.module.get(), in[v] = own.from.data(), knob[v] = own.turned.data();
-                    if (v < parts.size())
-                        to[v] = &parts[v].voice->signals_[line(own.out) + 1];
-                }
-                slot.four(modules.data(), in.data(), knob.data(), to.data(), 0, count);
+        for (size_t m = 0; m < parts[0].voice->slots_.size(); ++m) {
+            const auto to = [&](Voice& v) { return &v.signals_[v.line(v.slots_[m].out)]; };
+            if (const auto two = parts[0].voice->slots_[m].two; two && parts.size() == 2) {
+                auto &a = parts[0].voice->slots_[m], &b = parts[1].voice->slots_[m];
+                two({a.module.get(), b.module.get()}, {a.from.data(), b.from.data()}, {a.turned.data(), b.turned.data()}, {to(*parts[0].voice), to(*parts[1].voice)}, count);
                 continue;
             }
-            for (const auto& part : parts)
-                for (int k = 0, step = together.size() > 1 ? 1 : count; k < count; k += step)
-                    for (const size_t m : together)
-                        part.voice->run(m, k, k + step);
+            for (const auto& part : parts) {
+                auto& slot = part.voice->slots_[m];
+                slot.run(*slot.module, slot.from.data(), part.voice->inScratch_.data(), slot.turned.data(), slot.now.data(), to(*part.voice), slot.in.size(), slot.now.size(), count);
+            }
         }
-        for (const auto& [voice, midi, out, loudness, amount] : parts) {
-            auto& signals = voice->signals_;
-            std::copy_n(&signals[line(voice->output_) + 1], count, out + n);
-            for (auto& send : voice->sends_)
-                for (int k = 0; k < count; ++k)
-                    send.volts[static_cast<size_t>(n + k)] = static_cast<float>(signals[line(send.from) + 1 + static_cast<size_t>(k)]);
-            for (size_t at = 0; at < signals.size(); at += Factory::kLine)
-                signals[at] = signals[at + static_cast<size_t>(count)];
+        for (const auto& part : parts) {
+            auto& v = *part.voice;
+            double* const played = &v.signals_[v.line(v.output_)];
+            std::copy_n(played, count, part.out + n);
+            for (auto& send : v.sends_)
+                std::copy_n(&v.signals_[v.line(send.from)], count, send.volts.begin() + n);
+            *played = played[count - 1]; // output() reads it
         }
+    }
+}
+
+void Voice::process(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept {
+    if (run_ > 1) {
+        Part one{this, {}, out, loudness, amount};
+        std::copy_n(midi, midiNames.size(), one.midi.begin());
+        return play({&one, 1}, samples, from);
+    }
+    turn();
+    const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
+    for (int n = from; n < from + samples; ++n) {
+        if (const double open = loudness ? amount * loudness[n] : 0.; open != opened_)
+            opened_ = open, moved_ = true, turn();
+        for (const size_t i : drawn_) {
+            const double value = midi[i] ? midi[i][n] : 0.;
+            signals_[static_cast<size_t>(midiSignal_[i])] = value;
+            signals_[static_cast<size_t>(midiDelayed_[i])] = delayLine_[i][static_cast<size_t>((at_ + kMaxLag - lag_) % kMaxLag)];
+            delayLine_[i][static_cast<size_t>(at_)] = value;
+        }
+        at_ = (at_ + 1) % kMaxLag;
+        for (size_t j = 0; patched && j < jacks_.size(); ++j)
+            cross(jacks_[j]);
+        for (auto& slot : slots_) {
+            for (size_t i = 0; i < slot.in.size(); ++i)
+                inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
+            slot.module->step(inScratch_.data(), slot.turned.data(), &signals_[static_cast<size_t>(slot.out)]);
+        }
+        out[n] = signals_[static_cast<size_t>(output_)];
+        for (auto& send : sends_)
+            send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
 }
 

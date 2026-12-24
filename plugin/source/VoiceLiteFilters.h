@@ -74,7 +74,7 @@ struct CutoffLaw {
 private:
     Held knob_, g_;
 };
-typedef float Lanes __attribute__((vector_size(16))); // four voices; SSE2 and NEON hold one in a register
+typedef double Lanes __attribute__((vector_size(16))); // two voices, in one SSE2 or NEON register
 
 /// Four TPT one-poles in a loop, the form ota4 and ladder4 share: stage i is y_i = g*(a_i*y_{i-1} -
 /// b_i*y_i) + s_i with y_0 = x - k*hp(y_4); each tanh is a gain at last sample's argument, the loop solved in one step.
@@ -87,7 +87,7 @@ struct Tpt4 {
     double kVs = 0., kLimit = 0., last = 0.; // a resonance OTA's tanh over y_4 and its output's clip; 0: a linear feedback
     double leak = 0., rail = 1e9; // an OTA's output resistance across each stage's capacitor, half a sample over its time constant; the stages' swing
 
-    /// What a sample leaves for the next: `s`, `d`, `sh` and `last`, of one voice or of four.
+    /// What a sample leaves for the next: `s`, `d`, `sh` and `last`, of one voice or of two.
     template <class T> struct State {
         T s[4], d[5], sh, last;
     };
@@ -102,15 +102,14 @@ struct Tpt4 {
 
     /// Each tanh gain is held as numerator over denominator, so a stage divides once.
     template <class T> __attribute__((always_inline)) T step(State<T>& z, T x, T g, T resonance) const noexcept {
-        using S = std::conditional_t<std::is_same_v<T, double>, double, float>;
-        const auto of = [](double v) { return T{} + static_cast<S>(v); };
+        const auto of = [](double v) { return T{} + v; };
         struct Gain {
             T over, under;
         };
         const auto gain = [&](T v) {
             const T q = v * v;
-            return Gain{q > S(36) ? of(1.) : S(34459425) + q * (S(4729725) + q * (S(135135) + q * (S(990) + q))),
-                        q > S(36) ? (v < S(0) ? -v : v) : S(34459425) + q * (S(16216200) + q * (S(945945) + q * (S(13860) + q * S(45))))};
+            return Gain{q > 36. ? of(1.) : 34459425. + q * (4729725. + q * (135135. + q * (990. + q))),
+                        q > 36. ? (v < 0. ? -v : v) : 34459425. + q * (16216200. + q * (945945. + q * (13860. + q * 45.)))};
         };
         const T open = of(1. + leak), drive = of(c1), swing = of(1. / vs), high = of(gh), alpha = of(gh != 0. ? 1. / (1. + gh) : 1.), beta = -z.sh * alpha;
         T dn[5] = {z.d[0], z.d[1], z.d[2], z.d[3], z.d[4]}, y[4]{T{}, T{}, T{}, z.last};
@@ -118,7 +117,7 @@ struct Tpt4 {
             T k = resonance;
             if (kVs > 0.) {
                 const Gain held = gain(y[3] * of(1. / kVs));
-                const T size = y[3] < S(0) ? -y[3] : y[3], over = resonance * held.over, limit = of(kLimit);
+                const T size = y[3] < 0. ? -y[3] : y[3], over = resonance * held.over, limit = of(kLimit);
                 k = (over * size > limit * held.under ? limit : over) / (over * size > limit * held.under ? size : held.under);
             }
             T N[5], D[5], G[4], H[4];
@@ -134,7 +133,7 @@ struct Tpt4 {
             }
             const T A = G[0] * G[1] * G[2] * G[3];
             const T B = ((H[0] * G[1] + H[1]) * G[2] + H[2]) * G[3] + H[3];
-            y[3] = (A * (x - k * beta) + B) / (S(1) + k * alpha * A);
+            y[3] = (A * (x - k * beta) + B) / (1. + k * alpha * A);
             const T u = x - k * (alpha * y[3] + beta);
             y[0] = G[0] * u + H[0];
             y[1] = G[1] * y[0] + H[1];
@@ -149,16 +148,16 @@ struct Tpt4 {
         const T top = of(rail);
         for (int i = 0; i < 4; ++i) {
             const T held = y[i] > top ? top : y[i] < -top ? -top : y[i];
-            z.s[i] = S(2) * held - z.s[i];
+            z.s[i] = 2. * held - z.s[i];
         }
         std::copy(dn, dn + 5, z.d);
         z.last = y[3];
-        z.sh = S(2) * (high * y[3] + z.sh) * alpha - z.sh;
+        z.sh = 2. * (high * y[3] + z.sh) * alpha - z.sh;
         return y[3];
     }
 };
 
-/// A filter on the Tpt4 loop, alone or in four voices at once: `feed` turns its inputs and knobs into the loop's x, g and k,
+/// A filter on the Tpt4 loop, alone or in two voices at once: `feed` turns its inputs and knobs into the loop's x, g and k,
 /// `heard` the loop's output, and the highpass state it was solved with, into its own.
 template <class Filter> class OnLoop : public Module {
 public:
@@ -168,36 +167,31 @@ public:
         out[0] = own().heard(loop_.step(x, g, k), held);
     }
 
-    /// `out` is null for a lane without a voice.
-    static void four(Module* const* modules, const double* const* const* in, const double* const* knob, double* const* out, int from, int to) noexcept {
-        Tpt4::State<Lanes> state{};
+    static void two(const std::array<Module*, 2>& modules, const std::array<const double* const*, 2>& in, const std::array<const double*, 2>& knob, const std::array<double*, 2>& out, int samples) noexcept {
+        const std::array<Filter*, 2> own{static_cast<Filter*>(modules[0]), static_cast<Filter*>(modules[1])};
+        Tpt4::State<Lanes> z;
         const auto each = [&](auto&& move) {
-            for (int v = 0; v < 4; ++v)
-                if (out[v]) {
-                    auto& loop = static_cast<Filter*>(modules[v])->loop_;
-                    for (int i = 0; i < 4; ++i)
-                        move(state.s[i], loop.s[i], v);
-                    for (int i = 0; i < 5; ++i)
-                        move(state.d[i], loop.d[i], v);
-                    move(state.sh, loop.sh, v), move(state.last, loop.last, v);
-                }
+            for (int v = 0; v < 2; ++v) {
+                auto& loop = own[static_cast<size_t>(v)]->loop_;
+                for (int i = 0; i < 4; ++i)
+                    move(z.s[i], loop.s[i], v);
+                for (int i = 0; i < 5; ++i)
+                    move(z.d[i], loop.d[i], v);
+                move(z.sh, loop.sh, v), move(z.last, loop.last, v);
+            }
         };
-        each([](Lanes& four, double& one, int v) { four[v] = static_cast<float>(one); });
-        const Tpt4 law = static_cast<Filter*>(modules[0])->loop_;
-        for (int n = from; n < to; ++n) {
-            Lanes x{}, g{}, k{};
-            for (int v = 0; v < 4; ++v)
-                if (out[v]) {
-                    const double now[] = {in[v][0][n], in[v][1][n]};
-                    const auto feed = static_cast<Filter*>(modules[v])->feed(now, knob[v]);
-                    x[v] = static_cast<float>(feed.x), g[v] = static_cast<float>(feed.g), k[v] = static_cast<float>(feed.k);
-                }
-            const Lanes held = state.sh, y = law.step<Lanes>(state, x, g, k);
-            for (int v = 0; v < 4; ++v)
-                if (out[v])
-                    out[v][n] = static_cast<Filter*>(modules[v])->heard(y[v], held[v]);
+        each([](Lanes& pair, double& one, int v) { pair[v] = one; });
+        const Tpt4 law = own[0]->loop_;
+        for (int n = 0; n < samples; ++n) {
+            const auto feed = [&](size_t v) {
+                const double now[] = {in[v][0][n], in[v][1][n]};
+                return own[v]->feed(now, knob[v]);
+            };
+            const auto a = feed(0), b = feed(1);
+            const Lanes held = z.sh, y = law.step<Lanes>(z, Lanes{a.x, b.x}, Lanes{a.g, b.g}, Lanes{a.k, b.k});
+            out[0][n] = own[0]->heard(y[0], held[0]), out[1][n] = own[1]->heard(y[1], held[1]);
         }
-        each([](const Lanes& four, double& one, int v) { one = four[v]; });
+        each([](const Lanes& pair, double& one, int v) { one = pair[v]; });
     }
 
 protected:

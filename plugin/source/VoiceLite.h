@@ -42,25 +42,25 @@ public:
 
 /// Makes a module, and plays it over a run of samples with its step inlined.
 struct Factory {
-    using Run = void(Module&, const double* const*, double*, const double*, double*, double*, size_t, size_t, int, int);
-    using Four = void(Module* const*, const double* const* const*, const double* const*, double* const*, int, int);
-    template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int from, int to) {
+    using Run = void(Module&, const double* const*, double*, const double*, double*, double*, size_t, size_t, int);
+    using Two = void(const std::array<Module*, 2>&, const std::array<const double* const*, 2>&, const std::array<const double*, 2>&, const std::array<double*, 2>&, int);
+    template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int samples) {
         auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
-        for (int n = from; n < to; ++n) {
+        for (int n = 0; n < samples; ++n) {
             for (size_t i = 0; i < inputs; ++i)
                 at[i] = in[i][n];
             own.step(at, knob, now);
             for (size_t o = 0; o < outputs; ++o)
-                out[o * kLine + static_cast<size_t>(n)] = now[o];
+                out[o * kRun + static_cast<size_t>(n)] = now[o];
         }
     }) {
-        if constexpr (requires { std::remove_cvref_t<decltype(*m())>::four; })
-            four = std::remove_cvref_t<decltype(*m())>::four;
+        if constexpr (requires { std::remove_cvref_t<decltype(*m())>::two; })
+            two = std::remove_cvref_t<decltype(*m())>::two;
     }
-    static constexpr size_t kLine = 33; // a signal's samples in a run, after the last one of the run before
+    static constexpr size_t kRun = 32;
     std::function<std::unique_ptr<Module>()> make;
     Run* run;
-    Four* four = nullptr; // a run of the module in four voices at once
+    Two* two = nullptr; // a run of the module in two voices at once
 };
 /// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
 std::map<std::string, Factory>& registry();
@@ -107,7 +107,7 @@ public:
         double amount;
     };
     Part part(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept;
-    /// Up to four voices of one profile, the modules that can side by side.
+    /// One voice, or two of one profile with their filters side by side: each sounds to the bit as it does alone.
     static void play(std::span<const Part> parts, int samples, int from = 0) noexcept;
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
@@ -122,7 +122,7 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
-    static constexpr size_t line(int signal) noexcept { return static_cast<size_t>(signal) * Factory::kLine; }
+    size_t line(int signal) const noexcept { return static_cast<size_t>(signal) * run_; }
     void turn() noexcept;
     struct Slot {
         std::unique_ptr<Module> module;
@@ -131,9 +131,9 @@ private:
         std::vector<double> turned; // its knobs' positions
         int out = 0;               // first output's index in signals_
         Factory::Run* run = nullptr;
-        Factory::Four* four = nullptr;
+        Factory::Two* two = nullptr;
         std::vector<const double*> from; // where in signals_ its inputs' runs start
-        std::vector<double> now;         // its outputs at the last sample
+        std::vector<double> now;         // its outputs at the last sample of a run
     };
     struct Jack {
         int signal, from = 0, to = 0, wanted = 0;
@@ -145,9 +145,11 @@ private:
     };
     void cross(Jack& jack) noexcept;
     int hear(const Part& part, int at, int samples) noexcept;
-    void run(size_t slot, int from, int to) noexcept;
     std::vector<Slot> slots_;
-    std::vector<std::vector<size_t>> order_; // slots a run plays one after the other; those wired in a loop share an entry
+    // Samples a module plays before the next one does, and that signals_ holds of each signal. A voice with a wire back to an
+    // earlier module, or a cable, takes one, and so does a drum: its many small modules mostly wait on their own last sample,
+    // and taking turns the core works through those waits together.
+    size_t run_ = 1;
     std::vector<Jack> jacks_;
     std::vector<Tap> taps_ = std::vector<Tap>(1); // the first is no cable
     double fadeStep_ = 1.;
