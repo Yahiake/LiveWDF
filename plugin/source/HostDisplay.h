@@ -21,10 +21,10 @@ struct IEqCurve : Steinberg::FUnknown {
 };
 DECLARE_CLASS_IID(IEqCurve, 0xEE2D35A3, 0xD5B04E42, 0x890FB8BD, 0x59401F67)
 
-/// The settled output of a 1 kHz sine at each input level. Both are dBFS of a sine's peak at the plugin's input, so no gain
-/// is the diagonal (the plugin's output level match, a constant, is left out); the read-only parameters "envelope" and
-/// "gain-reduction" move along it. The times are the detector's own at the current knobs, fastest and slowest stage,
-/// 1 - 1/e; a feedback compressor's gain settles sooner than its detector.
+/// The settled output of a 1 kHz sine at each input level, both in dBFS of a sine's peak as the plugin takes and plays them,
+/// its output level match included; the read-only parameters "envelope" and "gain-reduction" move along it. The times are the
+/// detector's own at the current knobs, fastest and slowest stage, 1 - 1/e; a feedback compressor's gain settles sooner than
+/// its detector.
 struct CompressorCurve {
     static constexpr int points = 64;
     float inDb[points], outDb[points], attackMs[2], releaseMs[2];
