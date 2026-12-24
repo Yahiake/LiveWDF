@@ -68,6 +68,7 @@ static double kBenchTol = 1e-9;
 static bool kTolOverride = false;
 static bool kMixedAffine = false;
 static bool kPrintBlocks = false;
+static bool kPreview = false;
 static std::string kPotId;
 static double kPotPos = -1.0;
 static long long kPotAtSample = -1;
@@ -129,6 +130,7 @@ struct Result {
     double lastBlockResidual = 0.0;
     bool lastBlockFallback = false;
     long long stateRejects = 0;
+    long long affineHits = 0;
     bool explicitActive = false;
     int nodes = 0;
     int elements = 0;
@@ -432,6 +434,14 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
                         std::chrono::steady_clock::now() - started).count());
     }
 
+    if (allowExplicit && kPreview && inIdx >= 0)
+        for (auto& e : engines) {
+            e->prepareCircuitPlan();
+            e->prepareRoutes(static_cast<size_t>(inIdx), outIdx, wdf::route::forMode(wdf::route::Mode::previewLive), true,
+                             doc.previewPeakVolts(), doc.allowPreviewInputPad);
+            e->useRoutes(wdf::route::Mode::previewLive);
+        }
+
     std::vector<double> sv(c.src.size(), 0.0);
     for (size_t i = 0; i < c.src.size(); ++i)
         sv[i] = c.src[i].dc;
@@ -585,6 +595,7 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
     r.lastBlockResidual = first.lastBlockResidual();
     r.lastBlockFallback = first.lastBlockFallback();
     r.stateRejects = first.stateRejectCount() - stateRejectsBefore;
+    r.affineHits = first.affineNodePreviewHits();
     r.prof = first.phaseProfile();
     return r;
 }
@@ -913,7 +924,7 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && std::string(argv[1]) == "--file") {
         if (argc < 3) {
-            std::printf("usage: livewdf_bench_circuits --file <circuit.livewdf> [--profile] [--joint] [--mixed-affine] [--tol <value>] [--drive <volts>] [--grid-current on|off] [--burst] [--pentode <koren|reefman-d|reefman-e|reefman-se|compare>]\n");
+            std::printf("usage: livewdf_bench_circuits --file <circuit.livewdf> [--profile] [--joint] [--preview] [--mixed-affine] [--tol <value>] [--drive <volts>] [--grid-current on|off] [--burst] [--pentode <koren|reefman-d|reefman-e|reefman-se|compare>]\n");
             return 2;
         }
         bool profile = false;
@@ -928,6 +939,8 @@ int main(int argc, char** argv) {
                 joint = true;
             if (std::string(argv[a]) == "--mixed-affine")
                 kMixedAffine = true;
+            if (std::string(argv[a]) == "--preview")
+                kPreview = true;
             if (std::string(argv[a]) == "--blocks")
                 kPrintBlocks = true;
             if (std::string(argv[a]) == "--burst")
@@ -1076,6 +1089,8 @@ int main(int argc, char** argv) {
                                 r.blockStructureSamples,
                                 static_cast<int>(fs), r.stateRejectSamples, r.gridLimitHitsTotal,
                                 r.lineTrialsPerSample, r.deviceEvalsPerSample);
+                    if (kPreview)
+                        std::printf("  affine route: %lld of %d samples\n", r.affineHits, kWarmupSamples + kRepeats * static_cast<int>(fs));
                     std::printf("  root ports %d, static blocks %d [", r.roots, r.blocks);
                     for (int s = 0; s < r.blocks && s < 16; ++s)
                         std::printf("%s%d", s == 0 ? "" : " ", r.blockPorts[s]);
