@@ -148,8 +148,8 @@ bool isLineLevel(const wdf::LiveWDFDocument& doc) {
 
 // -60 dBFS, far below a compressor's threshold.
 constexpr double kStaticGainTestLevel = 1e-3;
-// -18 dBFS: a gate on Full is open at one end of its threshold knob.
-constexpr double kOpenGateTestLevel = .125;
+// -18 dBFS opens a gate at one end of its threshold knob, -30 dBFS leaves it shut at the other.
+constexpr double kOpenGateTestLevel = .125, kShutGateTestLevel = .03;
 
 // The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
 const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections) {
@@ -379,6 +379,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
         addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+        addBool("ext_noise", 12, "Noise into EXT", false);
     }
 
     return { params.begin(), params.end() };
@@ -434,6 +435,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         bendRange_ = knobParameters().getRawParameterValue("bend_range");
         velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
         velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
+        extNoise_ = knobParameters().getRawParameterValue("ext_noise");
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
@@ -507,6 +509,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     }
     if (loading_.valid())
         loading_.wait();
+    eqFollow_.reset(); // after the last load, which can set it
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
@@ -1395,6 +1398,8 @@ void LiveWDFPluginProcessor::dropCurves() {
     compressorCircuit_.store(false, std::memory_order_relaxed);
     eqCurve_.drop();
     compressorCurve_.drop();
+    staticGain_.drop();
+    staticGainScale_ = std::numeric_limits<double>::quiet_NaN();
     compressorLite_.reset();
 }
 
@@ -1578,8 +1583,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     ++stillTicks_;
-    if (movement_.seen.exchange(false, std::memory_order_acquire))
+    if (movement_.seen.exchange(false, std::memory_order_acquire)) {
         stillTicks_ = 0;
+        movement_.knobs->wake();
+    }
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
@@ -1630,15 +1637,13 @@ bool LiveWDFPluginProcessor::tickPending() const {
         return true;
     if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return false;
-    const auto& gainKey = measuredStaticGainKey_;
     return leftEngine_ || lfoEngine_ || voices_ || isNonRealtime() || liteSwitched() || (eqLight_ && !eqDerived_)
         || sideState_.load(std::memory_order_relaxed) != 0 || throwState_.load(std::memory_order_relaxed) != 0 || !throwLitePending_.empty()
-        || settledTransferJob_.valid() || staticGainJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
+        || settledTransferJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
         || unitTunes_->finished || gatedSwitchChanged_ || switchHandOver_ || unitsChanged_ || liveControlUpdateFailed_
         || attemptedPowerAmpIn_ != powerAmpIn()
         || attemptedLiteFallback_ != liteFallback::on.load(std::memory_order_relaxed)
-        || (dynamicsCircuit_.load(std::memory_order_relaxed)
-            && (gainReductionHeld_ || gainKey.size() < 2 || gainKey[1] != playedInputScale_.load(std::memory_order_relaxed)));
+        || (dynamicsCircuit_.load(std::memory_order_relaxed) && staticGainScale_ != playedInputScale_.load(std::memory_order_relaxed));
 }
 
 void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
@@ -3047,10 +3052,17 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),
         eqSheet = juce::String(playbackDoc.category).containsIgnoreCase("eq");
     std::string gateThreshold;
-    if (const auto roles = playbackDoc.extra.find("roles"); roles != playbackDoc.extra.end())
+    bool gate = false;
+    if (const auto roles = playbackDoc.extra.find("roles"); roles != playbackDoc.extra.end()) {
         for (const auto& role : roles->second["dynamics"].arrVal)
             if (role["kind"].asString("") == "gate")
-                gateThreshold = role["threshold"].asString("");
+                gate = true, gateThreshold = role["threshold"].asString("");
+    } else if (const auto title = juce::String(playbackDoc.name).toLowerCase(); title.contains("gate") || title.contains("suppress")) {
+        gate = true;
+        for (const auto& group : groups)
+            if (juce::String(group.name).containsIgnoreCase("threshold"))
+                gateThreshold = group.members.front().id;
+    }
     {
         const auto lock = lockEngines();
         if (carry) {
@@ -3228,11 +3240,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             compressorCircuit_.store(true, std::memory_order_relaxed);
         }
         gateThreshold_.swap(gateThreshold);
-        gainReductionHeld_.store(false, std::memory_order_relaxed);
-        staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
-        grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
-        gainReductionDb_.store(0.f, std::memory_order_relaxed);
-        instantGainReductionDb_.store(0.f, std::memory_order_relaxed);
+        gate_ = gate;
+        if (initializePotParameters || playedDoc.name != currentDoc_.name) { // the same device rebuilt keeps its needle
+            staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
+            staticShutDb_.store(StaticGain{}.shutDb, std::memory_order_relaxed);
+            grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
+            gainReductionDb_.store(0.f, std::memory_order_relaxed);
+            instantGainReductionDb_.store(0.f, std::memory_order_relaxed);
+        }
         previewPeakVolts_.store(playbackDoc.previewPeakVolts(), std::memory_order_relaxed);
         baseSourceValues_ = std::move(baseSources);
         svLeft_.assign(baseSourceValues_.size(), 0.0);
@@ -3426,6 +3441,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
+    if ((eqLight_ || warpCorrected_) && !eqFollow_)
+        eqFollow_.emplace([this] { return followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
@@ -3944,7 +3961,6 @@ void LiveWDFPluginProcessor::readLivePotTargets(int rampSamples) {
         auto& control = potControls_[static_cast<size_t>(i)];
         const double value = control.targetPosition();
         if (std::isfinite(value) && !juce::approximatelyEqual(value, control.position.getTargetValue())) {
-            gainReductionHeld_.store(true, std::memory_order_relaxed);
             // JUCE resets to the old target. Keep the physical wiper continuous
             // when automation changes direction before its ramp is complete.
             const double current = control.position.getCurrentValue();
@@ -4233,6 +4249,21 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         eqJob_ = std::async(std::launch::async, stoppable(std::move(job)));
 }
 
+bool LiveWDFPluginProcessor::followEqKnobs() {
+    const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire);
+    if (moves == eqMoves_ || waitsForTails())
+        return false;
+    const std::unique_lock load(loadMutex_, std::try_to_lock);
+    if (!load.owns_lock() || (switchHandOver_ && sideState_.load(std::memory_order_relaxed) != 7))
+        return true;
+    if (waitsForTails())
+        return false;
+    deriveEqLight(false);
+    if (!eqJob_.valid())
+        eqMoves_ = moves;
+    return true;
+}
+
 void LiveWDFPluginProcessor::swapThrowLite() {
     if (throwLitePending_.empty() || throwState_.load(std::memory_order_acquire) != 0)
         return;
@@ -4294,85 +4325,81 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
     }
 }
 
-void LiveWDFPluginProcessor::measureStaticGain() {
-    if (staticGainJob_.valid()) {
-        if (staticGainJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        auto result = staticGainJob_.get();
-        if (result.key.front() == static_cast<double>(engineGeneration_))
-            staticGainDb_.store(result.db, std::memory_order_relaxed);
-        measuredStaticGainKey_ = std::move(result.key);
+bool LiveWDFPluginProcessor::measureStaticGain() {
+    staticGainScale_ = std::numeric_limits<double>::quiet_NaN();
+    const bool due = staticGain_.due();
+    if (StaticGain gain; staticGain_.read(gain) != 0) {
+        staticShutDb_.store(gain.shutDb, std::memory_order_relaxed);
+        staticGainDb_.store(gain.db, std::memory_order_relaxed);
     }
-    if (!dynamicsCircuit_.load(std::memory_order_relaxed) || (!leftEngine_ && !liteWhole_) || inSourceIndex_ < 0 || outNodeIndex_ < 0)
-        return;
+    if (!due || !dynamicsCircuit_.load(std::memory_order_relaxed) || (!leftEngine_ && !liteWhole_) || inSourceIndex_ < 0 || outNodeIndex_ < 0)
+        return false;
 
     // The scale the circuit last played at, so a slot in the middle of the chain measures at the volts it gets.
     const double inputScale = playedInputScale_.load(std::memory_order_relaxed);
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
-    // Measure once the knobs have stood still for a timer tick.
-    const bool settled = key == observedStaticGainKey_;
-    observedStaticGainKey_ = key;
-    if (settled && key == measuredStaticGainKey_) {
-        gainReductionHeld_.store(false, std::memory_order_relaxed);
-        return;
+    if (!staticGain_.moved(std::move(key))) {
+        staticGainScale_ = inputScale;
+        return true;
     }
-    gainReductionHeld_.store(true, std::memory_order_relaxed);
-    if (!settled)
-        return;
 
-    // A gate's Lite is open with its control rail there; a drawn sidechain opens at one end of the threshold knob.
-    auto sources = baseSourceValues_;
-    if (!gateThreshold_.empty() && dynamicsControl_ >= 0)
-        sources[static_cast<size_t>(dynamicsControl_)] = lightLeft_->sidechain()->openVolts();
+    // A gate opens and shuts at the ends of its Lite's control rail, or of a drawn sidechain's threshold knob.
+    const int rail = gate_ ? dynamicsControl_ : -1;
+    const double railOpen = rail >= 0 ? lightLeft_->sidechain()->openVolts() : 0.;
     std::vector<int> thresholds;
     for (const auto& target : potTargets_)
-        if (const auto group = static_cast<size_t>(target.group); dynamicsControl_ < 0 && group < potGroupsInCircuit_.size() &&
+        if (const auto group = static_cast<size_t>(target.group); rail < 0 && group < potGroupsInCircuit_.size() &&
             std::ranges::count(potGroupsInCircuit_[group].members, gateThreshold_, &wdf::LiveControlMember::id) > 0)
             thresholds.push_back(target.index);
-    staticGainJob_ = std::async(std::launch::async,
-        stoppable([key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
-         sources = std::move(sources), ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
-         output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
-         resistors = std::move(resistors), thresholds = std::move(thresholds), inputScale]() mutable {
-            StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};
+    staticGain_.start(
+        [circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_, sources = baseSourceValues_, ac = acSources_,
+         input = static_cast<size_t>(inSourceIndex_), output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
+         resistors = std::move(resistors), thresholds = std::move(thresholds), gate = gate_, rail, railOpen,
+         inputScale](const std::atomic<bool>& cancelled) mutable -> std::optional<StaticGain> {
+            const juce::ScopedValueSetter stop(wdf::buildStop, &cancelled);
             try {
                 wdf::Engine engine(circuit, fs, grid);
-                const bool gate = !thresholds.empty();
-                const double amplitude = (gate ? kOpenGateTestLevel : kStaticGainTestLevel) * inputScale;
                 // Whole cycles of a tone near 1 kHz, so the output's DC level cancels from the sums.
                 const int settle = static_cast<int>(fs * (gate ? .4 : .05)), window = static_cast<int>(fs * .1);
                 const double w = 200. * juce::MathConstants<double>::pi / window;
-                auto values = sources;
-                double gain = 0.;
-                for (int end = 0; end <= (gate ? 1 : 0); ++end) {
+                const auto gainDb = [&](double level, int end) {
+                    auto values = sources;
+                    if (rail >= 0 && end == 1)
+                        values[static_cast<size_t>(rail)] = railOpen;
                     for (const int threshold : thresholds)
                         pots.emplace_back(threshold, end);
                     if (!engine.setParametersByIndex(pots, varRes, resistors))
-                        return result;
+                        throw std::runtime_error("controls rejected");
                     engine.reset();
                     double re = 0., im = 0.;
                     for (int n = -settle; n < window; ++n) {
+                        if (cancelled)
+                            throw std::runtime_error("cancelled");
                         for (const auto& source : ac) {
                             const auto index = static_cast<size_t>(source.index);
                             values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, n + settle);
                         }
-                        values[input] = amplitude * std::sin(w * n);
+                        values[input] = level * inputScale * std::sin(w * n);
                         const double volts = engine.step(values)[output];
                         if (n >= 0) {
                             re += volts * std::cos(w * n);
                             im += volts * std::sin(w * n);
                         }
                     }
-                    gain = std::max(gain, 2. * std::hypot(re, im) / window / amplitude);
-                }
-                result.db = 20. * std::log10(gain);
-            } catch (const std::exception&) {
-                // No reading: the meter stays at zero.
+                    return 20. * std::log10(2. * std::hypot(re, im) / window / (level * inputScale));
+                };
+                const double open = gainDb(gate ? kOpenGateTestLevel : kStaticGainTestLevel, 1);
+                if (rail < 0 && thresholds.empty())
+                    return StaticGain{open};
+                const double other = gainDb(kOpenGateTestLevel, 0), best = std::max(open, other);
+                return StaticGain{best, std::min(0., gainDb(kShutGateTestLevel, other < open ? 0 : 1) - best)};
+            } catch (...) { // also BuildStopped, which is no std::exception
+                return std::nullopt;
             }
-            return result;
-        }));
+        });
+    return false;
 }
 
 void LiveWDFPluginProcessor::measureEqCurve() {
@@ -4444,20 +4471,18 @@ void LiveWDFPluginProcessor::meters(float& gainReductionDb, float& envelopeDb) n
 void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outputPower, double voltsRatio,
                                                  int samples) noexcept {
     constexpr double followSeconds = .01, vuSeconds = .065; // a VU needle is within 1 % after 300 ms
-    constexpr double floorPower = 1e-9;
+    constexpr double floorPower = 1e-9, mostDb = -90.; // the published range
     const double seconds = samples / sampleRate_;
     const double follow = 1. - std::exp(-seconds / followSeconds);
     grInputPower_ += follow * (inputPower - grInputPower_);
     inputLevelDb_.store(static_cast<float>(10. * std::log10(2. * grInputPower_ + 1e-12)), std::memory_order_relaxed);
     grOutputPower_ += follow * (outputPower - grOutputPower_);
-    if (gainReductionHeld_.load(std::memory_order_relaxed))
-        return;
     const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
-        now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
-    else if (!gateThreshold_.empty())
-        now = -60.; // a gate with nothing to pass is shut
+        now = std::clamp(10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb, mostDb, 0.);
+    else if (std::isfinite(staticDb) && gate_)
+        now = std::max(staticShutDb_.load(std::memory_order_relaxed), mostDb); // with nothing to pass it is shut
     grVuDb_ += (1. - std::exp(-seconds / vuSeconds)) * (now - grVuDb_);
     instantGainReductionDb_.store(static_cast<float>(now), std::memory_order_relaxed);
     gainReductionDb_.store(static_cast<float>(grVuDb_), std::memory_order_relaxed);
@@ -4511,6 +4536,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("nam_hash", namHash_);
     }
     xml->setAttribute("trim_fixed", true);
+    xml->setAttribute("voice_level", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
         if (unitsDiffer(unit))
@@ -4642,6 +4668,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             restoreMissing("bend_range", 2.f);
             restoreMissing("velocity_level", 0.f);
             restoreMissing("velocity_cutoff", 0.f);
+            restoreMissing("ext_noise", 0.f);
         }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
@@ -4731,8 +4758,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 }
                 // A session from a build with fewer knobs holds the rest on its sheet alone.
                 const auto groups = wdf::potControlGroups(doc);
-                for (int i = potsBeforeTwentyFour; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
-                    if (!(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                // One from before the Mono and Poly Voice had their Level may carry another device's knob in its place.
+                const bool newLevel = doc.instrument && !xmlState->hasAttribute("voice_level");
+                for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                    if ((i >= potsBeforeTwentyFour && !(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
+                        || (newLevel && groups[static_cast<size_t>(i)].name == "Level"))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
@@ -4819,7 +4849,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id == "ext_noise" || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace
