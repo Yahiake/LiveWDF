@@ -2,7 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
-// A `noise` source is a drum machine's digital noise generator, which plays on its own.
+// A `noise` source is a drum machine's digital noise generator, which plays on its own; an `ext` source is an audio input jack.
 
 #include "Document.h"
 
@@ -27,9 +27,9 @@ public:
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
-    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
+    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
     // A pitch with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -94,7 +94,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "ext"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -252,6 +252,19 @@ public:
         at_ = 0;
     }
 
+    /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr.
+    /// Returns whether a jack hears an input.
+    bool plug(const float* input, int samples) noexcept {
+        bool heard = false;
+        for (auto& port : ports_)
+            for (int s = 0; port.kind == Kind::ext && s < samples; ++s) {
+                const double x = !input ? white() : std::isfinite(input[s]) ? input[s] : 0.;
+                port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.volts * x);
+                heard |= input && std::abs(x) > 1e-5;
+            }
+        return heard;
+    }
+
 private:
     struct Held { int note, velocity; };
 
@@ -268,6 +281,12 @@ private:
 
     /// The semitones the pitch still has to slide at sample `s`.
     double behind(int s) const noexcept { return std::copysign(std::max(std::abs(behind_) - glide_ * (s - at_), 0.), behind_); }
+
+    /// Evenly spread over +-1.
+    double white() noexcept {
+        noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
+        return static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.;
+    }
 
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
@@ -296,10 +315,8 @@ private:
     }
 
     double advance(Port& port, int s) noexcept {
-        if (port.kind == Kind::white) {
-            noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
-            return port.volts * std::sqrt(3.) * (static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.);
-        }
+        if (port.kind == Kind::white)
+            return port.volts * std::sqrt(3.) * white();
         if (port.kind == Kind::adsr) {
             if (port.attacking && (port.value += (1.2 * port.volts - port.value) * port.rates[0]) >= port.volts)
                 port.value = port.volts, port.attacking = false;
