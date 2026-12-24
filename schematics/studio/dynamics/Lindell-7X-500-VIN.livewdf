@@ -1,5 +1,5 @@
 {
-  "compiled": {"devices": {"498eec9e54b83b6a": "111110","863b7520f81f3953": "111110"},"junction": {"6ceeb94702718f72": "0","81c2f973070080ab": "0"},"key": "5633cb64e0070ed5"},
+  "compiled": {"devices": {"498eec9e54b83b6a": "111110","863b7520f81f3953": "111110"},"junction": {"6ceeb94702718f72": "1","81c2f973070080ab": "1"},"key": "5633cb64e0070ed5"},
  "powerAmpProfile": "lindell-7x-500-vin.json",
  "version": 3,
  "name": "Lindell 7X-500 VIN",
