@@ -1467,6 +1467,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 sources[setup.cabled[j].first] = setup.cabled[j].second[at] * scale;
             for (const auto& port : setup.cvPorts)
                 sources[port.source] = port.buffer[static_cast<size_t>(at)];
+            if (setup.playsCv && engine)
+                p.openCutoff_[right](*engine, *p.velocityCutoff_ / 100. * p.midiCv_.loudness()[at]);
             // A rail stepping once a block would click through the plate loads, so it ramps to the newest estimate over the block.
             if (p.powerAmpProfileActive_)
                 for (const auto& rail : p.railFollow_)
@@ -2029,6 +2031,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
+    // A synth without a voice pool: velocity levels what its engine and its Lite both played, as the pool levels each voice.
+    if (const double amount = *velocityLevel_ / 100.; setup.playsCv && !voices_ && (amount > 0. || velocityGain_ != 1.)) {
+        const double rate = 1. - std::exp(-4. / (.005 * sampleRate_));
+        for (int s = 0; s < numSamples; ++s) {
+            velocityGain_ += (1. - amount * (1. - midiCv_.loudness()[s]) - velocityGain_) * rate;
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.getWritePointer(ch)[s] *= static_cast<float>(velocityGain_);
+        }
+    }
     applyAmpMakeUp(buffer);
     // A host mutes the whole track on a single NaN/inf sample, so none leaves here, not even a bad host input on the dry path.
     for (int ch = 0; ch < numChannels; ++ch) {
@@ -2186,7 +2197,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (voicePlays && !voices_) {
         for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
             voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
-        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples);
+        voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, midiCv_.loudness(), *velocityCutoff_ / 100.);
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;

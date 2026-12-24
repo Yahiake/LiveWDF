@@ -23,6 +23,11 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
                                   true, 0., false, true, nullptr, nullptr);
         }
+    } else { // a Lite reads none of these, and each costs a calculation per sample, played or not
+        std::erase_if(cv.ports(), [](const wdf::MidiCv::Port& port) {
+            using Kind = wdf::MidiCv::Kind;
+            return port.kind == Kind::noise || port.kind == Kind::dco || port.kind == Kind::sub || port.kind == Kind::white;
+        });
     }
     sources.resize(src.size());
     for (size_t i = 0; i < src.size(); ++i)
@@ -34,10 +39,10 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
     held = s.rest;
 }
 
-void VoicePool::Voice::cover(int n, double cutoff) noexcept {
+void VoicePool::Voice::cover(int n) noexcept {
     for (const auto& [label, position] : liteMoves)
         liteVoice->setKnob(label, position);
-    liteVoice->process(cv.ports(), liteOutput.data(), n, cv.loudness(), cutoff);
+    liteVoice->process(cv.ports(), liteOutput.data(), n, cv.loudness(), velocityCutoff);
     covered = true;
 }
 
@@ -64,6 +69,7 @@ void VoicePool::Voice::run() noexcept {
     for (int s = 0; s < samples && !stop.load(std::memory_order_relaxed); ++s) {
         for (size_t j = 0; j < feeds.size(); ++j)
             sources[feeds[j].first] = block[j * n + static_cast<size_t>(s)];
+        open(*engine, velocityCutoff * block[feeds.size() * n + static_cast<size_t>(s)]);
         const auto& nodes = engine->step(sources, maxIter, tol);
         if (engine->lastAborted()) {
             aborted.fetch_add(1, std::memory_order_relaxed);
@@ -98,7 +104,7 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
                 voice.feeds.emplace_back(static_cast<size_t>(at - src.begin()),
                                          -1 - static_cast<int>(std::ranges::find(sharedNodes_, static_cast<size_t>(node)) - sharedNodes_.begin()));
             }
-            voice.block.resize(voice.feeds.size() * wdf::MidiCv::kMaxBlock);
+            voice.block.resize((voice.feeds.size() + 1) * wdf::MidiCv::kMaxBlock); // the last column is its loudness
         }
     }
     own_.pool = this;
@@ -143,14 +149,17 @@ void VoicePool::settle() {
     }
 }
 
-void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
+void VoicePool::mapControl(int group, const std::string& label, const std::string& id, bool varRes) {
     for (size_t k = 0; k < sets_.size(); ++k)
         if (const int index = !sets_[k].engine ? -1 : varRes ? sets_[k].engine->varResIndexByName(id) : sets_[k].engine->potIndexByName(id); index >= 0) {
             controls_[k].knobs.emplace_back(group, index, varRes);
             (varRes ? controls_[k].varRes : controls_[k].pots).emplace_back(index, 0.);
             for (auto& voice : voices_)
-                if (voice->set == static_cast<int>(k))
+                if (voice->set == static_cast<int>(k)) {
                     (varRes ? voice->varRes : voice->pots).emplace_back(index, 0.);
+                    if (!varRes && voice->liteVoice && label == voice->liteVoice->cutoffLabel())
+                        voice->open.pot = index;
+                }
         }
 }
 
@@ -307,6 +316,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             if (column < 0) // its Lite reads the shared nets where it reads its other ports
                 std::copy_n(from, n, std::ranges::find(voice.cv.ports(), voice.feeds[j].first, &wdf::MidiCv::Port::source)->buffer.begin());
         }
+        std::copy_n(voice.cv.loudness(), n, voice.block.begin() + static_cast<std::ptrdiff_t>(voice.feeds.size() * n));
+        voice.velocityCutoff = velocityCutoff_;
         takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);
         voice.stop.store(false, std::memory_order_relaxed);
@@ -330,7 +341,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
     // Every Lite plays here while the helpers solve, so each voice has its whole block before any engine can be late.
     for (auto& voice : voices_)
         if (voice->liteVoice && !voice->idle)
-            voice->cover(samples, velocityCutoff_);
+            voice->cover(samples);
     own_();
     for (size_t w = 0; w < workers_.size(); ++w) {
         if (!posted[w])

@@ -206,7 +206,7 @@ public:
     /// This block's Full (0), Auto (1) or Lite (2), with `preamp` an amp's preamp; message thread writes.
     long blockLite(bool preamp) const;
     void setBlockLite(bool preamp, int choice);
-    bool storeLiteFitted(const wdf::LiveWDFDocument& doc);
+    bool storeLiteFitted(const wdf::LiveWDFDocument& doc, std::vector<wdf::ProfileSection> sections);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
@@ -465,7 +465,7 @@ public:
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
-    bool liteAllowed() const { return !isNonRealtime() && compiledPreviewRequested(); }
+    bool liteAllowed() const { return compiledPreviewRequested(); }
     /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
     bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
     static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
@@ -506,7 +506,7 @@ public:
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool slots);
 
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
@@ -879,7 +879,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -995,7 +995,7 @@ private:
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
     juce::StringArray savedParameters_; // ids in the session being restored
-    std::shared_ptr<const std::string> cacheDocument_;
+    std::shared_future<std::string> cacheDocument_; // written out when a Full plan first asks
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
     /// the circuit came from host state rather than a file.
@@ -1119,6 +1119,8 @@ private:
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
+    std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
+    double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;
