@@ -3635,8 +3635,8 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
         && place(from) < place(cable.to == chain::ampSlot ? chain::loopEnd : cable.to));
 }
 
-// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and a jack's socket
-// throws its switch while something is plugged in.
+// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and plugging a cable in
+// or out throws its jack's switch; between those the switch is the player's.
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
     const auto cables = this->cables();
@@ -3665,11 +3665,15 @@ void LiveWDFPluginProcessor::routeCables() {
         }
         target.feeds_.store(word | static_cast<std::uint32_t>(chainJack % std::max<size_t>(jacks.size(), 1)) << 24, std::memory_order_relaxed);
         const auto groups = target.getSwitchGroups();
+        const auto before = std::exchange(target.plugged_, {target.currentDoc_.name, 0});
         for (size_t j = 1; j < jacks.size(); ++j) {
-            const int position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            const unsigned position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            target.plugged_.second |= position << j;
+            if (position == (before.first == target.currentDoc_.name ? before.second >> j & 1u : 0u))
+                continue;
             if (const auto group = std::ranges::find(groups, jacks[j].switchName.toStdString(), &wdf::LiveControlGroup::name);
-                group != groups.end() && target.getSwitchGroupPosition(static_cast<int>(group - groups.begin())) != position)
-                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), position);
+                group != groups.end())
+                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), static_cast<int>(position));
         }
     }
 }
@@ -4536,7 +4540,6 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("nam_hash", namHash_);
     }
     xml->setAttribute("trim_fixed", true);
-    xml->setAttribute("voice_level", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
         if (unitsDiffer(unit))
@@ -4682,6 +4685,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
         savedParameters_.clear();
+        plugged_ = {};
         for (const auto* saved : xmlState->getChildWithTagNameIterator("PARAM"))
             savedParameters_.add(saved->getStringAttribute("id"));
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
@@ -4744,6 +4748,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     trim->setValueNotifyingHost(trim->convertTo0to1(48.f * input->getValue() - 24.f));
                     input->setValueNotifyingHost(knobParameters().getParameter(potParameterId(1))->getValue());
                 }
+                const auto savedParts = doc.components;
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
                 bool missing = chosenOnly;
                 if (const auto drawn = factory && file.isAChildOf(FactorySchematics::folder()) ? factorySheet(file, err) : nullptr) {
@@ -4756,13 +4761,16 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
-                // A session from a build with fewer knobs holds the rest on its sheet alone.
+                // A session from a build with fewer knobs holds the rest on its sheet alone, and one from before a sheet's
+                // added knob has whatever another device left in that parameter.
+                const auto addedSince = [&](const wdf::LiveControlGroup& group) {
+                    const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
+                    return part->properties.contains("added") && std::ranges::none_of(savedParts, [&](const auto& saved) { return saved.id == part->id && saved.properties.contains("added"); });
+                };
                 const auto groups = wdf::potControlGroups(doc);
-                // One from before the Mono and Poly Voice had their Level may carry another device's knob in its place.
-                const bool newLevel = doc.instrument && !xmlState->hasAttribute("voice_level");
                 for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
                     if ((i >= potsBeforeTwentyFour && !(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
-                        || (newLevel && groups[static_cast<size_t>(i)].name == "Level"))
+                        || addedSince(groups[static_cast<size_t>(i)]))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
