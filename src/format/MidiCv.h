@@ -26,8 +26,9 @@ public:
     // times the one of `ranges` its `range` switch picks; sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob. Filled by the voice pool, not by MIDI: voices,
-    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`, opening evenly over up to `delayMs` at its
+    // `delay` knob. Filled by the voice pool, not by MIDI: voices, the summed voices of an instrument's voice set; shared, a net
+    // a voice takes from the shared part; ext, `plug`.
     // A pitch with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Priority { last, low, high };
