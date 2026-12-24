@@ -75,7 +75,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
-    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
+    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 192 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
     if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
@@ -260,7 +260,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > 32) return decline("more than 32 junction laws");
+    if (m > 64) return decline("more than 64 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
