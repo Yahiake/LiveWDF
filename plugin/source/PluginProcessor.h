@@ -592,6 +592,21 @@ private:
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
+    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
+    struct Movement : juce::AudioProcessorListener {
+        std::atomic<bool> seen{true};
+        std::atomic<std::uint32_t> moves{1};
+        juce::SharedResourcePointer<KnobThread> knobs;
+        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
+            if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
+                seen.store(true, std::memory_order_relaxed);
+                moves.fetch_add(1, std::memory_order_release);
+                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
+                    knobs->wake();
+            }
+        }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    } movement_;
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::vector<Cable> cables_;
     mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
@@ -650,21 +665,6 @@ private:
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
-    // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
-    struct Movement : juce::AudioProcessorListener {
-        std::atomic<bool> seen{true};
-        std::atomic<std::uint32_t> moves{1};
-        juce::SharedResourcePointer<KnobThread> knobs;
-        void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
-            if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
-                seen.store(true, std::memory_order_relaxed);
-                moves.fetch_add(1, std::memory_order_release);
-                if (!KnobThread::playsAudio()) // the tick wakes it for one that does
-                    knobs->wake();
-            }
-        }
-        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
-    } movement_;
     static constexpr int kStillTicks = 20;
     int stillTicks_ = 0;
     bool tickPending() const;
@@ -1369,7 +1369,6 @@ private:
     void deriveEqLight(bool wait);
     bool followEqKnobs();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
-    std::optional<KnobWatch> eqFollow_;
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
@@ -1471,6 +1470,8 @@ private:
                             wdf::Circuit& settledControlCircuit,
                             std::optional<bool>& previewPentodePairs,
                             std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
+
+    std::optional<KnobWatch> eqFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };

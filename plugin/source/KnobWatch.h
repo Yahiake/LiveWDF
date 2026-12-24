@@ -26,7 +26,7 @@ public:
         if (thread_.joinable())
             thread_.join();
     }
-    /// Never from a thread that plays audio.
+    /// From the message thread; it never waits for a look.
     void wake() {
         {
             const std::lock_guard lock(mutex_);
@@ -34,44 +34,44 @@ public:
         }
         wake_.notify_one();
     }
-    /// Set by every thread that plays a block, for good: a wrapper hands over the host's automation on that thread before
-    /// the block, so being inside one does not tell.
-    static bool& playsAudio() noexcept {
-        thread_local bool plays = false;
-        return plays;
-    }
     std::uint32_t wakes() const noexcept { return wakes_.load(std::memory_order_relaxed); }
 
 private:
     friend class KnobWatch;
     void add(const std::function<bool()>& look) {
-        const std::lock_guard lock(mutex_);
+        const std::lock_guard lock(looksMutex_);
         looks_.push_back(&look);
         if (!thread_.joinable())
             thread_ = std::thread([this] { run(); });
     }
     void remove(const std::function<bool()>& look) {
-        const std::lock_guard lock(mutex_);
+        const std::lock_guard lock(looksMutex_);
         std::erase(looks_, &look);
     }
     void run() {
         using Clock = std::chrono::steady_clock;
-        std::unique_lock lock(mutex_);
         const auto called = [this] { return stop_ || woken_; };
-        for (auto until = Clock::time_point{}; !stop_;) {
-            if (Clock::now() < until)
-                wake_.wait_for(lock, std::chrono::milliseconds(4), called);
-            else
-                wake_.wait(lock, called);
+        for (auto until = Clock::time_point{};;) {
+            bool moving;
+            {
+                std::unique_lock lock(mutex_);
+                if (Clock::now() < until)
+                    wake_.wait_for(lock, std::chrono::milliseconds(4), called);
+                else
+                    wake_.wait(lock, called);
+                if (stop_)
+                    return;
+                moving = std::exchange(woken_, false);
+            }
             wakes_.fetch_add(1, std::memory_order_relaxed);
-            bool moving = std::exchange(woken_, false);
+            const std::lock_guard lock(looksMutex_);
             for (const auto* look : looks_)
                 moving |= (*look)();
             if (moving)
                 until = Clock::now() + std::chrono::milliseconds(200);
         }
     }
-    std::mutex mutex_;
+    std::mutex mutex_, looksMutex_;
     std::condition_variable wake_;
     std::vector<const std::function<bool()>*> looks_;
     bool woken_ = false, stop_ = false;

@@ -80,7 +80,6 @@ void LiveWDFPluginProcessor::processDryDelay(juce::dsp::AudioBlock<float> block,
 void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer,
                                                    juce::MidiBuffer& midiMessages) {
     juce::ScopedNoDenormals noDenormals;
-    KnobThread::playsAudio() = true;
     if (buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
         return processBlockBypassed(main, midiMessages);
@@ -1591,7 +1590,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
-    KnobThread::playsAudio() = true;
     playedSincePrepare_.store(true, std::memory_order_relaxed);
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
     if (!host_ && !pipelineChunk_) {

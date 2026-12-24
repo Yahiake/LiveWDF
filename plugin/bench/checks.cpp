@@ -2507,8 +2507,8 @@ bool checkExportKnobStop(const juce::File& device) {
     return !stopped && settled();
 }
 
-// Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved
-// from a host's own thread or on the audio thread, and with nothing moving its thread never wakes.
+// Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved on
+// the message thread or by a host's audio thread, and with nothing moving its thread never wakes.
 bool checkEqLiteFollows(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
@@ -2524,7 +2524,7 @@ bool checkEqLiteFollows(const juce::File& eq) {
     for (const bool onAudio : {false, true}) {
         int models = 0;
         std::atomic<bool> dragged{false};
-        std::thread host([&] {
+        const auto drag = [&] {
             juce::AudioBuffer<float> block(2, 128);
             juce::MidiBuffer midi;
             std::vector<double> taken;
@@ -2536,17 +2536,29 @@ bool checkEqLiteFollows(const juce::File& eq) {
                     ++models;
             }
             dragged = true;
-        });
-        while (onAudio && !dragged)
-            tick(1);
-        host.join();
+        };
+        if (onAudio) {
+            std::thread host(drag);
+            while (!dragged)
+                tick(1);
+            host.join();
+        } else
+            drag();
         tick(15);
         const auto wakes = p.movement_.knobs->wakes();
         tick(10);
         EqLight::Moves pots, varRes, resistors;
         const bool ends = std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors), sleeps = p.movement_.knobs->wakes() == wakes;
-        std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "host", models, ends, sleeps);
+        std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "message", models, ends, sleeps);
         follows = follows && models > 20 && ends && sleeps;
+    }
+    // Closed while it loads, with a knob on the move.
+    for (int ms = 0; ms < 40; ms += 2) {
+        LiveWDFPluginProcessor closing(false);
+        closing.prepareToPlay(kSampleRate, 128);
+        closing.loadAsync([&closing, &eq] { return closing.loadCircuitFromFile(eq); }, {}, nullptr);
+        setParameter(closing, "pot_0", .3f);
+        juce::Thread::sleep(ms);
     }
     return follows;
 }

@@ -498,7 +498,6 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
-    eqFollow_.reset();
     removed_ = true;
     {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
@@ -508,6 +507,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     }
     if (loading_.valid())
         loading_.wait();
+    eqFollow_.reset(); // after the last load, which can set it
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
@@ -4245,6 +4245,8 @@ bool LiveWDFPluginProcessor::followEqKnobs() {
     const std::unique_lock load(loadMutex_, std::try_to_lock);
     if (!load.owns_lock() || (switchHandOver_ && sideState_.load(std::memory_order_relaxed) != 7))
         return true;
+    if (waitsForTails())
+        return false;
     deriveEqLight(false);
     if (!eqJob_.valid())
         eqMoves_ = moves;
