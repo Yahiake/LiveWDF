@@ -64,7 +64,12 @@ struct CutoffLaw {
 private:
     Held knob_, g_;
 };
+#ifdef __GNUC__ // MSVC has no vector types; there each voice plays its filter alone
+#define LIVEWDF_INLINE __attribute__((always_inline))
 typedef double Lanes __attribute__((vector_size(16))); // two voices, in one SSE2 or NEON register
+#else
+#define LIVEWDF_INLINE
+#endif
 
 /// Four TPT one-poles in a loop, the form ota4 and ladder4 share: stage i is y_i = g*(a_i*y_{i-1} -
 /// b_i*y_i) + s_i with y_0 = x - k*hp(y_4); each tanh is a gain at last sample's argument, the loop solved in one step.
@@ -91,7 +96,7 @@ struct Tpt4 {
     }
 
     /// Each tanh gain is held as numerator over denominator, so a stage divides once.
-    template <class T> __attribute__((always_inline)) T step(State<T>& z, T x, T g, T resonance) const noexcept {
+    template <class T> LIVEWDF_INLINE T step(State<T>& z, T x, T g, T resonance) const noexcept {
         const auto of = [](double v) { return T{} + v; };
         struct Gain {
             T over, under;
@@ -157,6 +162,7 @@ public:
         out[0] = own().heard(loop_.step(x, g, k), held);
     }
 
+#ifdef __GNUC__
     static void two(const std::array<Module*, 2>& modules, const std::array<const double* const*, 2>& in, const std::array<const double*, 2>& knob, const std::array<double*, 2>& out, int samples) noexcept {
         const std::array<Filter*, 2> own{static_cast<Filter*>(modules[0]), static_cast<Filter*>(modules[1])};
         Tpt4::State<Lanes> z;
@@ -183,6 +189,7 @@ public:
         }
         each([](const Lanes& pair, double& one, int v) { one = pair[v]; });
     }
+#endif
 
 protected:
     struct Feed {
