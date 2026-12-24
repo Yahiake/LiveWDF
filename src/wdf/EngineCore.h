@@ -78,7 +78,7 @@ constexpr long long kWorkCapPerStep = 64;
 namespace route {
 enum Route : unsigned {
     closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
-    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192
+    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192, states = 16384
 };
 enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
