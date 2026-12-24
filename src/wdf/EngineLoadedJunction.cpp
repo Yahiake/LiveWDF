@@ -573,7 +573,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     loaded = 1.0 + load * (e.diB_dVbe - b.conductance);
                     step = (open - vbe - load * (e.iB - b.offset - b.conductance*vbe - b.transconductance*vce)) / loaded;
                     vbe += step;
-                } while (std::abs(step) > 1e-10);
+                } while (!(std::abs(step) <= 1e-10));
                 const double cc = 1000.0 * (e.diC_dVce - c.conductance), cb = 1000.0 * (e.diC_dVbe - c.transconductance);
                 const double bc = 1000.0 * (e.diB_dVce - b.transconductance), bb = 1000.0 * (e.diB_dVbe - b.conductance);
                 for (int j = 0; j < m; ++j) {
