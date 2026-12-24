@@ -11,7 +11,7 @@ namespace wdf {
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
-    static constexpr int maxPorts = 128;
+    static constexpr int maxPorts = 192;
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
@@ -22,6 +22,8 @@ struct LoadedJunctionPlan {
         bool forward = false, ota = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1;
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
+        /// One over the correction the solve stops at: 1e-7, or less where it still moves a port more than a table's error.
+        double weight = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
         /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.

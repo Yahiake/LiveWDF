@@ -75,7 +75,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
-    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
+    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 192 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
     if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
@@ -260,7 +260,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > 32) return decline("more than 32 junction laws");
+    if (m > 64) return decline("more than 64 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -324,6 +324,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
+        double reach = 0.0;
+        for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
+        law.weight = std::max(1e7, reach / tableVolts);
         law.resistance = -p.mutual[j * m + j];
         if (!(law.resistance >= 0.0)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
@@ -401,8 +404,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             slope = gv / (1.0 + R * gv);
             return i;
         };
-        double reach = 0.0;
-        for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
         const double tolerance = tableVolts / std::max(reach, 1e-9);
         law.lowest = vLow + R * current(vLow, unused).first;
@@ -544,7 +545,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
                 }
                 p.correction[i] = y - p.q[i];
-                error = std::max(error, std::abs(p.correction[i]));
+                error = std::max(error, law.weight * std::abs(p.correction[i] / p.matrix[i*m+i]));
                 continue;
             }
             if (law.resistor >= 0) {
@@ -560,10 +561,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y = law.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
-            error = std::max(error, std::abs(p.correction[i]));
+            error = std::max(error, law.weight * std::abs(p.correction[i]));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        if (error <= 1.0) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
