@@ -3526,8 +3526,8 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
         && place(from) < place(cable.to == chain::ampSlot ? chain::loopEnd : cable.to));
 }
 
-// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and a jack's socket
-// throws its switch while something is plugged in.
+// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and plugging a cable in
+// or out throws its jack's switch; between those the switch is the player's.
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
     const auto cables = this->cables();
@@ -3556,11 +3556,15 @@ void LiveWDFPluginProcessor::routeCables() {
         }
         target.feeds_.store(word | static_cast<std::uint32_t>(chainJack % std::max<size_t>(jacks.size(), 1)) << 24, std::memory_order_relaxed);
         const auto groups = target.getSwitchGroups();
+        const auto before = std::exchange(target.plugged_, {target.currentDoc_.name, 0});
         for (size_t j = 1; j < jacks.size(); ++j) {
-            const int position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            const unsigned position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            target.plugged_.second |= position << j;
+            if (position == (before.first == target.currentDoc_.name ? before.second >> j & 1u : 0u))
+                continue;
             if (const auto group = std::ranges::find(groups, jacks[j].switchName.toStdString(), &wdf::LiveControlGroup::name);
-                group != groups.end() && target.getSwitchGroupPosition(static_cast<int>(group - groups.begin())) != position)
-                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), position);
+                group != groups.end())
+                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), static_cast<int>(position));
         }
     }
 }
@@ -4529,6 +4533,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
         savedParameters_.clear();
+        plugged_ = {};
         for (const auto* saved : xmlState->getChildWithTagNameIterator("PARAM"))
             savedParameters_.add(saved->getStringAttribute("id"));
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})

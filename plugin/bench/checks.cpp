@@ -1030,6 +1030,20 @@ bool checkKeyedGate(const juce::File& file) {
     const auto key = std::ranges::find_if(jacks, &LiveWDFPluginProcessor::Jack::detector);
     if (threshold == pots.end() || key == jacks.end())
         return false;
+    // Set by hand with no cable in its jack, the switch comes back as it was saved.
+    const auto switched = std::ranges::find_if(jacks, [](const auto& jack) { return jack.switchName.isNotEmpty(); });
+    const auto switches = gate.getSwitchGroups();
+    const int link = static_cast<int>(std::ranges::find(switches, switched->switchName.toStdString(), &wdf::LiveControlGroup::name) - switches.begin());
+    gate.setSwitchGroupPosition(link, 1);
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    LiveWDFPluginProcessor restored(false);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    LikeApp::tick(restored);
+    std::printf("%s saved at 1 comes back at %d\n", switched->switchName.toRawUTF8(), restored.slot(slot).getSwitchGroupPosition(link));
+    if (restored.slot(slot).getSwitchGroupPosition(link) != 1)
+        return false;
+    gate.setSwitchGroupPosition(link, 0);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;

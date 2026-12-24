@@ -596,6 +596,7 @@ private:
     // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
     // whether the tap is a cable into Power Amp In.
     std::atomic<std::uint32_t> feeds_{0};
+    std::pair<std::string, unsigned> plugged_; // the device routeCables last threw jack switches for, a bit per plugged jack
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
