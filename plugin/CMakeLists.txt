@@ -280,13 +280,13 @@ target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../src"
 )
 target_compile_definitions(LiveWDF_PluginBench PRIVATE
-    LIVEWDF_RIG=1
+    LIVEWDF_RIG=0
     $<$<TARGET_EXISTS:livewdf_nam>:LIVEWDF_NAM=1>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
 target_link_libraries(LiveWDF_PluginBench PRIVATE
-    LiveWDF_Rig
+    LiveWDF_Plugin
     livewdf_options
     juce::juce_audio_processors
     juce::juce_audio_utils
