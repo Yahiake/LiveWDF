@@ -3,7 +3,7 @@
   "name": "Korg MS-20",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Korg MS-20 (KORG35 filters) from the factory service notes: two Hz/V oscillators with ring modulator, highpass and lowpass filters with diode-limited peak, transistor VCA, two envelopes, modulation generator, noise, sample and hold, modulation VCA, the patch panel with its normals and the external signal processor. The sound is a voice Lite of the unpatched panel, so the input jacks, the wheel and the external signal processor's knobs do nothing yet. Spec: schematics/synths/Korg MS-20.md.",
+  "description": "Korg MS-20 (KORG35 filters) from the factory service notes: two Hz/V oscillators with ring modulator, highpass and lowpass filters with diode-limited peak, transistor VCA, two envelopes, modulation generator, noise, sample and hold, modulation VCA, the patch panel with its normals and the external signal processor. The sound is a voice Lite whose jacks the host patches; EXT SIGNAL IN and the external signal processor do nothing yet. Spec: schematics/synths/Korg MS-20.md.",
   "instrument": {
     "priority": "high",
     "retrigger": false,

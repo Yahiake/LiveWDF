@@ -13,6 +13,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wdf {
@@ -152,7 +153,16 @@ public:
                 setKnob(label, .5);
         }
         std::ranges::stable_partition(ports_, [](const Port& port) { return port.kind == Kind::lfo; }); // a block's vibrato reads it
+        ownBend_ = std::ranges::any_of(ports_, [](const Port& port) { return port.kind == Kind::bend || port.kind == Kind::dco; });
     }
+
+    /// Semitones the wheel bends the keyboard's volts by at its end, as a MIDI-to-CV interface does; a synth drawn with its own bender keeps that.
+    void setBendRange(double semitones) noexcept {
+        if (std::exchange(bendRange_, semitones) != semitones)
+            tune();
+    }
+    /// The last struck note's velocity, 0..1 per sample, for synths that have none.
+    const float* loudness() const noexcept { return loudness_.data(); }
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
@@ -207,6 +217,7 @@ public:
         else if (status == 0xe0) {
             bend_ = ((data2 << 7 | data1) - 8192) / 8192.;
             set(Kind::bend, bend_);
+            tune();
             for (auto& port : ports_)
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
         }
@@ -248,6 +259,7 @@ private:
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
         }
+        std::fill(loudness_.begin() + at_, loudness_.begin() + to, struck_);
         at_ = to;
     }
 
@@ -289,14 +301,23 @@ private:
              : priority_ == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
     }
 
+    void tune() noexcept {
+        const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
+        for (auto& port : ports_)
+            if (port.kind == Kind::pitch && sounding_ >= 0)
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) / port.hzPerVolt
+                                                 : port.low + (note - port.refNote) / 12. * port.perOctave;
+    }
+
     void sound(const Held& note, bool strike) noexcept {
+        sounding_ = note.note;
+        tune();
+        if (strike)
+            struck_ = static_cast<float>(note.velocity) / 127.f;
         for (auto& port : ports_) {
             if (port.note >= 0 && port.note != note.note && port.kind == Kind::gate)
                 continue;
-            if (port.kind == Kind::pitch)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note.note - 69) / 12.) / port.hzPerVolt
-                                                 : port.low + (note.note - port.refNote) / 12. * port.perOctave;
-            else if (port.kind == Kind::gate)
+            if (port.kind == Kind::gate)
                 port.value = port.volts;
             // A note that starts while another is held slides to its pitch; a loud enough note is accented.
             else if (port.kind == Kind::slide)
@@ -349,7 +370,11 @@ private:
     }
 
     std::vector<Port> ports_;
-    double fs_ = 48000., bend_ = 0.;
+    double fs_ = 48000., bend_ = 0., bendRange_ = 2.;
+    std::vector<float> loudness_ = std::vector<float>(kMaxBlock, 1.f);
+    float struck_ = 1.f;
+    int sounding_ = -1;
+    bool ownBend_ = false;
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;

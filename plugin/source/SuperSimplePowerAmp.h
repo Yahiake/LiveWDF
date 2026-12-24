@@ -36,6 +36,7 @@ public:
     void setKnob(int index, float position) noexcept {
         LitePlayer::setKnob(index, potChanges_[static_cast<size_t>(index)].fittedPosition(position));
     }
+    bool fitWarped = false;  // fitted to a card with the 1x warp still in, so it plays behind the correction
 
 private:
     std::array<std::string, maxKnobs> knobNames_{};
