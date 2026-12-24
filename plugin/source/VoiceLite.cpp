@@ -7,6 +7,7 @@
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteGainSum.h"
+#include "VoiceLiteMs20.h"
 #include "VoiceLiteNetwork.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteProphet.h"
@@ -69,6 +70,9 @@ std::map<std::string, Factory>& registry() {
         {"tb303-vco", [] { return std::make_unique<Tb303Vco>(); }},
         {"tb303-env", [] { return std::make_unique<Tb303Env>(); }},
         {"tb303-vcf", [] { return std::make_unique<Tb303Vcf>(); }},
+        {"ms20-mod", [] { return std::make_unique<Ms20Mod>(); }},
+        {"ms20-vco", [] { return std::make_unique<Ms20Vco>(); }},
+        {"ms20-vcf", [] { return std::make_unique<Ms20Vcf>(); }},
     };
     return types;
 }

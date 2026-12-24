@@ -34,6 +34,26 @@ TEST_CASE("A note moves pitch and gate at its sample offset") {
     CHECK(high[37] == 5.f);
 }
 
+TEST_CASE("A Hz per volt keyboard doubles its volts every octave") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent pitch;
+    pitch.id = "KEY";
+    pitch.type = "src";
+    pitch.properties["cv"] = "pitch";
+    pitch.values = {{"hzPerVolt", 220.}};
+    doc.components = {pitch};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "KEY";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t low[] = {0x90, 69, 100}, high[] = {0x90, 81, 100};
+    cv.play(0, low, 3);
+    cv.play(1, high, 3);
+    cv.finish(64);
+    CHECK(cv.ports()[0].buffer[0] == 2.f);
+    CHECK(cv.ports()[0].buffer[1] == 4.f);
+}
+
 TEST_CASE("A note played over a held one slides, and a loud note is accented") {
     wdf::LiveWDFDocument doc;
     doc.instrument = decltype(doc.instrument)::value_type{};
