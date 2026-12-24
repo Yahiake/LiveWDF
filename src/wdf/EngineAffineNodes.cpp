@@ -267,6 +267,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode) {
     map.rest = {rest, width};
     map.inputs.resize(width);
     map.played.resize(width);
+    map.controls = ctrlResValues_;
     return true;
 }
 
