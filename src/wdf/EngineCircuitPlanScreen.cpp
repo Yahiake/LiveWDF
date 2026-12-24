@@ -151,13 +151,14 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
         if (rootFactors_.empty())
             engine->rootFactors_.clear();
     }
+    const bool exact = !affineNodes_.panels.empty();
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
     candidate.useRoutes(route::Mode::preview);
     // Sustained overload is slow to solve: the exact map gets by on a third of it and waits out a busy core.
-    const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(outputOnly ? 2000 : 350);
-    const auto screen = outputOnly ? winsPlaybackScreen<32> : winsPlaybackScreen<96>;
-    const bool passed = screen(candidate, reference, inputSource, outputNode, true, stop, true, outputOnly) &&
+    const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(exact ? 2000 : 350);
+    const auto screen = exact ? winsPlaybackScreen<32> : winsPlaybackScreen<96>;
+    const bool passed = screen(candidate, reference, inputSource, outputNode, true, stop, true, exact) &&
                         candidate.affineNodePreviewHits() > 0;
     if (passed) {
         candidate.prepareAffineMotion();
