@@ -42,7 +42,7 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
 void VoicePool::Voice::cover(int n) noexcept {
     for (const auto& [label, position] : liteMoves)
         liteVoice->setKnob(label, position);
-    liteVoice->process(cv.ports(), liteOutput.data(), n);
+    liteVoice->process(cv.ports(), liteOutput.data(), n, 0, cv.loudness(), velocityCutoff);
     covered = true;
 }
 
@@ -69,6 +69,7 @@ void VoicePool::Voice::run() noexcept {
     for (int s = 0; s < samples && !stop.load(std::memory_order_relaxed); ++s) {
         for (size_t j = 0; j < feeds.size(); ++j)
             sources[feeds[j].first] = block[j * n + static_cast<size_t>(s)];
+        open(*engine, velocityCutoff * block[feeds.size() * n + static_cast<size_t>(s)]);
         const auto& nodes = engine->step(sources, maxIter, tol);
         if (engine->lastAborted()) {
             aborted.fetch_add(1, std::memory_order_relaxed);
@@ -79,7 +80,7 @@ void VoicePool::Voice::run() noexcept {
     }
 }
 
-VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs)
+VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite)
     : sets_(std::move(sets)), controls_(sets_.size()), lite_(std::ranges::none_of(sets_, [](const Set& set) { return set.engine != nullptr; })),
       easeDecay_(static_cast<float>(std::exp(-4. / (.005 * fs)))) {
     for (size_t k = 0; k < sets_.size(); ++k) {
@@ -103,8 +104,14 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
                 voice.feeds.emplace_back(static_cast<size_t>(at - src.begin()),
                                          -1 - static_cast<int>(std::ranges::find(sharedNodes_, static_cast<size_t>(node)) - sharedNodes_.begin()));
             }
-            voice.block.resize(voice.feeds.size() * wdf::MidiCv::kMaxBlock);
+            voice.block.resize((voice.feeds.size() + 1) * wdf::MidiCv::kMaxBlock); // the last column is its loudness
         }
+    }
+    if (auto shared = std::make_unique<voicelite::Voice>(); lite_ && shared->load(sharedLite, fs)) {
+        shared_ = std::move(shared);
+        shared_->reset(sets_[0].rest * sets_[0].spec.count);
+        for (const auto& send : shared_->sends())
+            sent_.push_back(static_cast<size_t>(std::ranges::find(sharedNodes_, static_cast<size_t>(sharedEngine.nodeIndex(send.net))) - sharedNodes_.begin()));
     }
     own_.pool = this;
 }
@@ -148,14 +155,17 @@ void VoicePool::settle() {
     }
 }
 
-void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
+void VoicePool::mapControl(int group, const std::string& label, const std::string& id, bool varRes) {
     for (size_t k = 0; k < sets_.size(); ++k)
         if (const int index = !sets_[k].engine ? -1 : varRes ? sets_[k].engine->varResIndexByName(id) : sets_[k].engine->potIndexByName(id); index >= 0) {
             controls_[k].knobs.emplace_back(group, index, varRes);
             (varRes ? controls_[k].varRes : controls_[k].pots).emplace_back(index, 0.);
             for (auto& voice : voices_)
-                if (voice->set == static_cast<int>(k))
+                if (voice->set == static_cast<int>(k)) {
                     (varRes ? voice->varRes : voice->pots).emplace_back(index, 0.);
+                    if (!varRes && voice->liteVoice && label == voice->liteVoice->cutoffLabel())
+                        voice->open.pot = index;
+                }
         }
 }
 
@@ -312,6 +322,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             if (column < 0) // its Lite reads the shared nets where it reads its other ports
                 std::copy_n(from, n, std::ranges::find(voice.cv.ports(), voice.feeds[j].first, &wdf::MidiCv::Port::source)->buffer.begin());
         }
+        std::copy_n(voice.cv.loudness(), n, voice.block.begin() + static_cast<std::ptrdiff_t>(voice.feeds.size() * n));
+        voice.velocityCutoff = velocityCutoff_;
         takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);
         voice.stop.store(false, std::memory_order_relaxed);
@@ -374,8 +386,10 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 continue;
             }
             float lo = voice.held, hi = voice.held;
+            const auto levelled = [&, rest = sets_[k].rest](double volts) { return voice.level == 1. ? volts : rest + (volts - rest) * voice.level; };
             for (size_t s = 0; s < n; ++s) {
-                float x = static_cast<int>(s) < done ? voice.output[s] : voice.covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
+                voice.level += (1. - velocityLevel_ * (1. - voice.cv.loudness()[s]) - voice.level) * (1. - easeDecay_);
+                float x = static_cast<int>(s) < done ? static_cast<float>(levelled(voice.output[s])) : voice.covered ? static_cast<float>(levelled(voice.liteOutput[s])) : voice.held;
                 const int from = voice.idle ? 0 : static_cast<int>(s) < done ? 1 : 2;
                 if (const int was = std::exchange(voice.from, from); was != from && was != 0 && from != 0)
                     voice.ease = voice.held - x;
@@ -384,7 +398,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
-                liteSum_[s] += voice.covered ? voice.liteOutput[s] : x;
+                liteSum_[s] += voice.covered ? levelled(voice.liteOutput[s]) : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
@@ -392,6 +406,16 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         }
     }
     now_ += samples;
+}
+
+void VoicePool::playShared(const wdf::MidiCv& sums, double* out, int from, int samples) noexcept {
+    if (std::exchange(sharedRevision_, revision_) != revision_)
+        for (const auto& [label, position] : controls_[0].liteMoves)
+            shared_->setKnob(label, position);
+    shared_->process(sums.ports(), out, samples, from);
+    for (size_t k = 0; k < sent_.size(); ++k)
+        if (sent_[k] < sharedIn_.size())
+            std::copy_n(shared_->sends()[k].volts.begin() + from, samples, sharedIn_[sent_[k]].begin() + from);
 }
 
 }  // namespace livewdf

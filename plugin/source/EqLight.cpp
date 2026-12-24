@@ -193,8 +193,9 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
     return roots;
 }
 
-// x = (zI - A)^-1 b by Gaussian elimination with partial pivoting.
-std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, Complex z) {
+// x = (zI - A)^-1 b by Gaussian elimination with partial pivoting, where A has `below` diagonals under the main one.
+std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, Complex z,
+                               size_t below = std::numeric_limits<int>::max()) {
     std::vector<Complex> m(n * (n + 1));
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j)
@@ -202,11 +203,12 @@ std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<d
         m[i * (n + 1) + n] = b[i];
     }
     for (size_t k = 0; k < n; ++k) {
+        const size_t end = std::min(n, k + 1 + below);
         size_t pivot = k;
-        for (size_t i = k + 1; i < n; ++i)
+        for (size_t i = k + 1; i < end; ++i)
             if (std::abs(m[i * (n + 1) + k]) > std::abs(m[pivot * (n + 1) + k])) pivot = i;
         for (size_t j = k; j <= n; ++j) std::swap(m[k * (n + 1) + j], m[pivot * (n + 1) + j]);
-        for (size_t i = k + 1; i < n; ++i) {
+        for (size_t i = k + 1; i < end; ++i) {
             const Complex f = m[i * (n + 1) + k] / m[k * (n + 1) + k];
             for (size_t j = k; j <= n; ++j) m[i * (n + 1) + j] -= f * m[k * (n + 1) + j];
         }
@@ -218,6 +220,29 @@ std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<d
         x[i] = sum / m[i * (n + 1) + i];
     }
     return x;
+}
+
+// To Hessenberg form by Householder reflections: the output of a frequency sweep then solves in n^2 per frequency instead
+// of n^3 (Laub, "Efficient multivariable frequency response computations", 1981).
+void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::vector<double>& c, size_t n) {
+    std::vector<double> v(n);
+    for (size_t k = 0; k + 2 < n; ++k) {
+        double norm = 0., square = 0.;
+        for (size_t i = k + 1; i < n; ++i) norm = std::hypot(norm, v[i] = a[i * n + k]);
+        v[k + 1] += std::copysign(norm, v[k + 1]);
+        for (size_t i = k + 1; i < n; ++i) square += v[i] * v[i];
+        if (!(square > 0.))
+            continue;
+        const auto reflect = [&](double* x, size_t stride) {
+            double along = 0.;
+            for (size_t i = k + 1; i < n; ++i) along += v[i] * x[i * stride];
+            for (size_t i = k + 1; i < n; ++i) x[i * stride] -= 2. * along / square * v[i];
+        };
+        for (size_t j = 0; j < n; ++j) reflect(&a[j], n);
+        for (size_t i = 0; i < n; ++i) reflect(&a[i * n], 1);
+        reflect(b.data(), 1);
+        reflect(c.data(), 1);
+    }
 }
 
 // A transfer to one tap: the row of the step's Jacobian that gives the tap's value, and the input's direct share.
@@ -363,35 +388,51 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
 
 namespace {
 
-// The engine's step linearised around the operating point: rows and columns the states (capacitor and inductor waves,
-// op-amp poles) then the output and the input, and A and b, the states' own part.
-struct Linear {
-    size_t n = 0;
-    std::vector<double> jacobian, a, b;
+// The step with A and b, the states' own part.
+struct Linear : LinearStep {
+    std::vector<double> a, b;
+    explicit Linear(LinearStep step) : LinearStep(std::move(step)), a(n * n), b(n) {
+        for (size_t i = 0; i < n; ++i) {
+            std::copy_n(jacobian.begin() + static_cast<std::ptrdiff_t>(i * (n + 1)), n, a.begin() + static_cast<std::ptrdiff_t>(i * n));
+            b[i] = jacobian[i * (n + 1) + n];
+        }
+    }
     Tap row(size_t r) const {
         const auto first = jacobian.begin() + static_cast<std::ptrdiff_t>(r * (n + 1));
         return Tap{{first, first + static_cast<std::ptrdiff_t>(n)}, first[static_cast<std::ptrdiff_t>(n)]};
     }
 };
 
-// By central differences of the step; base is left at the operating point.
-std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqLight::Moves& pots,
-                                const EqLight::Moves& varRes, const EqLight::Moves& resistors,
-                                const std::vector<double>& sources, size_t input, size_t outputIndex,
-                                double& outputDc, std::string& error, const std::atomic<bool>* cancelled = nullptr) {
-    for (auto* engine : {&base, &probe}) {
-        if (!engine->setParametersByIndex(pots, varRes, resistors)) {
-            error = "the knob settings did not apply";
-            return std::nullopt;
-        }
-        engine->reset();
+std::optional<Linear> linearise(const wdf::Circuit& circuit, double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes,
+                                const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
+                                const EqNetwork* network, std::string& error, const std::atomic<bool>* cancelled = nullptr) {
+    auto step = network ? network->at(rate, pots, varRes, resistors, error)
+                        : EqLight::engineStep(circuit, rate, pots, varRes, resistors, sources, input, output, error, cancelled);
+    return step ? std::optional(Linear(std::move(*step))) : std::nullopt;
+}
+
+double fadeSamples(double rate) { return std::max(1., static_cast<double>(std::lround(.01 * rate))); }
+
+} // namespace
+
+// By central differences of the step.
+std::optional<LinearStep> EqLight::engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
+                                              const std::vector<double>& sources, size_t input, int output, std::string& error,
+                                              const std::atomic<bool>* cancelled) {
+    wdf::Engine base(circuit, rate);
+    const auto outputIndex = static_cast<size_t>(output);
+    if (!base.setParametersByIndex(pots, varRes, resistors)) {
+        error = "the knob settings did not apply";
+        return std::nullopt;
     }
+    base.reset();
+    wdf::Engine probe(base);
     // Tight enough that the central differences below carry the solve's error far under -84 dB. The step sits near the
     // cube root of that error, the central difference's optimum: at 1e-6 the error moved a pair of sub-hertz poles
     // past the unit circle, depending on the last bits of the DC start.
     constexpr int iterations = 100;
     constexpr double tolerance = 1e-13, delta = 1e-4;
-    outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    const double outputDc = base.step(sources, iterations, tolerance)[outputIndex];
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
@@ -424,17 +465,12 @@ std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqL
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
         }
-    Linear linear{n, std::move(jacobian), std::vector<double>(n * n), std::vector<double>(n)};
-    for (size_t i = 0; i < n; ++i) {
-        std::copy_n(linear.jacobian.begin() + static_cast<std::ptrdiff_t>(i * m), n, linear.a.begin() + static_cast<std::ptrdiff_t>(i * n));
-        linear.b[i] = linear.jacobian[i * m + n];
-    }
-    return linear;
+    std::vector<LinearStep::Rails> rails;
+    const auto& opAmps = base.compiled().of<wdf::OpAmpDevice>();
+    for (size_t i = 0; i < opAmps.size(); ++i)
+        rails.push_back({opAmps[i].name, base.opAmpModel(i).railLow() - base.opAmpPole(i), base.opAmpModel(i).railHigh() - base.opAmpPole(i)});
+    return LinearStep{n, std::move(jacobian), outputDc, std::move(rails)};
 }
-
-double fadeSamples(double rate) { return std::max(1., static_cast<double>(std::lround(.01 * rate))); }
-
-} // namespace
 
 // Input DC, output DC, fade, gyrator ratio and the FIR's taps behind their count, then per layer clamp, gain, rails and
 // its sections' b1, b2, a1, a2 behind their count.
@@ -497,30 +533,27 @@ std::unique_ptr<EqLight::Model> EqLight::Model::from(std::vector<double> numbers
 std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
-                                               const std::vector<std::string>& series, std::string& error) try {
-    wdf::Engine base(circuit, rate), probe(circuit, rate);
-    double outputDc = 0., gyratorRatio = 0.;
-    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
+                                               const std::vector<std::string>& series, std::string& error, const EqNetwork* network) try {
+    double gyratorRatio = 0.;
+    const auto linear = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error);
     if (!linear)
         return nullptr;
     const size_t n = linear->n;
     const auto &a = linear->a, &b = linear->b;
-    const size_t caps = base.capState_.size(), inductors = base.indState_.size();
 
     // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
-    const auto& opAmps = base.compiled().of<wdf::OpAmpDevice>();
+    const auto& opAmps = linear->rails;
     const auto opAmpTap = [&](size_t index) {
-        auto tap = linear->row(caps + inductors + index);
-        const double bias = base.opAmpPole(index);
-        tap.low = static_cast<float>(base.opAmpModel(index).railLow() - bias);
-        tap.high = static_cast<float>(base.opAmpModel(index).railHigh() - bias);
+        auto tap = linear->row(n - opAmps.size() + index);
+        tap.low = static_cast<float>(opAmps[index].low);
+        tap.high = static_cast<float>(opAmps[index].high);
         return tap;
     };
     std::vector<Tap> taps, others;
     for (size_t index = 0; index < opAmps.size(); ++index)
-        if (std::ranges::find(series, opAmps[index].name) == series.end()) others.push_back(opAmpTap(index));
+        if (std::ranges::find(series, opAmps[index].opAmp) == series.end()) others.push_back(opAmpTap(index));
     for (const auto& id : series)
-        if (const auto found = std::ranges::find(opAmps, id, &wdf::CompiledRoot<wdf::OpAmpDevice>::name); found != opAmps.end()) {
+        if (const auto found = std::ranges::find(opAmps, id, &LinearStep::Rails::opAmp); found != opAmps.end()) {
             taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
             taps.back().clamp = true;
         }
@@ -609,7 +642,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
             if (first > 0.) gyratorRatio = std::max(gyratorRatio, drive(tap) / first);
     }
 
-    numbers.insert(numbers.begin(), {sources[input], outputDc, fadeSamples(rate), gyratorRatio, 0.});
+    numbers.insert(numbers.begin(), {sources[input], linear->outputDc, fadeSamples(rate), gyratorRatio, 0.});
     auto model = Model::from(std::move(numbers));
     if (!model)
         error = "the derived layers did not load";
@@ -625,25 +658,27 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
 std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                         const Moves& varRes, const Moves& resistors,
                                                         const std::vector<double>& sources, size_t input, int output,
-                                                        std::string& error, const std::atomic<bool>* cancelled) try {
+                                                        std::string& error, const std::atomic<bool>* cancelled,
+                                                        const EqNetwork* network) try {
     const int over = std::max(2, static_cast<int>(std::lround(192000. / rate)));
-    wdf::Engine base(circuit, rate), probe(circuit, rate), fineBase(circuit, rate * over), fineProbe(circuit, rate * over);
-    double outputDc = 0.;
-    const auto coarse = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, cancelled);
-    const auto fine = coarse ? linearise(fineBase, fineProbe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, cancelled)
+    auto coarse = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error, cancelled);
+    auto fine = coarse ? linearise(circuit, rate * over, pots, varRes, resistors, sources, input, output, network, error, cancelled)
                              : std::nullopt;
     if (!fine)
         return nullptr;
-    constexpr size_t bins = 256, size = 1024, taps = 128;
+    constexpr size_t bins = 256, size = 1024, taps = warpTaps;
     const double cap = std::log(4.);
-    const auto gain = [](const Linear& linear, double w) {
-        return std::abs(linear.row(linear.n).at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w))));
+    const auto gainOf = [](Linear& linear) {
+        auto out = linear.row(linear.n);
+        toHessenberg(linear.a, linear.b, out.c, linear.n);
+        return [&linear, out = std::move(out)](double w) { return std::abs(out.at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w), 1))); };
     };
+    const auto coarseGain = gainOf(*coarse), fineGain = gainOf(*fine);
     std::vector<double> ratio(bins + 1);
     for (size_t k = 0; k <= bins; ++k) {
         // A coupling capacitor zeroes both at DC, so the lowest bin is read half a bin up.
         const double w = std::numbers::pi * std::max(.5, static_cast<double>(k)) / bins;
-        const double log = std::log(gain(*fine, w / over) / gain(*coarse, w));
+        const double log = std::log(fineGain(w / over) / coarseGain(w));
         ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
     }
     std::vector<Complex> spectrum(size), twiddle(size);
@@ -654,11 +689,19 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
         const size_t low = std::min(static_cast<size_t>(at), bins - 1);
         spectrum[k] = spectrum[(size - k) % size] = ratio[low] + (at - static_cast<double>(low)) * (ratio[low + 1] - ratio[low]);
     }
-    const auto transform = [&](const std::vector<Complex>& x, bool inverse) {
-        std::vector<Complex> y(size);
-        for (size_t k = 0; k < size; ++k)
-            for (size_t j = 0; j < size; ++j)
-                y[k] += x[j] * (inverse ? twiddle[k * j % size] : std::conj(twiddle[k * j % size]));
+    const auto transform = [&](std::vector<Complex> y, bool inverse) {
+        for (size_t i = 1, j = 0; i < size; ++i) {
+            size_t bit = size / 2;
+            for (; j & bit; bit /= 2) j ^= bit;
+            if (i < (j ^= bit)) std::swap(y[i], y[j]);
+        }
+        for (size_t half = 1; half < size; half *= 2)
+            for (size_t from = 0; from < size; from += 2 * half)
+                for (size_t k = 0; k < half; ++k) {
+                    const Complex w = twiddle[k * (size / 2 / half)], odd = y[from + k + half] * (inverse ? w : std::conj(w));
+                    y[from + k + half] = y[from + k] - odd;
+                    y[from + k] += odd;
+                }
         if (inverse)
             for (auto& v : y) v /= static_cast<double>(size);
         return y;
@@ -686,13 +729,13 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
 
 std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                       const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
-                                      const Model* warp, const std::atomic<bool>& cancelled) try {
-    wdf::Engine base(circuit, rate), probe(circuit, rate);
-    double outputDc = 0.;
+                                      const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network) try {
     std::string error;
-    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error, &cancelled);
+    auto linear = linearise(circuit, rate, pots, varRes, resistors, sources, input, output, network, error, &cancelled);
     if (!linear)
         return std::nullopt;
+    auto out = linear->row(linear->n);
+    toHessenberg(linear->a, linear->b, out.c, linear->n);
     std::array<float, 256> impulse{1.f};
     if (warp)
         SuperSimplePowerAmp(warp->layers).process(impulse.data(), static_cast<int>(impulse.size()));
@@ -703,7 +746,7 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
         Complex correction = 0.;
         for (size_t n = impulse.size(); n-- > 0;)
             correction = correction / z + static_cast<double>(impulse[n]);
-        const Complex h = correction * linear->row(linear->n).at(resolvent(linear->a, linear->b, linear->n, z));
+        const Complex h = correction * out.at(resolvent(linear->a, linear->b, linear->n, z, 1));
         curve.hz[i] = static_cast<float>(hz);
         curve.db[i] = static_cast<float>(20. * std::log10(std::max(std::abs(h), 1e-10)));
         curve.degrees[i] = static_cast<float>(std::arg(h) * 180. / std::numbers::pi);
