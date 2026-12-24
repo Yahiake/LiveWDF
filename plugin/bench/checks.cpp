@@ -722,6 +722,7 @@ bool checkVoiceTune(const juce::File& instrument) {
 }
 
 bool checkBendAndVelocity(const juce::File& synth) {
+    LiveWDFPluginProcessor::synthParameters = true;
     struct Heard { double hz, rms, bright; };
     const auto play = [&](bool lite, float cutoff, int velocity, int wheel, float level, float opens) {
         LiveWDFPluginProcessor p(false);
@@ -772,7 +773,7 @@ bool checkBendAndVelocity(const juce::File& synth) {
 // A cable from the modulation generator into the oscillators' frequency jack bends a held note, whose envelope there rests at
 // 0 V without it; the device loaded again plays unplugged, as before.
 bool checkPatchCable(const juce::File& synth) {
-    LiveWDFPluginProcessor::patchJacks = true;
+    LiveWDFPluginProcessor::synthParameters = true;
     const auto play = [&](bool cable, bool reload) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);

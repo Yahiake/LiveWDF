@@ -176,7 +176,7 @@ public:
     static constexpr int kMaxSwitches = 19;
     /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
     static constexpr int kMaxPatchJacks = 16;
-    inline static bool patchJacks = chain::synth; // the bench, built as the Rig, sets it before a synth
+    inline static bool synthParameters = chain::synth; // the jacks, bend and velocity; the bench, built as the Rig, sets it before a synth
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -581,7 +581,8 @@ private:
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
     std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
-    const std::atomic<float> *bendRange_ = nullptr, *velocityLevel_ = nullptr, *velocityCutoff_ = nullptr;
+    inline static const std::atomic<float> twoSemitones_{2.f}, noVelocity_{0.f};
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &noVelocity_, *velocityCutoff_ = &noVelocity_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.

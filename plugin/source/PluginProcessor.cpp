@@ -373,11 +373,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         }
     }
-    for (int i = 0; patchJacks && i < kMaxPatchJacks; ++i)
+    for (int i = 0; synthParameters && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
-    addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
-    addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
-    addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+    if (synthParameters) {
+        addFloat("bend_range", 11, "Bend range", 0.0f, 24.0f, 1.0f, 2.0f, juce::AudioParameterFloatAttributes().withLabel("semitones"));
+        addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+        addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
+    }
 
     return { params.begin(), params.end() };
 }
@@ -426,11 +428,13 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     // The split amp's power section moves with the amp, which owns the unprefixed parameters.
     for (int i = 0; !(host && slotIndex == chain::ampSlot) && i < kMaxSwitches; ++i)
         switchParams_[static_cast<size_t>(i)] = dynamic_cast<juce::AudioParameterInt*>(knobParameters().getParameter(slotPrefix_ + "switch_" + juce::String(i)));
-    for (int i = 0; patchJacks && !host && i < kMaxPatchJacks; ++i)
+    for (int i = 0; synthParameters && !host && i < kMaxPatchJacks; ++i)
         patches_[static_cast<size_t>(i)] = apvts_.getRawParameterValue("jack_" + juce::String(i));
-    bendRange_ = knobParameters().getRawParameterValue("bend_range");
-    velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
-    velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
+    if (synthParameters) {
+        bendRange_ = knobParameters().getRawParameterValue("bend_range");
+        velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
+        velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
+    }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
     forcePhoneSettings();
@@ -4568,9 +4572,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
-        restoreMissing("bend_range", 2.f);
-        restoreMissing("velocity_level", 0.f);
-        restoreMissing("velocity_cutoff", 0.f);
+        if (synthParameters) {
+            restoreMissing("bend_range", 2.f);
+            restoreMissing("velocity_level", 0.f);
+            restoreMissing("velocity_cutoff", 0.f);
+        }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
