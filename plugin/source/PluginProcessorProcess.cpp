@@ -1240,8 +1240,10 @@ struct LiveWDFPluginProcessor::ChunkRun {
     // the echoes jump.
     void shadowBefore(wdf::Engine& full, bool right, bool miss, double x) {
         auto& lfo = right ? *p.lfoRight_ : *p.lfoEngine_;
-        if (!std::exchange(right ? p.shadowStartedRight_ : p.shadowStarted_, true))
-            (right ? p.bbdRight_ : p.bbd_).exchange(full, true);
+        if (auto& bbd = right ? p.bbdRight_ : p.bbd_; !std::exchange(right ? p.shadowStartedRight_ : p.shadowStarted_, true)) {
+            bbd.settle();
+            bbd.exchange(full, true);
+        }
         const bool paused = std::exchange(p.modulationLanes_[right].paused, miss);
         if (paused && !miss)
             handBack(full, lfo);
@@ -1740,18 +1742,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool fallback = run.fallback = (liteOn || sideState == 1 || sideState == 2) && !isNonRealtime() && (timed || forcedFallback_) && (!powerAmpProfileActive_ || preampStandIn_)
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
-    // Going to its Lite a modulation device lets go of Full at once: the Lite plays from here, on from its stand-in where
-    // that ran, and the ease below carries the last sample heard into it.
+    // Going to its Lite a modulation device lets go of Full at once: the Lite plays from here with Full's sweep and echoes,
+    // or its stand-in's where a miss left Full behind, and the ease below carries the last sample heard into it.
     const bool toLite = route.modulationLite && modulationLanes_[0].resume < 1.;
     if (toLite) {
         const bool fromFull = modulationLanes_[0].mix == 0.;
-        for (const bool lane : {false, true})
-            if (fromFull && !(lane ? shadowStartedRight_ : shadowStarted_)) {
+        for (const bool lane : {false, true}) {
+            const bool running = lane ? shadowStartedRight_ : shadowStarted_;
+            auto& bbd = lane ? bbdRight_ : bbd_;
+            if (fromFull && !running) {
                 (lane ? modulationRight_ : modulation_).reset();
+                bbd.settle();
                 modulationLanes_[lane].cold = true;
-                if (auto* full = lane ? rightEngine_.get() : leftEngine_.get(); full && (!lane || wantStereo))
-                    (lane ? bbdRight_ : bbd_).exchange(*full, true);
             }
+            if (auto* full = lane ? rightEngine_.get() : leftEngine_.get(); fromFull && full && (!lane || wantStereo) && !(running && modulationLanes_[lane].paused))
+                bbd.exchange(*full, true);
+        }
         if (lfoEngine_ && fromFull && !(shadowStarted_ && modulationLanes_[0].paused))
             run.followFull(*leftEngine_, *lfoEngine_);
         for (auto& lane : modulationLanes_)
