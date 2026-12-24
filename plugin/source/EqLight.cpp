@@ -432,17 +432,75 @@ std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqL
     return linear;
 }
 
+double fadeSamples(double rate) { return std::max(1., static_cast<double>(std::lround(.01 * rate))); }
+
 } // namespace
+
+// Input DC, output DC, fade, gyrator ratio and the FIR's taps behind their count, then per layer clamp, gain, rails and
+// its sections' b1, b2, a1, a2 behind their count.
+std::unique_ptr<EqLight::Model> EqLight::Model::from(std::vector<double> numbers) {
+    if (numbers.size() < 5 || std::ranges::any_of(numbers, [](double v) { return std::isnan(v); }) || numbers[2] < 1. || numbers[2] > 1e6)
+        return nullptr;
+    size_t at = 4;
+    const auto count = [&] { return at < numbers.size() ? static_cast<size_t>(std::clamp(numbers[at++], 0., 1e6)) : 0; };
+    using Value = wdf::json::Value;
+    const auto layer = [](const char* mode, double gain, std::vector<Value> taps) {
+        Value json(wdf::json::Type::Object);
+        json["layer_mode"] = mode;
+        json["branch_gain"] = std::vector<Value>{gain};
+        json["branch_bias"] = std::vector<Value>{0.};
+        // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
+        json["fir_taps"] = std::vector<Value>{Value(std::move(taps))};
+        return json;
+    };
+    std::vector<Value> layers;
+    const size_t taps = count();
+    if (taps > numbers.size() - at)
+        return nullptr;
+    if (taps > 0)
+        layers.push_back(layer("fir", 1., std::vector<Value>(numbers.begin() + static_cast<std::ptrdiff_t>(at), numbers.begin() + static_cast<std::ptrdiff_t>(at + taps))));
+    for (at += taps; at + 5 <= numbers.size();) {
+        const auto* head = &numbers[at];
+        auto json = layer(head[0] > 0. ? "rail" : "biquad", 0., std::vector<Value>{Value(0.)});
+        json["output_gain"] = head[1];
+        json["rail_low"] = head[2];
+        json["rail_high"] = head[3];
+        at += 4;
+        std::vector<Value> biquads;
+        for (size_t sections = count(); sections > 0; --sections, at += 4) {
+            if (numbers.size() - at < 4)
+                return nullptr;
+            Value biquad(wdf::json::Type::Object);
+            biquad["b0"] = 1.;
+            biquad["b1"] = numbers[at];
+            biquad["b2"] = numbers[at + 1];
+            biquad["a1"] = numbers[at + 2];
+            biquad["a2"] = numbers[at + 3];
+            biquads.push_back(std::move(biquad));
+        }
+        json["biquad_sections"] = std::move(biquads);
+        layers.push_back(std::move(json));
+    }
+    Value root(wdf::json::Type::Object);
+    root["branches"] = 1;
+    root["kernel_size"] = static_cast<int>(std::max<size_t>(taps, 1));
+    root["num_layers"] = static_cast<int>(layers.size());
+    root["layers"] = std::move(layers);
+    auto model = std::make_unique<Model>();
+    if (!model->layers.load(root.serialize()))
+        return nullptr;
+    model->inputDc = numbers[0], model->outputDc = numbers[1], model->fadeSamples = static_cast<int>(numbers[2]), model->gyratorRatio = numbers[3];
+    model->numbers = std::move(numbers);
+    return model;
+}
 
 std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
                                                const std::vector<std::string>& series, std::string& error) try {
     wdf::Engine base(circuit, rate), probe(circuit, rate);
-    auto model = std::make_unique<Model>();
-    model->inputDc = sources[input];
-    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
-    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), model->outputDc, error);
+    double outputDc = 0., gyratorRatio = 0.;
+    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
     if (!linear)
         return nullptr;
     const size_t n = linear->n;
@@ -483,7 +541,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     const Complex z0 = std::polar(1., 2. * std::numbers::pi * 1000. / rate);
     const auto x0 = resolvent(a, b, n, z0);
     Complex fromAt = 1.;
-    wdf::json::Value layers(wdf::json::Type::Array);
+    std::vector<double> numbers;
     std::vector<std::pair<std::vector<Section>, double>> derived;
     const auto zerosOf = [&](const Tap& tap) -> std::optional<Roots> {
         if (!(std::abs(tap.d) > 0.))
@@ -519,26 +577,10 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         for (std::span<const Section> rest = *layer; !rest.empty();) {
             const auto held = rest.first(std::min<size_t>(rest.size(), SuperSimplePowerAmp::maxBiquads));
             rest = rest.subspan(held.size());
-            wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
-            for (const auto& s : held) {
-                wdf::json::Value biquad(wdf::json::Type::Object);
-                biquad["b0"] = 1.;
-                biquad["b1"] = s.b1;
-                biquad["b2"] = s.b2;
-                biquad["a1"] = s.a1;
-                biquad["a2"] = s.a2;
-                biquads.arrVal.push_back(std::move(biquad));
-            }
-            json["layer_mode"] = tap.clamp && rest.empty() ? "rail" : "biquad";
-            json["branch_gain"] = std::vector<wdf::json::Value>{0.};
-            json["branch_bias"] = std::vector<wdf::json::Value>{0.};
-            // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
-            json["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::vector<wdf::json::Value>{0.})};
-            json["biquad_sections"] = std::move(biquads);
-            json["output_gain"] = rest.empty() ? gain.real() : 1.;
-            json["rail_low"] = static_cast<double>(tap.low);
-            json["rail_high"] = static_cast<double>(tap.high);
-            layers.arrVal.push_back(std::move(json));
+            numbers.insert(numbers.end(), {tap.clamp && rest.empty() ? 1. : 0., rest.empty() ? gain.real() : 1., static_cast<double>(tap.low),
+                                           static_cast<double>(tap.high), static_cast<double>(held.size())});
+            for (const auto& section : held)
+                numbers.insert(numbers.end(), {section.b1, section.b2, section.a1, section.a2});
         }
         derived.emplace_back(std::move(*layer), gain.real());
         from = std::move(zeros);
@@ -564,18 +606,13 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         double first = 0.;
         for (size_t t = 0; t + 1 < taps.size(); ++t) first = std::max(first, drive(taps[t]));
         for (const auto& tap : others)
-            if (first > 0.) model->gyratorRatio = std::max(model->gyratorRatio, drive(tap) / first);
+            if (first > 0.) gyratorRatio = std::max(gyratorRatio, drive(tap) / first);
     }
 
-    wdf::json::Value root(wdf::json::Type::Object);
-    root["branches"] = 1;
-    root["kernel_size"] = 1;
-    root["num_layers"] = static_cast<int>(layers.arrVal.size());
-    root["layers"] = std::move(layers);
-    if (!model->layers.load(root.serialize())) {
+    numbers.insert(numbers.begin(), {sources[input], outputDc, fadeSamples(rate), gyratorRatio, 0.});
+    auto model = Model::from(std::move(numbers));
+    if (!model)
         error = "the derived layers did not load";
-        return nullptr;
-    }
     return model;
 } catch (const std::exception& e) {
     error = e.what();
@@ -633,26 +670,14 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     for (auto& v : minimum) v = std::exp(v);
     const auto impulse = transform(minimum, true);
     // Oldest sample first, and the last quarter faded out.
-    std::vector<wdf::json::Value> kernel;
+    std::vector<double> numbers{0., 0., fadeSamples(rate), 0., static_cast<double>(taps)};
     for (size_t tap = taps; tap-- > 0;) {
         const double fade = tap < taps * 3 / 4 ? 1. : .5 + .5 * std::cos(std::numbers::pi * static_cast<double>(tap + 1 - taps * 3 / 4) / (taps / 4));
-        kernel.emplace_back(impulse[tap].real() * fade);
+        numbers.push_back(impulse[tap].real() * fade);
     }
-    wdf::json::Value layer(wdf::json::Type::Object), root(wdf::json::Type::Object);
-    layer["layer_mode"] = "fir";
-    layer["branch_gain"] = std::vector<wdf::json::Value>{1.};
-    layer["branch_bias"] = std::vector<wdf::json::Value>{0.};
-    layer["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::move(kernel))};
-    root["branches"] = 1;
-    root["kernel_size"] = static_cast<int>(taps);
-    root["num_layers"] = 1;
-    root["layers"] = std::vector<wdf::json::Value>{std::move(layer)};
-    auto model = std::make_unique<Model>();
-    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
-    if (!model->layers.load(root.serialize())) {
+    auto model = Model::from(std::move(numbers));
+    if (!model)
         error = "the correction did not load";
-        return nullptr;
-    }
     return model;
 } catch (const std::exception& e) {
     error = e.what();
