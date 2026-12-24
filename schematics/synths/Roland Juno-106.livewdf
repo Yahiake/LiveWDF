@@ -4239,7 +4239,7 @@
    "id": "VR28",
    "type": "res",
    "values": {
-    "value": 2500.0
+    "value": 2410.0
    },
    "properties": {},
    "visual": {
@@ -4459,10 +4459,10 @@
    "id": "V215",
    "type": "rail",
    "values": {
-    "dc": 0.0
+    "dc": -5.6
    },
    "properties": {
-    "label": "0"
+    "label": "-5.6"
    },
    "visual": {
     "x": 168,
@@ -5074,7 +5074,7 @@
    "id": "VR27",
    "type": "res",
    "values": {
-    "value": 13000.0
+    "value": 10900.0
    },
    "properties": {},
    "visual": {
@@ -6924,7 +6924,7 @@
    "type": "src",
    "values": {
     "dc": 0.0,
-    "volts": 1.0
+    "volts": 1.9
    },
    "properties": {
     "cv": "white",
@@ -10359,7 +10359,7 @@
    "id": "OUT1",
    "type": "out",
    "values": {
-    "fullScaleVolts": 14.0
+    "fullScaleVolts": 1.0
    },
    "properties": {},
    "visual": {
@@ -10399,7 +10399,7 @@
    "model": {
     "file": "roland-juno-106-shared-lite.json"
    },
-   "fingerprint": "601caadb0aae949f"
+   "fingerprint": "52614d9c4aee4268"
   }
  ]
 }
