@@ -45,7 +45,23 @@ public:
     virtual bool settles() const noexcept { return true; }
 };
 
-using Factory = std::function<std::unique_ptr<Module>()>;
+/// Makes a module, and plays it over a run of samples with its step inlined.
+struct Factory {
+    using Run = void(Module&, const double* const*, double*, const double*, double*, double*, size_t, size_t, int);
+    template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int samples) {
+        auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
+        for (int n = 0; n < samples; ++n) {
+            for (size_t i = 0; i < inputs; ++i)
+                at[i] = in[i][n];
+            own.step(at, knob, now);
+            for (size_t o = 0; o < outputs; ++o)
+                out[o * kRun + static_cast<size_t>(n)] = now[o];
+        }
+    }) {}
+    static constexpr size_t kRun = 32;
+    std::function<std::unique_ptr<Module>()> make;
+    Run* run;
+};
 /// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
 std::map<std::string, Factory>& registry();
 
@@ -74,7 +90,7 @@ public:
             jacks_[input].wanted = std::min(source, static_cast<int>(taps_.size()) - 1);
     }
     /// The volts at `out` last played, its rest level after a load or reset.
-    double output() const noexcept { return signals_[static_cast<size_t>(output_)]; }
+    double output() const noexcept { return signals_[line(output_)]; }
     /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`. Plays the
     /// `samples` from `from` on, in every buffer; `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
     void process(const float* const* midi, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
@@ -103,6 +119,7 @@ public:
 private:
     static constexpr int kMaxLag = 16;
     static constexpr long long kCatchUp = 1024; // the most samples `skip` plays
+    size_t line(int signal) const noexcept { return static_cast<size_t>(signal) * run_; }
     void turn() noexcept;
     struct Slot {
         std::unique_ptr<Module> module;
@@ -110,6 +127,9 @@ private:
         std::vector<int> in, knob; // indexes into signals_ / knobs_
         std::vector<double> turned; // its knobs' positions
         int out = 0;               // first output's index in signals_
+        Factory::Run* run = nullptr;
+        std::vector<const double*> from; // where in signals_ its inputs' runs start
+        std::vector<double> now;         // its outputs at the last sample of a run
     };
     struct Jack {
         int signal, from = 0, to = 0, wanted = 0;
@@ -120,7 +140,12 @@ private:
         double rest = 0.;
     };
     void cross(Jack& jack) noexcept;
+    void playRuns(const float* const* midi, double* out, int samples, int from, const float* loudness, double amount) noexcept;
     std::vector<Slot> slots_;
+    // Samples a module plays before the next one does, and that signals_ holds of each signal. A voice with a wire back to an
+    // earlier module, or a cable, takes one, and so does a drum: its many small modules mostly wait on their own last sample,
+    // and taking turns the core works through those waits together.
+    size_t run_ = 1;
     std::vector<Jack> jacks_;
     std::vector<Tap> taps_ = std::vector<Tap>(1); // the first is no cable
     double fadeStep_ = 1.;
