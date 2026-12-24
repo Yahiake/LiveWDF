@@ -1179,7 +1179,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / p.sampleRate_;
     double tapVolts = 0., tapSum = 0., shadowVolts = 0., linkedRight = 0.;
     int tapSteps = 0, blockDone = 0, unitSteps = 0, cutStep = -1, chunkFrom = 0;
-    const int stepsPerSample = p.useHalfBand_ ? 2 : setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
+    const int stepsPerSample = p.useHalfBand_ || setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
     const int oversampling = !p.useHalfBand_ && setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
     clk::time_point blockStart{}, lastTap = setup.solveStart, fadeCutoff = clk::time_point::max();
     std::chrono::duration<double> fallbackBudget{};
