@@ -79,10 +79,8 @@ struct LikeApp {
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
-        for (auto& slot : processor.slots_)
-            if (slot)
-                slot->timerCallback();
     }
+    static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
