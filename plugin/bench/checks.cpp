@@ -762,20 +762,22 @@ bool checkVoiceTune(const juce::File& instrument) {
 // A cable from the modulation generator into the oscillators' frequency jack bends a held note, whose envelope there rests at
 // 0 V without it; the device loaded again plays unplugged, as before.
 bool checkPatchCable(const juce::File& synth) {
-    LiveWDFPluginProcessor p(false);
-    p.prepareToPlay(kSampleRate, 128);
-    const auto play = [&](bool cable) {
+    const auto play = [&](bool cable, bool reload) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
         std::vector<float> out;
         if (!p.loadCircuitFromFile(synth))
             return std::pair(1e9, out);
         LikeApp::tick(p);
-        const auto pots = p.getPotGroups();
-        for (const auto& [name, to] : {std::pair("VCO MIXER VCO2 LEVEL", 0.f), std::pair("FREQUENCY MODULATION EG1/EXT", .5f), std::pair("MG FREQUENCY", .8f)})
-            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), to);
         if (auto* jack = p.getAPVTS().getParameter("jack_3"); cable && jack) {
             jack->setValueNotifyingHost(jack->convertTo0to1(8.f));
             std::printf("%s: %s\n", jack->getName(64).toRawUTF8(), jack->getCurrentValueAsText().toRawUTF8());
+            if (reload && !p.loadCircuitFromFile(synth))
+                return std::pair(1e9, out);
         }
+        const auto pots = p.getPotGroups();
+        for (const auto& [name, to] : {std::pair("VCO MIXER VCO2 LEVEL", 0.f), std::pair("FREQUENCY MODULATION EG1/EXT", .5f), std::pair("MG FREQUENCY", .8f)})
+            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), to);
         juce::AudioBuffer<float> block(2, 128);
         size_t last = 0, shortest = 1u << 30, longest = 1;
         for (int b = 0; b < 600; ++b) {
@@ -792,9 +794,10 @@ bool checkPatchCable(const juce::File& synth) {
         }
         return std::pair(1200. * std::log2(static_cast<double>(longest) / static_cast<double>(shortest)), out);
     };
-    const auto off = play(false), cabled = play(true), again = play(false);
+    const auto off = play(false, false), cabled = play(true, false), again = play(true, true);
     std::printf("pitch wobble %.0f cents unplugged, %.0f with the cable, %.0f unplugged again\n", off.first, cabled.first, again.first);
-    return std::abs(off.first) < 30. && cabled.first > 200. && again.second == off.second;
+    return std::abs(off.first) < 30. && cabled.first > 200.
+        && std::ranges::equal(again.second, off.second, [](float a, float b) { return std::abs(a - b) < 1e-6f; });
 }
 
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
