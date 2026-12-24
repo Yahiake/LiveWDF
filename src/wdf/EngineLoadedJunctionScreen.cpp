@@ -1,9 +1,44 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <numeric>
 #include <optional>
+#include <random>
 
 namespace wdf {
+
+/// Laws that feed each other belong to one group; a group comes after every group that feeds it.
+static void sortJunctionLaws(LoadedJunctionPlan& p) {
+    const int m = static_cast<int>(p.laws.size());
+    std::array<std::uint32_t, 32> feeds{};
+    for (int i = 0; i < m; ++i)
+        for (int j = 0; j < m; ++j)
+            if (i == j || p.coupling[i * m + j] > .003) feeds[i] |= 1u << j;
+    for (int k = 0; k < m; ++k)
+        for (int i = 0; i < m; ++i)
+            if (feeds[i] >> k & 1) feeds[i] |= feeds[k];
+    std::array<int, 32> order, place;
+    std::iota(order.begin(), order.end(), 0);
+    // Laws of one group are fed by the same set, and any group they feed by a larger one.
+    std::sort(order.begin(), order.begin() + m, [&](int a, int b) {
+        return std::tuple(std::popcount(feeds[a]), feeds[a], a) < std::tuple(std::popcount(feeds[b]), feeds[b], b);
+    });
+    const auto from = p;
+    p.groups.clear();
+    p.coupling.clear();
+    const int ports = static_cast<int>(p.voltageMap.size()) / m;
+    for (int a = 0; a < m; ++a) {
+        const int i = order[a];
+        place[i] = a;
+        p.laws[a] = from.laws[i];
+        p.accepted[a] = from.accepted[i];
+        for (int b = 0; b < m; ++b) p.mutual[a * m + b] = from.mutual[i * m + order[b]];
+        for (int r = 0; r < ports; ++r) p.voltageMap[r * m + a] = from.voltageMap[r * m + i];
+        if (a + 1 == m || feeds[i] != feeds[order[a + 1]]) p.groups.push_back(a + 1);
+    }
+    for (auto& e : p.injection) e.col = place[e.col];
+    p.seed = true;
+}
 
 // This probe nominates op-amps on their linear branch and transistors whose
 // base-emitter voltage barely moves. The same conditions are checked again
@@ -54,6 +89,58 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
+/// Sorts the laws into groups that Newton can solve one after another, on noise about as loud as programme is in a circuit
+/// driven up to `peak` volts, and keeps them where that is faster.
+bool EngineStep::groupJunctionLaws(size_t inputSource, double peak) {
+    const int m = static_cast<int>(loadedJunction_.laws.size());
+    if (!m || inputSource >= dcValues_.size()) return decline("no plan or probe source");
+    std::array<Engine, 2> engines{Engine(circuit_, fs_), Engine(circuit_, fs_)};
+    for (auto& engine : engines) {
+        if (engine.Z_ != Z_) return decline("probe engines differ in network");
+        engine.loadedJunction_ = loadedJunction_;
+        engine.loadedJunction_.revision = engine.linearRebuilds();
+        engine.loadedJunction_.controlRevision = engine.liveControlRevision();
+        engine.useRoutes(route::Mode::preview);
+    }
+    auto& sorted = engines[1].loadedJunction_;
+    sorted.groups = {m};
+    sorted.rows.resize(m);
+    sorted.coupling.assign(m * m, 0.0);
+    constexpr int probed = 64, timed = 48, frames = 32;
+    std::array<std::array<double, timed>, 2> times;
+    std::array<double, frames> input;
+    std::minstd_rand random(1);
+    double slow = 0.0;
+    auto source = dcValues_;
+    for (int b = 0; b < probed + timed; ++b) {
+        leaveStoppedBuild();
+        if (b == probed) sortJunctionLaws(sorted);
+        for (double& x : input) {
+            const double white = std::uniform_real_distribution<double>(-1.0, 1.0)(random);
+            slow += .05 * (white - slow);
+            x = dcValues_[inputSource] + peak * (.7 * slow + .05 * white);
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            const int k = (b + pass) % 2;
+            const auto start = std::chrono::steady_clock::now();
+            for (const double x : input) {
+                source[inputSource] = x;
+                engines[k].step(source, kDefaultMaxIterations, kFastLiveTolerance);
+            }
+            if (b >= probed) times[k][b - probed] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        }
+    }
+    // The dear blocks decide what fits: a gate or compressor costs the same either way while it rests.
+    for (auto& t : times) std::ranges::sort(t);
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : times[1][timed * 3 / 4] >= .92 * times[0][timed * 3 / 4]) return decline("not faster");
+    sorted.revision = linearRebuilds();
+    sorted.controlRevision = liveControlRevision();
+    sorted.seed = true;
+    sorted.cooldown = sorted.misses = 0;
+    loadedJunction_ = std::move(sorted);
+    return true;
+}
+
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);

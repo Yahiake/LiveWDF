@@ -472,5 +472,70 @@ inline void solveLUData(const double* aData, const int* piv, double* bData, int 
     }
 }
 
+/// Eliminates `n` unknowns in their given order; the junction solve checks its answer against the full residual.
+template <int Width>
+inline bool solveOrdered(const GroupRow* rows, int from, int n, double* x) {
+    double a[Width][Width], inverse[Width];
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j)
+            a[i][j] = rows[i].scale * rows[i].row[from + j];
+        for (int j = n; j % 4; ++j)
+            a[i][j] = 0.0;  // the row updates below run in fours
+        a[i][i] += rows[i].unit;
+    }
+    for (int k = 0; k < n; ++k) {
+        if (!validPivot(a[k][k]))
+            return false;
+        inverse[k] = 1.0 / a[k][k];
+        for (int i = k + 1; i < n; ++i) {
+            const double f = a[i][k] * inverse[k];
+            x[i] -= f * x[k];
+            for (int v = (k + 1) / 4 * 4; v < n; v += 4)
+                for (int j = v; j < v + 4; ++j)
+                    a[i][j] -= f * a[k][j];
+        }
+    }
+    for (int i = n - 1; i >= 0; --i) {
+        for (int j = i + 1; j < n; ++j)
+            x[i] -= a[i][j] * x[j];
+        x[i] *= inverse[i];
+    }
+    return true;
+}
+
+/// Solves `count` rows group by group (`ends`), each group with the steps of the earlier ones. Returns the largest
+/// residual the later groups' steps leave in the earlier rows, negative when a group is singular.
+inline double solveGroups(const GroupRow* rows, const int* ends, int count, const double* residual, double* step) {
+    const auto product = [&](const GroupRow& r, int from, int to) {
+        double sum = 0.0;
+        for (int j = from; j < to; ++j)
+            sum += r.row[j] * step[j];
+        return r.scale * sum;
+    };
+    for (int from = 0, g = 0; from < count; from = ends[g++]) {
+        const int n = ends[g] - from;
+        const GroupRow* r = rows + from;
+        double* x = step + from;
+        bool idle = true;
+        for (int i = 0; i < n; ++i) {
+            x[i] = residual[from + i] - product(r[i], 0, from);
+            idle &= r[i].scale == 0.0;
+        }
+        if (idle)
+            continue;
+        if (!(n <= 4 ? solveOrdered<4>(r, from, n, x) : n <= 8 ? solveOrdered<8>(r, from, n, x) :
+              n <= 12 ? solveOrdered<12>(r, from, n, x) : n <= 16 ? solveOrdered<16>(r, from, n, x) :
+                        solveOrdered<32>(r, from, n, x)))
+            return -1.0;
+    }
+    double left = 0.0;
+    for (int i = 0, g = 0; i < count; ++i) {
+        g += i == ends[g];
+        const double missed = pivotMagnitude(product(rows[i], ends[g], count));
+        left = missed > left ? missed : left;
+    }
+    return left;
+}
+
 }  // namespace
 }  // namespace wdf::detail::dense

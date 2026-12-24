@@ -65,6 +65,11 @@ struct LoadedJunctionPlan {
         bool ahead = false;
     };
     StateMap states;
+    // Where each group of laws ends when Newton solves them group by group, and for the load-time probe the largest share
+    // of the residual each law's step put into each row.
+    std::vector<int> groups;
+    std::vector<double> coupling;
+    std::vector<detail::GroupRow> rows;
     std::vector<Law> laws;
     std::vector<LoadedDiodeString> strings;
     std::vector<FetStamp> fets;

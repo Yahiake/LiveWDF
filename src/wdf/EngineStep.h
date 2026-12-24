@@ -492,6 +492,8 @@ protected:
     bool tryLoadedJunctionRoot() noexcept;
     bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
+    bool groupedCorrection(double error) noexcept;
+    bool groupJunctionLaws(size_t inputSource, double peak);
     bool loadedJunctionsHold() const noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});

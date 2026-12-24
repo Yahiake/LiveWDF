@@ -572,6 +572,24 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     return true;
 }
 
+/// The Newton step for the residual in `correction`, group by group: a group sees the steps of the earlier ones. False
+/// leaves the step to the full matrix, where the later ones matter too.
+bool EngineStep::groupedCorrection(double error) noexcept {
+    auto& p = loadedJunction_;
+    const int m = static_cast<int>(p.laws.size());
+    for (int i = 0; i < m; ++i) {
+        const bool stamped = p.laws[i].fet >= 0 || p.laws[i].ota;
+        p.rows[i] = stamped ? detail::GroupRow{&p.matrix[i * m], 1.0, 0.0}
+                            : detail::GroupRow{&p.mutual[i * m], std::abs(p.slope[i]) < 1e-9 ? 0.0 : -p.slope[i], 1.0};
+    }
+    const double left = detail::runtimeKernels().solveGroups(p.rows.data(), p.groups.data(), m, p.correction.data(), p.step.data());
+    if (!(left >= 0.0 && left <= .01 * error)) return false;
+    for (size_t e = 0; e < p.coupling.size(); ++e)
+        p.coupling[e] = std::max(p.coupling[e], std::abs(p.rows[e / m].scale * p.rows[e / m].row[e % m] * p.step[e % m]) / error);
+    std::copy_n(p.step.begin(), m, p.correction.begin());
+    return true;
+}
+
 /// Newton on the laws' currents `q` from the last ones, under `drive` and the FET gates in `open`.
 bool EngineStep::solveLoadedJunctions() noexcept {
     auto& p = loadedJunction_;
@@ -658,8 +676,9 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
         // A junction deep in cutoff has no slope (under a picosiemens: the cubic tables never give zero), so its row is
         // the identity: its correction is its residual, and only the other rows need elimination for the step.
+        const bool grouped = !p.groups.empty() && iteration < usualCorrections && groupedCorrection(error);
         int n = 0;
-        for (int i = 0; i < m; ++i) {
+        for (int i = 0; i < m && !grouped; ++i) {
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
             if (!fet && std::abs(p.slope[i]) < 1e-9) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
