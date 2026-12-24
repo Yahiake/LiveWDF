@@ -103,7 +103,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.res, peer.circuit_.res, &Res::value) &&
         sameValues(circuit_.pots, peer.circuit_.pots, &Pot::position) &&
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
-    const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
+    const Engine* junction = sameSnapshot && (!prepared_->loadedJunction_.laws.empty() || !prepared_->loadedJunction_.linearPoles.empty()) ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
         peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, prepared_.get(),
                            junction);

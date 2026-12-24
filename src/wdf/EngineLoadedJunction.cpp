@@ -43,7 +43,7 @@ static const double tableVolts = [] { const char* v = std::getenv("LIVEWDF_TABLE
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && loadedJunction_.revision == linearRebuilds() &&
+    return (!loadedJunction_.laws.empty() || !loadedJunction_.linearPoles.empty()) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
@@ -74,7 +74,8 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
-    if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
+    const bool onlyOpAmpRoots = !rootDevices_.empty() && std::all_of(rootDevices_.begin(), rootDevices_.end(), [](const auto& d) { return d.kind == DeviceKind::OpAmp; });
+    if (!nD_ && !onlyBjtRoots && !onlyOpAmpRoots) return decline("no diode and not all BJTs");
     if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 192 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
@@ -259,7 +260,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
-    if (!m) return decline("no junction laws");
+    if (!m && p.linearPoles.empty()) return decline("no junction laws");
     if (m > 64) return decline("more than 64 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
