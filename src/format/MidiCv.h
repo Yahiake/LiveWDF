@@ -281,11 +281,12 @@ public:
     /// A block nobody reads: what runs on by itself moves on, and the buffers stay as they are.
     void rest(int samples) noexcept {
         const int n = samples - at_;
+        behind_ = behind(samples);
         at_ = 0;
         for (auto& port : ports_) {
             port.pulse = std::max(port.pulse - n, 0);
             if (port.kind == Kind::lfo)
-                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase);
+                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase), port.opening = std::min(port.opening + n * port.opens, 1.);
             else if (port.kind == Kind::noise) // every voice hears the one generator
                 for (int s = 0; s < n; ++s)
                     port.shift.sample();
