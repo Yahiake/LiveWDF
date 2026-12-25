@@ -1596,10 +1596,10 @@ bool checkModulationToLite(const juce::File& modulation) {
 
 // A gate + comp + amp + modulation chain whose pedals are late mid-block plays with no step on either channel, never cuts
 // the amp, and is unchanged up to the cut: all Lite, where the compressor's solves no circuit and is not cut, and Full at
-// 2x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
+// 4x oversampling. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
-    enum Chain { lite, full2x };
+    enum Chain { lite, full4x };
     const auto render = [&](Chain chain, bool cut, std::array<long long, 3>& cutSamples) {
         LiveWDFPluginProcessor processor(false);
         selectMode(processor, BenchMode::CompiledPreview);
@@ -1626,6 +1626,10 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * (220.f + 110.f * ch) * static_cast<float>(at * 128 + i) / 48000.f));
+            // Whether a pedal may be cut follows the measured loads, so fixed ones have every pedal cut on any machine.
+            processor.outputSampleCost_ = 0.;
+            for (const int unit : {3, 0, chain::ampSlot, 5})
+                processor.slot(unit).liveLoad_ = 0.f;
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
@@ -1644,7 +1648,7 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         return step;
     };
     bool passed = true;
-    for (const Chain chain : {lite, full2x}) {
+    for (const Chain chain : {lite, full4x}) {
         std::array<long long, 3> none{}, cuts{};
         const auto plain = render(chain, false, none), cut = render(chain, true, cuts);
         const bool rendered = plain.size() == blocks * 256u && cut.size() == plain.size();
@@ -1657,9 +1661,7 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         // Full plans install on a worker, so two Full renders differ before any cut.
         passed &= rendered && (chain != lite || same)
             && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
-            // On Full a pedal whose later units cannot be budgeted stays uncut.
-            && (chain == lite ? cuts == std::array{expected, 0LL, expected}
-                              : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
+            && cuts == std::array{expected, chain == lite ? 0LL : expected, expected};
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
