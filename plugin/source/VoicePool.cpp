@@ -236,8 +236,11 @@ void VoicePool::turnUnison() noexcept {
     if (std::exchange(unison_, unisonWanted_) == unisonWanted_)
         return;
     static constexpr std::uint8_t off[] = {0xb0, 123, 0};
-    for (auto& voice : voices_)
-        voice->cv.play(0, off, 3), voice->cv.setUnison(unison_), voice->note = -1;
+    for (auto& voice : voices_) // all awake, so that each hears the switch
+        voice->cv.play(0, off, 3), voice->cv.setUnison(unison_), voice->note = -1, voice->idle = false, voice->quiet = 0;
+    for (std::uint8_t note = 0; note < keys_.size(); ++note)
+        if (const std::uint8_t on[] = {0x90, note, keys_[note]}; keys_[note] > 0)
+            play(0, on, 3);
 }
 
 void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
@@ -245,6 +248,10 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     if (size < 2)
         return;
     const int status = bytes[0] & 0xf0, note = bytes[1], velocity = size > 2 ? bytes[2] : 0;
+    if (status == 0x80 || status == 0x90)
+        keys_[bytes[1] & 0x7f] = static_cast<std::uint8_t>(status == 0x90 ? velocity : 0);
+    else if (status == 0xb0 && (note == 120 || note == 123))
+        keys_.fill(0);
     // One voice for every note is a mono keyboard, and so is unison: each voice's own MidiCv holds the keys and picks one.
     if ((voices_.size() == 1 || unison_) && sets_[0].spec.notes.empty()) {
         for (auto& voice : voices_) {
@@ -420,6 +427,10 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.idle = true;
         }
     }
+    // Each voice glides on its own and stops while idle, so a stack rests together.
+    if (unison_ && std::ranges::any_of(voices_, [](const auto& voice) { return !voice->idle; }))
+        for (auto& voice : voices_)
+            voice->idle = false;
     now_ += samples;
 }
 

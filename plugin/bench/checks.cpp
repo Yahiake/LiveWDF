@@ -796,6 +796,50 @@ bool checkAddedKnobs(const juce::File& instrument) {
     return right;
 }
 
+// Unison puts every voice on the lowest held key without striking it again, and turning it on or off keeps the held keys.
+bool checkUnison(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(instrument) || !processor.voices_)
+        return false;
+    const auto groups = wdf::switchControlGroups(processor.getCurrentDocument());
+    const auto unison = "switch_" + juce::String(std::ranges::find(groups, "Unison", &wdf::LiveControlGroup::name) - groups.begin());
+    juce::AudioBuffer<float> block(2, 128);
+    bool right = true, struck = false;
+    const auto play = [&](std::initializer_list<juce::MidiMessage> messages, std::vector<int> expected) {
+        juce::MidiBuffer midi;
+        for (const auto& message : messages)
+            midi.addEvent(message, 0);
+        processor.processBlock(block, midi);
+        std::vector<int> notes;
+        struck = false;
+        for (const auto& voice : processor.voices_->voices_) {
+            notes.push_back(voice->note);
+            const auto& gate = *std::ranges::find(voice->cv.ports(), wdf::MidiCv::Kind::gate, &wdf::MidiCv::Port::kind);
+            struck |= std::ranges::find(gate.buffer.begin(), gate.buffer.begin() + 128, 0.f) != gate.buffer.begin() + 128;
+        }
+        std::ranges::sort(notes);
+        for (const int note : notes)
+            std::printf("%d ", note);
+        std::printf("%s\n", struck ? "struck" : "held");
+        right &= notes == expected;
+    };
+    const auto on = [](int note) { return juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)); };
+    auto& toggle = *processor.getAPVTS().getParameter(unison);
+    const auto turn = [&](float to) { toggle.setValueNotifyingHost(toggle.convertTo0to1(to)); };
+    play({on(64), on(57)}, {-1, -1, -1, 57, 64});
+    turn(1.f);
+    play({}, {57, 57, 57, 57, 57});
+    play({on(52), on(60)}, {52, 52, 52, 52, 52});
+    right &= !struck;
+    play({juce::MidiMessage::noteOff(1, 52)}, {57, 57, 57, 57, 57});
+    right &= !struck;
+    turn(0.f);
+    play({}, {-1, -1, 57, 60, 64});
+    return right;
+}
+
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -4495,6 +4539,7 @@ const BenchCommand commands[] = {
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-added-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAddedKnobs(f)); }},
+    {"--check-unison", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkUnison(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},

@@ -132,7 +132,7 @@ public:
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
                 port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
                 if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
-                    port.wave = wave->second == "saw" ? Wave::saw : Wave::square;
+                    port.wave = wave->second == "saw" ? Wave::saw : wave->second == "square" ? Wave::square : Wave::triangle;
                 if (const auto rates = part.properties.find("rates"); rates != part.properties.end())
                     for (std::istringstream in(rates->second); in >> port.times[2];)
                         port.steps.push_back(port.times[2]);

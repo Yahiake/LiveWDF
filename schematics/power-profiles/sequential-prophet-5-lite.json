@@ -266,6 +266,10 @@
   },
   {
    "from": "midi.gate",
+   "to": "glide.gate"
+  },
+  {
+   "from": "midi.gate",
    "to": "filter_env.gate"
   },
   {

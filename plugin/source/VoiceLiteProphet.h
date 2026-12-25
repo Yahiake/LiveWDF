@@ -188,7 +188,7 @@ private:
 /// An OTA charging C376 towards the keyboard's volts, its bias the share of a long-tailed pair that GLIDE leaves it.
 class ProphetGlide final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pitch"}; }
+    std::vector<std::string> inputs() const override { return {"pitch", "gate"}; }
     std::vector<std::string> knobs() const override { return {"glide", "unison"}; }
     std::vector<std::string> outputs() const override { return {"pitch"}; }
 
@@ -199,17 +199,20 @@ public:
 
     void setKnobs(const double* knob) noexcept override {
         step_ = prophet::on(knob[1]) * std::min(tail_ / (1. + std::exp(base_ * knob[0] / prophet::vt)), most_) / (c_ * fs_);
+        seeded_ = seeded_ && step_ > 0.;
     }
 
-    void reset(const double* in, const double*, double* out) noexcept override { out[0] = in[0]; }
+    void reset(const double* in, const double*, double* out) noexcept override { out[0] = in[0], seeded_ = false; }
 
     void step(const double* in, const double*, double* out) noexcept override {
         const double x = (in[0] - out[0]) / (2. * prophet::vt);
-        out[0] = step_ > 0. ? out[0] + step_ * x * filters::gain(x) : in[0];
+        out[0] = seeded_ ? out[0] + step_ * x * filters::gain(x) : in[0];
+        seeded_ = seeded_ || (step_ > 0. && in[1] > 1.);
     }
 
 private:
     double fs_ = 48000., base_ = 0., tail_ = 0., most_ = 0., c_ = 1., step_ = 0.;
+    bool seeded_ = false; // a key has set the pitch the glide starts from
 };
 
 /// The LFO's switched waves against the pink noise by SOURCE MIX, through the mod wheel: `smooth` behind the frequency

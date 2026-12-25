@@ -554,6 +554,7 @@ private:
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     friend bool checkKitLite(const juce::File& kit);
     friend bool checkPolyphony(const juce::File& voice);
+    friend bool checkUnison(const juce::File& instrument);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;

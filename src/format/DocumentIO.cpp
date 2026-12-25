@@ -357,6 +357,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                     for (const auto& [k, v] : props.objVal)
                         c.properties[k] = k == "model" ? renamedModel(v.asString()) : v.asString();
                 }
+                if (const auto wave = props["wave"].asString("triangle"); props["cv"].asString() == "lfo" && wave != "triangle" && wave != "saw" && wave != "square") {
+                    error = "LFO \"" + c.id + "\" has an unknown wave \"" + wave + "\": it is triangle, saw or square";
+                    return false;
+                }
 
                 const auto& vis = jc["visual"];
                 if (vis.isObject()) {

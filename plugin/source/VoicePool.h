@@ -11,6 +11,7 @@
 #include "format/MidiCv.h"
 #include "wdf/Engine.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -212,6 +213,7 @@ private:
     bool lite_ = false; // no set has an engine
     int unisonGroup_ = -1;
     bool unison_ = false, unisonWanted_ = false;
+    std::array<std::uint8_t, 128> keys_{}; // each held key's velocity
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
@@ -225,6 +227,7 @@ private:
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
     friend bool checkPolyphony(const juce::File& voice);
+    friend bool checkUnison(const juce::File& instrument);
 };
 
 }  // namespace livewdf
