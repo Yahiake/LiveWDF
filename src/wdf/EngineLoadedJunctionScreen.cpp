@@ -1,6 +1,7 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <random>
 #include <optional>
 
 namespace wdf {
@@ -54,6 +55,52 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
+/// Whether this circuit's junctions solve faster from a kept inverse than from a factorisation per step, on noise that
+/// falls off like programme, about as loud as programme is in a circuit driven up to `peak` volts.
+bool EngineStep::keptInversePays(size_t inputSource, double peak) {
+    if (fixedPlanScreen) return fixedPlanScreen == 1;
+    if (inputSource >= dcValues_.size()) return decline("no probe source");
+    std::array<Engine, 2> engines{Engine(circuit_, fs_), Engine(circuit_, fs_)};
+    for (const bool kept : {false, true}) {
+        auto& engine = engines[kept];
+        if (engine.Z_ != Z_) return decline("screen engines differ in network");
+        engine.loadedJunction_ = loadedJunction_;
+        engine.railedJunction_ = railedJunction_;
+        for (auto* plan : {&engine.loadedJunction_, &engine.railedJunction_}) {
+            plan->revision = engine.linearRebuilds();
+            plan->controlRevision = engine.liveControlRevision();
+            plan->kept.pays = kept;
+        }
+        engine.useRoutes(route::Mode::preview, route::forMode(route::Mode::preview) | route::kept);
+    }
+    constexpr int blocks = 64, frames = 32;
+    std::array<std::array<double, blocks>, 2> times;
+    std::array<double, frames> input;
+    std::minstd_rand random(1);
+    double slow = 0.0;
+    auto source = dcValues_;
+    for (int b = 0; b < blocks; ++b) {
+        leaveStoppedBuild();
+        for (double& x : input) {
+            const double white = std::uniform_real_distribution<double>(-1.0, 1.0)(random);
+            slow += .05 * (white - slow);
+            x = dcValues_[inputSource] + peak * (.7 * slow + .05 * white);
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            const int kept = (b + pass) % 2;
+            const auto start = std::chrono::steady_clock::now();
+            for (const double x : input) {
+                source[inputSource] = x;
+                engines[kept].step(source, kDefaultMaxIterations, kFastLiveTolerance);
+            }
+            times[kept][b] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        }
+    }
+    // The dear blocks decide what fits: a gate or compressor costs the same either way while it rests.
+    for (auto& t : times) std::ranges::sort(t);
+    return times[1][blocks*3/4] < .92 * times[0][blocks*3/4] || decline("not faster");
+}
+
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
