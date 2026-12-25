@@ -177,6 +177,7 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
     }
     loadAffineInputs(plan.inputs, sources);
     plan.states.apply(plan.inputs);
+    work_ += plan.states.values.size();
     const double* next = plan.states.out.data();
     const double* poles = next + nCaps_ + nInds_;
     for (int i = 0; i < nOpAmp_; ++i) {
@@ -283,6 +284,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     loadAffineInputs(map.inputs, sources);
     std::ranges::copy(isCur_, map.inputs.end() - m - nIsrc_);
     map.drives.apply(map.inputs);
+    work_ += map.drives.values.size() + map.rest.values.size();
     std::copy_n(map.drives.out.begin(), m, p.drive.begin());
     for (size_t f = 0; f < p.fets.size(); ++f) p.open[p.fets[f].port + 1] = map.drives.out[m + f];
     bool railed = false;
@@ -382,6 +384,7 @@ bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tole
     if (!affineNodesReady(count))
         return false;
     loadAffineInputs(plan.inputs, sources);
+    work_ += plan.coefficients.size();
     const int nout = int(plan.outputs.size());
     double* LIVEWDF_RESTRICT out = plan.outputs.data();
     const double* LIVEWDF_RESTRICT row = plan.coefficients.data();

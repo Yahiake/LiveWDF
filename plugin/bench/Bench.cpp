@@ -42,7 +42,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
     // A preamp Lite before the exact power section splits the amp only once its options apply; the split's power
     // section then waits for its own plan below.
     processor.applyPendingCircuitOptions();
-    const auto began = std::chrono::steady_clock::now(), deadline = began + std::chrono::seconds(30);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (std::chrono::steady_clock::now() < deadline) {
         if (!appTimerThread)
             processor.timerCallback();
@@ -57,7 +57,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
         if (installed) {
             if (report)
-                std::printf("  %s worker installed after %.1f ms\n", mode, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+                std::printf("  %s worker installed\n", mode);
             return !processor.loopSplit_ || waitForBenchmarkPlan(*processor.slots_[chain::ampSlot], block, midi, preview, report);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
