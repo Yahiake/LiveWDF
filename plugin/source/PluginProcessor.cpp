@@ -297,17 +297,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<StereoCircuits>());
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
-    // past the first 16 come last (below).
+    // parameter, and a document with more keeps their saved positions.
     for (int i = 0; i < potsBeforeTwentyFour; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-    for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
-        params.push_back(std::make_unique<SwitchThrow>("switch_" + juce::String(i), "Switch " + juce::String(i + 1)));
     addBool("report_latency", 1, "Report Latency", true, false);
     addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Preview"}, 1);
     addBool("accurate_export", 1, "Accurate export", true);
     addBool("export_4x", 1, "4x export", true);
-    addBool("noise_hum", 1, "Noise and hum", true, false);
     // No longer read: Preview is solve_quality alone. Registered so host projects that saved or automate it still load.
     addBool("compiled_preview", 1, "Compiled Preview", true);
     addBool("chain_input", 1, "Input from physical chain", false, false);
@@ -324,8 +320,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // A block's own choice; Kind plays the switch of its kind above, as states saved before the per-block choice do.
     for (const auto* id : {"lite_block", "lite_block_preamp"})
         addChoice(id, 1, id, {"Kind", "Full", "Auto", "Lite"}, 0);
-    // A card's own oversampling; Card plays the factor its document asks for. The chain's choice stays the floor.
-    addChoice("card_oversampling", 1, "Card oversampling", {"Card", "1x", "2x", "4x"}, 0);
     addFloat("reverb_size", 3, "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, percent);
     addFloat("cab_tightness", 3, "Cab Tightness", 0.0f, 100.0f, 1.0f, 50.0f, percent);
     addFloat("cab_transparency", 3, "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, percent);
@@ -339,18 +333,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("amp_make_up", 6, "Amp Make Up", -24.0f, 24.0f, 0.1f, 0.0f, dB);
     }
     // A slot is a place in the chain that takes a device of any kind, so its parameters are named by number.
-    for (int place = 1; const auto& slot : chain::circuitSlots) {
-        if (!slots || &slot == &chain::circuitSlots[chain::ampSlot])
-            continue;
-        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+    const auto eachSlot = [&](const auto& add) {
+        for (int place = 1; const auto& slot : chain::circuitSlots)
+            if (slots && &slot != &chain::circuitSlots[chain::ampSlot])
+                add(juce::String(slot.id), "Slot " + juce::String(place++) + " ");
+    };
+    eachSlot([&](const juce::String& id, const juce::String& name) {
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
-        params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
         for (int i = 0; i < potsBeforeTwentyFour; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-        for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
-            params.push_back(std::make_unique<SwitchThrow>(id + "_switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
-    }
+    });
+    // Frozen up to here as 1.0.10 released it: hosts may index parameters by place, so new ones only go at the end.
+    addBool("noise_hum", 1, "Noise and hum", true, false);
+    // A card's own oversampling; Card plays the factor its document asks for. The chain's choice stays the floor.
+    addChoice("card_oversampling", 1, "Card oversampling", {"Card", "1x", "2x", "4x"}, 0);
+    eachSlot([&](const juce::String& id, const juce::String& name) {
+        params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
+    });
     // Read-only for the host, set by the timer: 1 once every playing block plays as chosen, its Full plan compiled.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"full_ready", 1}, "Full ready", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
@@ -358,20 +358,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
             juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. New
-    // parameters go after it, as hosts may save automation by index.
+    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
     for (const auto [from, to, version] : {std::array{potsBeforeTwentyFour, 24, 8}, std::array{24, kMaxPotKnobs, 9}}) {
         for (int i = from; i < to; ++i)
             addFloat("pot_" + juce::String(i), version, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-        for (int place = 1; const auto& slot : chain::circuitSlots) {
-            if (!slots || &slot == &chain::circuitSlots[chain::ampSlot])
-                continue;
-            const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+        eachSlot([&](const juce::String& id, const juce::String& name) {
             for (int i = from; i < to; ++i)
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
-        }
+        });
     }
     for (int i = 0; synthParameters && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
@@ -380,6 +376,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("velocity_level", 11, "Velocity to level", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addFloat("velocity_cutoff", 11, "Velocity to cutoff", 0.0f, 100.0f, 0.0f, 0.0f, percent);
         addBool("ext_noise", 12, "Noise into EXT", false);
+    }
+    // Closed at 24: anything new goes after these, more switches too, as a second range.
+    for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i) {
+        const auto addSwitch = [&](const juce::String& id, const juce::String& name) {
+            params.push_back(std::make_unique<SwitchThrow>(id + "switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
+        };
+        addSwitch({}, {});
+        eachSlot([&](const juce::String& id, const juce::String& name) { addSwitch(id + "_", name); });
     }
 
     return { params.begin(), params.end() };
@@ -3635,8 +3639,8 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
         && place(from) < place(cable.to == chain::ampSlot ? chain::loopEnd : cable.to));
 }
 
-// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and a jack's socket
-// throws its switch while something is plugged in.
+// Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and plugging a cable in
+// or out throws its jack's switch; between those the switch is the player's.
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
     const auto cables = this->cables();
@@ -3665,11 +3669,15 @@ void LiveWDFPluginProcessor::routeCables() {
         }
         target.feeds_.store(word | static_cast<std::uint32_t>(chainJack % std::max<size_t>(jacks.size(), 1)) << 24, std::memory_order_relaxed);
         const auto groups = target.getSwitchGroups();
+        const auto before = std::exchange(target.plugged_, {target.currentDoc_.name, 0});
         for (size_t j = 1; j < jacks.size(); ++j) {
-            const int position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            const unsigned position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
+            target.plugged_.second |= position << j;
+            if (position == (before.first == target.currentDoc_.name ? before.second >> j & 1u : 0u))
+                continue;
             if (const auto group = std::ranges::find(groups, jacks[j].switchName.toStdString(), &wdf::LiveControlGroup::name);
-                group != groups.end() && target.getSwitchGroupPosition(static_cast<int>(group - groups.begin())) != position)
-                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), position);
+                group != groups.end())
+                target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), static_cast<int>(position));
         }
     }
 }
@@ -4536,7 +4544,6 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("nam_hash", namHash_);
     }
     xml->setAttribute("trim_fixed", true);
-    xml->setAttribute("voice_level", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
         if (unitsDiffer(unit))
@@ -4682,6 +4689,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
         const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
         savedParameters_.clear();
+        plugged_ = {};
         for (const auto* saved : xmlState->getChildWithTagNameIterator("PARAM"))
             savedParameters_.add(saved->getStringAttribute("id"));
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
@@ -4758,18 +4766,15 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                         }
                 }
                 // A session from a build with fewer knobs holds the rest on its sheet alone, and one from before a sheet's
-                // added knob has only that parameter's unused value.
+                // added knob has whatever another device left in that parameter.
                 const auto addedSince = [&](const wdf::LiveControlGroup& group) {
                     const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
-                    return part->properties.contains("added") && std::ranges::find(savedParts, part->id, &wdf::SchematicComponent::id) == savedParts.end();
+                    return part->properties.contains("added") && std::ranges::none_of(savedParts, [&](const auto& saved) { return saved.id == part->id && saved.properties.contains("added"); });
                 };
                 const auto groups = wdf::potControlGroups(doc);
-                // One from before the Mono and Poly Voice had their Level may carry another device's knob in its place.
-                const bool newLevel = doc.instrument && !xmlState->hasAttribute("voice_level");
                 for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
                     if ((i >= potsBeforeTwentyFour && !(host_ ? host_ : this)->savedParameters_.contains(potParameterId(i)))
-                        || addedSince(groups[static_cast<size_t>(i)])
-                        || (newLevel && groups[static_cast<size_t>(i)].name == "Level"))
+                        || addedSince(groups[static_cast<size_t>(i)]))
                         knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(drawnKnob(doc, groups[static_cast<size_t>(i)])));
                 if (missing)
                     doc = {};
