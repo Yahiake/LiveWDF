@@ -411,10 +411,15 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
 // of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest counts at that floor) and the
-// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). With the pool's
-// <pool>.tones, also a held 1 kHz: more than 10 dB more harmonics than Full, or than -90 dB, exits 2.
+// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). Also a held
+// 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than -90 dB, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
     livewdf::litefit::Pool pool, tones;
+    const std::string tonesFile = std::string(argv[3]) + ".tones";
+    if (!livewdf::litefit::poolFile(tonesFile, tones, false)) {
+        std::fprintf(stderr, "cannot read %s: render the pool again\n", tonesFile.c_str());
+        return 1;
+    }
     const bool read = livewdf::litefit::poolFile(argv[3], pool, false);
     const size_t L = static_cast<size_t>(pool.length), P = static_cast<size_t>(pool.pieces());
     const auto& target = pool.target;
@@ -508,23 +513,21 @@ int liteScore(const juce::File&, int, char** argv) {
     std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
                 bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
                 sign < 0 ? '-' : '+', lag);
-    if (!livewdf::litefit::poolFile(std::string(argv[3]) + ".tones", tones, false))
-        return 0;
     bool dirty = false;
     for (size_t p = 0; p < static_cast<size_t>(tones.pieces()); p++) {
-        size_t j = 0;
-        while (j < tones.knobs.size() && tones.positions[p * tones.knobs.size() + j] == static_cast<float>(tones.knobs[j].defaultValue))
-            j++;
-        if (j < tones.knobs.size())  // only the document's own knobs
-            continue;
+        std::string row;
+        for (size_t j = 0; j < tones.knobs.size(); j++)
+            row += juce::String::formatted(" %.2f", tones.positions[p * tones.knobs.size() + j]).toStdString();
         double level = 0;
         play(tones, p);
         const double played = livewdf::litefit::toneHarmonics(out.data(), tones.length, level);
         const double full = livewdf::litefit::toneHarmonics(tones.target.data() + p * static_cast<size_t>(tones.length), tones.length, level);
+        if (level < -100)
+            continue;
         livewdf::litefit::toneHarmonics(tones.input.data() + p * static_cast<size_t>(tones.length), tones.length, level);
         const bool miss = played > std::max(full, -90.) + 10;
         dirty = dirty || miss;
-        std::printf("1 kHz at %.0f dBFS: harmonics %.1f dB, Full %.1f dB%s\n", level, played, full, miss ? ", MISS" : "");
+        std::printf("1 kHz at %.0f dBFS, knobs%s: harmonics %.1f dB, Full %.1f dB%s\n", level, row.c_str(), played, full, miss ? ", MISS" : "");
     }
     return dirty ? 2 : 0;
 }

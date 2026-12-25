@@ -484,18 +484,18 @@ bool poolFile(const std::string& path, Pool& pool, bool write) {
     raw(sizes, sizeof sizes);
     if (!file)
         return false;
-    pool.knobs.resize(static_cast<size_t>(sizes[0]));
-    pool.length = sizes[1];
+    pool.knobs.resize(static_cast<size_t>(std::clamp(sizes[0], 0, 64)));
+    pool.length = std::max(sizes[1], 1);
     for (auto& k : pool.knobs) {
         int n = static_cast<int>(k.name.size());
         raw(&n, sizeof n);
-        k.name.resize(static_cast<size_t>(n));
-        raw(k.name.data(), static_cast<size_t>(n));
+        k.name.resize(static_cast<size_t>(std::clamp(n, 0, 256)));
+        raw(k.name.data(), k.name.size());
         raw(&k.defaultValue, sizeof k.defaultValue); raw(&k.effect, sizeof k.effect); raw(&k.level, sizeof k.level); raw(&k.isSwitch, sizeof k.isSwitch);
     }
     raw(&pool.fullScaleVolts, sizeof pool.fullScaleVolts);
     for (auto* v : {&pool.positions, &pool.input, &pool.target}) {
-        v->resize(static_cast<size_t>(sizes[2]) * (v == &pool.positions ? static_cast<size_t>(sizes[0]) : static_cast<size_t>(sizes[1])));
+        v->resize(static_cast<size_t>(std::max(sizes[2], 0)) * (v == &pool.positions ? pool.knobs.size() : static_cast<size_t>(pool.length)));
         raw(v->data(), v->size() * sizeof(float));
     }
     return file.good();
@@ -642,6 +642,24 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
     const char* cached = std::getenv("LIVEWDF_LITE_POOL");
     Pool& pool = rendered.pool;
+    PoolRender tones;  // before the pool: a pool file never stands without its tones
+    const std::string tonesFile = cached ? std::string(cached) + ".tones" : "";
+    if (!cached || !poolFile(tonesFile, tones.pool, false)) {
+        tones = {};
+        std::vector<ListPiece> ladder;
+        for (int row = -1; row < (std::ranges::all_of(controls(doc), &Control::isSwitch) ? 0 : 7); ++row)
+            for (int level = 0; level < std::ssize(toneLevels); ++level)
+                ladder.push_back({1, row, level * std::int64_t{listLength}});
+        const bool clips = !list.empty() && (plan.layers.empty() || std::ranges::find(plan.layers, "clip") != plan.layers.end());
+        if ((clips && !renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, {}, tones, result.message, ladder, toneLadder())) ||
+            (cached && !poolFile(tonesFile, tones.pool, true))) {
+            result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
+            return result;
+        }
+        if (log && clips)
+            log("tones: " + std::to_string(tones.pool.pieces()) + " pieces in " +
+                std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
+    }
     if (cached && poolFile(cached, pool, false)) {
     } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics ? 24 : kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take, plan)) {
@@ -649,20 +667,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return result;
     } else if (cached)
         poolFile(cached, pool, true);
-    if (!list.empty()) {
-        PoolRender tones;
-        std::vector<ListPiece> ladder;
-        for (int row = -1; row < (std::ranges::all_of(pool.knobs, &Knob::isSwitch) ? 0 : 7); ++row)
-            for (int level = 0; level < std::ssize(toneLevels); ++level)
-                ladder.push_back({1, row, level * std::int64_t{listLength}});
-        if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, {}, tones, result.message, ladder, toneLadder())) {
-            result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
-            return result;
-        }
-        if (cached)
-            poolFile(std::string(cached) + ".tones", tones.pool, true);
+    if (tones.pool.pieces())
         pool.tones = std::make_shared<Pool>(std::move(tones.pool));
-    }
     signal = {};
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +

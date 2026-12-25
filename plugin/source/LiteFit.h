@@ -54,14 +54,15 @@ struct Pool {
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
     std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power, eq
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
-    std::shared_ptr<const Pool> tones;  // Full's 1 kHz at toneLevels and a few knob rows: where it is clean the Lite's clips are straight
+    std::shared_ptr<const Pool> tones;  // Full's 1 kHz at toneLevels and a few knob rows: its harmonics are part of the loss
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
 constexpr double toneLevels[] = {-36, -18, -12, -6, 0};  // dBFS
-// dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`
-double toneHarmonics(const float* piece, int length, double& level);
-// a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones
+// dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`,
+// the dB's derivative by each of those samples to `gradient`
+double toneHarmonics(const float* piece, int length, double& level, double* gradient = nullptr);
+// a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones, no pieces for a shape without a clip
 bool poolFile(const std::string& path, Pool& pool, bool write);
 
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces

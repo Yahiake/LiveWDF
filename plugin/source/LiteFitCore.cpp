@@ -426,19 +426,37 @@ Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& 
     };
 }
 
-double toneHarmonics(const float* piece, int length, double& level) {
-    constexpr int n = 8192;
-    double power[20] = {};
-    for (int h = 1; h < 20; ++h) {
-        std::complex<double> sum = 0;
+double toneHarmonics(const float* piece, int length, double& level, double* gradient) {
+    constexpr int n = 8192, period = 48;
+    static const Vec window = [] {
+        Vec v;
         for (int t = 0; t < n; ++t) {
             const double w = 2 * std::numbers::pi * t / n;
-            sum += (.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) * piece[length - n + t] * std::polar(1., -2 * std::numbers::pi * h * (t % 48) / 48);
+            v.push_back((.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) / (.21 * n));
         }
-        power[h > 1 ? 2 : 1] += std::norm(sum / (.21 * n));
+        return v;
+    }();
+    const auto turn = [](int h, int t) { return std::polar(1., -2 * std::numbers::pi * (h * t % period) / period); };
+    double folded[period] = {}, power[2] = {1e-30, 1e-30};
+    std::complex<double> part[20];
+    for (int t = 0; t < n; ++t)
+        folded[t % period] += window[static_cast<size_t>(t)] * piece[length - n + t];
+    for (int h = 1; h < 20; ++h) {
+        for (int t = 0; t < period; ++t)
+            part[h] += folded[t] * turn(h, t);
+        power[h > 1] += std::norm(part[h]);
     }
-    level = 10 * std::log10(power[1] + 1e-30);
-    return 10 * std::log10(power[2] + 1e-30) - level;
+    if (gradient) {
+        for (int t = 0; t < period; ++t) {
+            folded[t] = 0;
+            for (int h = 1; h < 20; ++h)
+                folded[t] += (h > 1 ? 1 : -1) * 20 / std::numbers::ln10 / power[h > 1] * std::real(std::conj(part[h]) * turn(h, t));
+        }
+        for (int t = 0; t < n; ++t)
+            gradient[t] = window[static_cast<size_t>(t)] * folded[t % period];
+    }
+    level = 10 * std::log10(power[0]);
+    return 10 * std::log10(power[1]) - level;
 }
 
 // The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps,
