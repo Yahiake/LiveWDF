@@ -3029,6 +3029,24 @@ bool checkRemoval(const juce::File& device) {
     return slowest < 500.;
 }
 
+// Hosts may index parameters by place, so the released list only grows at its end; others match the name, spaces as underscores.
+bool checkParameterOrder(const juce::File& frozen) {
+    const LiveWDFPluginProcessor p(false);
+    const auto ids = juce::StringArray::fromLines(frozen.loadFileAsString().trim());
+    for (int i = 0; i < ids.size(); ++i)
+        if (const auto* parameter = dynamic_cast<juce::AudioProcessorParameterWithID*>(p.getParameters()[i]); !parameter || parameter->paramID != ids[i]) {
+            std::printf("parameter %d is %s, released as %s\n", i, parameter ? parameter->paramID.toRawUTF8() : "missing", ids[i].toRawUTF8());
+            return false;
+        }
+    std::set<juce::String> names;
+    for (const auto* parameter : p.getParameters())
+        if (const auto name = parameter->getName(128).toLowerCase().replaceCharacter(' ', '_'); !names.insert(name).second) {
+            std::printf("two parameters are named %s\n", name.toRawUTF8());
+            return false;
+        }
+    return ids.size() > 1;
+}
+
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
 // the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
 // and a saved state brings the throw back, also into the running instance. An amp restored on Lite keeps its drawn Lead Lite.
@@ -4447,6 +4465,7 @@ const BenchCommand commands[] = {
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
+    {"--check-parameter-order", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkParameterOrder(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
     {"--check-removal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkRemoval(f)); }},
