@@ -116,7 +116,7 @@ public:
         read(in, knob);
         phase_ = 0., at_ = 0, wide_ = 0. > threshold_, high_ = false;
         double slope;
-        held_ = level(.5, slope);
+        held_ = level(0., slope); // as Full starts, its ramp at rest
         std::ranges::fill(ring_, 0.);
         std::fill_n(ring_.begin(), static_cast<int>(blep_.delay), held_); // what plays until the first delayed sample
         out[0] = 0.;
