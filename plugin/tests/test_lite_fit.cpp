@@ -27,9 +27,9 @@ int main() {
             pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
         pool.input.insert(pool.input.end(), x.begin(), x.end());
     }
-    Pool tones = pool;  // a cleaner Full than the model
+    Pool tones = pool;  // a cleaner Full than the model, up to 0 dBFS as toneLevels
     for (size_t t = 0; t < tones.input.size(); t++)
-        tones.target[t] = tones.input[t] = static_cast<float>(.1 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
+        tones.target[t] = tones.input[t] = static_cast<float>(.25 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
     pool.tones = std::make_shared<Pool>(std::move(tones));
     Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1}, 5, -1, Setting{}.table, true);
     size_t pairs = 0;  // the last layer's: after the clips, so no clip sees another level
@@ -110,12 +110,7 @@ int main() {
     line.target = line.input;
     line.tones = std::make_shared<Pool>(std::move(held));
     cancel = false;
-    const auto json = fit(Kind::power, line, 2, cancel, nullptr, [](const std::string& l) {
-        if (l.starts_with("adam step") || l.starts_with("lbfgs iter"))
-            return;
-        std::printf("%s\n", l.c_str());
-    }).profileJson;
-    std::printf("%s\n", json.c_str());
+    const auto json = fit(Kind::power, line, 2, cancel, nullptr).profileJson;
     const auto from = json.find("\"clip_table\": [");
     std::vector<double> table;
     for (const char* p = from == std::string::npos ? "]" : json.c_str() + from + 15; *p != ']';) {
