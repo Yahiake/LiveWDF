@@ -333,7 +333,10 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf")
-    set_tests_properties(livewdf_lite_chain_cut PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
+    add_test(NAME livewdf_lite_chain_cut_chorus COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
+        --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Clone MN3007.livewdf")
+    set_tests_properties(livewdf_lite_chain_cut livewdf_lite_chain_cut_chorus PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
@@ -430,6 +433,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf")
     add_test(NAME livewdf_removal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-removal)
+    add_test(NAME livewdf_parameter_order COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/bench/parameter-order.txt" --check-parameter-order)
     add_test(NAME livewdf_switch_parameters COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-switch-parameters)
     add_test(NAME livewdf_slot_switch_move_full COMMAND LiveWDF_PluginBench
@@ -528,7 +532,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
-    foreach(synth "Sequential Prophet-5" "Mono Voice" "Poly Voice")
+    foreach(synth "Sequential Prophet-5" "Mono Voice" "Poly Voice" "Minimoog Model D")
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
