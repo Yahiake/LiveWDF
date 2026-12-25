@@ -4,6 +4,8 @@
 
 #include "VoiceLiteOsc.h"
 
+#include "spice/Circuit.h"
+
 #include <cstdint>
 
 namespace livewdf::voicelite {
@@ -14,8 +16,8 @@ inline std::vector<double> vec(const wdf::json::Value& v) {
     for (const auto& x : v.arrVal) out.push_back(x.asDouble());
     return out;
 }
-inline double logRheostat(double pos, double maxR) noexcept {
-    return maxR * std::clamp((std::pow(10., pos) - 1.) / 9., 1e-4, 1.);
+inline double logRheostat(double pos, double maxR, double mid = 0.) noexcept {
+    return maxR * std::clamp(wdf::taperFraction(pos, wdf::PotTaper::Log, mid), 1e-4, 1.);
 }
 } // namespace detail
 
@@ -29,7 +31,7 @@ public:
         const auto& p = block["params"];
         fs = sampleRate;
         for (auto [k, dst] : {std::pair{"ca", &ca}, {"ra", &ra}, {"va", &va}, {"vth", &vth}, {"cd", &cd}, {"rd", &rd}, {"cr", &cr}, {"rr", &rr},
-                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
+                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"taper_mid", &mid}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
             *dst = p[k].asDouble();
         vr = detail::vec(p["vr"]), map = detail::vec(p["map"]);
         return vr.size() == 4 && map.size() == 4 && ca > 0 && cd > 0 && cr > 0;
@@ -49,14 +51,14 @@ public:
             if (timer < 0 && (target == 1 || stage != 0)) stage = target;
         }
         if (stage == 1) {
-            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6) + ra) * fs)); });
+            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6, mid) + ra) * fs)); });
             if (c >= vth) stage = 2;
         } else if (stage == 2) {
             const double tgt = s0 + s1 * knob[2] + s2 * knob[2] * knob[2];
-            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6) + rd) * fs)); });
+            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6, mid) + rd) * fs)); });
         } else if (stage == 3) {
             const double r = rest(knob);
-            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6) + rr)) * fs)); });
+            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6, mid) + rr)) * fs)); });
         } else {
             c = rest(knob);
         }
@@ -65,13 +67,13 @@ public:
 
 private:
     double rest(const double* knob) noexcept {
-        const auto decades = [](double k) { return std::log10(detail::logRheostat(k, 1e6)); };
+        const auto decades = [this](double k) { return std::log10(detail::logRheostat(k, 1e6, mid)); };
         return vr[0] + vr[1] * knob[2] + vr[2] * attackLog(knob[0], decades) + vr[3] * decayLog(knob[1], decades);
     }
     Held up, down, off, attackLog, decayLog;
     std::vector<double> vr, map;
     double fs = 48000., ca = 0., ra = 0., va = 0., vth = 0., cd = 0., rd = 0., cr = 0., rr = 0., s0 = 0., s1 = 0., s2 = 0.;
-    double onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
+    double mid = 0., onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
     int stage = 0, target = 0;
 };
 
@@ -116,13 +118,13 @@ private:
     Held rheostat, up, down;
 };
 
-/// Millman sum of up to five sources through their VOLUME pots and mix resistors into the filter input, then the odd curve.
+/// Millman sum of four sources through their VOLUME pots and mix resistors, and a fifth without a pot, into the filter input, then the odd curve.
 class Mixer final : public Module {
 public:
     static constexpr double kPot = 25e3;
-    static constexpr size_t kSources = 5;
+    static constexpr size_t kPots = 4, kSources = 5;
     std::vector<std::string> inputs() const override { return {"in1", "in2", "in3", "in4", "in5"}; }
-    std::vector<std::string> knobs() const override { return {"vol1", "vol2", "vol3", "vol4", "vol5", "on1", "on2", "on3", "on4", "on5"}; }
+    std::vector<std::string> knobs() const override { return {"vol1", "vol2", "vol3", "vol4", "on1", "on2", "on3", "on4", "on5"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double) override {
@@ -134,11 +136,11 @@ public:
     void setKnobs(const double* knob) noexcept override {
         den = 1. / rload;
         for (size_t i = 0; i < rs.size(); ++i) {
-            const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
+            const double p = std::clamp(i < kPots ? knob[i] : 1., 1e-6, 1. - 1e-6);
             const double ra = rs[i] + kPot * (1 - p);
             rb[i] = kPot * p, total[i] = ra + rb[i];
             rth[i] = ra * rb[i] / total[i] + rm[i];
-            den += knob[kSources + i] / rth[i];
+            den += knob[kPots + i] / rth[i];
         }
     }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
@@ -146,8 +148,8 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         double num = 0.;
         for (size_t i = 0; i < rs.size(); ++i)
-            if (knob[kSources + i] != 0.)
-                num += knob[kSources + i] * in[i] * rb[i] / total[i] / rth[i];
+            if (knob[kPots + i] != 0.)
+                num += knob[kPots + i] * in[i] * rb[i] / total[i] / rth[i];
         const double x = num / den;
         out[0] = vk <= 0 ? x : x / std::pow(1 + std::pow(std::abs(x / vk), a), 1 / a);
     }
@@ -156,6 +158,52 @@ private:
     std::vector<double> rs, rm;
     double rload = 1., vk = 0., a = 2., den = 1.;
     double rb[kSources]{}, total[kSources]{}, rth[kSources]{};
+};
+
+/// The external input: its volume pot into the preamp's coupling cap, the gain, the hard rails, the output's coupling cap.
+/// One sample late, for the polyBLAMP that keeps the rails' corners from aliasing.
+class Preamp final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in"}; }
+    std::vector<std::string> knobs() const override { return {"volume", "on"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        for (auto [k, dst] : {std::pair{"pot", &pot}, {"rin", &rin}, {"cin", &cin}, {"gain", &gain}, {"lo", &lo}, {"hi", &hi}, {"taper_mid", &mid}})
+            *dst = p[k].asDouble();
+        fs = sampleRate, keepOut = std::exp(-1. / (p["out_tau_s"].asDouble() * fs));
+        return pot > 0. && rin > 0. && cin > 0. && lo < 0. && hi > 0. && keepOut < 1.;
+    }
+    void setKnobs(const double* knob) noexcept override {
+        const double low = detail::logRheostat(knob[0], pot, mid), source = low * (pot - low) / pot;
+        level = gain * low / pot * rin / (source + rin);
+        keepIn = std::exp(-1. / (cin * (source + rin) * fs));
+    }
+    void reset(const double*, const double*, double* out) noexcept override { dcIn = dcOut = last = held = out[0] = 0.; }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        if (knob[1] == 0.) {
+            dcIn = dcOut = last = held = out[0] = 0.;
+            return;
+        }
+        dcIn = in[0] + (dcIn - in[0]) * keepIn;
+        const double x = level * (in[0] - dcIn);
+        double y = std::clamp(x, lo, hi);
+        for (const double rail : {lo, hi})
+            if ((last < rail) != (x < rail)) {
+                const double bend = std::abs(x - last) * (rail == lo ? 1. : -1.) / 6., after = (x - rail) / (x - last), before = 1. - after;
+                y += bend * before * before * before, held += bend * after * after * after;
+            }
+        last = x;
+        dcOut = held + (dcOut - held) * keepOut;
+        out[0] = held - dcOut;
+        held = y;
+    }
+
+private:
+    double pot = 0., rin = 0., cin = 0., gain = 0., lo = 0., hi = 0., mid = 0., fs = 48000., keepOut = 0.;
+    double level = 0., keepIn = 0., dcIn = 0., dcOut = 0., last = 0., held = 0.;
 };
 
 /// The noise source contract's generator through one SOS cascade per output.
