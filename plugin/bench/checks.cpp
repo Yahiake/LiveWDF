@@ -804,7 +804,7 @@ bool checkUnison(const juce::File& instrument) {
     if (!processor.loadCircuitFromFile(instrument) || !processor.voices_)
         return false;
     const auto groups = wdf::switchControlGroups(processor.getCurrentDocument());
-    const auto unison = "switch_" + juce::String(std::ranges::find(groups, "Unison", &wdf::LiveControlGroup::name) - groups.begin());
+    const auto unison = static_cast<int>(std::ranges::find(groups, "Unison", &wdf::LiveControlGroup::name) - groups.begin());
     juce::AudioBuffer<float> block(2, 128);
     bool right = true, struck = false;
     const auto play = [&](std::initializer_list<juce::MidiMessage> messages, std::vector<int> expected) {
@@ -826,16 +826,14 @@ bool checkUnison(const juce::File& instrument) {
         right &= notes == expected;
     };
     const auto on = [](int note) { return juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)); };
-    auto& toggle = *processor.getAPVTS().getParameter(unison);
-    const auto turn = [&](float to) { toggle.setValueNotifyingHost(toggle.convertTo0to1(to)); };
     play({on(64), on(57)}, {-1, -1, -1, 57, 64});
-    turn(1.f);
+    processor.setSwitchGroupPosition(unison, 1);
     play({}, {57, 57, 57, 57, 57});
     play({on(52), on(60)}, {52, 52, 52, 52, 52});
     right &= !struck;
     play({juce::MidiMessage::noteOff(1, 52)}, {57, 57, 57, 57, 57});
     right &= !struck;
-    turn(0.f);
+    processor.setSwitchGroupPosition(unison, 0);
     play({}, {-1, -1, 57, 60, 64});
     return right;
 }
