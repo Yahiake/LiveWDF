@@ -126,9 +126,9 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         auto entry = block;
         entry["tables"] = root["tables"];
         // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
-        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() == slot.module->inputs().size()) {
+        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() <= slot.module->inputs().size()) {
             const auto inputs = slot.module->inputs();
-            for (size_t i = 0; i < inputs.size(); ++i)
+            for (size_t i = 0; i < rs.arrVal.size(); ++i)
                 for (const auto& wire : root["wires"].arrVal) {
                     const auto from = wire["from"].asString(), dot = from.substr(0, from.find('.'));
                     if (wire["to"].asString() != block["id"].asString() + "." + inputs[i])
