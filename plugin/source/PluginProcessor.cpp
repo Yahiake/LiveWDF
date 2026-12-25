@@ -750,7 +750,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
-    if (!nonRealtime && !isNonRealtime())
+    if (nonRealtime == isNonRealtime())
         return;
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
@@ -1688,6 +1688,9 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         sideLeft_.store(0, std::memory_order_relaxed);
     else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
         sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
+    // A copy still being built when the export began is dropped here.
+    if (int state = sideState_.load(std::memory_order_relaxed); isNonRealtime() && state != 0 && state != 3)
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
     if (sideState_.load(std::memory_order_acquire) == 3) {
@@ -1723,7 +1726,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*parameters_.gridCurrent > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
-        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && currentDoc_.linkable()) ||
+        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
@@ -3212,6 +3215,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
+        linkable_ = doc.linkable();
         sendNode_ = -1;
         for (const auto& part : playbackDoc.components)
             if (part.type == "scope" && part.properties.contains("jack") && leftEngine_)
