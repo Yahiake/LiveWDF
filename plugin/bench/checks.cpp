@@ -2638,6 +2638,16 @@ bool checkEqLiteRestored(const juce::File& device) {
     return true;
 }
 
+// A path saved in an older build's factory folder names this version's file, and a user's own path stays as it is.
+bool checkOlderFactoryPath(const juce::File& device) {
+    if (FactorySchematics::ensureInstalled().failed())
+        return false;
+    const auto sheet = device.getRelativePathFrom(device.getParentDirectory().getParentDirectory());
+    const auto own = FactorySchematics::userFolder().getChildFile(sheet);
+    return FactorySchematics::current(FactorySchematics::userFolder().getChildFile("Factory").getChildFile(sheet)) == FactorySchematics::folder().getChildFile(sheet)
+        && FactorySchematics::current(own) == own;
+}
+
 // An EQ's shipped network is the one its sheet makes now, and at any knobs and switches it steps as the engine does.
 // With `writeTo` it writes the network there instead.
 bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
@@ -4456,6 +4466,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-older-factory-path", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkOlderFactoryPath(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},

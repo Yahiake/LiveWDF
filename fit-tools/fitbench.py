@@ -6,7 +6,7 @@ device's amount knob at maximum (loud quarter of 50 ms frames, attack peak in th
 Lite minus Full in dB, and the clip amount). Fit pools, Full renders and shipped scores are cached per document hash under
 fitbench/cache/<device>/, so a repeat round pays the fits and their scoring only. Writes fitbench/<tag>/table.md, appends LEDGER.md,
 adds a lites.sqlite3 row per fit. Run with the torch venv python (rpi-pedal-buildroot/.venv)."""
-import argparse, glob, hashlib, json, os, re, shutil, subprocess, tempfile, threading, time
+import argparse, functools, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf, torch
 os.environ["XDG_RUNTIME_DIR"] = SCR = tempfile.mkdtemp(prefix="fitbench-")
@@ -91,6 +91,16 @@ def measure(x, y, full):
                 top=float(db(sp(y)[b].sum()) - db(sp(full)[b].sum())), clip=float((np.abs(bins - bins[0]).mean() + ds.mean()) / 2) if len(bins) else float("nan"))
 
 
+@functools.cache
+def profile_folder(bench):
+    """The power-profiles folder this bench reads: its factory folder's version marker is the hash compiled into it."""
+    binary = open(bench, "rb").read()
+    found = [m.parent for m in pathlib.Path(RHOME).rglob(".factory-version") if m.read_bytes().strip() in binary]
+    if len(found) != 1:
+        raise RuntimeError(f"cannot tell which factory folder {bench} reads: {[str(f) for f in found]}")
+    return f"{found[0]}/power-profiles"
+
+
 def render(bench, doc, x, table, reset, flags, out, profiles):
     """One bench render of x in Preview, the knob table's row i from sample i * reset on, the profiles under their factory file names."""
     w = f"{SCR}/r-{sha(out)}"
@@ -106,7 +116,7 @@ def render(bench, doc, x, table, reset, flags, out, profiles):
             subprocess.run([bench, f"{w}/doc.livewdf", "--calibration-render", f"{w}/z.f32", f"{w}/z.out", "--live-preview"], env=dict(os.environ, HOME=RHOME), capture_output=True)
             open(f"{RHOME}/.warm", "w").close()
     for name, text in profiles.items():  # inline models stop at 16 kB
-        fac = glob.glob(f"{RHOME}/**/Factory*/power-profiles", recursive=True, include_hidden=True)[0]
+        fac = profile_folder(bench)
         if not os.path.exists(f"{fac}/{name}"):
             open(f"{fac}/{name}.tmp", "w").write(text); os.replace(f"{fac}/{name}.tmp", f"{fac}/{name}")
     for _ in range(2):  # one retry: the bench has exited 1 without a message on a render that then passed

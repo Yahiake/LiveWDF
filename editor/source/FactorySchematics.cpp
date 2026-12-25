@@ -166,8 +166,11 @@ juce::Result FactorySchematics::installVersion(const juce::File& target) {
     if (!target.isDirectory()) {
         // Renamed into place, so another process never reads half an install.
         const auto unpacking = target.getSiblingFile(target.getFileName() + "-" + juce::Uuid().toString().substring(0, 8));
-        if (const auto unpacked = ensureInstalledAt(unpacking); unpacked.failed() || !unpacking.moveFileTo(target))
+        const auto unpacked = ensureInstalledAt(unpacking);
+        if (unpacked.failed() || !unpacking.moveFileTo(target))
             unpacking.deleteRecursively();
+        if (unpacked.failed())
+            return unpacked;
     }
     const auto result = ensureInstalledAt(target);
     const auto marker = [](const juce::File& version) { return version.getChildFile(".factory-version"); };
