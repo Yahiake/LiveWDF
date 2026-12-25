@@ -285,7 +285,8 @@ private:
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve
     double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
-    size_t cell_ = 0;
+    size_t cell_ = 0, cellFrom_ = 0;
+    double cellMix_ = 1.;
     double glide_ = 1.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;

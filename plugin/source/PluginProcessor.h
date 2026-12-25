@@ -828,8 +828,9 @@ private:
     int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;
     // A Full compressor or gate in a slot keeps its whole Lite running beside it, for the rest of a block Full is late in.
-    struct CoverSwitch { int knob, group, throws; };
     bool dynamicsCover_ = false;
+    // The switches a whole Lite follows, playing or beside Full.
+    struct CoverSwitch { int knob, group, throws; };
     std::vector<CoverSwitch> coverSwitches_;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
