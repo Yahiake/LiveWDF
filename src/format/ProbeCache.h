@@ -21,7 +21,9 @@ public:
     /// Everything a probe's answer depends on, the engine's own sources included (cmake/EngineHash.cmake). Values count to six
     /// digits, since tapers and fitted supplies end in different last bits per platform; net names and part order follow the
     /// drawing's layout, so they do not count.
-    static std::string key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings);
+    static std::string key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings,
+                           const std::string& engine = engineHash());
+    static std::string engineHash();
     /// The kept decision of `probe` for this circuit, or `screen`'s, which is then kept. A fixed screen always decides anew.
     static std::string decide(const Circuit& circuit, const char* probe, double fs, size_t input,
                               const std::vector<double>& settings, const std::function<std::string()>& screen);
@@ -29,7 +31,7 @@ public:
     void add(const std::vector<Entry>& entries);
     std::vector<Entry> entries() const;
 
-    std::string sheetKey;  // LiveWDFDocument::compiledKey() when a refresh wrote the block; CI finds a stale sheet by it
+    std::string sheetKey;  // LiveWDFDocument::compiledKey() when a refresh wrote the block; --check finds a stale sheet by it
 
 private:
     mutable std::mutex mutex_;

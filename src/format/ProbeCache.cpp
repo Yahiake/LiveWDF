@@ -12,7 +12,10 @@
 
 namespace wdf {
 
-std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings) {
+std::string ProbeCache::engineHash() { return LIVEWDF_ENGINE_HASH; }
+
+std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings,
+                            const std::string& engine) {
     const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
     std::uint64_t values = 0;
     std::istringstream netlist(spiceElements(circuit).netlist);
@@ -35,7 +38,7 @@ std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, con
         values += unit_draw::fnv1a(numbers.str());
     }
     std::ostringstream text, hex;
-    text << std::setprecision(10) << LIVEWDF_ENGINE_HASH << ' ' << route::forMode(route::Mode::previewLive) << ' ' << circuit.sheet << ' ' << values << ' ' << fs << ' '
+    text << std::setprecision(10) << engine << ' ' << route::forMode(route::Mode::previewLive) << ' ' << circuit.sheet << ' ' << values << ' ' << fs << ' '
          << (input < circuit.src.size() ? circuit.src[input].name : "");
     for (const double setting : settings)
         text << ' ' << setting;

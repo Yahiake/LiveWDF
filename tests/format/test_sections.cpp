@@ -3,7 +3,6 @@
 #include "format/LiveWDFFile.h"
 
 #include <algorithm>
-#include <filesystem>
 #include <iostream>
 #include <set>
 #include <string>
@@ -149,15 +148,16 @@ TEST_CASE("Two switch throws or two swapped equal pots are different circuits to
     CHECK(doc.compiledKey() != drawn);
 }
 
-TEST_CASE("Every factory sheet's compiled block is its circuit's as drawn now", "[format][compiled]") {
-    for (const auto& file : std::filesystem::recursive_directory_iterator("schematics")) {
-        if (file.path().extension() != ".livewdf")
-            continue;
-        wdf::LiveWDFDocument doc;
-        std::string error;
-        if (!doc.loadFromFile(file.path().string(), error))
-            continue;  // a module without its own jacks
-        INFO(file.path().string() << ": run LiveWDF_PluginBench --refresh-compiled schematics");
-        CHECK((doc.compiled->entries().empty() || doc.compiled->sheetKey == doc.compiledKey()));
-    }
+TEST_CASE("Only an answer found by this engine at this position is used", "[format][compiled]") {
+    auto doc = load("schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf");
+    const auto drawn = doc.toCircuit();
+    const auto answer = [](const wdf::Circuit& circuit) {
+        return wdf::ProbeCache::decide(circuit, "plan", 48000., 0, {}, [] { return std::string("probed"); });
+    };
+    doc.compiled->add({{"plan", wdf::ProbeCache::key(drawn, 48000., 0, {}, "another engine"), "stored"}});
+    CHECK(answer(drawn) == "probed");
+    doc.compiled->add({{"plan", wdf::ProbeCache::key(drawn, 48000., 0, {}), "stored"}});
+    CHECK(answer(drawn) == "stored");
+    std::ranges::find(doc.components, "pot", &wdf::SchematicComponent::type)->values["pos"] = .123;
+    CHECK(answer(doc.toCircuit()) == "probed");
 }

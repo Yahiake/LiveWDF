@@ -1830,13 +1830,20 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
     return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
 }
 
-// Writes what probing the sheet decides into its `compiled` block, on one line so the drawing's own text stays.
-int refreshCompiled(const juce::File& file) {
+// Writes what probing the sheet decides into its `compiled` block, on one line so the drawing's own text stays. With `check`
+// it only names a sheet whose block is not from this engine and drawing.
+int refreshCompiled(const juce::File& file, bool check) {
     const auto text = file.loadFileAsString().toStdString();
     wdf::LiveWDFDocument doc;
     if (std::string error; !text.starts_with("{\n") || !wdf::LiveWDFDocument::fromJson(text, doc, error)) {
         std::fprintf(stderr, "%s: %s\n", file.getFileName().toRawUTF8(), error.c_str());
-        return 0;  // a module without its own jacks
+        return file.existsAsFile() ? 0 : 1;  // a module without its own jacks is no failure
+    }
+    if (check) {
+        const bool stale = doc.compiled->sheetKey != doc.compiledKey();
+        if (stale)
+            std::printf("stale: %s\n", file.getFullPathName().toRawUTF8());
+        return stale;
     }
     doc.compiled = std::make_shared<wdf::ProbeCache>();
     for (const double rate : {44100., 48000.})
@@ -1865,13 +1872,10 @@ int refreshCompiled(const juce::File& file) {
     const auto found = doc.compiled->entries();
     for (const auto& [probe, key, decision] : found)
         compiled[probe][key] = decision;
-    std::string line;
-    if (!found.empty()) {
-        compiled["key"] = doc.compiledKey();
-        line = "  \"compiled\": " + compiled.serialize(0) + ",";
-        std::erase(line, '\n');
-        line += '\n';
-    }
+    compiled["key"] = doc.compiledKey();
+    std::string line = "  \"compiled\": " + compiled.serialize(0) + ",";
+    std::erase(line, '\n');
+    line += '\n';
     std::string rest = text.substr(2);
     if (rest.starts_with("  \"compiled\": "))
         rest.erase(0, rest.find('\n') + 1);
@@ -1893,13 +1897,12 @@ const BenchCommand commands[] = {
     {"--plugin-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runPluginProbe(f, a[3], p->drive, p->freq) : 1; }},
-    {"--refresh-compiled", false, 3, std::numeric_limits<int>::max(), [](const juce::File&, int n, char** a) {
+    {"--refresh-compiled", false, 2, 4, [](const juce::File&, int n, char** a) {
+        const bool check = std::string_view(a[n - 1]) == "--check";
+        const auto at = juce::File::getCurrentWorkingDirectory().getChildFile(n - check > 2 ? a[2] : "schematics");
         int failed = 0;
-        for (int i = 2; i < n; ++i) {
-            const auto at = juce::File::getCurrentWorkingDirectory().getChildFile(a[i]);
-            for (const auto& file : at.isDirectory() ? at.findChildFiles(juce::File::findFiles, true, "*.livewdf") : juce::Array{at})
-                failed |= refreshCompiled(file);
-        }
+        for (const auto& file : at.isDirectory() ? at.findChildFiles(juce::File::findFiles, true, "*.livewdf") : juce::Array{at})
+            failed |= refreshCompiled(file, check);
         return failed; }},
     {"--validate", true, 3, 3, [](const juce::File& f, int, char**) { return runValidation(f); }},
     {"--wiring", true, 3, 3, [](const juce::File& f, int, char**) { return runWiring(f); }},
