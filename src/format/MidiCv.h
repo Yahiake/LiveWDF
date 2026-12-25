@@ -25,9 +25,10 @@ public:
     // `bend` property (a log slider); sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
+    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. second, `volts` per octave from the lowest held key to
+    // the highest, a two-voice keyboard's second voltage. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, second, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -87,7 +88,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "ext"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "second", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "ext"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -330,12 +331,18 @@ private:
         }
     }
 
+    void spread() noexcept {
+        const auto [low, high] = std::ranges::minmax_element(held_, {}, &Held::note);
+        set(Kind::second, held_.empty() ? 0. : (high->note - low->note) / 12.);
+    }
+
     void noteOn(int note, int velocity) noexcept {
         std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         const auto* before = active();
         const int was = before ? before->note : -1;
         if (held_.size() < 128)
             held_.push_back({note, velocity});
+        spread();
         if (const auto* now = active(); now->note != was || retrigger_)
             sound(*now, was < 0 || retrigger_);
     }
@@ -344,6 +351,7 @@ private:
         const auto* before = active();
         const int was = before ? before->note : -1;
         std::erase_if(held_, [&](const Held& h) { return h.note == note; });
+        spread();
         if (const auto* now = active(); now && now->note != was)
             sound(*now, false);
         else if (!now)
@@ -352,6 +360,7 @@ private:
 
     void allOff() noexcept {
         held_.clear();
+        spread();
         for (auto& port : ports_)
             port.gated = port.attacking = false;
         for (auto& port : ports_)

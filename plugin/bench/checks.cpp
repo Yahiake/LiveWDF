@@ -3461,7 +3461,7 @@ bool checkVoiceWake(const juce::File& synth) {
     for (size_t v = 0; v < 2; ++v) {
         if (!voices[v].load(lite.loadFileAsString().toStdString(), kSampleRate))
             return false;
-        voices[v].setKnob("Mixer source", 1.); // off the noise, which never repeats
+        voices[v].setKnob("Mixer source", 1.), voices[v].setKnob("S/H Mixer Noise VCO2", 0.); // off the noise, which never repeats
         const auto play = [&](bool key) {
             std::ranges::fill(gate, key ? 12.f : 0.f), std::fill_n(trigger.begin(), 48, key ? 14.f : 0.f);
             voices[v].process(midi.data(), out.data(), part);
