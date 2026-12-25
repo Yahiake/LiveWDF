@@ -130,9 +130,12 @@ bool semiModularPlays(const char* path) {
 bool switchesDiffer(const char* path) {
     std::ifstream file(path);
     const std::string profile{std::istreambuf_iterator<char>(file), {}};
-    constexpr size_t total = 48000, step = 12000, up = 40000;
-    std::vector<float> pitch(total, 2.f), gate(total, 12.f);
-    std::fill(pitch.begin() + step, pitch.end(), 2.5f);
+    constexpr size_t total = 48000, apart = 12000, bound = 24000, up = 40000;
+    // The first note is at the volts a voice starts from, so nothing glides; the second is detached, the third bound.
+    std::vector<float> pitch(total), gate(total, 12.f);
+    std::fill(pitch.begin() + apart, pitch.end(), 1.f);
+    std::fill(pitch.begin() + bound, pitch.end(), .5f);
+    std::fill(gate.begin() + apart - 1200, gate.begin() + apart, 0.f);
     std::fill(gate.begin() + up, gate.end(), 0.f);
     const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data(), gate.data()};
     constexpr std::pair<const char*, int> switches[] = {{"Waveform", 4}, {"Range", 4}, {"Pulse Width source", 3}, {"Sub Osc wave", 3},

@@ -116,7 +116,7 @@ private:
         if (every != std::exchange(every_, every))
             turn();
         const double heard = ms20::plugged(in + 4, in[0] + sh101::throwOf(k_[transpose], 3) - 1.);
-        const bool open = ms20::plugged(in + 6, in[1]) > 2.5, struck = open && !std::exchange(open_, open);
+        const bool open = ms20::plugged(in + 6, in[1]) > 2.5, was = std::exchange(open_, open), struck = open && !was;
         const int trig = sh101::throwOf(k_[trigger], 3);
         // C13 passes each jump of the CV, amplified until 22 mV of it reach TR32
         jump_ = jump_ * jumpDecay_ + heard - std::exchange(heard_, heard);

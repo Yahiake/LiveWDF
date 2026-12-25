@@ -61,6 +61,7 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
+        std::string lastKeyAt{}; // pitch: the switch that picks the key priority
         double hz = 0., phase = 0., bendCents = 0., bendRatio = 1.;
         bool high = false, gated = false, attacking = false;
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
@@ -99,7 +100,7 @@ public:
                 port.refNote = value("refNote", 60.);
                 port.low = value("refVolts", 0.);
                 if (const auto last = part.properties.find("lastKeyAt"); last != part.properties.end())
-                    port.knobs[0] = last->second;
+                    port.lastKeyAt = last->second;
             } else if (port.kind == Kind::gate || port.kind == Kind::trigger || port.kind == Kind::slide || port.kind == Kind::accent) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
@@ -161,9 +162,12 @@ public:
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        const int was = held();
         for (const auto& port : ports_)
-            if (port.kind == Kind::pitch && !label.empty() && port.knobs[0] == label)
+            if (!label.empty() && port.lastKeyAt == label)
                 priority_ = position < .5 ? Priority::last : Priority::low;
+        if (held() != was)
+            sound(*active(), false);
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
                 port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
