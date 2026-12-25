@@ -173,8 +173,8 @@ public:
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
-    /// The most switches of a factory device (Sequential Prophet-5); each has a host parameter.
-    static constexpr int kMaxSwitches = 21;
+    /// How many of a device's switches have a host parameter; closed, as createParameterLayout says.
+    static constexpr int kMaxSwitches = 24;
     /// The most input jacks of an instrument (Korg MS-20 has 15) that a host can patch.
     static constexpr int kMaxPatchJacks = 16;
     inline static bool synthParameters = chain::synth; // the jacks, bend and velocity; the bench, built as the Rig, sets it before a synth
@@ -625,6 +625,7 @@ private:
     // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
     // whether the tap is a cable into Power Amp In.
     std::atomic<std::uint32_t> feeds_{0};
+    std::pair<std::string, unsigned> plugged_; // the device routeCables last threw jack switches for, a bit per plugged jack
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;

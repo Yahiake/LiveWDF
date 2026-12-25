@@ -758,7 +758,7 @@ struct LiveWDFDocument {
     /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
     void followFactory(const LiveWDFDocument& drawn);
     /// What `followFactory` takes from a saved copy, with the terminals a sheet cannot be read without, and the pots marked
-    /// `added` since the sheet first shipped, whose absence tells a copy saved before them.
+    /// `added` since the sheet first shipped, whose missing mark tells a copy saved before them.
     LiveWDFDocument chosenOnFactory() const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
