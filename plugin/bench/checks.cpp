@@ -796,6 +796,61 @@ bool checkAddedKnobs(const juce::File& instrument) {
     return right;
 }
 
+// A voice's Lite starts where the loaded knobs leave its capacitors, so the first note carries no thump.
+bool checkFirstNote(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 960);
+    if (!processor.loadCircuitFromFile(instrument))
+        return false;
+    juce::AudioBuffer<float> block(2, 960);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 57, static_cast<juce::uint8>(100)), 0);
+    block.clear();
+    processor.processBlock(block, midi);
+    const float* out = block.getReadPointer(0);
+    const float mean = std::accumulate(out, out + 960, 0.f) / 960.f, peak = block.getMagnitude(0, 0, 960);
+    std::printf("first 20 ms: mean %.4f, peak %.4f\n", mean, peak);
+    return peak > .01f && std::abs(mean) < .1f * peak;
+}
+
+// The first key after none starts the LFO's delay in every voice, sounding or idle; a second one while it is held does not.
+bool checkLfoDelay(const juce::File& synth) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(synth) || !processor.voices_)
+        return false;
+    const auto pots = processor.getPotGroups();
+    setParameter(processor, ("pot_" + std::to_string(std::ranges::find(pots, "LFO Delay", &wdf::LiveControlGroup::name) - pots.begin())).c_str(), .1f);
+    juce::AudioBuffer<float> block(2, 128);
+    const auto play = [&](int blocks, std::initializer_list<juce::MidiMessage> keys) {
+        for (int b = 0; b < blocks; ++b) {
+            juce::MidiBuffer midi;
+            for (const auto& key : keys)
+                if (b == 0)
+                    midi.addEvent(key, 0);
+            block.clear();
+            processor.processBlock(block, midi);
+        }
+        double least = 1., most = 0.;
+        for (const auto& voice : processor.voices_->voices_)
+            for (const auto& port : voice->cv.ports())
+                if (port.kind == wdf::MidiCv::Kind::lfo)
+                    least = std::min(least, port.opening), most = std::max(most, port.opening);
+        return std::pair(least, most);
+    };
+    const auto on = [](int note) { return juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)); };
+    const auto off = [](int note) { return juce::MidiMessage::noteOff(1, note); };
+    play(50, {});
+    const auto first = play(1, {on(60)}), open = play(150, {}), second = play(1, {on(64)});
+    play(10, {off(60), off(64)});
+    const auto again = play(1, {on(60)});
+    std::printf("LFO open at most %.3f after the first key, at least %.3f later, %.3f after a second, at most %.3f after the next first\n",
+                first.second, open.first, second.first, again.second);
+    return first.second < .1 && open.first == 1. && second.first == 1. && again.second < .1;
+}
+
 // Every held note sounds at its own pitch, in whichever octave the panel sets: the phase its strongest octave gains between
 // two windows, against the note's.
 bool checkVoiceTune(const juce::File& instrument) {
@@ -1626,8 +1681,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * (220.f + 110.f * ch) * static_cast<float>(at * 128 + i) / 48000.f));
-            // Whether a pedal may be cut follows the measured loads, so fixed ones have every pedal cut on any machine.
-            processor.outputSampleCost_ = 0.;
+            // Whether a pedal may be cut follows the measured loads, so fixed ones have every pedal cut on any machine. The
+            // blocks after have no time left for the pedals, and the way back still has to play out.
+            processor.outputSampleCost_ = at > cutBlock ? 1. : 0.;
             for (const int unit : {3, 0, chain::ampSlot, 5})
                 processor.slot(unit).liveLoad_ = 0.f;
             processor.processBlock(block, midi);
@@ -2703,6 +2759,16 @@ bool checkLinkedLiteAlone(const juce::File& device) {
     return true;
 }
 
+// A path saved in an older build's factory folder names this version's file, and a user's own path stays as it is.
+bool checkOlderFactoryPath(const juce::File& device) {
+    if (FactorySchematics::ensureInstalled().failed())
+        return false;
+    const auto sheet = device.getRelativePathFrom(device.getParentDirectory().getParentDirectory());
+    const auto own = FactorySchematics::userFolder().getChildFile(sheet);
+    return FactorySchematics::current(FactorySchematics::userFolder().getChildFile("Factory").getChildFile(sheet)) == FactorySchematics::folder().getChildFile(sheet)
+        && FactorySchematics::current(own) == own;
+}
+
 // An EQ's shipped network is the one its sheet makes now, and at any knobs and switches it steps as the engine does.
 // With `writeTo` it writes the network there instead.
 bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
@@ -3424,9 +3490,11 @@ bool checkThrowCover(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. The host reads which plays.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range switch, on its last
+// throw, puts Full and the Lite in the same octave. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
     bool shown = true;
+    std::array<int, 2> turns{};
     const auto play = [&](bool move, bool full) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
@@ -3440,6 +3508,11 @@ bool checkVoiceSwitches(const juce::File& synth) {
             for (const auto& [name, to] : {std::pair("Sawtooth", 0), std::pair("Chorus", 2)})
                 p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
         };
+        const auto switches = p.getSwitchGroups();
+        if (const auto range = std::ranges::find(switches, "Range", &wdf::LiveControlGroup::name); range != switches.end())
+            p.setSwitchGroupPosition(static_cast<int>(range - switches.begin()), 2);
+        turns[full] = 0;
+        float last = 0.f;
         const auto pots = p.getPotGroups();
         for (const auto* name : {"Sub", "Noise"})
             setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
@@ -3454,6 +3527,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
             block.clear();
             p.processBlock(block, midi);
             power += b >= 400 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+            for (int s = 0; s < 128; ++s)
+                if (const float before = std::exchange(last, block.getSample(0, s)); b >= 100 && b < 200)
+                    turns[full] += before < 0.f && last >= 0.f;
         }
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
@@ -3462,9 +3538,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
-    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz\n", still.first, still.second,
-                moved.first, moved.second, wanted.first, wanted.second);
-    return shown && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz; held turns %d, Full %d\n", still.first,
+                still.second, moved.first, moved.second, wanted.first, wanted.second, turns[0], turns[1]);
+    return shown && turns[0] > 0 && std::abs(turns[1] - turns[0]) * 10 < turns[0] && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
         && moved.second == wanted.second;
 }
 
@@ -4522,6 +4598,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
     {"--check-linked-lite-alone", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLinkedLiteAlone(f)); }},
+    {"--check-older-factory-path", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkOlderFactoryPath(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
@@ -4562,6 +4639,8 @@ const BenchCommand commands[] = {
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-added-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAddedKnobs(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
+    {"--check-first-note", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFirstNote(f)); }},
+    {"--check-lfo-delay", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLfoDelay(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
     {"--check-ext-input", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExtInput(f)); }},

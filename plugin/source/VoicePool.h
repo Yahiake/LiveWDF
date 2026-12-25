@@ -219,6 +219,7 @@ private:
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
     friend bool checkPolyphony(const juce::File& voice);
+    friend bool checkLfoDelay(const juce::File& synth);
 };
 
 }  // namespace livewdf

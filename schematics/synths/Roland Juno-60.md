@@ -1,0 +1,8 @@
+# Roland Juno-60
+
+Readings behind the control laws, from the April 1983 service notes.
+
+- **VCF Env**: adjustment 8-9 trims Env 10 at Freq 0 to 30 kHz, Table 6 puts Freq 3 at 248 Hz. With Freq spanning 10 octaves, Freq 0 is 31 Hz and Env 10 opens 9.9 octaves. The 10-octave span is the uncertain reading: the resistor on the Freq slider's sum is hard to read on the scan.
+- **Attack, Decay, Release**: an 18K from each 50K slider's wiper to +5 V bends its volts, and the times run exponentially with those volts.
+- **DCO LFO**: 300 cents each way at 10 (p. 8).
+- **Chorus I+II**: panel board B filters the triangle to 1.6 Vpp at about 10 Hz and stops inverting it for the second line. The two lines are drawn as one here.
