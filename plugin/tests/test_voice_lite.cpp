@@ -126,10 +126,37 @@ bool semiModularPlays(const char* path) {
     return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
 }
 
+// Voices played side by side sound as each does alone.
+bool lanesMatch(const char* path, double most) {
+    using livewdf::voicelite::Voice;
+    std::ifstream file(path);
+    const std::string profile{std::istreambuf_iterator<char>(file), {}};
+    const std::vector<float> gate(24000, 5.f), velocity(24000, .8f);
+    std::array<std::vector<float>, 2> pitch;
+    std::array<std::vector<double>, 2> together, alone;
+    std::array<Voice, 2> chord, single;
+    std::vector<Voice::Part> parts;
+    for (size_t v = 0; v < 2; ++v) {
+        if (!chord[v].load(profile, 48000.) || !single[v].load(profile, 48000.))
+            return false;
+        for (auto* voice : {&chord[v], &single[v]})
+            voice->setKnob("Sawtooth", 1.), voice->setKnob("VCA mode", 1.);
+        pitch[v].assign(24000, .25f * static_cast<float>(v)), together[v].resize(24000), alone[v].resize(24000);
+        parts.push_back({&chord[v], {pitch[v].data(), gate.data(), nullptr, velocity.data()}, together[v].data(), nullptr, 0.});
+        single[v].process(parts[v].midi.data(), alone[v].data(), 24000);
+    }
+    Voice::play(parts, 24000);
+    double off = 0., level = 0.;
+    for (size_t v = 0; v < 2; ++v)
+        for (size_t n = 0; n < 24000; ++n)
+            off += std::pow(together[v][n] - alone[v][n], 2.), level += std::pow(alone[v][n] - alone[v].back(), 2.);
+    return level > 0. && off < most * level; // to the bit but where a compiler fuses the two forms' multiplies differently
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !lanesMatch(argv[4], 1e-20) || !lanesMatch(argv[5], 1e-8))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
