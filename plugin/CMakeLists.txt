@@ -611,3 +611,11 @@ if(LIVEWDF_BUILD_TESTS)
         set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "HOME=${CMAKE_CURRENT_BINARY_DIR}/test-home/${test}")
     endforeach()
 endif()
+
+# Diagnosis only: the Rig's library and a small VST3 host under names the build script can copy.
+set(vst3_sdk "${CMAKE_SOURCE_DIR}/modules/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK")
+add_executable(livewdf_litecost_host ../diag/litecost_host.cpp "${vst3_sdk}/pluginterfaces/base/funknown.cpp" "${vst3_sdk}/pluginterfaces/base/coreiids.cpp")
+target_include_directories(livewdf_litecost_host PRIVATE "${vst3_sdk}")
+target_compile_options(livewdf_litecost_host PRIVATE -w -O2)
+target_link_libraries(livewdf_litecost_host PRIVATE ${CMAKE_DL_LIBS} pthread)
+add_custom_target(livewdf_litecost_so COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:LiveWDF_Rig_VST3>" "${CMAKE_CURRENT_BINARY_DIR}/livewdf_litecost_so" DEPENDS LiveWDF_Rig_VST3)

@@ -3,6 +3,7 @@ set(LIVEWDF_VERSION 0.1.0 CACHE STRING "Version stamped into the binaries")
 # A beta passes a pre-release version (1.0.5-beta.20261207); bundle and installer fields only take its numbers.
 string(REGEX MATCH "^[0-9.]+" LIVEWDF_VERSION_NUMBER "${LIVEWDF_VERSION}")
 project(LiveWDF VERSION ${LIVEWDF_VERSION_NUMBER} LANGUAGES C CXX)
+add_compile_options(-g1 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer) # diagnosis: call stacks
 
 # --- Language / toolchain -----------------------------------------------------
 set(CMAKE_CXX_STANDARD 20)
