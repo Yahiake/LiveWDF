@@ -45,7 +45,7 @@ inline bool read(const wdf::json::Value& p, std::initializer_list<std::pair<cons
 class Cem3340 final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"pitch", "bend", "mod"}; }
-    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width"}; }
+    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width", "fine"}; }
     std::vector<std::string> outputs() const override { return {"saw", "tri", "pulse"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
@@ -55,7 +55,7 @@ public:
                                {"r_width", &width_.load}, {"r_width_sum", &rWidthSum_}, {"r_mod_width", &rModWidth_}, {"peak", &peak_}, {"pulse_high", &high_}})
             || !blep_.load(block["tables"]["blep"]))
             return false;
-        width_.ohms = freq_.ohms, freq_.load = rSum_;
+        width_.ohms = freq_.ohms, freq_.load = rSum_, fine_ = p["fine_volts"].asDouble(0.);
         hz0_ /= sampleRate;
         delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveforms wait in the ring
         for (auto& ring : rings_)
@@ -66,7 +66,7 @@ public:
     void setKnobs(const double* knob) noexcept override {
         // The sources in series with the wiper push their current through the pot too.
         const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
-        freqVolts_ = freq_.volts(knob[0]), sumLoad_ = rSum_ + source, lowVolts_ = prophet::on(knob[3]) * low_;
+        freqVolts_ = freq_.volts(knob[0]) + fine_ * knob[6], sumLoad_ = rSum_ + source, lowVolts_ = prophet::on(knob[3]) * low_;
         keyboard_ = prophet::on(knob[2]), modFreq_ = prophet::on(knob[4]), modWidth_ = prophet::on(knob[5]);
         widthVolts_ = width_.volts(knob[1]) / width_.load, still_ = width(0.);
     }
@@ -113,7 +113,7 @@ private:
     Blep blep_;
     prophet::Pot freq_, width_;
     std::array<std::vector<double>, 3> rings_;
-    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
+    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
     double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., modFreq_ = 0., modWidth_ = 0., widthVolts_ = 0., still_ = 0.;
     Held speed_;
     int delay_ = 0, pos_ = 0;
