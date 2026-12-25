@@ -2638,6 +2638,41 @@ bool checkEqLiteRestored(const juce::File& device) {
     return true;
 }
 
+// A linked compressor on Lite holds no engine, also when Stereo circuits comes on after the load, and plays bit for bit as
+// one on Auto, which keeps its engine.
+bool checkLinkedLiteAlone(const juce::File& device) {
+    std::vector<float> expected;
+    for (int unit = 0; unit < 3; ++unit) { // Auto, Lite, and Lite linked after the load
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        setParameter(p, "lite_dynamics", unit == 0 ? 1.f : 2.f);
+        setParameter(p, "stereo", unit == 2 ? 0.f : 1.f);
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(device))
+            return false;
+        setParameter(p, "stereo", 1.f);
+        p.applyPendingCircuitOptions();
+        if (!p.dynamicsWhole_ || p.linkOut_ < 0 || (p.leftEngine_ != nullptr) != (unit == 0))
+            return std::fprintf(stderr, "unit %d: Lite %d, link %d, engine %d\n", unit, p.dynamicsWhole_, p.linkOut_, p.leftEngine_ != nullptr), false;
+        juce::Random random(1);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> block(2, 128);
+        std::vector<float> played;
+        for (int b = 0; b < 200; ++b) {
+            for (int i = 0; i < 256; ++i)
+                block.setSample(i / 128, i % 128, (i < 128 ? 1.f : .1f) * (random.nextFloat() - .5f));
+            p.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                played.insert(played.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        if (unit == 0)
+            expected = played;
+        else if (played != expected)
+            return std::fprintf(stderr, "unit %d plays something else\n", unit), false;
+    }
+    return true;
+}
+
 // An EQ's shipped network is the one its sheet makes now, and at any knobs and switches it steps as the engine does.
 // With `writeTo` it writes the network there instead.
 bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
@@ -4456,6 +4491,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-linked-lite-alone", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLinkedLiteAlone(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
