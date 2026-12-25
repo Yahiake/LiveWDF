@@ -152,6 +152,11 @@ void VoicePool::settle() {
         takeControls(*voice);
         if (voice->engine)
             voice->turn(), voice->engine->prepareLiveControls();
+        if (voice->liteVoice) { // rests where these knobs leave it, or its first note thumps
+            for (const auto& [label, position] : voice->liteMoves)
+                voice->liteVoice->setKnob(label, position);
+            voice->liteVoice->reset();
+        }
     }
 }
 
