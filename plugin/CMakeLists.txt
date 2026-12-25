@@ -449,8 +449,10 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2 amp)
     add_test(NAME livewdf_throw_cover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-throw-cover)
-    add_test(NAME livewdf_voice_switches COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-switches)
+    foreach(synth "Roland Juno-60" "Roland Juno-106")
+        add_test(NAME "livewdf_voice_switches ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-switches)
+    endforeach()
     add_test(NAME livewdf_slot_quality COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-slot-quality)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
@@ -529,7 +531,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
-    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20" "Roland SH-101")
+    foreach(synth "Roland Juno-60" "Roland Juno-106" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20" "Roland SH-101")
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
@@ -537,7 +539,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
-    foreach(synth TR-808 "Mono Voice")
+    foreach(synth TR-808 "Mono Voice" "Roland Juno-106")
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
     endforeach()

@@ -2060,7 +2060,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
     const int cutAt = run.cutStep < 0 ? numSamples : run.cutStep / run.stepsPerSample;
-    if (unitCut && dynamicsCover_)
+    if (unitBound && (unitCut || cutFade_ > 0) && dynamicsCover_)
         playCutRest(buffer, cutAt);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
@@ -2087,7 +2087,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut && route.modulationPlays && cutAt < numSamples) {
         cutSamples_ += numSamples - cutAt;
         host_->cpu_.cut();
-    } else if (unitCut && !dynamicsCover_) {
+    } else if (unitBound && (unitCut || cutFade_ > 0) && !dynamicsCover_) {
         playCutRest(buffer, cutAt);
     }
     // The card's own 1x plays it uncorrected; it moves without a reload.
@@ -2362,7 +2362,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
     // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
-    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
+    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ || activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     // The voices play first, the shared parts after from their sums; an export waits for every voice, and so does one
     // with no Lite to take the rest of a late block, as a Full device without its fallback does: inside the work cap.
     int sharedCapSteps = capSteps;
