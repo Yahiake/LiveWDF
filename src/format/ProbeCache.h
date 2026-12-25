@@ -14,14 +14,13 @@ namespace wdf {
 
 class ProbeCache {
 public:
-    // Bump when a screen, its test signal or a route it chooses changes, then refresh the sheets (--refresh-compiled).
-    static constexpr int version = 1;
     struct Entry {
         std::string probe, key, decision;
     };
 
-    /// Everything a probe's answer depends on. Values count to six digits, since tapers and fitted supplies end in different
-    /// last bits per platform; net names and part order follow the drawing's layout, so they do not count.
+    /// Everything a probe's answer depends on, the engine's own sources included (cmake/EngineHash.cmake). Values count to six
+    /// digits, since tapers and fitted supplies end in different last bits per platform; net names and part order follow the
+    /// drawing's layout, so they do not count.
     static std::string key(const Circuit& circuit, double fs, size_t input, const std::vector<double>& settings);
     /// The kept decision of `probe` for this circuit, or `screen`'s, which is then kept. A fixed screen always decides anew.
     static std::string decide(const Circuit& circuit, const char* probe, double fs, size_t input,

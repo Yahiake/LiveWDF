@@ -131,6 +131,24 @@ TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections
     CHECK(netOf(doc, control->part, control->pin) == netOf(doc, "RE", "a"));
 }
 
+TEST_CASE("Two switch throws or two swapped equal pots are different circuits to the probes", "[format][compiled]") {
+    wdf::LiveWDFDocument doc;
+    const auto add = [&](const char* id, const char* type, std::map<std::string, std::string> pins, std::map<std::string, double> values) {
+        wdf::SchematicComponent part;
+        part.id = id, part.type = type, part.pins = std::move(pins), part.values = std::move(values);
+        doc.components.push_back(part);
+    };
+    add("S1", "switch_res", {{"in", "a"}, {"outA", "b"}, {"outB", "c"}}, {});
+    add("P1", "pot", {{"high", "a"}, {"wiper", "b"}, {"low", "c"}}, {{"totalR", 1e5}, {"pos", .25}});
+    add("P2", "pot", {{"high", "b"}, {"wiper", "c"}, {"low", "a"}}, {{"totalR", 1e5}, {"pos", .75}});
+    const auto drawn = doc.compiledKey();
+    doc.components[0].properties["select"] = "1";
+    CHECK(doc.compiledKey() != drawn);
+    doc.components[0].properties["select"] = "0";
+    std::swap(doc.components[1].values["pos"], doc.components[2].values["pos"]);
+    CHECK(doc.compiledKey() != drawn);
+}
+
 TEST_CASE("Every factory sheet's compiled block is its circuit's as drawn now", "[format][compiled]") {
     for (const auto& file : std::filesystem::recursive_directory_iterator("schematics")) {
         if (file.path().extension() != ".livewdf")
@@ -139,7 +157,7 @@ TEST_CASE("Every factory sheet's compiled block is its circuit's as drawn now", 
         std::string error;
         if (!doc.loadFromFile(file.path().string(), error))
             continue;  // a module without its own jacks
-        INFO(file.path().string() << ": run LiveWDF_PluginBench <sheet> --refresh-compiled");
+        INFO(file.path().string() << ": run LiveWDF_PluginBench --refresh-compiled schematics");
         CHECK((doc.compiled->entries().empty() || doc.compiled->sheetKey == doc.compiledKey()));
     }
 }

@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "EngineHash.h"
 #include "format/Unit.h"
 #include "spice/SpiceExport.h"
 #include "wdf/Engine.h"
@@ -16,8 +17,11 @@ std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, con
     std::uint64_t values = 0;
     std::istringstream netlist(spiceElements(circuit).netlist);
     for (std::string line; std::getline(netlist, line);) {
+        // An element's name goes with its values: two pots that swap settings are not the same circuit.
+        const auto name = std::min(line.find(' '), line.size());
         std::ostringstream numbers;
-        for (const char* at = line.c_str(); *at;) {
+        numbers << line.substr(0, name) << ' ';
+        for (const char* at = line.c_str() + name; *at;) {
             if (std::isdigit(static_cast<unsigned char>(*at))) {
                 char* end = nullptr;
                 numbers << std::strtod(at, &end) << ' ';
@@ -31,7 +35,7 @@ std::string ProbeCache::key(const Circuit& circuit, double fs, size_t input, con
         values += unit_draw::fnv1a(numbers.str());
     }
     std::ostringstream text, hex;
-    text << std::setprecision(10) << version << ' ' << circuit.sheet << ' ' << values << ' ' << fs << ' '
+    text << std::setprecision(10) << LIVEWDF_ENGINE_HASH << ' ' << route::forMode(route::Mode::previewLive) << ' ' << circuit.sheet << ' ' << values << ' ' << fs << ' '
          << (input < circuit.src.size() ? circuit.src[input].name : "");
     for (const double setting : settings)
         text << ' ' << setting;
