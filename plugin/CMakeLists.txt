@@ -534,8 +534,10 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
-    add_test(NAME livewdf_voice_rest COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/TR-808.livewdf" --check-voice-rest)
+    foreach(synth TR-808 "Mono Voice")
+        add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
+    endforeach()
     foreach(kit TR-808 TR-909)
         add_test(NAME "livewdf_kit_lite ${kit}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${kit}.livewdf" --check-kit-lite)

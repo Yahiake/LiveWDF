@@ -2259,8 +2259,11 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
                 voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
             voiceLite_.process(cvPorts, voiceVolts_.data(), numSamples, 0, midiCv_.loudness(), *velocityCutoff_ / 100.);
-            const auto [low, high] = std::ranges::minmax(played);
-            voiceQuiet_ = midiCv_.held() < 0 && voiceLite_.settles() && high - low < kQuietVolts ? voiceQuiet_ + numSamples : 0;
+            const bool still = std::ranges::all_of(played, [&](double volts) { return std::abs(volts - voiceRest_) < kQuietVolts; });
+            if (midiCv_.held() < 0 && voiceLite_.settles() && still)
+                voiceQuiet_ += numSamples;
+            else
+                voiceQuiet_ = 0, voiceRest_ = played.back();
         }
     }
     presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
