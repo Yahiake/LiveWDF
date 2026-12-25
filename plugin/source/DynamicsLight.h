@@ -42,9 +42,10 @@ struct KnobLaw {
     }
 };
 
-/// tanh with a ceiling and a bias, unit gain at zero.
+/// tanh with a ceiling and a bias, unit gain at zero: (tanh(x / ceiling + bias) - tanh(bias)) / (1 - tanh(bias)^2), written in exp(2 x / ceiling)
+/// so that no difference of near equals is left where the bias is large.
 struct Clip {
-    double inverse = 1e-9, bias = 0., offset = 0., norm = 1e9;
+    double ceiling = 1e9, perVolt = 2e-9, rise = 1., fall = 1.;
     void set(double top, double shift) noexcept;
     double operator()(double x) const noexcept;
 };

@@ -80,11 +80,12 @@ lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, doubl
 }
 
 void greybox::Clip::set(double top, double shift) noexcept {
-    inverse = 1. / top, bias = shift, offset = quickTanh(shift), norm = top / (1. - offset * offset);
+    ceiling = top, perVolt = 2. / top, rise = 2. / (1. + std::exp(-2. * shift)), fall = 2. / (1. + std::exp(2. * shift));
 }
 
 double greybox::Clip::operator()(double x) const noexcept {
-    return (quickTanh(x * inverse + bias) - offset) * norm;
+    const double e = quickExp(x * perVolt);
+    return ceiling * (e - 1.) / (fall + rise * e);
 }
 
 void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
