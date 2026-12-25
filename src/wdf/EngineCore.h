@@ -259,7 +259,6 @@ public:
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
     long long deviceEvaluations() const { return deviceEvals_; }
-    long long work() const noexcept { return work_; }
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
 

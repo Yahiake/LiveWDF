@@ -3,6 +3,7 @@
 #include "wdf/BipolarPreviewQualification.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -412,13 +413,13 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
     bipolarPreview_->rearmFrames = std::clamp(int(std::round(.002 * fs_)), 32, 1024);
     if (std::isfinite(requestedPeak) && requestedPeak > qualificationPeak && requestedPeak <= lim_.maxNodeVolts) {
         // The scale in percent, 0 for none.
-        const auto percent = ProbeCache::decide(circuit_, "bipolar", fs_, inputSource,
+        const int percent = std::atoi(ProbeCache::decide(circuit_, "bipolar", fs_, inputSource,
             {requestedPeak, double(allowPad), double(gridCurrent_)}, [&] {
                 qualifyBipolarPreviewRange(inputSource, outputNode, requestedPeak, allowPad);
                 return std::to_string(bipolarPreview_->peak == requestedPeak ? int(100. * bipolarPreview_->scale) : 0);
-            });
-        if (percent == "100" || percent == "50" || percent == "25") {
-            bipolarPreview_->scale = std::stoi(percent) / 100.;
+            }).c_str());
+        if (percent > 0) {
+            bipolarPreview_->scale = percent / 100.;
             bipolarPreview_->peak = requestedPeak;
         }
     }
@@ -529,6 +530,7 @@ void Engine::qualifyBipolarControlMotion(size_t source, int output) {
 }
 
 void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, bool allowPad) {
+    using Clock = std::chrono::steady_clock;
     const engine::BipolarPreviewStimulus stimulus(fs_, peak);
     const int w = stimulus.period, frames = int(stimulus.input.size());
     const auto& plan = *bipolarPreview_;
@@ -581,7 +583,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
         }
     }
 
-    // Count the existing Fast Live root's work at the same hot two-tone points. The
+    // Time the existing Fast Live root at the same hot two-tone points. The
     // complete Accurate trajectory above remains the independent sound reference.
     Engine fast(circuit_, fs_, gridCurrent_);
     fast.prepareCircuitPlan();
@@ -594,15 +596,15 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
     };
     for (int i = 0; i < timedStart; ++i)
         stepFast(i);
-    std::vector<long long> physicalWork;
+    Values physicalTimes;
     for (int begin = timedStart; begin + block <= timedEnd; begin += block) {
         leaveStoppedBuild();
-        const auto start = fast.work();
+        const auto start = Clock::now();
         for (int i = begin; i < begin + block; ++i)
             stepFast(i);
-        physicalWork.push_back(fast.work() - start);
+        physicalTimes.push_back(std::chrono::duration<double>(Clock::now() - start).count());
     }
-    std::sort(physicalWork.begin(), physicalWork.end());
+    std::sort(physicalTimes.begin(), physicalTimes.end());
 
     const auto closeState = [](double actual, double reference, double dc) {
         return std::isfinite(actual) && std::abs(actual - reference) <= .015 + .025 * std::abs(reference - dc);
@@ -622,13 +624,13 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
         trial.reset();
         candidate.scale = scale;
         bool physicalSample = false;
-        std::vector<long long> work;
-        auto start = trial.work();
+        Values times;
+        auto start = Clock::now();
         for (int i = 0; i < frames; ++i) {
             if (i % block == 0)
                 leaveStoppedBuild();
             const int offset = i - timedStart;
-            if (offset >= 0 && i < timedEnd && offset % block == 0) start = trial.work();
+            if (offset >= 0 && i < timedEnd && offset % block == 0) start = Clock::now();
             sources[source] = plan.biasInput + stimulus.input[i];
             double y;
             const bool active = !physicalSample && trial.stepBipolarPreview(sources[source], y);
@@ -645,16 +647,16 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
             physicalSample = false;
             rendered[i] = y - plan.biasOutput;
             if (offset >= 0 && i < timedEnd && offset % block == block - 1)
-                work.push_back(trial.work() - start);
+                times.push_back(std::chrono::duration<double>(Clock::now() - start).count());
             for (const auto& state : handoffs) {
                 if (state.frame != i) continue;
                 if (!checkHandoff(state)) return false;
                 physicalSample = true;
             }
         }
-        std::sort(work.begin(), work.end());
-        const size_t mid = work.size()/2, q3 = 3*work.size()/4;
-        return (fixedPlanScreen ? fixedPlanScreen == 1 : work[mid] < .8 * physicalWork[mid] && work[q3] < .95 * physicalWork[q3]) &&
+        std::sort(times.begin(), times.end());
+        const size_t mid = times.size()/2, q3 = 3*times.size()/4;
+        return (fixedPlanScreen ? fixedPlanScreen == 1 : times[mid] < .8 * physicalTimes[mid] && times[q3] < .95 * physicalTimes[q3]) &&
                engine::bipolarPreviewWaveformMatches(expected, rendered) &&
                stimulus.matchesColor(expected, rendered);
     };
@@ -735,7 +737,6 @@ bool Engine::stepBipolarPreview(double inputVolts, double& outputVolts) noexcept
         }
     }
     if (p.movingCount) p.applyControlPorts(true);
-    work_ += p.transition.data.size() + p.devices.size() * (lawWork + 2 * defect);
     const auto& stateLimit = p.movingCount ? p.movingStateLimit : p.stateLimit;
     for (int r = 0; r < nx; ++r) {
         p.next[r] = dot(p.transition[r], p.drive.data(), sampleColumns);

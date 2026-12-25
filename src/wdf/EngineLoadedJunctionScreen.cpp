@@ -1,6 +1,8 @@
 #include "format/ProbeCache.h"
 #include "wdf/Engine.h"
 
+#include <chrono>
+
 namespace wdf {
 
 // This probe nominates op-amps on their linear branch and transistors whose
@@ -57,7 +59,7 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
         if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
     }
-    // The route's work is counted against the generic Preview solve and checked against Fast: the generic Preview
+    // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
     // solve alone sits near −87 dB of Fast on the MT-2.
     Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
     if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
@@ -87,25 +89,27 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
             const double a = b < 5 ? .008 : 1.2;
             input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
-        double work[2]{};
-        for (int mode = 0; mode < 2; ++mode) {
+        double times[2]{};
+        // Alternate the timed order without charging waveform comparison to a path.
+        for (int pass = 0; pass < 2; ++pass) {
+            const int mode = (b+pass)%2;
             Engine& engine = mode ? preview : reference;
-            const auto start = engine.work();
+            const auto start = std::chrono::steady_clock::now();
             for (int i = 0; i < frames; ++i) {
                 source[inputSource] = dcValues_[inputSource] + input[i];
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
             }
-            work[mode] = double(engine.work() - start);
+            times[mode] = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
         }
-        ratios[b] = work[1] / work[0];
+        ratios[b] = times[1] / std::max(1e-12, times[0]);
         for (int i = 0; i < frames; ++i) {
             source[inputSource] = dcValues_[inputSource] + input[i];
             std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
         }
         if (!crossedCutoffs.empty()) {
-            // Reconstruct the reference terminals.
+            // Reconstruct the reference terminals outside both timed regions.
             const auto voltage = [&](int port, int frame) {
                 const auto& term = rootPortInfo_[port];
                 const auto node = [&](int n) { return n == N_ ? 0.0 : samples[0][size_t(frame)*N_ + n]; };
@@ -144,7 +148,7 @@ bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.controlRevision = liveControlRevision();
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
-    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not less work");
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
     return true;
 }
 

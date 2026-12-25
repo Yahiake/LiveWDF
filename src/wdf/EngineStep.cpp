@@ -562,7 +562,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return node_;
     }
     settleNodes();
-    work_ += xeVals_.size() + xrVals_.size() + 4 * (N_ + nCaps_ + K_);
     evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
@@ -631,7 +630,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
-    work_ += lawWork * deviceEvals_;
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
@@ -713,8 +711,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     if (lamp_.length)
         stepLampReplay();
-    if (!routed)
-        work_ += lawWork * deviceEvals_;
     tock(prof_.solve);
 
     // A block that had to fall back is not paying for itself. Spend a few
