@@ -25,10 +25,12 @@ public:
     // exact time between samples (a timer resetting an integrator), bent by up to `bendCents` at the knob labelled by its
     // `bend` property (a log slider); sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
-    // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
-    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts`, or by its `wave` property a
+    // saw or a square from 0 to `volts`, whose rate a knob sets between `minHz` and `maxHz` exponentially, or a switch
+    // picks from `rates`. Filled by the voice pool, not by MIDI: voices, the summed voices of an instrument's voice set;
+    // shared, a net a voice takes from the shared part; ext, `plug`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
+    enum class Wave { triangle, saw, square };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -68,6 +70,7 @@ public:
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
         std::vector<double> steps{};             // lfo: Hz per switch throw
+        Wave wave = Wave::triangle;
         int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
         ShiftRegister shift;
     };
@@ -128,6 +131,8 @@ public:
             if (port.kind == Kind::lfo) {
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
                 port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
+                if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
+                    port.wave = wave->second == "saw" ? Wave::saw : Wave::square;
                 if (const auto rates = part.properties.find("rates"); rates != part.properties.end())
                     for (std::istringstream in(rates->second); in >> port.times[2];)
                         port.steps.push_back(port.times[2]);
@@ -280,7 +285,7 @@ private:
         }
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
-            return port.volts * (4. * std::abs(port.phase - .5) - 1.);
+            return port.volts * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
         }
         if ((port.phase += port.hz * port.bendRatio / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
