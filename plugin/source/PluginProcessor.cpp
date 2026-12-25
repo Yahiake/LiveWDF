@@ -361,14 +361,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
-    for (const auto [from, to, version] : {std::array{potsBeforeTwentyFour, 24, 8}, std::array{24, kMaxPotKnobs, 9}}) {
+    const auto addPots = [&](int from, int to, int version) {
         for (int i = from; i < to; ++i)
             addFloat("pot_" + juce::String(i), version, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         eachSlot([&](const juce::String& id, const juce::String& name) {
             for (int i = from; i < to; ++i)
                 addFloat(id + "_pot_" + juce::String(i), version, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         });
-    }
+    };
+    addPots(potsBeforeTwentyFour, 24, 8);
+    addPots(24, 33, 9);
     for (int i = 0; synthParameters && i < kMaxPatchJacks; ++i)
         params.push_back(std::make_unique<JackSource>(i));
     if (synthParameters) {
@@ -385,6 +387,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addSwitch({}, {});
         eachSlot([&](const juce::String& id, const juce::String& name) { addSwitch(id + "_", name); });
     }
+    addPots(33, kMaxPotKnobs, 13);
 
     return { params.begin(), params.end() };
 }
