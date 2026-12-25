@@ -38,6 +38,12 @@ public:
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
+    /// Whether it sounds with no key, so its voice may not rest.
+    virtual bool drones() const noexcept { return false; }
+    /// Moves on by `samples` nobody heard, its inputs at their mean; false where it has nothing that runs by itself.
+    virtual bool skip(long long, const double* /*in*/, double* /*out*/) noexcept { return false; }
+    /// How far its oscillators will be, `samples` on, from where they stood before `skip`.
+    virtual double offCycle(long long) const noexcept { return 0.; }
 };
 
 using Factory = std::function<std::unique_ptr<Module>()>;
@@ -77,6 +83,16 @@ public:
     /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// Catches up with `samples` it was not played for: at once to where its oscillators stand as they stood, which suits the
+    /// filters as they were left, then the few that remain unheard.
+    void skip(long long samples) noexcept;
+    /// Whether something in it goes on by itself, which `skip` then moves on.
+    bool runs() const noexcept { return runs_; }
+    /// Whether it sounds with no key at the knobs as they stand.
+    bool drones() noexcept {
+        turn();
+        return std::ranges::any_of(slots_, [](const Slot& slot) { return slot.module->drones(); });
+    }
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
@@ -90,7 +106,9 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
+    static constexpr long long kCatchUp = 1024; // the most samples `skip` plays
     void turn() noexcept;
+    bool pass(long long samples) noexcept;
     struct Slot {
         std::unique_ptr<Module> module;
         bool lagged = false;       // an oscillator with a declared output lag: its MIDI is not delayed
@@ -116,7 +134,7 @@ private:
     std::vector<float> velocity_ = std::vector<float>(wdf::MidiCv::kMaxBlock);
     std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
     std::vector<size_t> drawn_; // the MIDI signals a module reads
-    bool moved_ = true;
+    bool moved_ = true, runs_ = false;
     std::vector<Send> sends_;
     std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
     int lag_ = 0, at_ = 0, choke_ = -1;

@@ -3401,6 +3401,93 @@ bool checkVoiceSwitches(const juce::File& synth) {
         && moved.second == wanted.second;
 }
 
+// Every throw of a synth's panel switches changes its Lite's sound, sliders at half, among the other switches' first or last throws.
+bool checkVoiceThrows(const juce::File& synth) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(synth.getFullPathName().toStdString(), doc, error))
+        return false;
+    const auto lite = synth.getParentDirectory().getSiblingFile("power-profiles").getChildFile(doc.profileSections.front().modelFile);
+    const auto json = lite.loadFileAsString().toStdString();
+    std::map<std::string, int> switches;
+    std::set<std::string> sliders;
+    for (const auto& part : doc.components)
+        if (part.type == "switch_res")
+            switches[part.properties.at("label")] = std::stoi(part.properties.at("throws"));
+        else if ((part.type == "pot" || part.type == "varres") && !part.properties.contains("internal"))
+            sliders.insert(part.properties.at("label"));
+    const auto play = [&](bool last, const std::string& moved, int to) {
+        voicelite::Voice voice;
+        if (!voice.load(json, kSampleRate))
+            return std::vector<double>{};
+        for (const auto& label : sliders)
+            voice.setKnob(label, .5);
+        for (const auto& [label, throws] : switches)
+            voice.setKnob(label, label == moved ? static_cast<double>(to) / (throws - 1) : last);
+        voice.reset();
+        std::vector<float> pitch(8000), gate(8000), trigger(8000);
+        std::array<const float*, voicelite::Voice::midiNames.size()> midi{pitch.data(), gate.data(), trigger.data()};
+        std::vector<double> out(8000 * 6);
+        for (int b = 0; b < 6; ++b) {
+            std::ranges::fill(pitch, 1.f), std::ranges::fill(gate, b > 0 && b < 4 ? 12.f : 0.f), std::ranges::fill(trigger, 0.f);
+            if (b == 1)
+                std::fill_n(trigger.begin(), 48, 14.f);
+            voice.process(midi.data(), out.data() + 8000 * b, 8000);
+        }
+        return out;
+    };
+    bool ok = !switches.empty();
+    for (const auto& [label, throws] : switches)
+        for (int to = 1; to < throws; ++to)
+            if (play(false, label, to) == play(false, label, to - 1) && play(true, label, to) == play(true, label, to - 1))
+                ok = false, std::printf("%s: throw %d sounds like %d\n", label.c_str(), to, to - 1);
+    return ok;
+}
+
+// A synth whose voice rested ten seconds plays its next note as one that never stopped, and it does not rest while the LFO
+// strikes its envelopes or VCA GAIN holds it open.
+bool checkVoiceWake(const juce::File& synth) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(synth.getFullPathName().toStdString(), doc, error))
+        return false;
+    const auto lite = synth.getParentDirectory().getSiblingFile("power-profiles").getChildFile(doc.profileSections.front().modelFile);
+    std::array<voicelite::Voice, 2> voices;
+    std::array<std::vector<double>, 2> heard;
+    constexpr int part = 8000, rest = 60;
+    std::vector<float> pitch(part, 1.f), gate(part), trigger(part);
+    std::vector<double> out(part);
+    const std::array<const float*, voicelite::Voice::midiNames.size()> midi{pitch.data(), gate.data(), trigger.data()};
+    for (size_t v = 0; v < 2; ++v) {
+        if (!voices[v].load(lite.loadFileAsString().toStdString(), kSampleRate))
+            return false;
+        voices[v].setKnob("Mixer source", 1.); // off the noise, which never repeats
+        const auto play = [&](bool key) {
+            std::ranges::fill(gate, key ? 12.f : 0.f), std::fill_n(trigger.begin(), 48, key ? 14.f : 0.f);
+            voices[v].process(midi.data(), out.data(), part);
+        };
+        play(true);
+        for (int b = 0; b < 12; ++b)
+            play(false);
+        if (v == 0)
+            voices[v].skip(part * rest);
+        for (int b = 0; v == 1 && b < rest; ++b)
+            play(false);
+        play(true);
+        heard[v] = out;
+    }
+    double off = 0., all = 0.;
+    for (size_t i = 0; i < part; ++i)
+        off += std::pow(heard[0][i] - heard[1][i], 2), all += std::pow(heard[1][i], 2);
+    const double db = 10. * std::log10(off / all);
+    const bool rests = !voices[0].drones();
+    voices[0].setKnob("VCA Gain", .2);
+    const bool open = voices[0].drones();
+    voices[0].setKnob("VCA Gain", 0.), voices[0].setKnob("Repeat", 1.), voices[0].setKnob("AR Trigger", 1.);
+    std::printf("a note after ten seconds' rest: %.1f dB; rests %d, open %d, struck by the LFO %d\n", db, rests, open, voices[0].drones());
+    return db < -90. && rests && open && voices[0].drones();
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -4474,6 +4561,8 @@ const BenchCommand commands[] = {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
     {"--check-throw-cover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkThrowCover(f)); }},
     {"--check-voice-switches", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSwitches(f)); }},
+    {"--check-voice-throws", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceThrows(f)); }},
+    {"--check-voice-wake", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceWake(f)); }},
     {"--check-offline-full", true, 3, 5, [](const juce::File& f, int n, char** a) {
         std::vector<juce::File> devices{f};
         for (int i = 3; i < n; ++i)
