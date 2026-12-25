@@ -1626,8 +1626,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * (220.f + 110.f * ch) * static_cast<float>(at * 128 + i) / 48000.f));
-            // Whether a pedal may be cut follows the measured loads, so fixed ones have every pedal cut on any machine.
-            processor.outputSampleCost_ = 0.;
+            // Whether a pedal may be cut follows the measured loads, so fixed ones have every pedal cut on any machine. The
+            // blocks after have no time left for the pedals, and the way back still has to play out.
+            processor.outputSampleCost_ = at > cutBlock ? 1. : 0.;
             for (const int unit : {3, 0, chain::ampSlot, 5})
                 processor.slot(unit).liveLoad_ = 0.f;
             processor.processBlock(block, midi);
