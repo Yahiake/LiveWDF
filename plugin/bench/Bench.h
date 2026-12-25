@@ -81,7 +81,6 @@ struct LikeApp {
         return unit.loading() || unit.settledTransferJob_.valid() || unit.settledTransferPublished_ || unit.affineJob_.valid() || unit.readyAffine_ ||
                std::ranges::any_of(unit.slots_, [](const auto& slot) { return slot && preparing(*slot); });
     }
-    static void fixPlans(LiveWDFPluginProcessor& processor) { processor.fixedPlanScreen_ = true; }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
     }
