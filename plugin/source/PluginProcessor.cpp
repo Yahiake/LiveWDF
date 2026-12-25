@@ -750,7 +750,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
-    if (!nonRealtime && !isNonRealtime())
+    if (nonRealtime == isNonRealtime())
         return;
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
@@ -1688,6 +1688,9 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         sideLeft_.store(0, std::memory_order_relaxed);
     else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
         sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
+    // A copy still being built when the export began is dropped here.
+    if (int state = sideState_.load(std::memory_order_relaxed); isNonRealtime() && state != 0 && state != 3)
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
     if (sideState_.load(std::memory_order_acquire) == 3) {
@@ -1723,7 +1726,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*parameters_.gridCurrent > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
-        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && currentDoc_.linkable()) ||
+        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
@@ -3213,6 +3216,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
+        linkable_ = doc.linkable();
         sendNode_ = -1;
         for (const auto& part : playbackDoc.components)
             if (part.type == "scope" && part.properties.contains("jack") && leftEngine_)
@@ -4746,7 +4750,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const char* place = chosenOnly ? "livewdf_factory" : "livewdf_file";
                 const auto saved = xmlState->getStringAttribute(place);
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
-                const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
+                const auto file = FactorySchematics::current(FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved));
                 const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
                 const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
                                                         : currentDoc_.toJson() != jsonStr;
@@ -4855,7 +4859,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         if (xmlState->hasAttribute("quick_rigs")) {
             const auto files = juce::StringArray::fromLines(xmlState->getStringAttribute("quick_rigs"));
             for (int i = 0; i < kQuickRigs; ++i)
-                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : juce::File(files[i]);
+                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : FactorySchematics::current(juce::File(files[i]));
             activeRig_ = requestedRig_ = xmlState->getIntAttribute("quick_rig", -1);
         }
         followSwitchParameters(); // a host passes on only a write that differs from what the parameter shows
