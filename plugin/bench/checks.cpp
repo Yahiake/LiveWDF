@@ -2670,6 +2670,36 @@ bool checkLinkedLiteAlone(const juce::File& device) {
         else if (played != expected)
             return std::fprintf(stderr, "unit %d plays something else\n", unit), false;
     }
+    // In a slot and in the amp's place: what a host writes again after restoring a state loads nothing, Stereo circuits reloads
+    // the Lite alone, and the copy a moved switch crosses over to is a Lite alone too.
+    for (const int place : {0, chain::ampSlot}) {
+        LiveWDFPluginProcessor saved(false), rig(false);
+        setParameter(saved, "stereo", 0.f);
+        if (!saved.slot(place).loadCircuitFromFile(device))
+            return false;
+        saved.slot(place).setBlockLite(false, 2);
+        juce::MemoryBlock state;
+        saved.getStateInformation(state);
+        rig.prepareToPlay(kSampleRate, 128);
+        rig.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        auto& unit = rig.slot(place);
+        const auto loads = [&] { return LikeApp::tick(rig), unit.engineGeneration_; };
+        const auto liteAlone = [&] { return unit.dynamicsWhole_ && !unit.leftEngine_ && (!unit.copy_ || !unit.copy_->leftEngine_); };
+        const auto restored = loads();
+        setParameter(rig, place == 0 ? "compressor_quality" : "lite_block", 3.f);
+        setParameter(rig, "lite_block_preamp", 3.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(rig, id, 2.f);
+        const bool idle = loads() == restored && unit.sideState_ == 0 && liteAlone();
+        setParameter(rig, "stereo", 1.f);
+        const bool linked = loads() == restored + 1 && unit.linkOut_ >= 0 && unit.sideState_ == 0 && liteAlone();
+        const auto groups = unit.getSwitchGroups();
+        const auto inOut = static_cast<int>(std::ranges::find(groups, "Compressor In / Out", &wdf::LiveControlGroup::name) - groups.begin());
+        unit.setSwitchGroupPosition(inOut, 1 - unit.getSwitchGroupPosition(inOut));
+        loads();
+        if (!idle || !linked || !liteAlone() || (unit.copy_ != nullptr) != (place == 0))
+            return std::fprintf(stderr, "place %d: idle %d, linked %d, Lite alone %d, copy %d\n", place, idle, linked, liteAlone(), unit.copy_ != nullptr), false;
+    }
     return true;
 }
 
