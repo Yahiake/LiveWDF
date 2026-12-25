@@ -240,6 +240,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/tr-808-bass-drum-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-tb-303-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/korg-ms-20-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-sh-101-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/mono-voice-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-juno-60-lite.json")
 
@@ -528,7 +529,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
-    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20")
+    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20" "Roland SH-101")
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
