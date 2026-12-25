@@ -539,6 +539,10 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
+    add_test(NAME livewdf_first_note COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-first-note)
+    add_test(NAME livewdf_lfo_delay COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-106.livewdf" --check-lfo-delay)
     foreach(synth TR-808 "Mono Voice" "Roland Juno-106")
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
