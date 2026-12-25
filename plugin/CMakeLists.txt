@@ -257,6 +257,7 @@ if(LIVEWDF_BUILD_TESTS)
     target_include_directories(livewdf_lite_fit_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test)
+    set_tests_properties(livewdf_lite_fit PROPERTIES ENVIRONMENT "LIVEWDF_LITE_DIRECT=16,60,40")
 
     # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
     add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)

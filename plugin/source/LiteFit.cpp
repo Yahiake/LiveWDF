@@ -42,7 +42,7 @@ namespace livewdf::litefit {
 namespace {
 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
-                 wDc = 1, wLateTap = .005, wAmount = .01, wTone = 2e-4, melKnee = .1;
+                 wDc = 1, wLateTap = .005, wAmount = .01, wTone = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
@@ -649,11 +649,9 @@ struct Row {
     double a, b, c, d, z, weight, den;  // wave weight a + b gate, edge weight c + d gate gate', z, row weight, dc denominator
 };
 struct Batch {
-    // `count` of the pool's tones from the `from`th on, round and round, into this batch's loss; 0: each once, a full pack's worth
-    void addTones(const Pool& pool, int from = 0, int count = 0) {
-        const int all = pool.tones ? pool.tones->pieces() : 0;
-        for (int i = 0; all && i < (count ? count : (all + lanes - 1) / lanes * lanes); i++)
-            tones.push_back((from + i) % all);
+    void addTones(const Pool& pool) {
+        for (int i = 0, all = pool.tones ? pool.tones->pieces() : 0; i < all || i % lanes; i++)
+            tones.push_back(i % all);
     }
     std::vector<int> pieces;
     int samples = 0, leadIn = 0, chunks = 0;
@@ -672,6 +670,15 @@ const float* scored(const Pool& pool, const Batch& b, size_t slot) {
 std::atomic<long long> phaseNs[7];
 long long nowNs() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
 void addPhase(int i, long long& since) { const long long t = nowNs(); phaseNs[i] += t - since; since = t; }
+
+Harmonics toneOf(const Pool& tones, int piece) { return harmonics(tones.target.data() + static_cast<size_t>(piece + 1) * static_cast<size_t>(tones.length) - chunk); }
+// a squared harmonic error relative to Full's harmonics, or to -60 dB under its fundamental where it has less
+double toneScale(const Harmonics& full) {
+    double power = 1e-6 * std::norm(full[1]) + 1e-30;
+    for (size_t h = 2; h < full.size(); h++)
+        power += std::norm(full[h]);
+    return 1 / power;
+}
 
 // ---------------------------------------------------------------- one pack of four pieces
 struct Acc {
@@ -890,20 +897,25 @@ struct Pack {
         return total;
     }
 
-    // the squared dB between the harmonics of the pack's 1 kHz tones and Full's, both over a -90 dB floor, its gradient into w.g
+    // the squared distance of the harmonics of the pack's 1 kHz tones from Full's, its gradient into w.g
     double toneLoss(const Pool& pool, const int* pieces, double weight) {
         std::fill(w.g.begin(), w.g.end(), 0.0f);
         float played[chunk];
-        double total = 0, level;
-        const auto over = [](double db) { return 10 * std::log10(std::pow(10, db / 10) + 1e-9); };
+        double total = 0;
         for (int i = 0; i < lanes; i++) {
             for (int t = 0; t < chunk; t++)
                 played[t] = at(w.out, N - chunk + t)[i];
-            const double full = toneHarmonics(pool.target.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(pool.length), pool.length, level);
-            const double db = toneHarmonics(played, chunk, level, w.gframe.data()), miss = over(db) - over(full);
-            total += weight * miss * miss;
+            const Harmonics full = toneOf(pool, pieces[i]);
+            Harmonics miss = harmonics(played);
+            const double scale = weight * toneScale(full);
+            miss[1] = 0;
+            for (size_t h = 2; h < miss.size(); h++) {
+                miss[h] -= full[h];
+                total += scale * std::norm(miss[h]);
+            }
+            harmonicsAdjoint(miss, w.gframe.data());
             for (int t = 0; t < chunk; t++)
-                at(w.g, N - chunk + t)[i] = static_cast<float>(2 * weight * miss * std::pow(10, (db - over(db)) / 10) * w.gframe[static_cast<size_t>(t)]);
+                at(w.g, N - chunk + t)[i] = static_cast<float>(2 * scale * w.gframe[static_cast<size_t>(t)]);
         }
         return total;
     }
@@ -1676,7 +1688,9 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
     auto stageBegan = began;
     Setting plan = setting(kind, pool.category);
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
-    double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
+    constexpr int refineIterations = 30;
+    const double refineUnits = pool.tones ? 1.25 * refineIterations * pool.pieces() * 2 * chunk : 0;
+    double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length + refineUnits, done = 0;
     const auto report = [&](const char* stage, double units) {
         done += units;
         const double seconds = std::chrono::duration<double>(Clock::now() - began).count();
@@ -1808,8 +1822,9 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
 
         // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
         const int directPieces = set.pieces, directIterations = set.iterations;
+        std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
+        std::function<double(Model&, size_t, const Batch&)> solve;
         {
-            std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
                 // are put in an order of their content (FNV-1a of knobs and input, never the rendered target: its last bits vary with
@@ -1917,27 +1932,41 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             for (size_t i = 0; start && i < model.theta.size(); i++)
                 model.theta[i] *= 1 + .1 * (static_cast<double>(nudge()) / 4294967296. - .5);
 
-            // A block of parameters solved by one Gauss-Newton step on the per-piece normalised squared error, the columns by finite
-            // differences: exact for the last clip's table, where the output is linear in the knots (separable least squares,
-            // Golub and Pereyra 1973). A table's curvature penalty is a ridge on its second differences; kept only if the loss drops.
-            const auto solve = [&](Model& m, const std::vector<int>& block, double damping, bool table) {
+            // A clip's table solved by one Gauss-Newton step on the per-piece normalised squared error and the harmonics of the batch's
+            // tones, the columns by finite differences: exact for the last clip, where the output is linear in the knots (separable
+            // least squares, Golub and Pereyra 1973). Its curvature penalty is a ridge on its second differences; kept only if the loss drops.
+            solve = [&pieces, &kernel, &pool](Model& m, size_t l, const Batch& batch) {
                 std::vector<int> on;
                 for (size_t i = 0, count = std::min<size_t>(32, pieces.size()); i < count; i++)
                     on.push_back(pieces[i * pieces.size() / count]);
                 while (on.size() % lanes)
                     on.push_back(on.back());
-                const size_t n = block.size();
-                const auto base = kernel.forward(m, pool, on, chunk);
+                const size_t n = static_cast<size_t>(m.tableN + 1), table = static_cast<size_t>(m.layer[l].table);
+                const auto play = [&](const Model& from) {  // the pieces, then the tones, these once settled
+                    auto out = kernel.forward(from, pool, on, chunk);
+                    const auto tones = batch.tones.empty() ? std::vector<float>{} : kernel.forward(from, *pool.tones, batch.tones, 2 * chunk);
+                    for (size_t i = 0; i < batch.tones.size(); i++)
+                        out.insert(out.end(), tones.begin() + static_cast<std::ptrdiff_t>((2 * i + 1) * chunk), tones.begin() + static_cast<std::ptrdiff_t>((2 * i + 2) * chunk));
+                    return out;
+                };
+                const auto base = play(m);
                 std::vector<std::vector<float>> column(n);
                 for (size_t j = 0; j < n; j++) {
                     Model moved = m;
-                    const double step = 1e-2 * std::max(1.0, std::fabs(m.theta[static_cast<size_t>(block[j])]));
-                    moved.theta[static_cast<size_t>(block[j])] += step;
-                    column[j] = kernel.forward(moved, pool, on, chunk);
+                    const double step = 1e-2 * std::max(1.0, std::fabs(m.theta[table + j]));
+                    moved.theta[table + j] += step;
+                    column[j] = play(moved);
                     for (size_t i = 0; i < base.size(); i++)
                         column[j][i] = static_cast<float>((column[j][i] - base[i]) / step);
                 }
                 std::vector<double> A(n * n), b(n), f(n);
+                const auto row = [&](double w, double r) {
+                    for (size_t i = 0; i < n; i++) {
+                        b[i] += w * f[i] * r;
+                        for (size_t k = 0; k <= i; k++)
+                            A[i * n + k] += w * f[i] * f[k];
+                    }
+                };
                 for (size_t p = 0; p < on.size(); p++) {
                     const float* y = pool.target.data() + static_cast<size_t>(on[p] + 1) * static_cast<size_t>(pool.length) - chunk;
                     double energy = 0;
@@ -1946,24 +1975,33 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     const double w = chunk / (energy + 1e-6 * chunk);
                     for (int t = 0; t < chunk; t++) {
                         const size_t at = p * chunk + static_cast<size_t>(t);
-                        const double r = y[t] - base[at];
                         for (size_t i = 0; i < n; i++)
                             f[i] = column[i][at];
-                        for (size_t i = 0; i < n; i++) {
-                            b[i] += w * f[i] * r;
-                            for (size_t k = 0; k <= i; k++)
-                                A[i * n + k] += w * f[i] * f[k];
-                        }
+                        row(w, y[t] - base[at]);
                     }
                 }
                 double trace = 0;
                 for (size_t i = 0; i < n; i++)
                     trace += A[i * n + i];
-                const double ridge = m.curvature * trace / static_cast<double>(n);
+                const double ridge = m.curvature * trace / static_cast<double>(n);  // by the music alone: the tones' weight is no reason for a smoother curve
+                for (size_t p = 0; p < batch.tones.size(); p++) {
+                    const size_t at = (on.size() + p) * chunk;
+                    const Harmonics full = toneOf(*pool.tones, batch.tones[p]), played = harmonics(base.data() + at);
+                    std::vector<Harmonics> moved;
+                    for (const auto& c : column)
+                        moved.push_back(harmonics(c.data() + at));
+                    for (size_t h = 2; h < full.size(); h++)
+                        for (const bool imaginary : {false, true}) {
+                            const auto part = [&](std::complex<double> v) { return imaginary ? v.imag() : v.real(); };
+                            for (size_t i = 0; i < n; i++)
+                                f[i] = part(moved[i][h]);
+                            row(toneScale(full), part(full[h] - played[h]));
+                        }
+                }
                 for (size_t i = 0; i < n; i++)
-                    A[i * n + i] += damping * trace / static_cast<double>(n) + 1e-9 * trace;
-                for (size_t j = 1; table && j + 1 < n; j++) {  // the penalty on the second differences of theta + delta
-                    const double* v = m.theta.data() + block[j];
+                    A[i * n + i] += 1e-9 * trace;
+                for (size_t j = 1; j + 1 < n; j++) {  // the penalty on the second differences of theta + delta
+                    const double* v = m.theta.data() + table + j;
                     const double d2 = v[-1] - 2 * v[0] + v[1], c[3] = {1, -2, 1};
                     for (int x = 0; x < 3; x++) {
                         b[j - 1 + static_cast<size_t>(x)] -= ridge * c[x] * d2;
@@ -1995,16 +2033,14 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 }
                 Model solved = m;
                 for (size_t j = 0; j < n; j++)
-                    solved.theta[static_cast<size_t>(block[j])] += b[j];
-                const double before = kernel.evaluate(m, pool, first, nullptr), after = kernel.evaluate(solved, pool, first, nullptr);
+                    solved.theta[table + j] += b[j];
+                const double before = kernel.evaluate(m, pool, batch, nullptr), after = kernel.evaluate(solved, pool, batch, nullptr);
                 if (after < before)
                     m = std::move(solved);
                 return std::min(before, after);
             };
             for (size_t l = model.pattern.size(); l-- > 0 && model.tableN;)
                 if (model.pattern[l] == clip) {
-                    std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
-                    std::iota(knots.begin(), knots.end(), model.layer[l].table);
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
                     // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
                     // where the clip dominates the sound
@@ -2015,7 +2051,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                         Model m = scanned;
                         m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
                         m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
-                        const double loss = solve(m, knots, 0, true);
+                        const double loss = solve(m, l, first);
                         log("clip split " + std::to_string(db) + " dB: list loss " + number(loss));
                         if (loss < best)
                             best = loss, model = std::move(m);
@@ -2054,17 +2090,18 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 model = trials[loss[1] < loss[0]];
                 log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + ", trial loss low_cut " + number(loss[0]) + " low_shelf " + number(loss[1]));
             }
-            int evaluations = 0;
+            int evaluations = 0, steps = 0;
             double lbfgsLoss = 0;
             model.theta = lbfgs(objective, model.theta, directIterations - trialIterations, [&](int it, double loss, int evals) {
                 report("L-BFGS", (evals - evaluations) * unit);
-                evaluations = evals;
+                evaluations = evals, steps = it + 1;
                 lbfgsLoss = loss;
                 log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
                     list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
+            log("L-BFGS: " + std::to_string(steps) + " steps, " + std::to_string(evaluations) + " evaluations");
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
             polarityCheck();
             for (size_t l = 0; l < model.pattern.size(); l++)
@@ -2084,8 +2121,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             for (int i = 0, at = step * batchSize; i < batchSize; i++, at++)
                 pick.push_back(kept[at < K ? static_cast<std::uint32_t>(firstPass[static_cast<size_t>(at)]) : generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
-            Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
-            batch.addTones(pool, step * 8, 8);  // from here on: a clean Lite's harmonics in dB are too stiff for L-BFGS, its line search gave up
+            const Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
             adamLoss = kernel.evaluate(model, pool, batch, &g);
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
@@ -2093,6 +2129,29 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
         });
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
+
+        std::vector<int> rows(kept);
+        while (rows.size() % lanes)
+            rows.push_back(rows.back());
+        Batch whole = kernel.batch(pool, rows, length, leadIn, true, K <= 512 ? &prepared : nullptr);
+        whole.addTones(pool);
+        // music hides the harmonics of a nearly straight clip: once the chain around them fits, the tables are solved from the tones
+        // (best linear approximation first, then the static curve, then both together: Sjoberg 2012), twice as two clips share the bend
+        if (pool.tones && model.tableN) {
+            for (int round = 0; round < 2; round++)
+                for (size_t l = model.pattern.size(); l-- > 0;)
+                    if (model.pattern[l] == clip)
+                        solve(model, l, whole);
+            int evaluations = 0, steps = 0;
+            double loss = 0;
+            model.theta = lbfgs([&](const Vec& x, Vec& g) {
+                model.theta = x;
+                return kernel.evaluate(model, pool, whole, &g);
+            }, model.theta, refineIterations, [&](int it, double at, int evals) { steps = it + 1, evaluations = evals, loss = at; });
+            report("refining", refineUnits);
+            log("refine: " + std::to_string(steps) + " steps, " + std::to_string(evaluations) + " evaluations");
+            stage("tone tables, refine", 0, loss);
+        }
 
         // the last knot of each knob's curve and, in the same solve, the knob pairs, on every row: the average over the panel left the
         // ends far off (clean-family, +19 dB at full Volume), a knot solved alone moved every corner too far for pairs fitted after it
@@ -2117,11 +2176,6 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             for (int p = nk; model.knobPairs && at.level >= 0 && p < nk * (nk + 1) / 2; p++)
                 knots.push_back(static_cast<size_t>(at.level + p));
         if (!knots.empty()) {
-            std::vector<int> rows(kept);
-            while (rows.size() % lanes)
-                rows.push_back(rows.back());
-            Batch batch = kernel.batch(pool, rows, length, leadIn, true);
-            batch.addTones(pool);
             Vec x;
             for (const size_t k : knots)
                 x.push_back(model.theta[k]);
@@ -2130,7 +2184,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 for (size_t i = 0; i < knots.size(); i++)
                     model.theta[knots[i]] = v[i];
                 Vec all;
-                edgeLoss = kernel.evaluate(model, pool, batch, &all);
+                edgeLoss = kernel.evaluate(model, pool, whole, &all);
                 g.resize(knots.size());
                 for (size_t i = 0; i < knots.size(); i++)
                     g[i] = all[knots[i]];
