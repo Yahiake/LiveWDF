@@ -2044,7 +2044,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
     const int cutAt = run.cutStep < 0 ? numSamples : run.cutStep / run.stepsPerSample;
-    if (unitCut && dynamicsCover_)
+    if (unitBound && (unitCut || cutFade_ > 0) && dynamicsCover_)
         playCutRest(buffer, cutAt);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
@@ -2071,7 +2071,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (unitCut && route.modulationPlays && cutAt < numSamples) {
         cutSamples_ += numSamples - cutAt;
         host_->cpu_.cut();
-    } else if (unitCut && !dynamicsCover_) {
+    } else if (unitBound && (unitCut || cutFade_ > 0) && !dynamicsCover_) {
         playCutRest(buffer, cutAt);
     }
     // The card's own 1x plays it uncorrected; it moves without a reload.
