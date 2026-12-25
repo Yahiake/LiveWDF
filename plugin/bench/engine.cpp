@@ -1830,6 +1830,59 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
     return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
 }
 
+// Writes what probing the sheet decides into its `compiled` block, on one line so the drawing's own text stays. With `check`
+// it only names a sheet whose block is not from this engine and drawing.
+int refreshCompiled(const juce::File& file, bool check) {
+    const auto text = file.loadFileAsString().toStdString();
+    wdf::LiveWDFDocument doc;
+    if (std::string error; !text.starts_with("{\n") || !wdf::LiveWDFDocument::fromJson(text, doc, error)) {
+        std::fprintf(stderr, "%s: %s\n", file.getFileName().toRawUTF8(), error.c_str());
+        return file.existsAsFile() ? 0 : 1;  // a module without its own jacks is no failure
+    }
+    if (check) {
+        const bool stale = doc.compiled->sheetKey != doc.compiledKey();
+        if (stale)
+            std::printf("stale: %s\n", file.getFullPathName().toRawUTF8());
+        return stale;
+    }
+    doc.compiled = std::make_shared<wdf::ProbeCache>();
+    for (const double rate : {44100., 48000.})
+        for (const bool lite : {false, true}) {
+            livewdf::LiveWDFPluginProcessor processor;
+            selectMode(processor, BenchMode::CompiledPreview);
+            for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+                if (!lite)
+                    setParameter(processor, id, 0.f);
+            processor.setPlayConfigDetails(2, 2, rate, 128);
+            processor.prepareToPlay(rate, 128);
+            if (!processor.loadCircuitDocument(doc))
+                continue;
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            if (!doc.instrument)
+                waitForBenchmarkPlan(processor, block, midi, true, false);
+            for (int idle = 0; idle < 20; idle = livewdf::LikeApp::preparing(processor) ? 0 : idle + 1) {
+                livewdf::LikeApp::tick(processor);
+                block.clear();
+                processor.processBlock(block, midi);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+    wdf::json::Value compiled;
+    const auto found = doc.compiled->entries();
+    for (const auto& [probe, key, decision] : found)
+        compiled[probe][key] = decision;
+    compiled["key"] = doc.compiledKey();
+    std::string line = "  \"compiled\": " + compiled.serialize(0) + ",";
+    std::erase(line, '\n');
+    line += '\n';
+    std::string rest = text.substr(2);
+    if (rest.starts_with("  \"compiled\": "))
+        rest.erase(0, rest.find('\n') + 1);
+    std::printf("%s: %d decisions\n", file.getFileName().toRawUTF8(), static_cast<int>(found.size()));
+    return ok(file.replaceWithText("{\n" + line + rest, false, false, nullptr));
+}
+
 const BenchCommand commands[] = {
     {"--check-external-impedance-defaults", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkExternalImpedanceDefaults()); }},
     {"--check-rigs-load-on-phone-stack", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkRigsLoadOnPhoneStack(juce::File(a[2]))); }},
@@ -1844,6 +1897,13 @@ const BenchCommand commands[] = {
     {"--plugin-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runPluginProbe(f, a[3], p->drive, p->freq) : 1; }},
+    {"--refresh-compiled", false, 2, 4, [](const juce::File&, int n, char** a) {
+        const bool check = std::string_view(a[n - 1]) == "--check";
+        const auto at = juce::File::getCurrentWorkingDirectory().getChildFile(n - check > 2 ? a[2] : "schematics");
+        int failed = 0;
+        for (const auto& file : at.isDirectory() ? at.findChildFiles(juce::File::findFiles, true, "*.livewdf") : juce::Array{at})
+            failed |= refreshCompiled(file, check);
+        return failed; }},
     {"--validate", true, 3, 3, [](const juce::File& f, int, char**) { return runValidation(f); }},
     {"--wiring", true, 3, 3, [](const juce::File& f, int, char**) { return runWiring(f); }},
     {"--sweep", true, 3, 3, [](const juce::File& f, int, char**) { return runSweep(f); }},

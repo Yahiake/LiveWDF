@@ -104,7 +104,9 @@ struct PoolWorker {
         set("solve_quality", 1);
         processor.setPlayConfigDetails(2, 2, 48000, block);
         processor.prepareToPlay(48000, block);
-        if (!processor.loadCircuitDocument(circuit))
+        auto own = circuit;
+        own.compiled = std::make_shared<wdf::ProbeCache>();  // the session's keeps what playing decided
+        if (!processor.loadCircuitDocument(own))
             return false;
         set("input_trim", 0);
         set("output_master", 0);

@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"36b0eeb9b3dd41c0": "1111111000","e8a173d4dfbeaea9": "1111111000"},"junction": {"04764bddd7dfa2af": "1","ffcb9f191c21b6f2": "0"},"key": "d256b8b5797a7cdf"},
   "powerAmpProfile": "fmr-rnla7239.json",
  "version": 3,
  "name": "FMR RNLA7239",

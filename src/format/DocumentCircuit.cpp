@@ -20,6 +20,8 @@ namespace wdf {
 
 Circuit LiveWDFDocument::toCircuit() const {
     Circuit c;
+    c.probes = compiled;
+    c.sheet = sectionFingerprint({});
     c.timesSwitchEvents = instrument.has_value();
     c.powerSectionAlone = std::ranges::any_of(components, [](const auto& part) { return part.type == "pentode"; }) &&
         std::ranges::all_of(components, [](const auto& part) {

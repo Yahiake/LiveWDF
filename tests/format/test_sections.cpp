@@ -3,7 +3,6 @@
 #include "format/LiveWDFFile.h"
 
 #include <algorithm>
-#include <filesystem>
 #include <iostream>
 #include <set>
 #include <string>
@@ -131,3 +130,34 @@ TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections
     CHECK(netOf(doc, control->part, control->pin) == netOf(doc, "RE", "a"));
 }
 
+TEST_CASE("Two switch throws or two swapped equal pots are different circuits to the probes", "[format][compiled]") {
+    wdf::LiveWDFDocument doc;
+    const auto add = [&](const char* id, const char* type, std::map<std::string, std::string> pins, std::map<std::string, double> values) {
+        wdf::SchematicComponent part;
+        part.id = id, part.type = type, part.pins = std::move(pins), part.values = std::move(values);
+        doc.components.push_back(part);
+    };
+    add("S1", "switch_res", {{"in", "a"}, {"outA", "b"}, {"outB", "c"}}, {});
+    add("P1", "pot", {{"high", "a"}, {"wiper", "b"}, {"low", "c"}}, {{"totalR", 1e5}, {"pos", .25}});
+    add("P2", "pot", {{"high", "b"}, {"wiper", "c"}, {"low", "a"}}, {{"totalR", 1e5}, {"pos", .75}});
+    const auto drawn = doc.compiledKey();
+    doc.components[0].properties["select"] = "1";
+    CHECK(doc.compiledKey() != drawn);
+    doc.components[0].properties["select"] = "0";
+    std::swap(doc.components[1].values["pos"], doc.components[2].values["pos"]);
+    CHECK(doc.compiledKey() != drawn);
+}
+
+TEST_CASE("Only an answer found by this engine at this position is used", "[format][compiled]") {
+    auto doc = load("schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf");
+    const auto drawn = doc.toCircuit();
+    const auto answer = [](const wdf::Circuit& circuit) {
+        return wdf::ProbeCache::decide(circuit, "plan", 48000., 0, {}, [] { return std::string("probed"); });
+    };
+    doc.compiled->add({{"plan", wdf::ProbeCache::key(drawn, 48000., 0, {}, "another engine"), "stored"}});
+    CHECK(answer(drawn) == "probed");
+    doc.compiled->add({{"plan", wdf::ProbeCache::key(drawn, 48000., 0, {}), "stored"}});
+    CHECK(answer(drawn) == "stored");
+    std::ranges::find(doc.components, "pot", &wdf::SchematicComponent::type)->values["pos"] = .123;
+    CHECK(answer(doc.toCircuit()) == "probed");
+}

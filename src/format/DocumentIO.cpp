@@ -24,7 +24,7 @@
 
 namespace wdf {
 
-std::string LiveWDFDocument::toJson() const {
+std::string LiveWDFDocument::toJson(bool withCompiled) const {
     json::Value root(extra);
         root["version"] = version;
         root["name"] = name;
@@ -200,6 +200,12 @@ std::string LiveWDFDocument::toJson() const {
             root["layout"] = layout;
         }
 
+        if (withCompiled)
+            for (const auto& entry : compiled->entries()) {
+                root["compiled"]["key"] = compiled->sheetKey;
+                root["compiled"][entry.probe][entry.key] = entry.decision;
+            }
+
         return root.serialize(2);}
 
 // Released files name variants that are now the one card of their part.
@@ -227,7 +233,12 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
 
         static const std::set<std::string> known{"version", "name", "category", "author", "description", "powerAmpProfile", "profileSections",
             "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "tolerances", "io", "inputNode", "outputNode", "groundNode",
-            "probes", "components", "wires", "layout"};
+            "probes", "components", "wires", "layout", "compiled"};
+        doc.compiled = std::make_shared<ProbeCache>();
+        doc.compiled->sheetKey = root["compiled"]["key"].asString();
+        for (const auto& [probe, decisions] : root["compiled"].objVal)
+            for (const auto& [key, decision] : decisions.objVal)
+                doc.compiled->add({{probe, key, decision.asString()}});
         doc.extra.clear();
         for (const auto& [key, block] : root.objVal)
             if (!known.contains(key))
@@ -681,7 +692,7 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
         for (const auto& [pin, net] : part.pins)
             nets[net].insert(part.id + '.' + pin);
     for (const auto& part : components) {
-        if (!inSection(part, section))
+        if (!section.type.empty() && !inSection(part, section))
             continue;
         text << part.id << ' ' << part.type;
         for (const auto& [pin, net] : part.pins)
@@ -753,12 +764,14 @@ void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     }
     std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });
+    played.compiled->add(compiled->entries());
     *this = std::move(played);
 }
 
 LiveWDFDocument LiveWDFDocument::chosenOnFactory() const {
     LiveWDFDocument chosen;
     chosen.name = name;
+    chosen.compiled = compiled;
     if (instrument)
         chosen.instrument = Instrument{};
     std::ranges::copy_if(components, std::back_inserter(chosen.components),
@@ -1077,7 +1090,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
 bool LiveWDFDocument::saveToFile(const std::string& filepath) const {
     std::ofstream f(filepath);
         if (!f.is_open()) return false;
-        f << toJson();
+        f << toJson(true);
         return true;
 }
 

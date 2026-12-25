@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "format/ProbeCache.h"
 #include "format/Json.h"
 #include "spice/Circuit.h"
 
@@ -331,6 +332,8 @@ struct LiveWDFDocument {
     std::vector<std::string> switchOrder;
     /// Top-level blocks no code here reads, such as `roles` (which control is a band's frequency, for a host); saved as loaded.
     std::map<std::string, json::Value> extra;
+    /// The `compiled` block, shared by every copy of the document and the engines built from one.
+    std::shared_ptr<ProbeCache> compiled = std::make_shared<ProbeCache>();
 
     /// What a load had to say about the drawing, in Celine's sense: not a
     /// refusal (the sheet loaded and means what it draws) and not silence (the
@@ -749,7 +752,8 @@ struct LiveWDFDocument {
     /// What the switches that only scale or flip the output (`liteGain`, a gain per throw: "1|-1") make of a Lite's output;
     /// one model plays at all their throws.
     double liteGain() const;
-    /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
+    /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale. A section
+    /// without a type is the whole sheet.
     std::string sectionFingerprint(const ProfileSection& section) const;
     /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
     /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a selector once drawn as
@@ -824,7 +828,9 @@ struct LiveWDFDocument {
     // -------------------------------------------------------------------------
     // JSON Serialization & Deserialization
     // -------------------------------------------------------------------------
-    std::string toJson() const;
+    /// `withCompiled` adds what the probes decided: for a file or a session, not for telling documents apart.
+    std::string toJson(bool withCompiled = false) const;
+    std::string compiledKey() const { return ProbeCache::key(toCircuit(), 0., std::string::npos, {}); }
     static bool fromJson(const std::string& jsonStr, LiveWDFDocument& doc, std::string& error);
     bool saveToFile(const std::string& filepath) const;
     bool loadFromFile(const std::string& filepath, std::string& error);

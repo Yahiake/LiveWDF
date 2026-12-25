@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"435a4b2972aec793": "1011110","822205edb597d758": "1011110"},"junction": {"446ecbcca06056eb": "1","56af17f5f3c14b20": "1"},"key": "c9077e624ac5e32f"},
   "author": "LiveWDF",
   "category": "Compressor",
   "powerAmpProfile": "origin-cali76.json",

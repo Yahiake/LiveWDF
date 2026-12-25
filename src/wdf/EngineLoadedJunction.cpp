@@ -508,6 +508,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
         }
     }
+    work_ += k * (int(p.affineSources.size()) + m) + (p.fullJunctions ? k * k : 0);
     if (!solveLoadedJunctions()) return false;
     for (int i = 0; i < k; ++i) {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
@@ -594,6 +595,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     double error = 0.0;
     constexpr int usualCorrections = 8, extraCorrections = 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
+        work_ += m * (tableWork + m) + int(p.fets.size()) * (lawWork + 2 * m);
         const double previousError = error;
         error = 0.0;
         for (int i = 0; i < m; ++i) {
@@ -666,6 +668,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;
         }
+        work_ += n * (n * n / 3 + 2 * n + m);
         for (int a = 0; a < n; ++a) {
             const int i = p.active[a];
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;

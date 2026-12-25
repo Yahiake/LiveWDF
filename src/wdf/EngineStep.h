@@ -498,6 +498,8 @@ protected:
     bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
     void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                std::vector<bool>& bufferTransistors) const;
+    bool replayJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs);
+    void replayJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps, std::vector<bool>& bufferTransistors) const;
 
     bool factorAffineRoot(AffineRootPlan&, AffineRootScratch&) const noexcept;
     bool buildAffineRoot(AffineRootPlan& result) const;

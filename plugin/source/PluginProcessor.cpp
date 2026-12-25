@@ -2606,6 +2606,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<wdf::LiveWDFDocument> voiceDocs;
     if (doc.instrument && !doc.instrument->voices.empty() && !doc.makeVoiceDocuments(sharedDoc, voiceDocs, lastError_))
         return false;
+    sectionDoc.compiled = sharedDoc.compiled = doc.compiled;
+    for (auto& voice : voiceDocs)
+        voice.compiled = doc.compiled;
     const auto& drawnPlayback = !voiceDocs.empty() ? sharedDoc
         : section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
     const auto linkedPlayback = attemptedStereoLink_ ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
@@ -4531,14 +4534,14 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     // that knows only whole sheets gets an empty one and no file, which clear the place; without them it keeps its circuit.
     const auto sheet = factorySheet(currentFile_);
     const bool factory = sheet != juce::File();
-    xml->setAttribute("livewdf_json", juce::String((factory ? wdf::LiveWDFDocument() : currentDoc_).toJson()));
+    xml->setAttribute("livewdf_json", juce::String((factory ? wdf::LiveWDFDocument() : currentDoc_).toJson(true)));
     for (const auto* name : {"livewdf_chosen", "livewdf_factory", "livewdf_file", "livewdf_eq_lite"})
         xml->removeAttribute(name); // a restored session's stay in the state
     if (const auto lite = savedEq(); lite.isNotEmpty())
         xml->setAttribute("livewdf_eq_lite", lite);
     // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
     if (factory) {
-        xml->setAttribute("livewdf_chosen", juce::String(currentDoc_.chosenOnFactory().toJson()));
+        xml->setAttribute("livewdf_chosen", juce::String(currentDoc_.chosenOnFactory().toJson(true)));
         xml->setAttribute("livewdf_factory", sheet.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/'));
     } else if (currentFile_.existsAsFile())
         xml->setAttribute("livewdf_file", currentFile_.getFullPathName());
@@ -4746,8 +4749,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
                 const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
-                const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
-                                                        : currentDoc_.toJson() != jsonStr;
+                const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != doc.toJson()
+                                                        : currentDoc_.toJson() != doc.toJson();
                 // A capture saved with its own Input knob: TRIM plays that level now, and Output takes the Input's place.
                 if (doc.name == chain::namCapture && std::ranges::count(doc.components, "pot", &wdf::SchematicComponent::type) == 2) {
                     auto* input = knobParameters().getParameter(potParameterId(0));
