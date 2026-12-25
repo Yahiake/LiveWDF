@@ -3360,9 +3360,11 @@ bool checkThrowCover(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. The host reads which plays.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range switch, on its last
+// throw, puts Full and the Lite in the same octave. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
     bool shown = true;
+    std::array<int, 2> turns{};
     const auto play = [&](bool move, bool full) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
@@ -3376,6 +3378,11 @@ bool checkVoiceSwitches(const juce::File& synth) {
             for (const auto& [name, to] : {std::pair("Sawtooth", 0), std::pair("Chorus", 2)})
                 p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
         };
+        const auto switches = p.getSwitchGroups();
+        if (const auto range = std::ranges::find(switches, "Range", &wdf::LiveControlGroup::name); range != switches.end())
+            p.setSwitchGroupPosition(static_cast<int>(range - switches.begin()), 2);
+        turns[full] = 0;
+        float last = 0.f;
         const auto pots = p.getPotGroups();
         for (const auto* name : {"Sub", "Noise"})
             setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
@@ -3390,6 +3397,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
             block.clear();
             p.processBlock(block, midi);
             power += b >= 400 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+            for (int s = 0; s < 128; ++s)
+                if (const float before = std::exchange(last, block.getSample(0, s)); b >= 100 && b < 200)
+                    turns[full] += before < 0.f && last >= 0.f;
         }
         for (const auto& port : p.midiCv_.ports())
             hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
@@ -3398,9 +3408,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
-    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz\n", still.first, still.second,
-                moved.first, moved.second, wanted.first, wanted.second);
-    return shown && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz; held turns %d, Full %d\n", still.first,
+                still.second, moved.first, moved.second, wanted.first, wanted.second, turns[0], turns[1]);
+    return shown && turns[0] > 0 && std::abs(turns[1] - turns[0]) * 10 < turns[0] && moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
         && moved.second == wanted.second;
 }
 
