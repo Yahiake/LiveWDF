@@ -117,6 +117,8 @@ bool EngineStep::groupJunctionLaws(size_t inputSource, double peak) {
     auto source = dcValues_;
     for (int b = 0; b < probed + timed; ++b) {
         leaveStoppedBuild();
+        // The cold start takes steps that programme never does.
+        if (b == probed / 4) std::ranges::fill(sorted.coupling, 0.0);
         if (b == probed) sortJunctionLaws(sorted);
         for (double& x : input) {
             const double white = std::uniform_real_distribution<double>(-1.0, 1.0)(random);
