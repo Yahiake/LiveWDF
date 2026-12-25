@@ -1,9 +1,11 @@
 #include "wdf/Engine.h"
 
+#include <bit>
 #include <chrono>
 #include <numeric>
 #include <optional>
 #include <random>
+#include <tuple>
 
 namespace wdf {
 
@@ -89,6 +91,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
+
 /// Sorts the laws into groups that Newton can solve one after another, on noise about as loud as programme is in a circuit
 /// driven up to `peak` volts, and keeps them where that is faster.
 bool EngineStep::groupJunctionLaws(size_t inputSource, double peak) {
