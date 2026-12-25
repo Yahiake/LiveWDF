@@ -6,6 +6,8 @@
 
 #include "VoiceLiteFilters.h"
 
+#include <bit>
+
 namespace livewdf::voicelite {
 
 namespace fast {
