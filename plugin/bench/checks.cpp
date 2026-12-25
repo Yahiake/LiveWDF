@@ -717,8 +717,42 @@ bool checkVoiceSteal(const juce::File& instrument) {
 }
 
 // The first drum hit after a load starts as the second one does, and a note after a rest as in a voice a stray controller keeps
-// awake; a third with a knob turned down does not, and no callback allocates, on Full and on Lite.
+// awake; a third with a knob turned down does not, and no callback allocates, on Full and on Lite. A voice's pitch, LFO and noise
+// move on while it rests.
 bool checkVoiceRest(const juce::File& instrument) {
+    using Kind = wdf::MidiCv::Kind;
+    wdf::LiveWDFDocument sheet, shared;
+    std::vector<wdf::LiveWDFDocument> voices;
+    std::string error;
+    if (!wdf::LiveWDFDocument::fromJson(instrument.loadFileAsString().toStdString(), sheet, error) || (!sheet.instrument->voices.empty() && !sheet.makeVoiceDocuments(shared, voices, error)))
+        return false;
+    bool sweeps = false;
+    for (const auto& voice : voices) {
+        wdf::MidiCv played(voice, voice.toCircuit().src, kSampleRate);
+        for (const auto& port : played.ports())
+            for (const auto label : port.knobs) // a copy
+                played.setKnob(label, 1.);
+        for (const std::uint8_t key : {48, 60}) {
+            const std::uint8_t on[] = {0x90, key, 100}, off[] = {0x80, key, 0};
+            played.play(0, on, 3), played.play(0, off, 3);
+        }
+        played.delayLfo(0);
+        auto rested = played;
+        for (int b = 0; b < 20; ++b)
+            played.finish(128), rested.rest(128);
+        played.finish(128), rested.finish(128);
+        for (size_t p = 0; p < played.ports().size(); ++p) {
+            const auto &port = played.ports()[p], &other = rested.ports()[p];
+            sweeps |= port.kind == Kind::lfo;
+            for (size_t s = 0; s < 128 && (port.kind == Kind::pitch || port.kind == Kind::lfo || port.kind == Kind::noise); ++s)
+                if (std::abs(port.buffer[s] - other.buffer[s]) > 1e-4f) {
+                    std::printf("source %zu is at %.5f V after a rest, %.5f V without\n", p, other.buffer[s], port.buffer[s]);
+                    return false;
+                }
+        }
+    }
+    if (sweeps) // a free running LFO makes every note its own
+        return true;
     bool same = true;
     std::vector<float> awake;
     for (const auto [lite, rests] : {std::pair{0, false}, {0, true}, {2, false}, {2, true}}) {

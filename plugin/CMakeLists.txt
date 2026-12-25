@@ -537,7 +537,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
-    foreach(synth TR-808 "Mono Voice")
+    foreach(synth TR-808 "Mono Voice" "Roland Juno-106")
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
     endforeach()
