@@ -14,6 +14,7 @@
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteSem.h"
+#include "VoiceLiteSh101.h"
 #include "VoiceLiteTb303.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
@@ -32,6 +33,7 @@ std::map<std::string, Factory>& registry() {
         {"cem3310", [] { return std::make_unique<Cem3310>(); }},
         {"cem3320", [] { return std::make_unique<Cem3320>(); }},
         {"prophet-mixer", [] { return std::make_unique<ProphetMixer>(); }},
+        {"prophet-wheel", [] { return std::make_unique<ProphetWheel>(); }},
         {"prophet-mod", [] { return std::make_unique<ProphetMod>(); }},
         {"prophet-vca", [] { return std::make_unique<ProphetVca>(); }},
         {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
@@ -75,6 +77,9 @@ std::map<std::string, Factory>& registry() {
         {"ms20-mod", [] { return std::make_unique<Ms20Mod>(); }},
         {"ms20-vco", [] { return std::make_unique<Ms20Vco>(); }},
         {"ms20-vcf", [] { return std::make_unique<Ms20Vcf>(); }},
+        {"sh101-mod", [] { return std::make_unique<Sh101Mod>(); }},
+        {"sh101-vco", [] { return std::make_unique<Sh101Vco>(); }},
+        {"sh101-vca", [] { return std::make_unique<Sh101Vca>(); }},
     };
     return types;
 }
@@ -125,9 +130,9 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         auto entry = block;
         entry["tables"] = root["tables"];
         // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
-        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() == slot.module->inputs().size()) {
+        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() <= slot.module->inputs().size()) {
             const auto inputs = slot.module->inputs();
-            for (size_t i = 0; i < inputs.size(); ++i)
+            for (size_t i = 0; i < rs.arrVal.size(); ++i)
                 for (const auto& wire : root["wires"].arrVal) {
                     const auto from = wire["from"].asString(), dot = from.substr(0, from.find('.'));
                     if (wire["to"].asString() != block["id"].asString() + "." + inputs[i])
@@ -249,15 +254,17 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
     for (const auto& port : ports) {
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
-        else if (port.kind == Kind::lfo || port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white)
-            midi[port.kind == Kind::lfo ? 8 : port.kind == Kind::white ? 11 : 9] = port.buffer.data();
+        else if (port.kind == Kind::lfo)
+            midi[port.wave == wdf::MidiCv::Wave::triangle ? 8 : port.wave == wdf::MidiCv::Wave::saw ? 14 : 15] = port.buffer.data();
+        else if (port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white || port.kind == Kind::noise)
+            midi[port.kind == Kind::white ? 11 : port.kind == Kind::noise ? 13 : 9] = port.buffer.data();
         else if (port.kind == Kind::ext)
             midi[12] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
         const bool accent = port.kind == Kind::accent || (trigger && port.minVelocity > 0);
-        midi[port.kind == Kind::slide ? 13 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        midi[port.kind == Kind::slide ? 16 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = static_cast<size_t>(from); n < static_cast<size_t>(from + samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);

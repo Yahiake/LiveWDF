@@ -39,7 +39,7 @@ public:
             }
             out_.push_back(output["name"].asString());
         }
-        gain_.resize(terms_.size());
+        gain_.resize(terms_.size()), heard_.reserve(terms_.size());
         last_.assign(knob_.size(), NAN);
         return !out_.empty();
     }
@@ -49,6 +49,7 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         if (!std::equal(last_.begin(), last_.end(), knob)) {
             std::copy_n(knob, last_.size(), last_.begin());
+            heard_.clear();
             for (size_t t = 0; t < terms_.size(); ++t) {
                 gain_[t] = 1.;
                 for (const auto& [k, values] : terms_[t].by) {
@@ -56,10 +57,12 @@ public:
                     const auto i = std::min(static_cast<size_t>(x), values.size() - 2);
                     gain_[t] *= std::lerp(values[i], values[i + 1], x - static_cast<double>(i));
                 }
+                if (gain_[t] != 0.)
+                    heard_.push_back(t);
             }
         }
         std::fill_n(out, out_.size(), 0.);
-        for (size_t t = 0; t < terms_.size(); ++t)
+        for (const size_t t : heard_)
             out[terms_[t].out] += gain_[t] * (terms_[t].in < 0 ? 1. : in[terms_[t].in]);
     }
 
@@ -72,6 +75,7 @@ private:
     std::vector<Term> terms_;
     std::vector<std::string> in_, knob_, out_;
     std::vector<double> gain_, last_;
+    std::vector<size_t> heard_; // the terms the knobs leave open
 };
 
 } // namespace livewdf::voicelite
