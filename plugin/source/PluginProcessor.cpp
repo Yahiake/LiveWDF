@@ -4744,7 +4744,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const char* place = chosenOnly ? "livewdf_factory" : "livewdf_file";
                 const auto saved = xmlState->getStringAttribute(place);
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
-                const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
+                const auto file = FactorySchematics::current(FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved));
                 const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
                 const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
                                                         : currentDoc_.toJson() != jsonStr;
@@ -4853,7 +4853,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         if (xmlState->hasAttribute("quick_rigs")) {
             const auto files = juce::StringArray::fromLines(xmlState->getStringAttribute("quick_rigs"));
             for (int i = 0; i < kQuickRigs; ++i)
-                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : juce::File(files[i]);
+                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : FactorySchematics::current(juce::File(files[i]));
             activeRig_ = requestedRig_ = xmlState->getIntAttribute("quick_rig", -1);
         }
         followSwitchParameters(); // a host passes on only a write that differs from what the parameter shows

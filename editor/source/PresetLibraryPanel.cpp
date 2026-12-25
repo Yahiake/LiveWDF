@@ -507,7 +507,8 @@ void PresetLibraryPanel::rebuild() {
         for (const auto& entry : juce::RangedDirectoryIterator(
                  folder_, true, "*.livewdf", juce::File::findFiles)) {
             const auto file = entry.getFile();
-            if (file.getFileName().startsWithChar('.') || file.isAChildOf(factoryRoot))
+            if (file.getFileName().startsWithChar('.') || file.isAChildOf(factoryRoot)
+                || file.isAChildOf(folder_.getChildFile("Factory"))) // the factory folder of older builds
                 continue;
             presets.add(file);
             if (presets.size() >= kMaxFiles)
