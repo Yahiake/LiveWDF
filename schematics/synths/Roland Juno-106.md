@@ -10,5 +10,5 @@ Readings behind the control laws, from the July 1984 service notes and the owner
 - **VCA Level**: the uPC1252's law is not printed; drawn as 20 dB over the slider, 4.7 dB up at 10.
 - **80017A and MC5534**: potted, so their inner resistors are the Juno-60's discrete ones, trimmed to the notes' 4.8 V and 6 V peak to peak. The filter's OTAs run at microamps, so they carry 1 G of output resistance and not the CA3080's 15 M at 500 uA, which kept the filter from singing.
 - **Chorus**: rates from the oscillator's parts. The clock and depth are not printed and are the Juno-60's; the two lines are drawn as one.
-- **LFO Delay**: does nothing yet and has no slider here; its patch byte can be ignored.
+- **LFO Delay**: 0 to 3 s, "the time needed for the LFO to start to function". Drawn as a straight rise from nothing over that time, the seconds linear in the slider, started by the first key after none. The alternative is silence for the delay and then the whole LFO.
 - **Patch bytes**: a slider's byte over 127 is its travel. Portamento and both bend depths are not in the patch.
