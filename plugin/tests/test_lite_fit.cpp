@@ -110,7 +110,12 @@ int main() {
     line.target = line.input;
     line.tones = std::make_shared<Pool>(std::move(held));
     cancel = false;
-    const auto json = fit(Kind::power, line, 2, cancel, nullptr).profileJson;
+    const auto json = fit(Kind::power, line, 2, cancel, nullptr, [](const std::string& l) {
+        if (l.starts_with("adam step") || l.starts_with("lbfgs iter"))
+            return;
+        std::printf("%s\n", l.c_str());
+    }).profileJson;
+    std::printf("%s\n", json.c_str());
     const auto from = json.find("\"clip_table\": [");
     std::vector<double> table;
     for (const char* p = from == std::string::npos ? "]" : json.c_str() + from + 15; *p != ']';) {
