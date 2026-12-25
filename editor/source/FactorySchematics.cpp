@@ -123,15 +123,31 @@ const char* findFactoryArchive(int& size) {
 
 } // anonymous
 
-juce::File FactorySchematics::folder() {
+juce::File FactorySchematics::userFolder() {
 #if JUCE_ANDROID
     const auto location = juce::File::userApplicationDataDirectory;
 #else
     const auto location = juce::File::userDocumentsDirectory;
 #endif
-    return juce::File::getSpecialLocation(location)
-        .getChildFile("LiveWDF")
-        .getChildFile("Factory");
+    return juce::File::getSpecialLocation(location).getChildFile("LiveWDF");
+}
+
+juce::File FactorySchematics::folder() {
+    auto data = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+#if JUCE_MAC || JUCE_IOS
+    data = data.getChildFile("Application Support");
+#endif
+    // A short hash, as Windows allows a path 260 characters.
+    return data.getChildFile("LiveWDF").getChildFile("Factory-" + juce::String(LIVEWDF_FACTORY_SCHEMATICS_VERSION).substring(0, 16));
+}
+
+juce::File FactorySchematics::current(const juce::File& file) {
+    for (auto root = file.getParentDirectory(); root != root.getParentDirectory(); root = root.getParentDirectory())
+        if (root == userFolder().getChildFile("Factory")
+            || (root.getParentDirectory() == folder().getParentDirectory() && root.getFileName().startsWith("Factory-")))
+            if (const auto now = folder().getChildFile(file.getRelativePathFrom(root)); now.existsAsFile())
+                return now;
+    return file;
 }
 
 juce::Result FactorySchematics::ensureInstalled() {
@@ -141,8 +157,25 @@ juce::Result FactorySchematics::ensureInstalled() {
     const std::lock_guard guard(lock);
     if (installed)
         return juce::Result::ok();
-    const auto result = ensureInstalledAt(folder());
+    const auto result = installVersion(folder());
     installed = result.wasOk();
+    return result;
+}
+
+juce::Result FactorySchematics::installVersion(const juce::File& target) {
+    if (!target.isDirectory()) {
+        // Renamed into place, so another process never reads half an install.
+        const auto unpacking = target.getSiblingFile(target.getFileName() + "-" + juce::Uuid().toString().substring(0, 8));
+        if (const auto unpacked = ensureInstalledAt(unpacking); unpacked.failed() || !unpacking.moveFileTo(target))
+            unpacking.deleteRecursively();
+    }
+    const auto result = ensureInstalledAt(target);
+    const auto marker = [](const juce::File& version) { return version.getChildFile(".factory-version"); };
+    marker(target).setLastModificationTime(juce::Time::getCurrentTime());
+    for (const auto& version : target.getParentDirectory().findChildFiles(juce::File::findDirectories, false, "Factory-*"))
+        if (const auto used = marker(version).existsAsFile() ? marker(version) : version;
+            version != target && used.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(30))
+            version.deleteRecursively();
     return result;
 }
 

@@ -106,7 +106,7 @@ def render(bench, doc, x, table, reset, flags, out, profiles):
             subprocess.run([bench, f"{w}/doc.livewdf", "--calibration-render", f"{w}/z.f32", f"{w}/z.out", "--live-preview"], env=dict(os.environ, HOME=RHOME), capture_output=True)
             open(f"{RHOME}/.warm", "w").close()
     for name, text in profiles.items():  # inline models stop at 16 kB
-        fac = glob.glob(f"{RHOME}/**/Factory/power-profiles", recursive=True)[0]
+        fac = glob.glob(f"{RHOME}/**/Factory*/power-profiles", recursive=True, include_hidden=True)[0]
         if not os.path.exists(f"{fac}/{name}"):
             open(f"{fac}/{name}.tmp", "w").write(text); os.replace(f"{fac}/{name}.tmp", f"{fac}/{name}")
     for _ in range(2):  # one retry: the bench has exited 1 without a message on a render that then passed
