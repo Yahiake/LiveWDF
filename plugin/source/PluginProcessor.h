@@ -1051,7 +1051,7 @@ private:
     int outNodeIndex_ = -1;
     /// A linked stereo unit's right input and output in its one engine, or -1.
     int linkIn_ = -1, linkOut_ = -1;
-    bool attemptedStereoLink_ = false;
+    bool attemptedStereoLink_ = false, linkable_ = false; // the latter kept, as an export asks every block
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.
