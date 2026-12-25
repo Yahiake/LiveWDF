@@ -1493,10 +1493,10 @@ void LiveWDFPluginProcessor::logLateCallbacks() {
               << ms(late.ranNs) << " of " << ms(late.cycleNs) << ", deadline " << (late.armed ? "armed" : "not armed");
         if (late.cutUnit >= 0)
             lines << ", cut in " << slot(late.cutUnit).getCurrentCircuitFile().getFileNameWithoutExtension() << ", ran " << ms(late.pastCutoffNs) << " past it";
-        lines << ", " << late.capped << " capped samples, " << late.resolves << " DC re-solves, " << late.knobs << " knob updates\n";
+        lines << ", " << late.capped << " capped samples\n";
     }
     cpu_.lateRead.store(at, std::memory_order_release);
-    if (lines.isEmpty())
+    if (lines.isEmpty() || !CpuMeter::keepLog)
         return;
     const auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("late-callbacks.log");
     file.create();

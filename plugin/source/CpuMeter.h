@@ -44,8 +44,8 @@ struct CpuMeter {
     // What one late callback did. The audio thread fills the ring, the processor's timer empties it.
     struct Late {
         double gapNs, ranNs, cycleNs, pastCutoffNs;
-        long long capped, resolves;
-        int knobs, cutUnit;
+        long long capped;
+        int cutUnit;
         bool armed;
         const char* cause() const noexcept {
             return ranNs <= cycleNs ? "started late" : cutUnit >= 0 ? "ran long after falling back" : capped > 0 ? "work cap" : "ran long, no fallback";
@@ -54,35 +54,34 @@ struct CpuMeter {
     std::array<Late, 64> late{};
     std::atomic<unsigned> lateWritten{0}, lateRead{0};
     const char* lastCause = nullptr; // message thread
+    static inline bool keepLog = true; // off in the bench, whose late blocks are not the user's
     // This callback's, from every thread playing it.
     std::atomic<bool> armed{false};
-    std::atomic<int> cutUnit{-1}, knobs{0};
-    std::atomic<long long> capped{0}, resolves{0};
+    std::atomic<int> cutUnit{-1};
+    std::atomic<long long> capped{0};
     std::atomic<std::chrono::steady_clock::time_point> cutoffAt{};
     std::chrono::steady_clock::time_point entered{};
-    bool ranLong = true; // the callback before
+    bool ranLong = true; // the callback before, or it never reached the meter
     double lastLagNs = 0, lastCycleNs = 0;
 
     void note(std::chrono::steady_clock::time_point start, double ranNs, double cycleNs, bool ownDevice) noexcept {
         using Ns = std::chrono::duration<double, std::nano>;
         const double gapNs = Ns(start - entered).count();
-        // The device gives no cycle start, so an entry is late by its gap over the cycle, less what the entry before came
-        // early. A host's own schedule, a pause and the wake after an overrun say nothing.
+        // The device gives no cycle start, so an entry is late by its gap over the cycle, less what the entries before
+        // came early in a burst. A host's own schedule, a pause and the wake after an overrun say nothing.
         const double lagNs = ownDevice && !ranLong && gapNs < 5e8 ? gapNs - lastCycleNs : 0.;
-        const double behindNs = std::max(0., lagNs + std::min(0., lastLagNs));
+        lastLagNs = std::min(0., .9 * lastLagNs) + lagNs;
         ranLong = ranNs > cycleNs;
         const unsigned at = lateWritten.load(std::memory_order_relaxed);
-        if (behindNs + ranNs > cycleNs && at - lateRead.load(std::memory_order_acquire) < late.size()) {
-            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, resolves, knobs, cutUnit, armed};
+        if (std::max(0., lastLagNs) + ranNs > cycleNs && at - lateRead.load(std::memory_order_acquire) < late.size()) {
+            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, cutUnit, armed};
             lateWritten.store(at + 1, std::memory_order_release);
         }
         entered = start;
-        lastLagNs = lagNs;
         lastCycleNs = cycleNs;
         armed = false;
         cutUnit = -1;
-        knobs = 0;
-        capped = resolves = 0;
+        capped = 0;
     }
 
     // This thread's time spent waiting for other threads, so far.

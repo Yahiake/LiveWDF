@@ -1198,10 +1198,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
     }
     bool advanceControls(bool applyToEngines) {
         const bool potsDue = p.advanceLivePots();
-        if (potsDue && applyToEngines) {
+        if (potsDue && applyToEngines)
             p.applyLiveControlsToEngines(true, false);
-            (p.host_ ? p.host_ : &p)->cpu_.knobs.fetch_add(1, std::memory_order_relaxed);
-        }
         padSettled = false;
         if (p.previewPadGain_.isSmoothing()) {
             const double gain = p.previewPadGain_.getNextValue();
@@ -1630,12 +1628,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (top && (Calibration::running() || preparing_.load(std::memory_order_acquire))) {
         buffer.clear();
         calibrationFade_ = 0.f;
+        cpu_.ranLong = true;
         return;
     }
     if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
         inSwap_ = true;
         playSwap(buffer, midiMessages);
         inSwap_ = false;
+        cpu_.ranLong = true;
         return;
     }
     struct FadeIn {
@@ -1832,19 +1832,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         LiveWDFPluginProcessor& p;
         clk::time_point cutoff, lite = clk::time_point::max();
         long long wake = p.rightWorker_.wakeNs() + p.standbyWorker_.wakeNs();
-        std::pair<long long, long long> solves = cappedAndResolved();
-        std::pair<long long, long long> cappedAndResolved() const {
-            std::pair<long long, long long> sum;
+        long long cappedBefore = capped();
+        long long capped() const {
+            long long sum = 0;
             for (const auto* engine : {p.leftEngine_.get(), p.rightEngine_.get(), p.lfoEngine_.get(), p.lfoRight_.get()})
-                if (engine)
-                    sum.first += engine->cappedCount(), sum.second += engine->recoveryCount();
+                sum += engine ? engine->cappedCount() : 0;
             return sum;
         }
         ~PastCutoffEnd() {
-            const auto [capped, resolved] = cappedAndResolved();
-            auto& meter = (p.host_ ? p.host_ : &p)->cpu_;
-            meter.capped.fetch_add(capped - solves.first, std::memory_order_relaxed);
-            meter.resolves.fetch_add(resolved - solves.second, std::memory_order_relaxed);
+            if (const auto more = capped() - cappedBefore; more != 0)
+                (p.host_ ? p.host_ : &p)->cpu_.capped.fetch_add(more, std::memory_order_relaxed);
             const auto end = clk::now();
             p.pastCutoff_.lite += std::max(0LL, static_cast<long long>((end - std::max(lite, cutoff)).count()));
             p.pastCutoff_.wake += p.rightWorker_.wakeNs() + p.standbyWorker_.wakeNs() - wake;
