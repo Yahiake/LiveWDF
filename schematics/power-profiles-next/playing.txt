@@ -66,6 +66,7 @@ motown-graphic-eq.json
 musitronics-mu-tron-iii.json
 mxr-distortion-plus.json
 mxr-m108s-ten-band-eq-rev-e-reference.json
+neve-1073-line-preamp-eh10023.json
 neve-1073-mic-preamp-eh10023-mic-gain-0.json
 neve-1073-mic-preamp-eh10023-mic-gain-1.json
 neve-1073-mic-preamp-eh10023-mic-gain-10.json
