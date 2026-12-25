@@ -40,8 +40,11 @@ public:
                 term.charge = 1. - std::exp(-1. / (tau * sampleRate));
             if (term.r <= 0. || (term.pot >= 0 && term.track.ohms <= 0.))
                 return false;
+            if (term.charge < 1.)
+                slow_.push_back(terms_.size());
             terms_.push_back(term);
         }
+        flat_.resize(terms_.size());
         return !terms_.empty();
     }
 
@@ -54,6 +57,15 @@ public:
                 term.share = lower / term.track.ohms, term.series = lower * (1. - term.share);
             }
         }
+        count_ = 0, still_ = offset_;
+        for (const auto& term : terms_) {
+            const double g = term.passes ? rf_ / (term.r + term.series) : 0., gain = g * term.share, sign = term.turned ? -1. : 1.;
+            still_ += (g - gain) * term.low;
+            if (term.in < 0 || term.charge < 1.)
+                still_ += term.charge < 1. ? 0. : gain * sign * term.volts;
+            else if (gain != 0.)
+                flat_[count_++] = {term.in, gain * sign};
+        }
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
@@ -63,13 +75,16 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        double sum = 0.;
-        for (auto& term : terms_) {
+        double sum = still_;
+        for (size_t i = 0; i < count_; ++i)
+            sum += flat_[i].second * in[flat_[i].first];
+        for (const size_t slow : slow_) {
+            auto& term = terms_[slow];
             term.held += (term.source(in) - term.held) * term.charge;
             if (term.passes)
-                sum += (term.low + (term.held - term.low) * term.share) / (term.r + term.series);
+                sum += rf_ * term.held * term.share / (term.r + term.series);
         }
-        out[0] = std::clamp(offset_ + rf_ * sum, least_, most_);
+        out[0] = std::clamp(sum, least_, most_);
     }
 
 private:
@@ -85,7 +100,11 @@ private:
     };
     std::vector<std::string> inputs_, knobs_;
     std::vector<Term> terms_;
+    std::vector<size_t> slow_;                  // the terms with an RC
+    std::vector<std::pair<int, double>> flat_;  // the others that hear an input: which, and its gain at these knobs
+    size_t count_ = 0;
     double offset_ = 0., rf_ = 1., least_ = -1e9, most_ = 1e9;
+    double still_ = 0.;                         // what no input moves
 };
 
 /// The ramp falls from 0 to `volts` over a period. The saw reaches the node through `r_saw` (`r_saw_off` to ground when
