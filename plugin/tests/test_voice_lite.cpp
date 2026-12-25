@@ -139,6 +139,8 @@ bool lanesMatch(const char* path) {
     for (size_t v = 0; v < 2; ++v) {
         if (!chord[v].load(profile, 48000.) || !single[v].load(profile, 48000.))
             return false;
+        for (auto* voice : {&chord[v], &single[v]})
+            voice->setKnob("Sawtooth", 1.), voice->setKnob("VCA mode", 1.);
         pitch[v].assign(24000, .25f * static_cast<float>(v)), together[v].resize(24000), alone[v].resize(24000);
         parts.push_back({&chord[v], {pitch[v].data(), gate.data(), nullptr, velocity.data()}, together[v].data(), nullptr, 0.});
         single[v].process(parts[v].midi.data(), alone[v].data(), 24000);
@@ -148,13 +150,13 @@ bool lanesMatch(const char* path) {
     for (size_t v = 0; v < 2; ++v)
         for (size_t n = 0; n < 24000; ++n)
             off += std::pow(together[v][n] - alone[v][n], 2.), level += std::pow(alone[v][n] - alone[v].back(), 2.);
-    return level > 0. && off < 1e-20 * level; // to the bit but where a compiler fuses the two forms' multiplies differently
+    return level > 0. && off < 1e-20 * level; // a compiler may fuse the two forms' multiplies differently
 }
 
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !lanesMatch(argv[4]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !lanesMatch(argv[4]) || !lanesMatch(argv[5]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

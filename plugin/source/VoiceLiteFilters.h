@@ -40,11 +40,6 @@ inline double gain(double v) noexcept {
                    : (34459425. + x * (4729725. + x * (135135. + x * (990. + x)))) / (34459425. + x * (16216200. + x * (945945. + x * (13860. + x * 45.))));
 }
 
-/// tan(pi * hz * 2^octaves / fs), hz held between 1 and .45 fs.
-inline double prewarp(double hz, double octaves, double fs) noexcept {
-    return std::tan(std::numbers::pi * std::clamp(hz * std::exp2(octaves), 1., .45 * fs) / fs);
-}
-
 /// The cutoff law both filters share: knob volts plus cv through the fitted expo law, prewarped.
 struct CutoffLaw {
     std::vector<double> knobKnots, kv, voltKnots, law;
@@ -57,7 +52,7 @@ struct CutoffLaw {
     double g(double cv, double cutoff) noexcept {
         const double volts = hz > 0. ? cv : cv + knob_(cutoff, [&](double k) { return table(knobKnots, kv, k); });
         return g_(volts, [&](double v) {
-            return hz > 0. ? prewarp(hz, v, fs) : prewarp(1., table(voltKnots, law, v), fs);
+            return std::tan(std::numbers::pi * std::clamp(hz > 0. ? hz * std::exp2(v) : std::exp2(table(voltKnots, law, v)), 1., 0.45 * fs) / fs);
         });
     }
 
@@ -270,7 +265,12 @@ public:
               filters::read(p["in_tau_s"], inTau) && filters::read(p["passes"], passes)))
             return false;
         loop_.passes = static_cast<int>(passes);
-        rate_ = sampleRate, highest_ = std::log2(.45 * rate_);
+        for (int i = 0; i < 4; ++i) {
+            corrCol_[i].resize(corrKnots_.size());
+            for (size_t n = 0; n < corrKnots_.size(); ++n)
+                corrCol_[i][n] = corr_[4 * n + i];
+        }
+        rate_ = sampleRate;
         xGain_ = scale * gin;
         yGain_ = c * gout / scale;
         const double k = 2. * inTau * sampleRate;
@@ -280,23 +280,17 @@ public:
         return true;
     }
 
-    void setKnobs(const double* knob) noexcept override {
-        octaves_ = (a_ + gamma_ * std::log(std::max(knob[0] - cut0_, 1e-3))) * std::numbers::log2e + bilinear(cents_, knob[1], knob[0]) / 1200.;
-        kNow_ = bilinear(k_, knob[1], knob[0]);
-        lastCv_ = NAN;
-    }
-
     void reset(const double* in, const double*, double* out) noexcept override {
         loop_ = {true, loop_.passes, 1., 1., loop_.gh, {}, {}, 0.};
         hpStart_ = in[0];
         hpZ_ = z1_ = z2_ = 0.;
-        lastCv_ = NAN;
+        lastCut_ = lastRes_ = lastCv_ = NAN;
         out[0] = 0.;
     }
 
-    Feed feed(const double* in, const double*) noexcept {
-        if (in[1] != lastCv_)
-            bend(in[1]);
+    Feed feed(const double* in, const double* knob) noexcept {
+        if (knob[0] != lastCut_ || knob[1] != lastRes_ || in[1] != lastCv_)
+            maps(knob[0], knob[1], in[1]);
         const double u0 = in[0] - hpStart_, hp = hpB0_ * u0 + hpZ_;
         hpZ_ = -hpB0_ * u0 - hpA1_ * hp;
         return {xGain_ * hp, g_, kNow_};
@@ -309,6 +303,8 @@ public:
         z2_ = gN_ * b2_ * y - a2_ * out;
         return out;
     }
+
+    bool settles() const noexcept override { return kNow_ < 4.; } // four equal poles ring for ever from here
 
 private:
     double bilinear(const std::vector<double>& t, double r, double c) const noexcept {
@@ -325,21 +321,28 @@ private:
         return row(i - 1) * (1. - w) + row(i) * w;
     }
 
-    void bend(double cv) noexcept {
+    void maps(double cut, double res, double cv) noexcept {
+        lastCut_ = cut;
+        lastRes_ = res;
         lastCv_ = cv;
-        const double octaves = octaves_ + octavesPerVolt_ * cv, lf = std::min(octaves, highest_);
-        g_ = filters::prewarp(1., octaves, rate_);
-        const auto i = std::clamp<size_t>(static_cast<size_t>(std::ranges::upper_bound(corrKnots_, lf) - corrKnots_.begin()), 1, corrKnots_.size() - 1);
-        const double w = std::clamp((lf - corrKnots_[i - 1]) / (corrKnots_[i] - corrKnots_[i - 1]), 0., 1.);
-        const auto at = [&](size_t c) { return corr_[4 * (i - 1) + c] + (corr_[4 * i + c] - corr_[4 * (i - 1) + c]) * w; };
-        b1_ = at(0), b2_ = at(1), a1_ = at(2), a2_ = at(3);
+        const double l = std::log(std::max(cut - cut0_, 1e-3));
+        const double fc = std::min(std::exp(a_ + gamma_ * l + std::numbers::ln2 * (octavesPerVolt_ * cv + bilinear(cents_, res, cut) / 1200.)),
+                                   0.45 * rate_);
+        g_ = std::tan(std::numbers::pi * fc / rate_);
+        kNow_ = bilinear(k_, res, cut);
+        const double lf = std::log2(fc);
+        b1_ = table(corrKnots_, corrCol_[0], lf);
+        b2_ = table(corrKnots_, corrCol_[1], lf);
+        a1_ = table(corrKnots_, corrCol_[2], lf);
+        a2_ = table(corrKnots_, corrCol_[3], lf);
         gN_ = (1. + a1_ + a2_) / (1. + b1_ + b2_);
     }
 
     std::vector<double> res_, cut_, k_, cents_, corrKnots_, corr_;
+    std::array<std::vector<double>, 4> corrCol_;
     double rate_ = 48000., a_ = 0., gamma_ = 1., cut0_ = 0., octavesPerVolt_ = 1., xGain_ = 1., yGain_ = 1.;
     double hpB0_ = 1., hpA1_ = 0., hpStart_ = 0., hpZ_ = 0., z1_ = 0., z2_ = 0.;
-    double octaves_ = 0., highest_ = 0., lastCv_ = NAN, g_ = 0., kNow_ = 0., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0., gN_ = 1.;
+    double lastCut_ = NAN, lastRes_ = NAN, lastCv_ = NAN, g_ = 0., kNow_ = 0., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0., gN_ = 1.;
 };
 
 /// svf2: TPT state-variable filter with tanh at both integrator inputs and the diode-limited band-pass damping.

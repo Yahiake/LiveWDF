@@ -125,9 +125,9 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         auto entry = block;
         entry["tables"] = root["tables"];
         // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
-        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() == slot.module->inputs().size()) {
+        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() <= slot.module->inputs().size()) {
             const auto inputs = slot.module->inputs();
-            for (size_t i = 0; i < inputs.size(); ++i)
+            for (size_t i = 0; i < rs.arrVal.size(); ++i)
                 for (const auto& wire : root["wires"].arrVal) {
                     const auto from = wire["from"].asString(), dot = from.substr(0, from.find('.'));
                     if (wire["to"].asString() != block["id"].asString() + "." + inputs[i])
@@ -387,6 +387,32 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
         for (auto& send : sends_)
             send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
+}
+
+void Voice::skip(long long samples) noexcept {
+    std::array<std::array<float, 64>, midiNames.size()> still;
+    std::array<const float*, midiNames.size()> midi{};
+    for (const size_t i : drawn_)
+        still[i].fill(static_cast<float>(signals_[line(midiSignal_[i])])), midi[i] = still[i].data();
+    std::array<float, 64> open;
+    open.fill(1.f);
+    std::array<double, 64> unheard;
+    long long passed = std::max(samples - kCatchUp, 0ll);
+    double least = 1.;
+    for (long long n = passed; n <= samples && samples > kCatchUp; ++n) {
+        double off = 0.;
+        for (const auto& slot : slots_) {
+            const double cycles = static_cast<double>(n) * slot.module->cycles();
+            off = std::max(off, std::abs(cycles - std::round(cycles)));
+        }
+        if (off <= least)
+            least = off, passed = n;
+    }
+    for (auto& slot : slots_)
+        slot.module->skip(passed);
+    long long played = samples - passed;
+    for (; played > 0; played -= 64)
+        process(midi.data(), unheard.data(), static_cast<int>(std::min(played, 64ll)), 0, open.data(), opened_);
 }
 
 } // namespace livewdf::voicelite

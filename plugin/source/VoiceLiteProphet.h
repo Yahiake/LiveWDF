@@ -276,7 +276,7 @@ public:
     }
 
     Feed feed(const double* in, const double*) noexcept {
-        return {in[0], g_(in[1], [&](double cv) { return filters::prewarp(hz_, cv, fs_); }), rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)};
+        return {in[0], g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)};
     }
     double heard(double y, double held) noexcept {
         heard_ = (y - held) / (1. + loop_.gh);

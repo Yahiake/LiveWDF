@@ -216,6 +216,19 @@ public:
         at_ = 0;
     }
 
+    /// A block nobody reads: what runs on by itself moves on, and the buffers stay as they are.
+    void rest(int samples) noexcept {
+        const int n = samples - at_;
+        at_ = 0;
+        for (auto& port : ports_) {
+            port.pulse = std::max(port.pulse - n, 0);
+            if (port.kind == Kind::lfo)
+                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase);
+            else if (port.kind == Kind::adsr) // no key: whatever is left of an attack goes unheard too
+                port.attacking = false, port.value *= std::pow(1. - port.rates[3], n);
+        }
+    }
+
     /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr.
     /// Returns whether a jack hears an input.
     bool plug(const float* input, int samples) noexcept {
