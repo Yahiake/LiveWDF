@@ -527,7 +527,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
-    foreach(synth "Sequential Prophet-5" "Mono Voice" "Poly Voice")
+    foreach(synth "Sequential Prophet-5" "Mono Voice" "Poly Voice" "Minimoog Model D")
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
