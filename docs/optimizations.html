@@ -307,6 +307,7 @@
         <tr><th scope="row">Time</th><td>Cutoff-row skip: Uni-Vibe p50 about 25 to 35% faster. The route itself is not measured on its own.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Checked against the full residual every sample. See <a href="#gaps">Known gaps</a> for the BD-2, Guv'nor and MT-2, where this route is being reworked.</td></tr>
         <tr><th scope="row">Falls back to</th><td>The block solve, for that sample.</td></tr>
+        <tr><th scope="row">Law groups (off unless LIVEWDF_ROUTES=0xFFFFFFFF)</th><td>Most of a junction Newton step is factorising one dense matrix, but the laws mostly feed each other one way. A probe at load sorts them into groups that Newton solves one after another, as block Gauss-Seidel does; the residual stays the full one, so the answer does too. A step that ignores more than a hundredth of the residual takes the full matrix instead. Each circuit times both when it loads and keeps the faster one.</td></tr>
       </table></div>
 
       <h3>Knobs that move</h3>
