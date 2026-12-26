@@ -2065,52 +2065,24 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 return kernel.evaluate(model, pool, first, &g);
             };
             // the first sections low cuts (coupling caps) or low shelves (a tone stack): whichever fits the pieces better after a
-            // short L-BFGS from the same start goes on, a low cut's zeros on the unit circle turn the bass by up to half a cycle.
-            // Each also from a straight clip held for those steps, the sections alone fitting first (the best linear approximation).
+            // short L-BFGS from the same start goes on, a low cut's zeros on the unit circle turn the bass by up to half a cycle
             constexpr int trialIterations = 15;
             {
                 std::vector<Model> trials;
                 std::vector<double> loss;
-                float peak = 1e-3f;
-                for (const int piece : pieces)
-                    for (const float v : std::span(pool.input).subspan(static_cast<size_t>(piece) * static_cast<size_t>(pool.length), static_cast<size_t>(pool.length)))
-                        peak = std::max(peak, std::fabs(v));
-                for (int trial = 0; trial < (model.tableN ? 4 : 2); trial++) {
+                for (const bool shelf : {false, true}) {
                     trials.push_back(model);
                     std::swap(model, trials.back());
-                    model.shelf = trial % 2;
-                    std::vector<int> still;
-                    for (size_t l = 0; l < model.pattern.size(); l++) {
-                        const auto& at = model.layer[l];
-                        if (model.shelf && model.pattern[l] == biquad)  // the shelf starts as a cut where the low cut was
-                            model.theta[static_cast<size_t>(at.gain)] = rawBounded(-12, -18, 18);
-                        if (trial < 2 || model.pattern[l] != clip)
-                            continue;
-                        const double fill = std::log(tableRange / peak);  // the loudest input reaches the table's ends
-                        model.theta[static_cast<size_t>(at.out)] += model.theta[static_cast<size_t>(at.in)] - fill;
-                        model.theta[static_cast<size_t>(at.in)] = fill;
-                        model.theta[static_cast<size_t>(at.bias)] = 0;
-                        still.insert(still.end(), {at.in, at.bias});
-                        for (int k = 0; k <= model.tableN; k++) {
-                            model.theta[static_cast<size_t>(at.table + k)] = tableRange * (2.0 * k / model.tableN - 1);
-                            still.push_back(at.table + k);
-                        }
-                        for (int k = 0; at.kclip >= 0 && k < 2 * maxCurve; k++)  // its drive and bias rows
-                            still.push_back(at.kclip + k);
-                    }
-                    model.theta = lbfgs([&](const Vec& x, Vec& g) {
-                        const double at = objective(x, g);
-                        for (const int k : still)
-                            g[static_cast<size_t>(k)] = 0;
-                        return at;
-                    }, model.theta, trialIterations, [](int, double, int) {});
+                    model.shelf = shelf;
+                    for (size_t l = 0; shelf && l < model.pattern.size(); l++)  // the shelf starts as a cut where the low cut was
+                        if (model.pattern[l] == biquad)
+                            model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -18, 18);
+                    model.theta = lbfgs(objective, model.theta, trialIterations, [](int, double, int) {});
                     loss.push_back(kernel.evaluate(model, pool, first, nullptr));
                     std::swap(model, trials.back());
                 }
-                const auto best = std::ranges::min_element(loss) - loss.begin();
-                model = trials[static_cast<size_t>(best)];
-                log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + (best < 2 ? "" : ", straight clip") + ", trial loss low_cut, low_shelf " +
-                    list(static_cast<int>(loss.size()), [&](int k) { return number(loss[static_cast<size_t>(k)]); }));
+                model = trials[loss[1] < loss[0]];
+                log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + ", trial loss low_cut " + number(loss[0]) + " low_shelf " + number(loss[1]));
             }
             int evaluations = 0, steps = 0;
             double lbfgsLoss = 0;
