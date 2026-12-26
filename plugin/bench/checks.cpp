@@ -840,6 +840,7 @@ bool checkAddedKnobs(const juce::File& instrument) {
 }
 
 // Unison puts every voice on the lowest held key without striking it again, and turning it on or off keeps the held keys.
+// A voice at rest glides on beside the ones that play.
 bool checkUnison(const juce::File& instrument) {
     LiveWDFPluginProcessor processor(false);
     processor.timedFallback_ = false;
@@ -876,6 +877,27 @@ bool checkUnison(const juce::File& instrument) {
     right &= !struck;
     play({juce::MidiMessage::noteOff(1, 52)}, {57, 57, 57, 57, 57});
     right &= !struck;
+    auto& pool = *processor.voices_;
+    auto &awake = *pool.voices_[0], &rested = *pool.voices_[1];
+    for (auto* voice : {&awake, &rested}) { // heard at the glide
+        voice->liteVoice = std::make_unique<voicelite::Voice>();
+        right &= voice->liteVoice->load(juce::String(pool.sets_[0].liteJson).replace("\"vca.out\"", "\"glide.pitch\"").toStdString(), kSampleRate);
+    }
+    const auto pots = processor.getPotGroups();
+    setParameter(processor, ("pot_" + std::to_string(std::ranges::find(pots, "Glide", &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 1.f);
+    juce::MidiBuffer none;
+    const auto wait = [&](int blocks) { for (int b = 0; b < blocks; ++b) processor.processBlock(block, none); };
+    const auto off = [](int note) { return juce::MidiMessage::noteOff(1, note); };
+    wait(100);
+    play({on(45)}, {45, 45, 45, 45, 45});
+    play({off(64), off(60), off(57), off(45)}, {-1, -1, -1, -1, -1});
+    rested.idle = true;
+    wait(375);
+    right &= rested.idle && !awake.idle;
+    play({on(45)}, {45, 45, 45, 45, 45});
+    std::printf("glide after a second: %.4f V played, %.4f V rested, towards -1.25 V\n", awake.liteOutput[0], rested.liteOutput[0]);
+    right &= std::abs(awake.liteOutput[0] - rested.liteOutput[0]) < 1e-3 && awake.liteOutput[0] > -.75;
+    play({off(45), on(57), on(60), on(64)}, {57, 57, 57, 57, 57});
     processor.setSwitchGroupPosition(unison, 0);
     play({}, {-1, -1, 57, 60, 64});
     return right;
