@@ -1,7 +1,8 @@
 #pragma once
 
 // The Prophet-5's own modules, each from the drawing's part values: `cem3340`, an oscillator with its frequency and width
-// summers; `cem3310`, the envelope chip behind its control dividers; `prophet-mixer`, the two mixer OTAs; `prophet-mod`,
+// summers; `cem3310`, the envelope chip behind its control dividers; `prophet-wheel`, the wheel-mod's LFO
+// and noise mix; `prophet-mixer`, the two mixer OTAs; `prophet-mod`,
 // the poly-mod bus and the filter's frequency summer; `cem3320`, the filter with its resonance pair on ota4's loop;
 // `prophet-vca`, the final VCA into the voice summer. A switch with no label is on.
 
@@ -44,15 +45,16 @@ inline bool read(const wdf::json::Value& p, std::initializer_list<std::pair<cons
 
 class Cem3340 final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pitch", "bend", "mod"}; }
-    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width", "fine"}; }
-    std::vector<std::string> outputs() const override { return {"saw", "tri", "pulse"}; }
+    std::vector<std::string> inputs() const override { return {"pitch", "bend", "mod", "wheel", "wheel_width", "sync"}; }
+    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width", "fine", "wheel_freq", "wheel_pw", "synced"}; }
+    /// `sync`: where in the sample the saw fell, 0 where it did not.
+    std::vector<std::string> outputs() const override { return {"saw", "tri", "pulse", "sync"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         if (!prophet::read(p, {{"hz0", &hz0_}, {"octaves_per_volt", &octaves_}, {"supply", &freq_.supply}, {"pot", &freq_.ohms}, {"r_freq", &freq_.series},
                                {"r_sum", &rSum_}, {"tune", &tune_}, {"low_volts", &low_}, {"r_mod_freq", &rModFreq_}, {"width_supply", &width_.supply},
-                               {"r_width", &width_.load}, {"r_width_sum", &rWidthSum_}, {"r_mod_width", &rModWidth_}, {"peak", &peak_}, {"pulse_high", &high_}})
+                               {"r_width", &width_.load}, {"r_width_sum", &rWidthSum_}, {"r_mod_width", &rModWidth_}, {"r_wheel_freq", &rWheelFreq_}, {"r_wheel_width", &rWheelWidth_}, {"peak", &peak_}, {"pulse_high", &high_}})
             || !blep_.load(block["tables"]["blep"]))
             return false;
         width_.ohms = freq_.ohms, freq_.load = rSum_, fine_ = p["fine_volts"].asDouble(0.);
@@ -67,33 +69,40 @@ public:
         // The sources in series with the wiper push their current through the pot too.
         const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
         freqVolts_ = freq_.volts(knob[0]) + fine_ * knob[6], sumLoad_ = rSum_ + source, lowVolts_ = prophet::on(knob[3]) * low_;
-        keyboard_ = prophet::on(knob[2]), modFreq_ = prophet::on(knob[4]), modWidth_ = prophet::on(knob[5]);
-        widthVolts_ = width_.volts(knob[1]) / width_.load, still_ = width(0.);
+        keyboard_ = prophet::on(knob[2]), synced_ = prophet::on(knob[9]), modFreq_ = prophet::on(knob[4]), modWidth_ = prophet::on(knob[5]);
+        wheelFreq_ = prophet::on(knob[7]) * rSum_ / rWheelFreq_, wheelWidth_ = prophet::on(knob[8]) / rWheelWidth_;
+        widthVolts_ = width_.volts(knob[1]) / width_.load, still_ = width(0., 0.);
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
         phase_ = 0., up_ = true, pos_ = 0;
-        out[0] = peak_, out[1] = peak_ / 2., out[2] = high_ * still_;
+        out[0] = peak_, out[1] = peak_ / 2., out[2] = high_ * still_, out[3] = 0.;
         for (size_t i = 0; i < rings_.size(); ++i)
             std::ranges::fill(rings_[i], 0.), std::fill_n(rings_[i].begin(), delay_, out[i]);
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
         const double series = tune_ + in[1] + lowVolts_;
-        const double sum = freqVolts_ + series * rSum_ / sumLoad_ + keyboard_ * in[0] + modFreq_ * in[2] * rSum_ / rModFreq_;
-        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = modWidth_ > 0. ? width(in[2]) : still_;
+        const double sum = freqVolts_ + series * rSum_ / sumLoad_ + keyboard_ * in[0] + modFreq_ * in[2] * rSum_ / rModFreq_ + wheelFreq_ * in[3];
+        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = modWidth_ + wheelWidth_ > 0. ? width(in[2], in[4]) : still_;
         const auto jump = [&](size_t wave, double when, double height, double slope) { blep_.add(rings_[wave].data(), pos_, std::max(when, 1e-9), height, slope); };
-        for (double at = 0.;;) {
+        out[3] = 0.;
+        double at = 0., pulled = synced_ * in[5];
+        for (;;) {
             if (const bool up = phase_ < w; up != up_)
                 up_ = up, jump(2, at, up ? high_ : -high_, 0.);
             const double edge = std::min(up_ && w < 1. ? w : 1., phase_ < .5 ? .5 : 1.), next = at + (edge - phase_) / inc;
-            if (next > 1.) {
-                phase_ += (1. - at) * inc;
-                break;
+            if (const double stop = pulled > 0. ? pulled : 1.; next > stop) {
+                phase_ += (stop - at) * inc;
+                if (pulled == 0.)
+                    break;
+                jump(0, stop, -2. * peak_ * phase_, 0.), jump(1, stop, -2. * peak_ * std::min(phase_, 1. - phase_), phase_ > .5 ? 4. * peak_ * inc : 0.);
+                at = stop, phase_ = pulled = 0.;
+                continue;
             }
             at = next, phase_ = edge;
             if (edge == 1.)
-                phase_ = 0., jump(0, at, -2. * peak_, 0.), jump(1, at, 0., 4. * peak_ * inc);
+                phase_ = 0., out[3] = at, jump(0, at, -2. * peak_, 0.), jump(1, at, 0., 4. * peak_ * inc);
             else if (edge == .5)
                 jump(1, at, 0., -4. * peak_ * inc);
         }
@@ -106,15 +115,15 @@ public:
 
 private:
     /// The share of a period the pulse is high: half the saw against the width summer's volts.
-    double width(double mod) const noexcept {
-        return std::clamp(rWidthSum_ * (widthVolts_ - modWidth_ * mod / rModWidth_) / peak_, 0., 1.);
+    double width(double mod, double wheel) const noexcept {
+        return std::clamp(rWidthSum_ * (widthVolts_ - modWidth_ * mod / rModWidth_ + wheelWidth_ * wheel) / peak_, 0., 1.);
     }
 
     Blep blep_;
     prophet::Pot freq_, width_;
     std::array<std::vector<double>, 3> rings_;
-    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
-    double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., modFreq_ = 0., modWidth_ = 0., widthVolts_ = 0., still_ = 0.;
+    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., rWheelFreq_ = 0., rWheelWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
+    double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., synced_ = 0., modFreq_ = 0., modWidth_ = 0., wheelFreq_ = 0., wheelWidth_ = 0., widthVolts_ = 0., still_ = 0.;
     Held speed_;
     int delay_ = 0, pos_ = 0;
     bool up_ = true;
@@ -169,16 +178,64 @@ private:
     bool gate_ = false, attacking_ = false;
 };
 
+/// The LFO's switched waves against the pink noise by SOURCE MIX, through the mod wheel: `smooth` behind the frequency
+/// summers' capacitor, `direct` for the pulse widths.
+class ProphetWheel final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"saw", "tri", "square", "noise"}; }
+    std::vector<std::string> knobs() const override { return {"saw", "tri", "square", "mix", "wheel"}; }
+    std::vector<std::string> outputs() const override { return {"smooth", "direct"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        double tau = 0.;
+        const bool read = prophet::read(p, {{"supply", &supply_}, {"pnp_is", &is_}, {"lfo_volts", &lfoVolts_}, {"r_lfo", &rLfo_}, {"r_noise", &rNoise_}, {"r_load", &rLoad_},
+                                            {"noise_mean", &noiseMean_}, {"noise_gain", &noiseGain_}, {"tau", &tau}});
+        share_ = -std::expm1(-1. / (tau * sampleRate));
+        return read && filters::read(p["weights"], weights_, 3);
+    }
+
+    void setKnobs(const double* knob) noexcept override {
+        for (size_t i = 0; i < fed_.size(); ++i)
+            fed_[i] = prophet::on(knob[i]) * weights_[i];
+        const double load = prophet::transport * rLoad_ * knob[4], mix = supply_ * knob[3];
+        lfo_ = load * prophet::Bias{}(lfoVolts_ - mix, rLfo_, is_), noise_ = load * prophet::Bias{}(mix, rNoise_, is_);
+    }
+
+    void reset(const double*, const double*, double* out) noexcept override { pink_ = out[0] = out[1] = 0.; }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        if (lfo_ + noise_ == 0. && std::abs(out[0]) < 1e-9) {
+            out[0] = out[1] = 0.;
+            return;
+        }
+        const auto ota = [](double volts) {
+            const double x = volts / (2. * prophet::vt);
+            return x * filters::gain(x);
+        };
+        pink_ += (noiseGain_ * (in[3] - noiseMean_) - pink_) * share_;
+        out[1] = lfo_ * ota(fed_[0] * in[0] + fed_[1] * in[1] + fed_[2] * in[2]) + noise_ * ota(pink_);
+        out[0] += (out[1] - out[0]) * share_;
+    }
+
+private:
+    std::vector<double> weights_;
+    std::array<double, 3> fed_{}; // the weights of the waves switched on
+    double supply_ = 0., is_ = 0., lfoVolts_ = 0., rLfo_ = 0., rNoise_ = 0., rLoad_ = 0., noiseMean_ = 0., noiseGain_ = 0., share_ = 0.;
+    double lfo_ = 0., noise_ = 0., pink_ = 0.;
+};
+
 /// Volts at the filter's first input resistor `r_filter`.
 class ProphetMixer final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"saw_a", "pulse_a", "saw_b", "tri_b", "pulse_b"}; }
-    std::vector<std::string> knobs() const override { return {"osc_a", "osc_b", "saw_a", "pulse_a", "saw_b", "tri_b", "pulse_b"}; }
+    std::vector<std::string> inputs() const override { return {"saw_a", "pulse_a", "saw_b", "tri_b", "pulse_b", "noise"}; }
+    std::vector<std::string> knobs() const override { return {"osc_a", "osc_b", "saw_a", "pulse_a", "saw_b", "tri_b", "pulse_b", "noise"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
-        return prophet::read(p, {{"supply", &pot_.supply}, {"pot", &pot_.ohms}, {"r_amount", &pot_.load}, {"pnp_is", &is_}, {"r_filter", &rFilter_}, {"tri_offset", &triOffset_}})
+        return prophet::read(p, {{"supply", &pot_.supply}, {"pot", &pot_.ohms}, {"r_amount", &pot_.load}, {"pnp_is", &is_}, {"r_filter", &rFilter_}, {"tri_offset", &triOffset_},
+                                 {"noise_supply", &noiseSupply_}, {"r_noise", &rNoise_}, {"noise_mean", &noiseMean_}, {"noise_transfer", &noiseTransfer_}})
                && filters::read(p["weights"], weights_, 5);
     }
 
@@ -187,6 +244,7 @@ public:
             amps_[osc] = prophet::Bias{}(pot_.volts(knob[osc]), pot_.load, is_);
         for (size_t i = 0; i < fed_.size(); ++i)
             fed_[i] = prophet::on(knob[i + 2]) * weights_[i];
+        noise_ = noiseTransfer_ * prophet::Bias{}(noiseSupply_ * knob[7], rNoise_, is_);
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
@@ -197,7 +255,7 @@ public:
             const double x = volts / (2. * prophet::vt);
             return amps_[osc] * x * filters::gain(x);
         };
-        out[0] = rFilter_ * prophet::transport * (ota(0, fed(0) + fed(1)) + ota(1, fed(2) + fed(3) + fed(4)));
+        out[0] = rFilter_ * prophet::transport * (ota(0, fed(0) + fed(1)) + ota(1, fed(2) + fed(3) + fed(4)) + noise_ * (in[5] - noiseMean_));
     }
 
 private:
@@ -205,20 +263,20 @@ private:
     std::vector<double> weights_;
     std::array<double, 2> amps_{};
     std::array<double, 5> fed_{}; // the weights of the waves switched on
-    double is_ = 0., rFilter_ = 0., triOffset_ = 0.;
+    double is_ = 0., rFilter_ = 0., triOffset_ = 0., noiseSupply_ = 0., rNoise_ = 0., noiseMean_ = 0., noiseTransfer_ = 0., noise_ = 0.;
 };
 
 /// `cutoff` in volts at one volt per octave, 0 where the filter's trimmers set its frequency.
 class ProphetMod final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pitch", "env", "saw", "tri", "pulse"}; }
-    std::vector<std::string> knobs() const override { return {"cutoff", "env_amount", "mod_env", "mod_osc", "keyboard", "to_filter", "saw", "tri", "pulse"}; }
+    std::vector<std::string> inputs() const override { return {"pitch", "env", "saw", "tri", "pulse", "wheel"}; }
+    std::vector<std::string> knobs() const override { return {"cutoff", "env_amount", "mod_env", "mod_osc", "keyboard", "to_filter", "saw", "tri", "pulse", "wheel_filter"}; }
     std::vector<std::string> outputs() const override { return {"mod", "cutoff"}; }
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
         return prophet::read(p, {{"supply", &supply_}, {"pot", &pot_}, {"pnp_is", &is_}, {"r_env_amount", &rEnv_}, {"r_mod_env", &rModEnv_}, {"r_mod_osc", &rModOsc_},
-                                 {"env_full", &envFull_}, {"mod_env_full", &modEnvFull_}, {"r_bus", &rBus_}, {"r_sum", &rSum_}, {"r_mod_filter", &rModFilter_},
+                                 {"env_full", &envFull_}, {"mod_env_full", &modEnvFull_}, {"r_bus", &rBus_}, {"r_sum", &rSum_}, {"r_mod_filter", &rModFilter_}, {"r_wheel", &rWheel_},
                                  {"offset", &offset_}, {"keyboard_offset", &keyboardOffset_}, {"tri_offset", &triOffset_}})
                && filters::read(p["weights"], weights_, 3);
     }
@@ -228,7 +286,7 @@ public:
         env_ = amps(1, rEnv_), modEnv_ = amps(2, rModEnv_), modOsc_ = amps(3, rModOsc_);
         for (size_t i = 0; i < fed_.size(); ++i)
             fed_[i] = prophet::on(knob[i + 6]) * weights_[i];
-        cutoff_ = offset_ + prophet::Pot{supply_, pot_, rSum_}.volts(knob[0]), keyboard_ = prophet::on(knob[4]), toFilter_ = prophet::on(knob[5]);
+        cutoff_ = prophet::Pot{supply_, pot_, rSum_}.volts(knob[0]), wheel_ = prophet::on(knob[9]) * rSum_ / rWheel_, keyboard_ = prophet::on(knob[4]), toFilter_ = prophet::on(knob[5]);
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
@@ -237,14 +295,14 @@ public:
         const double osc = fed_[0] * in[2] + fed_[1] * (in[3] - triOffset_) + fed_[2] * in[4], x = osc / (2. * prophet::vt);
         const double bus = modEnv_ * std::min(in[1] / modEnvFull_, 1.) + modOsc_ * x * filters::gain(x);
         out[0] = std::clamp(rBus_ * bus, -prophet::rail, prophet::rail);
-        out[1] = cutoff_ + keyboard_ * (in[0] + keyboardOffset_) + rSum_ * (env_ * std::min(in[1] / envFull_, 1.) + toFilter_ * out[0] / rModFilter_);
+        out[1] = offset_ + std::clamp(cutoff_ + wheel_ * in[5], -prophet::rail, prophet::rail) + keyboard_ * (in[0] + keyboardOffset_) + rSum_ * (env_ * std::min(in[1] / envFull_, 1.) + toFilter_ * out[0] / rModFilter_);
     }
 
 private:
     std::vector<double> weights_;
     std::array<double, 3> fed_{}; // the weights of the waves switched on
-    double env_ = 0., modEnv_ = 0., modOsc_ = 0., cutoff_ = 0., keyboard_ = 0., toFilter_ = 0.;
-    double supply_ = 0., pot_ = 0., is_ = 0., rEnv_ = 0., rModEnv_ = 0., rModOsc_ = 0., envFull_ = 0., modEnvFull_ = 0., rBus_ = 0., rSum_ = 0., rModFilter_ = 0.;
+    double env_ = 0., modEnv_ = 0., modOsc_ = 0., cutoff_ = 0., wheel_ = 0., keyboard_ = 0., toFilter_ = 0.;
+    double supply_ = 0., pot_ = 0., is_ = 0., rEnv_ = 0., rModEnv_ = 0., rModOsc_ = 0., envFull_ = 0., modEnvFull_ = 0., rBus_ = 0., rSum_ = 0., rModFilter_ = 0., rWheel_ = 1.;
     double offset_ = 0., keyboardOffset_ = 0., triOffset_ = 0.;
 };
 

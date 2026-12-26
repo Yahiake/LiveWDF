@@ -524,6 +524,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
+    friend bool checkLinkedLiteAlone(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
@@ -543,6 +544,7 @@ private:
     friend bool checkSlotQuality(const juce::File& eq);
     friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
     friend bool checkThrowCover(const juce::File& drive);
+    friend bool checkLateCause(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
@@ -555,6 +557,8 @@ private:
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     friend bool checkKitLite(const juce::File& kit);
     friend bool checkPolyphony(const juce::File& voice);
+    friend bool checkLfoDelay(const juce::File& synth);
+    friend bool checkFirstNote(const juce::File& instrument);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -1051,7 +1055,7 @@ private:
     int outNodeIndex_ = -1;
     /// A linked stereo unit's right input and output in its one engine, or -1.
     int linkIn_ = -1, linkOut_ = -1;
-    bool attemptedStereoLink_ = false;
+    bool attemptedStereoLink_ = false, linkable_ = false; // the latter kept, as an export asks every block
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.
@@ -1456,6 +1460,7 @@ private:
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept = {});
     void timerCallback() override;
+    void logLateCallbacks();
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);
     void captureSettledTransferIfRequested() noexcept;

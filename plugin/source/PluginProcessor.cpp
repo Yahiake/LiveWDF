@@ -750,7 +750,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
-    if (!nonRealtime && !isNonRealtime())
+    if (nonRealtime == isNonRealtime())
         return;
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
@@ -1482,6 +1482,29 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
 
+void LiveWDFPluginProcessor::logLateCallbacks() {
+    juce::String lines;
+    const auto ms = [](double ns) { return juce::String(ns * 1e-6, 2) + " ms"; };
+    unsigned at = cpu_.lateRead.load(std::memory_order_relaxed);
+    for (const unsigned end = cpu_.lateWritten.load(std::memory_order_acquire); at != end; ++at) {
+        const auto& late = cpu_.late[at % cpu_.late.size()];
+        cpu_.lastCause = late.cause();
+        lines << juce::Time::getCurrentTime().toISO8601(true) << " " << late.cause() << ": " << ms(late.gapNs) << " since the last start, ran "
+              << ms(late.ranNs) << " of " << ms(late.cycleNs) << ", deadline " << (late.armed ? "armed" : "not armed");
+        if (late.cutUnit >= 0)
+            lines << ", cut in " << slot(late.cutUnit).getCurrentCircuitFile().getFileNameWithoutExtension() << ", ran " << ms(late.pastCutoffNs) << " past it";
+        lines << ", " << late.capped << " capped samples\n";
+    }
+    cpu_.lateRead.store(at, std::memory_order_release);
+    if (lines.isEmpty() || !CpuMeter::keepLog)
+        return;
+    const auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("late-callbacks.log");
+    file.create();
+    if (file.getSize() > 900'000)
+        file.replaceWithText(file.loadFileAsString().getLastCharacters(450'000).fromFirstOccurrenceOf("\n", false, false));
+    file.appendText(lines);
+}
+
 // Changes to grid current or sample rate rebuild the engines.
 void LiveWDFPluginProcessor::timerCallback() {
     for (const auto& [ready, value] : {std::pair{parameters_.fullReady, &LiveWDFPluginProcessor::fullReady},
@@ -1498,6 +1521,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    if (!host_ && !ownAffineWorker_)
+        logLateCallbacks();
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
     // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
     // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
@@ -1688,6 +1713,9 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         sideLeft_.store(0, std::memory_order_relaxed);
     else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
         sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
+    // A copy still being built when the export began is dropped here.
+    if (int state = sideState_.load(std::memory_order_relaxed); isNonRealtime() && state != 0 && state != 3)
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
     if (sideState_.load(std::memory_order_acquire) == 3) {
@@ -1723,7 +1751,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*parameters_.gridCurrent > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
-        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && currentDoc_.linkable()) ||
+        attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
@@ -2638,7 +2666,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     modeTerms_ = false;
     const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
-    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
+    // A send jack takes its signal from an engine's node.
+    const bool sendJack = std::ranges::any_of(playbackDoc.components, [](const auto& part) { return part.type == "scope" && part.properties.contains("jack"); });
+    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && (!attemptedStereoLink_ || (dynamicsWhole && !sendJack));
     // An EQ's Lite needs its circuit only to be derived, so it holds no engine either.
     const bool eqWhole = eqLight && factor == 1 && !attemptedStereoLink_;
     bool liteAlone = (liteWhole || eqWhole) && liteByChoice();
@@ -2899,7 +2929,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (attemptedStereoLink_) {
         const auto sources = playbackDoc.toCircuit().src;
         linkIn = static_cast<int>(std::ranges::find(sources, playbackDoc.inputId(true), &wdf::Src::name) - sources.begin());
-        linkOut = newLeft->nodeIndex(playbackDoc.outputNet(true));
+        linkOut = newLeft ? newLeft->nodeIndex(playbackDoc.outputNet(true)) : outIdx; // a Lite alone reads only that it is linked
     }
     std::array<int, kJacks> jackSources{inSrcIdx, -1, -1};
     if (const auto parts = jackParts(playbackDoc, kJacks - 1); !parts.empty()) {
@@ -3212,6 +3242,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
+        linkable_ = doc.linkable();
         sendNode_ = -1;
         for (const auto& part : playbackDoc.components)
             if (part.type == "scope" && part.properties.contains("jack") && leftEngine_)
@@ -4021,8 +4052,11 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         if (voices_)
             voices_->setKnob(name, position);
     }
-    for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g)
+    for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g) {
         midiCv_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+        if (voices_)
+            voices_->setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+    }
 
     // Every pot and switch member goes to the engine in one batch, so a moved
     // ganged group re-derives the linear transfer once, not once per member.
@@ -4741,7 +4775,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const char* place = chosenOnly ? "livewdf_factory" : "livewdf_file";
                 const auto saved = xmlState->getStringAttribute(place);
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
-                const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
+                const auto file = FactorySchematics::current(FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved));
                 const bool factory = xmlState->hasAttribute(place) && file.existsAsFile();
                 const bool documentChanged = chosenOnly ? currentFile_ != file || currentDoc_.chosenOnFactory().toJson() != jsonStr
                                                         : currentDoc_.toJson() != jsonStr;
@@ -4850,7 +4884,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         if (xmlState->hasAttribute("quick_rigs")) {
             const auto files = juce::StringArray::fromLines(xmlState->getStringAttribute("quick_rigs"));
             for (int i = 0; i < kQuickRigs; ++i)
-                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : juce::File(files[i]);
+                quickRigs_[static_cast<size_t>(i)].file = files[i].isEmpty() ? juce::File() : FactorySchematics::current(juce::File(files[i]));
             activeRig_ = requestedRig_ = xmlState->getIntAttribute("quick_rig", -1);
         }
         followSwitchParameters(); // a host passes on only a write that differs from what the parameter shows

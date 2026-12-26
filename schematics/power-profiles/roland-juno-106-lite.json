@@ -1,0 +1,379 @@
+{
+ "kind": "voice",
+ "fingerprint": "",
+ "sampleRate": 48000,
+ "tables": {},
+ "defaults": {
+  "always": 1
+ },
+ "out": "vca.out",
+ "modules": [
+  {
+   "id": "tune",
+   "type": "sum",
+   "params": {
+    "terms": [
+     {
+      "in": "key"
+     },
+     {
+      "in": "bend",
+      "pot": "bend",
+      "ohms": 1e-09,
+      "r": 5
+     },
+     {
+      "in": "lfo",
+      "pot": "vibrato",
+      "ohms": 1e-09,
+      "r": 15
+     },
+     {
+      "volts": -1,
+      "on": "range",
+      "throw": 0
+     },
+     {
+      "volts": 1,
+      "on": "range",
+      "throw": 1
+     }
+    ]
+   },
+   "knobs": {
+    "bend": "DCO Bend",
+    "vibrato": "DCO LFO",
+    "range": "Range"
+   }
+  },
+  {
+   "id": "width",
+   "type": "sum",
+   "params": {
+    "offset": -6,
+    "terms": [
+     {
+      "volts": 6.794,
+      "pot": "pwm",
+      "ohms": 1e-09,
+      "on": "mode",
+      "throw": 1
+     },
+     {
+      "volts": 3.397,
+      "pot": "pwm",
+      "ohms": 1e-09,
+      "on": "mode",
+      "throw": 0
+     },
+     {
+      "in": "lfo",
+      "pot": "pwm",
+      "ohms": 1e-09,
+      "r": 1.4719,
+      "tau_s": 0.00341,
+      "on": "mode",
+      "throw": 0
+     },
+     {
+      "volts": 6.794,
+      "on": "pulse",
+      "throw": 0
+     }
+    ]
+   },
+   "knobs": {
+    "pwm": "PWM",
+    "mode": "PWM mode",
+    "pulse": "Pulse"
+   }
+  },
+  {
+   "id": "dco",
+   "type": "dco",
+   "params": {
+    "hz": 261.6255653005986,
+    "volts": -12,
+    "r_saw": 80300.0,
+    "r_saw_off": 68000.0,
+    "r_pulse": 95000.0,
+    "pulse_volts": -15.2,
+    "r_low": 56000.0,
+    "low_volts": 0.6,
+    "r_sub": 60000.0,
+    "sub_volts": -10,
+    "drop": 0.51,
+    "r_noise": 39000.0,
+    "r_ground": 10000.0,
+    "r_out": 10543.8,
+    "c_out": 1e-05
+   },
+   "knobs": {
+    "saw": "Sawtooth",
+    "pulse": "always",
+    "sub": "Sub"
+   },
+   "lag": 8
+  },
+  {
+   "id": "cutoff",
+   "type": "sum",
+   "params": {
+    "rf": 100000.0,
+    "least": -5.335,
+    "most": 8.55,
+    "terms": [
+     {
+      "volts": 5.18,
+      "low": -8.82,
+      "pot": "cutoff",
+      "ohms": 1000.0,
+      "r": 100000.0
+     },
+     {
+      "in": "env",
+      "pot": "env",
+      "invert": "polarity",
+      "ohms": 1000.0,
+      "r": 35714.28571428572,
+      "tau_s": 0.000515
+     },
+     {
+      "in": "lfo",
+      "pot": "lfo",
+      "ohms": 1000.0,
+      "r": 142857.14285714287,
+      "tau_s": 0.000515
+     },
+     {
+      "in": "key",
+      "pot": "key",
+      "ohms": 1000.0,
+      "r": 100000.0,
+      "tau_s": 0.000515
+     },
+     {
+      "in": "bend",
+      "pot": "bend",
+      "ohms": 1000.0,
+      "r": 142857.14285714287,
+      "tau_s": 0.000515
+     }
+    ]
+   },
+   "knobs": {
+    "cutoff": "Cutoff",
+    "env": "VCF Env",
+    "polarity": "Env polarity",
+    "lfo": "VCF LFO",
+    "key": "Kybd",
+    "bend": "VCF Bend"
+   }
+  },
+  {
+   "id": "vcf",
+   "type": "ota4",
+   "params": {
+    "hz": 275.6,
+    "resKnots": [
+     0.0,
+     0.1,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.6,
+     0.7,
+     0.8,
+     0.9,
+     1.0
+    ],
+    "k": [
+     0.0,
+     0.28909,
+     0.74079,
+     1.1925,
+     1.6442,
+     2.0959,
+     2.5476,
+     2.99931,
+     3.45101,
+     3.90271,
+     4.35441
+    ],
+    "k_vs": 3.89904,
+    "k_limit": 19.9517,
+    "vs": 6.51647,
+    "gin": 66450.5,
+    "c1": 0.977213,
+    "gout": 1,
+    "leak_s": 0.24,
+    "rail": 14.25
+   },
+   "knobs": {
+    "resonance": "Resonance"
+   }
+  },
+  {
+   "id": "level",
+   "type": "sum",
+   "params": {
+    "terms": [
+     {
+      "in": "env",
+      "tau_s": 0.0006875,
+      "on": "mode",
+      "throw": 0
+     },
+     {
+      "in": "gate",
+      "tau_s": 0.0006875,
+      "on": "mode",
+      "throw": 1
+     }
+    ]
+   },
+   "knobs": {
+    "mode": "VCA mode"
+   }
+  },
+  {
+   "id": "vca",
+   "type": "vca",
+   "params": {
+    "knots": [
+     0,
+     0.05,
+     0.1,
+     0.15,
+     0.2,
+     0.25,
+     0.3,
+     0.4,
+     0.5,
+     0.7,
+     1,
+     1.5,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "gain": [
+     1e-06,
+     4.69e-05,
+     0.00148,
+     0.0086928,
+     0.0192577,
+     0.0309283,
+     0.0430878,
+     0.0681122,
+     0.0936175,
+     0.1453036,
+     0.2236177,
+     0.3550221,
+     0.4869296,
+     0.7514253,
+     1.0163742,
+     1.2815644,
+     1.5469047
+    ],
+    "bleed": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rest": 0,
+    "limit": 11.0,
+    "in_tau_s": 0.09337,
+    "out_tau_s": 1000000.0
+   },
+   "knobs": {}
+  }
+ ],
+ "wires": [
+  {
+   "from": "midi.pitch",
+   "to": "tune.key"
+  },
+  {
+   "from": "midi.bend",
+   "to": "tune.bend"
+  },
+  {
+   "from": "midi.lfo",
+   "to": "tune.lfo"
+  },
+  {
+   "from": "midi.lfo",
+   "to": "width.lfo"
+  },
+  {
+   "from": "tune.out",
+   "to": "dco.pitch"
+  },
+  {
+   "from": "width.out",
+   "to": "dco.width"
+  },
+  {
+   "from": "midi.shared",
+   "to": "dco.noise"
+  },
+  {
+   "from": "midi.env",
+   "to": "cutoff.env"
+  },
+  {
+   "from": "midi.lfo",
+   "to": "cutoff.lfo"
+  },
+  {
+   "from": "midi.pitch",
+   "to": "cutoff.key"
+  },
+  {
+   "from": "midi.bend",
+   "to": "cutoff.bend"
+  },
+  {
+   "from": "dco.out",
+   "to": "vcf.in"
+  },
+  {
+   "from": "cutoff.out",
+   "to": "vcf.cv"
+  },
+  {
+   "from": "midi.env",
+   "to": "level.env"
+  },
+  {
+   "from": "midi.gate",
+   "to": "level.gate"
+  },
+  {
+   "from": "vcf.out",
+   "to": "vca.in"
+  },
+  {
+   "from": "level.out",
+   "to": "vca.cv"
+  }
+ ]
+}
