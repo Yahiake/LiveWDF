@@ -2082,7 +2082,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                 log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
                     list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
-            });
+            }, true);
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             log("L-BFGS: " + std::to_string(steps) + " steps, " + std::to_string(evaluations) + " evaluations");
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
@@ -2126,7 +2126,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             model.theta = lbfgs([&](const Vec& x, Vec& g) {
                 model.theta = x;
                 return kernel.evaluate(model, pool, whole, &g);
-            }, model.theta, refineIterations, [&](int it, double at, int evals) { steps = it + 1, evaluations = evals, loss = at; });
+            }, model.theta, refineIterations, [&](int it, double at, int evals) { steps = it + 1, evaluations = evals, loss = at; }, true);
             report("refining", refineUnits);
             log("refine: " + std::to_string(steps) + " steps, " + std::to_string(evaluations) + " evaluations");
             stage("refine", 0, loss);

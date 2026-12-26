@@ -163,7 +163,7 @@ bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const 
     return ok && !(cancel && *cancel);
 }
 
-Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(int, double, int)>& progress) {
+Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(int, double, int)>& progress, bool untilSettled) {
     Vec g;
     double loss = obj(x, g);
     std::vector<Vec> steps, diffs;
@@ -220,8 +220,7 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
             progress(it, loss, evals);
             losses.push_back(loss);
         }
-        const bool settled = losses.size() > 20 && loss > .99 * losses[losses.size() - 21];  // under 1 % in 20 steps
-        if (settled || evals >= iterations * 1.25)
+        if ((untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]) || evals >= iterations * 1.25)
             break;
         if (stepMax <= 1e-12) {  // a failed line search: once more from steepest descent, as Ceres and minFunc do
             if (steps.empty())
