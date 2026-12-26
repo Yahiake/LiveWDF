@@ -23,10 +23,10 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
                                   true, 0., false, true, nullptr, nullptr);
         }
-    } else { // a Lite reads none of these, and each costs a calculation per sample, played or not
-        std::erase_if(cv.ports(), [](const wdf::MidiCv::Port& port) {
+    } else { // each costs a calculation per sample, played or not
+        std::erase_if(cv.ports(), [&](const wdf::MidiCv::Port& port) {
             using Kind = wdf::MidiCv::Kind;
-            return port.kind == Kind::noise || port.kind == Kind::dco || port.kind == Kind::sub || port.kind == Kind::white;
+            return (port.kind == Kind::noise && !(liteVoice && liteVoice->reads("noise"))) || port.kind == Kind::dco || port.kind == Kind::sub || port.kind == Kind::white;
         });
     }
     sources.resize(src.size());
@@ -152,6 +152,11 @@ void VoicePool::settle() {
         takeControls(*voice);
         if (voice->engine)
             voice->turn(), voice->engine->prepareLiveControls();
+        if (voice->liteVoice) { // rests where these knobs leave it, or its first note thumps
+            for (const auto& [label, position] : voice->liteMoves)
+                voice->liteVoice->setKnob(label, position);
+            voice->liteVoice->reset();
+        }
     }
 }
 
@@ -244,6 +249,9 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         return;
     }
     if (status == 0x90 && velocity > 0) {
+        if (std::ranges::all_of(voices_, [](const auto& v) { return v->note < 0; }))
+            for (auto& voice : voices_)
+                voice->cv.delayLfo(offset);
         const auto strike = [&](size_t set) {
             const auto same = std::ranges::find_if(voices_, [&](const auto& v) { return v->set == static_cast<int>(set) && v->note == note; });
             auto& voice = same != voices_.end() ? **same : pick(set);
