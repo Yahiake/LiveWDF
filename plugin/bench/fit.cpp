@@ -410,9 +410,10 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
-// of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest counts at that floor) and the
-// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). Also a held
-// 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than -100 dBFS, exits 2.
+// of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest or under -100 dBFS counts at
+// that floor) and the median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence
+// rule). Also a held 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than
+// -100 dBFS, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
     livewdf::litefit::Pool pool, tones;
     const std::string tonesFile = std::string(argv[3]) + ".tones";
@@ -491,7 +492,7 @@ int liteScore(const juce::File&, int, char** argv) {
         }
         const size_t frames = (L - leadIn - n) / hop + 1;
         const auto a = spectrum(full, frames), b = spectrum(played, frames);
-        const double floor = *std::max_element(a.begin(), a.end()) * 1e-6 + 1e-30;
+        const double floor = std::max(*std::max_element(a.begin(), a.end()) * 1e-6, 3. / 32 * n * n * 1e-10);  // a sine of -100 dBFS, Hann window
         double sum = 0;
         for (size_t i = 0; i < a.size(); i++)
             sum += std::fabs(10 * std::log10((b[i] + floor) / (a[i] + floor)));
