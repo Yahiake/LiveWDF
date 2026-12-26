@@ -622,20 +622,16 @@ bool EditorWindow::selfTestInspectorValueEdit() {
     return true;
 }
 
+bool EditorWindow::selfTestInspectorEditLanded() {
+    // The resistor is re-found each time: undo and redo replace the parts vector.
+    for (const auto& part : content_.editor().schematic().getParts())
+        if (part.type == "res")
+            return valueOf(part) == 30000.0;
+    return false;
+}
+
 bool EditorWindow::selfTestInspectorUndo() {
-    auto& editor = content_.editor();
-
-    // The resistor's number, re-found each time: undo and redo replace the parts
-    // vector.
-    auto number = [&editor] {
-        for (const auto& part : editor.schematic().getParts())
-            if (part.type == "res")
-                return valueOf(part);
-        return -1.0;
-    };
-
-    const double edited = 30000.0;
-    if (number() != edited) {
+    if (!selfTestInspectorEditLanded()) {
         selfTestNote_ = "the inspector's edit had not landed when Undo was checked";
         return false;
     }
@@ -655,7 +651,7 @@ bool EditorWindow::selfTestInspectorUndo() {
     }
 
     undoButton->onClick();
-    if (number() == edited) {
+    if (selfTestInspectorEditLanded()) {
         selfTestNote_ = "undo left the typed number in place";
         return false;
     }
@@ -667,7 +663,7 @@ bool EditorWindow::selfTestInspectorUndo() {
     }
 
     redoButton->onClick();
-    if (number() != edited) {
+    if (!selfTestInspectorEditLanded()) {
         selfTestNote_ = "redo did not put the typed number back";
         return false;
     }
