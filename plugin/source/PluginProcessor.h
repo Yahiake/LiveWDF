@@ -1453,7 +1453,8 @@ private:
         std::map<std::string, std::vector<double>> values;
         std::map<std::string, std::shared_ptr<std::atomic<bool>>> running;  // with each one's cancel
         std::atomic<bool> finished{false};
-        // Kept across starts, a file each named by what the tuning depends on; a change to the tuning or its pieces raises the version.
+        // Kept across starts, a file each named by what the tuning depends on; a change to the tuning,
+        // its pieces, the built-in part cards or the solver raises the version.
         static constexpr int version = 1;
         juce::File folder = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("Unit Lites");
     };

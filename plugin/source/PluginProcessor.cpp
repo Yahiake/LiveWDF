@@ -9,6 +9,7 @@
 #include "StandaloneInput.h"
 
 #include "format/AcSource.h"
+#include "format/Calibrate.h"
 #include "format/MainsSupply.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/solver/PentodePairSolve.h"
@@ -2272,7 +2273,8 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
         if (known == shared.values.end()) {
             auto sheet = wdf::withUnit(doc, unit);
             for (auto& part : sheet.components) {
-                part.values.erase("pos"); // a tuned unit is not tuned again for a knob
+                if (!wdf::isTrimmer(part))
+                    part.values.erase("pos"); // a tuned unit is not tuned again for a knob, but a trimmer is part of the unit
                 part.properties.erase("drawnSelect"); // as eqSheet
             }
             file = shared.folder.getChildFile(juce::String::toHexString(static_cast<juce::int64>(wdf::unit_draw::fnv1a(std::to_string(UnitTunes::version)
