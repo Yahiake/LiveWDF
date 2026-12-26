@@ -520,6 +520,7 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkUnitLiteKept(const juce::File& pedal);
     friend bool checkTwoDrives(const juce::File& pedals);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
@@ -1441,7 +1442,7 @@ private:
         std::unique_ptr<TremoloLite> tremolo;
         const wdf::ProfileSection* lightSection;
         std::vector<wdf::ProfileSection>::const_iterator preampSection;
-        std::string lightJson;
+        std::string lightJson, preampJson;
         bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
         std::vector<std::pair<const std::atomic<float>*, float>> profileControlDefaults;
         std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
@@ -1453,12 +1454,17 @@ private:
         std::map<std::string, std::vector<double>> values;
         std::map<std::string, std::shared_ptr<std::atomic<bool>>> running;  // with each one's cancel
         std::atomic<bool> finished{false};
+        // Kept across starts, a file each named by what the tuning depends on; a change to the tuning,
+        // its pieces, the built-in part cards or the solver raises the version.
+        static constexpr int version = 1;
+        juce::File folder = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("Unit Lites");
     };
     const std::shared_ptr<UnitTunes> unitTunes_ = std::make_shared<UnitTunes>();
     std::array<std::string, 4> tuneKeys_;  // the power Lite's lanes, then the preamp Lite's: the tuned values each plays, empty for the shipped
     std::array<std::string, 4> tuneUnitLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::LiveControlGroup>& groups,
                                              const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found,
-                                             std::array<bool, 2> plays, const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs);
+                                             const std::array<std::string, 2>& shippedJson, std::array<bool, 2> plays,
+                                             const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs);
     LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
                            std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
                            const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,

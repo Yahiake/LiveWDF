@@ -9,6 +9,7 @@
 #include "StandaloneInput.h"
 
 #include "format/AcSource.h"
+#include "format/Calibrate.h"
 #include "format/MainsSupply.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/solver/PentodePairSolve.h"
@@ -20,7 +21,9 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <numeric>
+#include <sstream>
 #include <thread>
 
 namespace livewdf {
@@ -973,8 +976,9 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc, st
     const int lites = (playing != nullptr && fitted(*playing) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0);
     // The live run reads this to tell a restored device kept its Lites.
     liteFitted_.store(lites);
-    juce::Logger::writeToLog(juce::String("Lites of ") + doc.name + ": " + (lites & 1 ? "fitted" : "none")
-                             + (lites & 2 ? lites & 4 ? ", preamp fitted" : ", preamp none" : ""));
+    if (!(host_ ? host_ : this)->ownAffineWorker_) // a pool render loads its circuit without Lites
+        juce::Logger::writeToLog(juce::String("Lites of ") + doc.name + ": " + (lites & 1 ? "fitted" : "none")
+                                 + (lites & 2 ? lites & 4 ? ", preamp fitted" : ", preamp none" : ""));
     std::string pick;
     for (const auto& section : sections)
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
@@ -1587,9 +1591,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (helpers && preampStandIn_ && throwState_.load(std::memory_order_acquire) == 0)
         preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (unitTunes_->finished.exchange(false)) {
+        const std::lock_guard tunesLock(unitTunes_->mutex); // first: a load may hold it while it reads a file
         const auto lock = lockEngines();
         const std::lock_guard tailLock(tailMutex_);
-        const std::lock_guard tunesLock(unitTunes_->mutex);
         SuperSimplePowerAmp* const playing[] = {lightLeft_->layers(), lightRight_->layers(), preampLeft_.get(), preampRight_.get()};
         for (size_t i = 0; i < tuneKeys_.size(); ++i)
             if (const auto tuned = unitTunes_->values.find(tuneKeys_[i]); tuned != unitTunes_->values.end() && playing[i] != nullptr)
@@ -2221,10 +2225,30 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     }
 }
 
+static std::vector<double> readTune(const juce::File& file) {
+    std::istringstream in(file.loadFileAsString().toStdString());
+    return {std::istream_iterator<double>(in), {}};
+}
+
+// The 64 last played stay, so rolling units does not grow the folder.
+static void keepTune(const juce::File& file, const std::vector<double>& values) {
+    std::ostringstream out;
+    out.precision(17);
+    for (const double value : values)
+        out << value << ' ';
+    file.create();
+    file.replaceWithText(out.str());
+    auto kept = file.getParentDirectory().findChildFiles(juce::File::findFiles, false, "*.tune");
+    std::ranges::sort(kept, std::greater<>(), &juce::File::getLastModificationTime);
+    for (int i = 64; i < kept.size(); ++i)
+        kept[i].deleteFile();
+}
+
 // A unit other than Ideal plays its Lite tuned to its own Full: at once when that unit was tuned before, else after the chain's
 // worker has stepped it towards renders of the unit at the knobs, while the Lite plays. A lane per differing unit in stereo.
 std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::LiveControlGroup>& groups,
-        const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found, std::array<bool, 2> plays,
+        const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found,
+        const std::array<std::string, 2>& shippedJson, std::array<bool, 2> plays,
         const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs) {
     constexpr int steps = 100;
     const bool stereo = *apvts_.getRawParameterValue("stereo") > 0.5f;
@@ -2243,14 +2267,31 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
             continue;
         const auto& key = keys[i] = doc.name + "/" + section->type + "/" + unit.toJson();
         const auto running = shared.running.find(key);
-        if (const auto tuned = shared.values.find(key); tuned != shared.values.end()) {
-            LiteAdapt::apply(*models[i], tuned->second);
+        const auto known = shared.values.find(key);
+        juce::File file;
+        std::vector<double> kept;
+        if (known == shared.values.end()) {
+            auto sheet = wdf::withUnit(doc, unit);
+            for (auto& part : sheet.components) {
+                if (!wdf::isTrimmer(part))
+                    part.values.erase("pos"); // a tuned unit is not tuned again for a knob, but a trimmer is part of the unit
+                part.properties.erase("drawnSelect"); // as eqSheet
+            }
+            file = shared.folder.getChildFile(juce::String::toHexString(static_cast<juce::int64>(wdf::unit_draw::fnv1a(std::to_string(UnitTunes::version)
+                + section->type + std::to_string(sampleRate_) + shippedJson[i / 2] + sheet.toJson()))) + ".tune");
+            kept = readTune(file);
+        }
+        if (known != shared.values.end()) {
+            LiteAdapt::apply(*models[i], known->second);
+        } else if (LiteAdapt::apply(*models[i], kept)) {
+            shared.values[key] = std::move(kept);
+            file.setLastModificationTime(juce::Time::getCurrentTime());
         } else if (plays[i / 2] && (running == shared.running.end() || *running->second)) {
             std::vector<std::pair<int, float>> positions;
             for (const auto& [index, position] : *knobs[i / 2])
                 positions.emplace_back(index, position->load(std::memory_order_relaxed));
             auto cancel = shared.running[key] = std::make_shared<std::atomic<bool>>(false);
-            (host_ ? host_ : this)->adaptWorker_.run([shared = unitTunes_, key, cancel, positions, type = section->type,
+            (host_ ? host_ : this)->adaptWorker_.run([shared = unitTunes_, key, file, cancel, positions, type = section->type,
                                                     shipped = std::make_shared<SuperSimplePowerAmp>(*models[i]), unitDoc = wdf::withUnit(knobbed, unit)] {
                 auto tuner = std::make_unique<LiteAdapt>();
                 tuner->load(shipped.get(), LiteAdapt::Layers::all);
@@ -2258,8 +2299,10 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
                     tuner->setKnob(index, position);
                 litefit::Pool pool;
                 const bool tuned = !tuner->values().empty() && litefit::renderAtKnobs(unitDoc, type, {}, {}, false, *cancel, pool) && !*cancel;
-                if (tuned)
+                if (tuned) {
                     tuner->tune(pool.input.data(), pool.target.data(), pool.length, pool.pieces(), steps);
+                    keepTune(file, tuner->values());
+                }
                 const std::lock_guard lock(shared->mutex);
                 if (tuned)
                     shared->values[key] = tuner->values();
@@ -2406,7 +2449,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
             preampKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
-    return {std::move(light), std::move(preamp), std::move(newTremolo), lightSection, preampSection, lightJson, device, fitted, lightLoaded,
+    return {std::move(light), std::move(preamp), std::move(newTremolo), lightSection, preampSection, lightJson, preampJson, device, fitted, lightLoaded,
             profileLoaded, profileAvailable, profileActive, std::move(profileControlDefaults), std::move(lightKnobs), std::move(preampKnobs),
             beforeExactPower, standIn, preampLoaded, preampLight};
 }
@@ -2575,7 +2618,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return sw != doc.components.end() && doc.partEnabled(*sw);
     });
     auto groups = wdf::potControlGroups(controlDoc);
-    auto [light, preamp, newTremolo, lightSection, preampSection, lightJson, device, fitted, lightLoaded, profileLoaded, profileAvailable,
+    auto [light, preamp, newTremolo, lightSection, preampSection, lightJson, preampJson, device, fitted, lightLoaded, profileLoaded, profileAvailable,
           profileActive, profileControlDefaults, lightKnobs, preampKnobs, beforeExactPower, standIn, preampLoaded, preampLight]
         = chooseLites(doc, sections, tremoloSection, groups, section, hasPowerAmp, initializePotParameters);
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
@@ -3056,7 +3099,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(*preamp);
     auto tuneKeys = tuneUnitLites(doc, groups, {newLight.layers(), lightRight->layers(), preamp.get(), preampRight.get()},
-                                  {profileLoaded ? lightSection : nullptr, preampLoaded ? &*preampSection : nullptr}, {profileActive, preampLight},
+                                  {profileLoaded ? lightSection : nullptr, preampLoaded ? &*preampSection : nullptr}, {lightJson, preampJson}, {profileActive, preampLight},
                                   {&lightKnobs, &preampKnobs});
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
