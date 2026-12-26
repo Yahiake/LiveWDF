@@ -218,6 +218,8 @@ Shared derive(const Model& m, const Recipe& r) {
         const auto th = [&](int i) { return m.theta[static_cast<size_t>(i)]; };
         double slope;
         s.og[l] = std::exp(softClamp(th(at.out), std::log(1e-3), std::log(1e3), slope)); s.dog[l] = s.og[l] * slope;
+        if (l + 1 < s.L && m.pattern[static_cast<size_t>(l)] == biquad && m.pattern[static_cast<size_t>(l) + 1] == clip)
+            s.og[l] = 1, s.dog[l] = 0;  // the clip's drive is the same gain: left free, the pair drifted to where only double resolves the clip
         s.bg[l] = at.branch >= 0 ? th(at.branch) : 1;
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] != clip)
