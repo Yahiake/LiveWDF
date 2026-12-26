@@ -19,8 +19,8 @@ const char* taperName(wdf::PotTaper taper) {
 
 std::optional<EqNetwork> EqNetwork::of(const wdf::Circuit& circuit, const std::vector<double>& sources, size_t input, int output, std::string& error) try {
     const auto folded = wdf::foldDiodeStacks(circuit); // as an engine numbers its controls
-    size_t others = folded.isrc.size() + folded.vcvs.size() + folded.bucketBrigades.size() + folded.rmsDetectors.size()
-        + folded.dbx200Biases.size() + folded.mutual.size();
+    size_t others = folded.isrc.size() + folded.bucketBrigades.size() + folded.rmsDetectors.size()
+        + folded.dbx200Biases.size();
     wdf::RootDevices::forEach([&]<class D>(D) { others += std::is_same_v<D, wdf::OpAmpDevice> ? 0 : folded.of<D>().size(); });
     if (others > 0 || folded.hasClassABOutputs()) {
         error = "a part's small signal is not in the network";
@@ -38,6 +38,23 @@ std::optional<EqNetwork> EqNetwork::of(const wdf::Circuit& circuit, const std::v
     take(network.resistors_, compiled.res, folded.res);
     take(network.capacitors_, compiled.cap, folded.cap);
     take(network.inductors_, compiled.ind, folded.ind);
+    for (const auto& source : compiled.vcvs) {
+        auto out = port(source.outPort);
+        const auto in = port(source.inPort);
+        out.offset -= source.gain * in.offset;
+        out.input -= source.gain * in.input;
+        network.sources_.push_back({source.name, out, in.a, in.b, source.gain, source.ro});
+    }
+    for (const auto& group : compiled.mutual) {
+        std::vector<double> henries;
+        for (const int i : group.indIndices)
+            henries.push_back(compiled.ind[static_cast<size_t>(i)].second);
+        const auto conductance = (group.L.empty() ? wdf::CoupledInductorMatrices(henries, group.k, .5) : wdf::CoupledInductorMatrices(group.L, .5)).G; // the inverse at half a hertz
+        for (size_t i = 0; i < henries.size(); ++i)
+            for (size_t j = 0; j < henries.size(); ++j)
+                if (i == j) network.inductors_[static_cast<size_t>(group.indIndices[i])].value = 1. / conductance[i][i];
+                else network.couplings_.push_back({group.indIndices[i], group.indIndices[j], conductance[i][j]});
+    }
     for (const auto& opAmp : compiled.of<wdf::OpAmpDevice>()) {
         const auto& m = opAmp.model;
         const auto out = port(opAmp.port[0]), positive = port(opAmp.port[1]), negative = port(opAmp.port[2]);
@@ -87,6 +104,16 @@ std::optional<EqNetwork> EqNetwork::load(const std::string& json) {
         const auto& opAmp = network.opAmps_.back();
         valid &= opAmp.out >= 0 && opAmp.out < network.nodes_ && opAmp.gain >= 1. && opAmp.ohms > 0.;
     }
+    for (const auto& part : root["sources"].arrVal) {
+        network.sources_.push_back({part["name"].asString(), port(part), part["positive"].asInt(-1), part["negative"].asInt(-1), part["gain"].asDouble(), part["ohms"].asDouble()});
+        const auto& source = network.sources_.back();
+        valid &= std::max(source.positive, source.negative) < network.nodes_ && std::min(source.positive, source.negative) >= -1 && source.ohms > 0.;
+    }
+    for (const auto& pair : root["couplings"].arrVal) {
+        network.couplings_.push_back({pair["from"].asInt(-1), pair["to"].asInt(-1), pair["per_henry"].asDouble()});
+        const auto& coupling = network.couplings_.back();
+        valid &= std::min(coupling.from, coupling.to) >= 0 && std::max(coupling.from, coupling.to) < static_cast<int>(network.inductors_.size());
+    }
     for (const auto& part : root["pots"].arrVal) {
         auto& pot = network.pots_.emplace_back();
         pot.name = part["name"].asString();
@@ -114,7 +141,7 @@ std::string EqNetwork::json() const {
         text += std::string(",\n  \"") + key + "\": [";
         for (size_t i = 0; i < parts.size(); ++i) {
             Value line(wdf::json::Type::Object);
-            line["name"] = parts[i].name;
+            if constexpr (requires { parts[i].name; }) line["name"] = parts[i].name;
             write(parts[i], line);
             auto part = line.serialize(0);
             std::erase(part, '\n');
@@ -143,6 +170,18 @@ std::string EqNetwork::json() const {
         line["ohms"] = from.ohms;
         line["low"] = from.low;
         line["high"] = from.high;
+    });
+    if (!sources_.empty()) list("sources", sources_, [&](const Source& from, Value& line) {
+        port(from.out, line);
+        line["positive"] = from.positive;
+        line["negative"] = from.negative;
+        line["gain"] = from.gain;
+        line["ohms"] = from.ohms;
+    });
+    if (!couplings_.empty()) list("couplings", couplings_, [](const Coupling& from, Value& line) {
+        line["from"] = from.from;
+        line["to"] = from.to;
+        line["per_henry"] = from.perHenry;
     });
     const auto law = [](double ohms, const auto& from, Value& line) {
         line["ohms"] = ohms;
@@ -211,6 +250,21 @@ std::optional<LinearStep> EqNetwork::at(double rate, const Moves& pots, const Mo
             const double g = dc ? 1. / wdf::kIndDcR : 1. / (2. * henries * rate);
             join(port, g);
             if (!dc) drive(port, i, -g);
+        }
+        for (const auto& [from, to, perHenry] : couplings_) {
+            if (dc)
+                break;
+            const auto &driven = inductors_[static_cast<size_t>(from)].port, &by = inductors_[static_cast<size_t>(to)].port;
+            const double g = perHenry / (2. * rate);
+            conduct(driven.a, driven.b, by.a, g);
+            conduct(driven.a, driven.b, by.b, -g);
+            drive(driven, caps + static_cast<size_t>(to), -g);
+            drive(driven, input, -g * by.input);
+        }
+        for (const auto& source : sources_) {
+            join(source.out, 1. / source.ohms);
+            conduct(source.out.a, source.out.b, source.positive, -source.gain / source.ohms);
+            conduct(source.out.a, source.out.b, source.negative, source.gain / source.ohms);
         }
         for (size_t i = poles; i < n; ++i) {
             const auto& opAmp = opAmps_[i - poles];

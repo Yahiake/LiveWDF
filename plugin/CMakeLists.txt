@@ -404,6 +404,11 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
+    foreach(eq "SSL 4000 E 82E242 Black EQ" "SSL 4000 E 82E242 Channel Filters" "Harrison 32-Series 3232 Channel EQ" "Sontec MES-432C-9 Circuit Model"
+            "API 550A Proportional-Q Circuit Model" "API 560 Graphic EQ Gyrator Model" "Maag EQ4-500 Parallel Circuit Model")
+        add_test(NAME "livewdf_eq_network_${eq}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-network)
+    endforeach()
     add_test(NAME livewdf_older_factory_path COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-older-factory-path)
     add_test(NAME livewdf_eq_lite_follows COMMAND LiveWDF_PluginBench
@@ -413,8 +418,8 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_eq_sweep_${eq}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-sweep)
     endforeach()
-    add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
+    add_test(NAME livewdf_switch_heard COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-switch-heard)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-export-knob-stop)
     add_test(NAME livewdf_eq_lite_many_sections COMMAND LiveWDF_PluginBench

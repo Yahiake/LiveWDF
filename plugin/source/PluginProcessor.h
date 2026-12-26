@@ -526,6 +526,7 @@ private:
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
+    friend bool checkSwitchHeard(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -922,7 +923,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && (liteFitted() & 2) && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
