@@ -976,6 +976,14 @@ struct Pack {
 };
 
 // ---------------------------------------------------------------- per-lane and shared chain rule into theta
+// the harmonic loss ignores the fundamental: it may shape a clip (table, drive, bias), not buy harmonics with the chain around it
+void onlyClips(Lane& a) {
+    std::memset(a.gcoef, 0, sizeof a.gcoef); std::memset(a.glev, 0, sizeof a.glev); std::memset(a.gog, 0, sizeof a.gog);
+    std::memset(a.gbr, 0, sizeof a.gbr); std::memset(a.gtaps, 0, sizeof a.gtaps);
+    for (int l = 0; l < maxLayers; l++)
+        a.gp[l][7] = a.gp[l][9] = a.gkc[l][2] = 0;
+}
+
 void laneChain(const Shared& s, const Lane& a, Acc& acc) {
     const Model& m = *s.m;
     double gk[maxKnobs];
@@ -1327,8 +1335,11 @@ public:
             Acc& acc = accs[static_cast<size_t>(index)];
             losses[static_cast<size_t>(index)] = tone ? pack.run(*pool.tones, b.tones.data() + first, &b, 0, 0) : pack.run(pool, b.pieces.data() + first, &b, first, R);
             long long since = nowNs();
-            for (const auto& lane : ln)
+            for (auto& lane : ln) {
+                if (tone)
+                    onlyClips(lane);
                 laneChain(s, lane, acc);
+            }
             addPhase(4, since);
         });
         long long since = nowNs();
