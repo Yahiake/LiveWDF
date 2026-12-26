@@ -222,7 +222,7 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         progress(it, loss, evals);
         losses.push_back(loss);
         const bool failed = stepMax <= 1e-12, retry = failed && untilSettled && !steps.empty();
-        if (evals >= iterations * 1.25 || (failed && !retry) || (untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]))
+        if (evals >= iterations * 1.25 || (failed && !retry) || (untilSettled && losses.size() > 20 && loss > .95 * losses[losses.size() - 21]))
             break;
         if (retry)  // a failed line search: once more from steepest descent, as Ceres and minFunc do
             steps.clear(), diffs.clear();

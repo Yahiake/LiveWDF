@@ -25,7 +25,7 @@ using Objective = std::function<double(const Vec& x, Vec& gradient)>;
 bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const std::function<bool(size_t thread, size_t job)>& job);
 
 // fastfit.lbfgs with torch's strong-Wolfe search; at most 1.25 evaluations per iteration; untilSettled stops once 20 steps gained under
-// 1 % and starts over from steepest descent after a failed search
+// 5 % and starts over from steepest descent after a failed search
 Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress,
           bool untilSettled = false);
 // Levenberg and Marquardt's least squares, the Jacobian by forward differences, every point a job on idle threads; each parameter
