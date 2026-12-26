@@ -404,6 +404,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
+    add_test(NAME livewdf_linked_lite_alone COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-linked-lite-alone)
     add_test(NAME livewdf_older_factory_path COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-older-factory-path)
     add_test(NAME livewdf_eq_lite_follows COMMAND LiveWDF_PluginBench

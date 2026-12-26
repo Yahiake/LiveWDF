@@ -2641,7 +2641,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     modeTerms_ = false;
     const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
-    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
+    // A send jack takes its signal from an engine's node.
+    const bool sendJack = std::ranges::any_of(playbackDoc.components, [](const auto& part) { return part.type == "scope" && part.properties.contains("jack"); });
+    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && (!attemptedStereoLink_ || (dynamicsWhole && !sendJack));
     // An EQ's Lite needs its circuit only to be derived, so it holds no engine either.
     const bool eqWhole = eqLight && factor == 1 && !attemptedStereoLink_;
     bool liteAlone = (liteWhole || eqWhole) && liteByChoice();
@@ -2902,7 +2904,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (attemptedStereoLink_) {
         const auto sources = playbackDoc.toCircuit().src;
         linkIn = static_cast<int>(std::ranges::find(sources, playbackDoc.inputId(true), &wdf::Src::name) - sources.begin());
-        linkOut = newLeft->nodeIndex(playbackDoc.outputNet(true));
+        linkOut = newLeft ? newLeft->nodeIndex(playbackDoc.outputNet(true)) : outIdx; // a Lite alone reads only that it is linked
     }
     std::array<int, kJacks> jackSources{inSrcIdx, -1, -1};
     if (const auto parts = jackParts(playbackDoc, kJacks - 1); !parts.empty()) {

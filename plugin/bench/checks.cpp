@@ -2694,6 +2694,71 @@ bool checkEqLiteRestored(const juce::File& device) {
     return true;
 }
 
+// A linked compressor on Lite holds no engine, also when Stereo circuits comes on after the load, and plays bit for bit as
+// one on Auto, which keeps its engine.
+bool checkLinkedLiteAlone(const juce::File& device) {
+    std::vector<float> expected;
+    for (int unit = 0; unit < 3; ++unit) { // Auto, Lite, and Lite linked after the load
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        setParameter(p, "lite_dynamics", unit == 0 ? 1.f : 2.f);
+        setParameter(p, "stereo", unit == 2 ? 0.f : 1.f);
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(device))
+            return false;
+        setParameter(p, "stereo", 1.f);
+        p.applyPendingCircuitOptions();
+        if (!p.dynamicsWhole_ || p.linkOut_ < 0 || (p.leftEngine_ != nullptr) != (unit == 0))
+            return std::fprintf(stderr, "unit %d: Lite %d, link %d, engine %d\n", unit, p.dynamicsWhole_, p.linkOut_, p.leftEngine_ != nullptr), false;
+        juce::Random random(1);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> block(2, 128);
+        std::vector<float> played;
+        for (int b = 0; b < 200; ++b) {
+            for (int i = 0; i < 256; ++i)
+                block.setSample(i / 128, i % 128, (i < 128 ? 1.f : .1f) * (random.nextFloat() - .5f));
+            p.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                played.insert(played.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        if (unit == 0)
+            expected = played;
+        else if (played != expected)
+            return std::fprintf(stderr, "unit %d plays something else\n", unit), false;
+    }
+    // In a slot and in the amp's place: what a host writes again after restoring a state loads nothing, Stereo circuits reloads
+    // the Lite alone, and the copy a moved switch crosses over to is a Lite alone too.
+    for (const int place : {0, chain::ampSlot}) {
+        LiveWDFPluginProcessor saved(false), rig(false);
+        setParameter(saved, "stereo", 0.f);
+        if (!saved.slot(place).loadCircuitFromFile(device))
+            return false;
+        saved.slot(place).setBlockLite(false, 2);
+        juce::MemoryBlock state;
+        saved.getStateInformation(state);
+        rig.prepareToPlay(kSampleRate, 128);
+        rig.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        auto& unit = rig.slot(place);
+        const auto loads = [&] { return LikeApp::tick(rig), unit.engineGeneration_; };
+        const auto liteAlone = [&] { return unit.dynamicsWhole_ && !unit.leftEngine_ && (!unit.copy_ || !unit.copy_->leftEngine_); };
+        const auto restored = loads();
+        setParameter(rig, place == 0 ? "compressor_quality" : "lite_block", 3.f);
+        setParameter(rig, "lite_block_preamp", 3.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(rig, id, 2.f);
+        const bool idle = loads() == restored && unit.sideState_ == 0 && liteAlone();
+        setParameter(rig, "stereo", 1.f);
+        const bool linked = loads() == restored + 1 && unit.linkOut_ >= 0 && unit.sideState_ == 0 && liteAlone();
+        const auto groups = unit.getSwitchGroups();
+        const auto inOut = static_cast<int>(std::ranges::find(groups, "Compressor In / Out", &wdf::LiveControlGroup::name) - groups.begin());
+        unit.setSwitchGroupPosition(inOut, 1 - unit.getSwitchGroupPosition(inOut));
+        loads();
+        if (!idle || !linked || !liteAlone() || (unit.copy_ != nullptr) != (place == 0))
+            return std::fprintf(stderr, "place %d: idle %d, linked %d, Lite alone %d, copy %d\n", place, idle, linked, liteAlone(), unit.copy_ != nullptr), false;
+    }
+    return true;
+}
+
 // A path saved in an older build's factory folder names this version's file, and a user's own path stays as it is.
 bool checkOlderFactoryPath(const juce::File& device) {
     if (FactorySchematics::ensureInstalled().failed())
@@ -4532,6 +4597,7 @@ const BenchCommand commands[] = {
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-restored", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteRestored(f)); }},
+    {"--check-linked-lite-alone", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLinkedLiteAlone(f)); }},
     {"--check-older-factory-path", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkOlderFactoryPath(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
