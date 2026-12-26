@@ -745,7 +745,7 @@ bool checkVoiceRest(const juce::File& instrument) {
             const auto &port = played.ports()[p], &other = rested.ports()[p];
             sweeps |= port.kind == Kind::lfo;
             for (size_t s = 0; s < 128 && (port.kind == Kind::pitch || port.kind == Kind::lfo || port.kind == Kind::noise); ++s)
-                if (std::abs(port.buffer[s] - other.buffer[s]) > 1e-4f) {
+                if (std::abs(port.buffer[s] - other.buffer[s]) > 1e-4f || std::abs(port.opening - other.opening) > 1e-6) {
                     std::printf("source %zu is at %.5f V after a rest, %.5f V without\n", p, other.buffer[s], port.buffer[s]);
                     return false;
                 }
@@ -3606,8 +3606,8 @@ bool checkLateCause(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range switch, on its last
-// throw, puts Full and the Lite in the same octave. The host reads which plays.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range or Octave switch, on
+// its last throw, puts Full and the Lite in the same octave. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
     bool shown = true;
     std::array<int, 2> turns{};
@@ -3625,7 +3625,7 @@ bool checkVoiceSwitches(const juce::File& synth) {
                 p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
         };
         const auto switches = p.getSwitchGroups();
-        if (const auto range = std::ranges::find(switches, "Range", &wdf::LiveControlGroup::name); range != switches.end())
+        if (const auto range = std::ranges::find_if(switches, [](const auto& group) { return group.name == "Range" || group.name == "Octave"; }); range != switches.end())
             p.setSwitchGroupPosition(static_cast<int>(range - switches.begin()), 2);
         turns[full] = 0;
         float last = 0.f;
