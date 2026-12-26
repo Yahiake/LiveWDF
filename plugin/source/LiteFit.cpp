@@ -1693,7 +1693,7 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
     auto stageBegan = began;
     Setting plan = setting(kind, pool.category);
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
-    constexpr int refineIterations = 15;
+    constexpr int refineIterations = 30;
     const double refineUnits = pool.tones ? 1.25 * refineIterations * pool.pieces() * 2 * chunk : 0;
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length + refineUnits, done = 0;
     const auto report = [&](const char* stage, double units) {

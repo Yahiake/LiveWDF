@@ -167,6 +167,7 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
     Vec g;
     double loss = obj(x, g);
     std::vector<Vec> steps, diffs;
+    std::vector<double> losses;
     int evals = 1;
     for (int it = 0; it < iterations; it++) {
         Vec q(g.size());
@@ -217,8 +218,10 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
             loss = s.f;
             g = s.g;
             progress(it, loss, evals);
+            losses.push_back(loss);
         }
-        if (evals >= iterations * 1.25)
+        const bool settled = losses.size() > 20 && loss > .99 * losses[losses.size() - 21];  // under 1 % in 20 steps
+        if (settled || evals >= iterations * 1.25)
             break;
         if (stepMax <= 1e-12) {  // a failed line search: once more from steepest descent, as Ceres and minFunc do
             if (steps.empty())
@@ -503,7 +506,7 @@ const Shape shapes[] = {
 }  // namespace
 
 Setting setting(Kind kind, std::string_view category) {
-    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 60, 1200, 256, 16384, 32};
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 240, 1200, 256, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
         size_t next = 0;
