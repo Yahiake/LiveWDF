@@ -449,7 +449,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf")
     add_test(NAME livewdf_offline_plays_full_device COMMAND livewdf_device_bench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf")
     add_test(NAME livewdf_removal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-removal)
     add_test(NAME livewdf_parameter_order COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/bench/parameter-order.txt" --check-parameter-order)

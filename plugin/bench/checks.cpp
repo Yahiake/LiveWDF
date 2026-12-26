@@ -3255,6 +3255,9 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(at + i)));
+            midi.clear();
+            if (at == 0) // for a synth
+                midi.addEvent(juce::MidiMessage::noteOn(1, 57, static_cast<juce::uint8>(100)), 0);
             p.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
