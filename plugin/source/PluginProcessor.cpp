@@ -388,6 +388,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addSwitch({}, {});
         eachSlot([&](const juce::String& id, const juce::String& name) { addSwitch(id + "_", name); });
     }
+    addBool("full_export", 13, "Full export", false);
 
     return { params.begin(), params.end() };
 }
@@ -405,7 +406,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       apvts_(*this, nullptr, "Parameters", createParameterLayout(chain::rig && !host)), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
-    static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
+    static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "full_export", "noise_hum",
                                                "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                                "lite_dynamics", "lite_drives", "lite_modulation"};
     static_assert(std::size(settings) == std::tuple_size_v<decltype(chainSettings_)>);
@@ -755,6 +756,8 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
     if (nonRealtime == isNonRealtime())
         return;
+    if (nonRealtime && playedLive_.exchange(false, std::memory_order_relaxed))
+        exportFull_.store(~soundingLites(), std::memory_order_relaxed);
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
     // An export drops the Lite beside a switch still under way.
@@ -766,6 +769,8 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     for (auto& rig : quickRigs_)
         if (rig.processor)
             rig.processor->setNonRealtime(nonRealtime);
+    if (nonRealtime)
+        exportChanged();
 }
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
@@ -839,6 +844,18 @@ int LiveWDFPluginProcessor::heardPaths() const {
     if (beside && copy_)
         return copy_->heardPaths();
     return beside || litePlaying() || liteOnly() || (voices_ && voices_->lite()) ? 2 : playingLite() != 0 ? 3 : 1;
+}
+
+// Which Lites write the output now, whatever plays next: bit 0 the device or power amp, bit 1 an amp's preamp.
+int LiveWDFPluginProcessor::soundingLites() const {
+    const int side = sideState_.load(std::memory_order_acquire);
+    if (side == 1 || (side >= 5 && side <= 7)) {
+        if (copy_)
+            return copy_->soundingLites();
+        if (side_)
+            return side_->whole ? 3 : int(side_->lightOn) | int(side_->preampOn) << 1;
+    }
+    return voices_ ? int(voices_->lite()) : lfoEngine_ || voiceLoaded_ ? int(modulationLanes_[0].mix >= .5) : playingLite();
 }
 
 void LiveWDFPluginProcessor::showPlayingLite() {
@@ -942,14 +959,14 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 
 // The block choices are the Preview configuration: Lite plays the Lite in Preview, which the phone always plays, and Auto
 // too unless planAutoFull gave the block Full; Accurate plays every block Full and only borrows its Lite for a late block.
-// An offline render plays Auto Full too, as no block of it is late, and an accurate one plays every block Full.
+// An offline render plays Auto as it was heard when the render began, and an accurate or full one plays every block Full.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
     const auto& block = host_ && slotIndex_ == chain::ampSlot ? *host_ : *this;
-    const bool autoFull = own && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
-    return choice >= 1 + int(autoFull || isNonRealtime()) && liteAllowed();
+    const bool autoFull = own && ((isNonRealtime() ? block.exportFull_ : block.autoFull_).load(std::memory_order_relaxed) >> int(preamp) & 1);
+    return choice >= 1 + int(autoFull) && liteAllowed();
 }
 
 // A split amp's power section plays as its amp's block.
@@ -1474,7 +1491,7 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     if (doc.instrument && !doc.instrument->fullReady)
         return 0; // only its Lite plays, which is fitted at the host's rate
     // A device all on its Lites plays them at the host's rate.
-    if (isNonRealtime() && *parameters_.export4x > 0.5f && !(liteByChoice() && liteFitted() == (doc.preampTap() ? 7 : 1)))
+    if (isNonRealtime() && *parameters_.export4x > 0.5f && !(playsLite() && (!(liteFitted() & 2) || liteRequested(liteSwitches[0])) && liteFitted() == (doc.preampTap() ? 7 : 1)))
         return polyphase4x;
     const int chain = static_cast<int>(*parameters_.oversampling);
     const auto own = std::lround(parameters_.cardOversampling->load(std::memory_order_relaxed));
@@ -1484,6 +1501,14 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     while (own == 0 && accurate && !phoneSettings && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
         card *= 2;
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
+}
+
+// A host reads full_ready right after it writes an export option or goes offline, before any tick has looked.
+void LiveWDFPluginProcessor::exportChanged() {
+    if (host_ || quickRig_)
+        return;
+    exportMoved_.store(true, std::memory_order_relaxed);
+    parameters_.fullReady->setValueNotifyingHost(0.f);
 }
 
 void LiveWDFPluginProcessor::logLateCallbacks() {
@@ -1511,10 +1536,14 @@ void LiveWDFPluginProcessor::logLateCallbacks() {
 
 // Changes to grid current or sample rate rebuild the engines.
 void LiveWDFPluginProcessor::timerCallback() {
-    for (const auto& [ready, value] : {std::pair{parameters_.fullReady, &LiveWDFPluginProcessor::fullReady},
-                                      std::pair{parameters_.canPlay, &LiveWDFPluginProcessor::canPlay}})
-        if (!host_ && !quickRig_ && (ready->getValue() > .5f) != (this->*value)())
-            ready->setValueNotifyingHost(1.f - ready->getValue());
+    // Said again a tick after an export option moved: JUCE's VST3 wrapper keeps a change made while the host sets a parameter to itself.
+    const bool moved = exportMoved_.load(std::memory_order_relaxed);
+    if (!host_ && !quickRig_) {
+        if (const bool ready = !moved && fullReady(); moved || (parameters_.fullReady->getValue() > .5f) != ready)
+            parameters_.fullReady->setValueNotifyingHost(ready ? 1.f : 0.f);
+        if (const bool can = canPlay(); (parameters_.canPlay->getValue() > .5f) != can)
+            parameters_.canPlay->setValueNotifyingHost(can ? 1.f : 0.f);
+    }
     if (gainReductionMeter_ && !quickRig_) {
         float reduction, envelope;
         meters(reduction, envelope);
@@ -1560,6 +1589,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         preparing_.store(false, std::memory_order_release);
     }
     RealtimeHint::refresh();
+    exportMoved_.store(false, std::memory_order_relaxed);
     syncSlotSettings();
     // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
     if (host_ == nullptr)
@@ -5105,14 +5135,19 @@ bool LiveWDFPluginProcessor::fullReady() const {
     std::unique_lock lock(loadMutex_, std::try_to_lock);
     if (!lock.owns_lock() || loading() || pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
         return false;
-    const auto ready = [](const LiveWDFPluginProcessor& unit) {
+    const auto ready = [this](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
             return true;
-        if (unit.liteSwitched() || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
+        // A block on its Lite builds the Full for a Full export once the host is offline, so the session's sound stays.
+        if (*parameters_.fullExport > .5f && !isNonRealtime() && (unit.heardPaths() & 2) != 0 && !unit.liteOnlySheet_.load(std::memory_order_relaxed))
+            return false;
+        if (unit.liteSwitched() || unit.effectiveOversamplingChoice(unit.currentDoc_) != unit.attemptedOversamplingChoice_
+            || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
             return false;
         // A synth has no input to compile a plan for: its engines are all it waits for.
+        // Offline no tick collects a live plan's job, and the render prepares its own.
         return unit.litePlaying() || (unit.leftEngine_ && (unit.inSourceIndex_ < 0
-            || (!unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)
+            || ((unit.isNonRealtime() || (!unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)))
                 && (unit.compiledPreviewRequested() ? unit.previewPrepared_ : unit.leftEngine_->circuitPlanPrepared()))));
     };
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)

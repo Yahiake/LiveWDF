@@ -3204,29 +3204,65 @@ bool checkPlaysWithEditor(const juce::File& device) {
     return blocks == 1 && !early && canPlay();
 }
 
-// Offline with Accurate export off a block on Lite plays its Lite and any other Full; with it on every block plays Full.
+// Offline with Accurate export off a block on Lite plays its Lite, one on Auto what sounded when the host went
+// offline (Full in the rig if it never played live, also in a second export) and any other Full; with it or
+// Full export on every block plays Full.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
-    const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f) {
+    const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f, int heardFull = -1, float fullExport = 0.f) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
         setParameter(p, "accurate_export", accurate), setParameter(p, "export_4x", fourTimes);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             setParameter(p, id, choice);
         p.prepareToPlay(kSampleRate, 128);
+        LikeApp::setAutoFull(p, std::max(heardFull, 0));
         std::vector<float> out;
         if (!p.loadCircuitFromFile(device))
             return out;
-        p.setNonRealtime(offline);
-        p.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
+        if (heardFull >= 0) {
+            juce::AudioBuffer<float> sample(2, 1); // a whole block would move an LFO on from the reference's
+            sample.clear();
+            p.processBlock(sample, midi);
+            LikeApp::setAutoFull(p, 3); // asked for, but not heard yet
+        } else if (choice == 1.f) {
+            juce::AudioBuffer<float> sample(2, 1);
+            sample.clear();
+            p.setNonRealtime(true);
+            p.processBlock(sample, midi);
+            p.setNonRealtime(false);
+        }
+        // As a host asks for it: 0 from the write on, still 0 while the Lite plays live, and 1 once the Fulls are built offline.
+        const auto ready = [&] { return p.getAPVTS().getParameter("full_ready")->getValue() > .5f; };
+        const auto ticks = [&](int most) {
+            for (int i = 0; i < most && !ready(); ++i)
+                LikeApp::tick(p);
+            return ready();
+        };
+        bool waited = true;
+        if (fullExport > 0.f) {
+            waited = ticks(3);
+            setParameter(p, "full_export", fullExport);
+            waited = waited && !ready() && !ticks(3) && p.litePlaying();
+        }
+        p.setNonRealtime(offline);
+        waited = waited && !(offline && ready());
+        p.prepareToPlay(kSampleRate, 128);
+        if (fullExport > 0.f)
+            waited = waited && ticks(100);
         for (int at = 0; at < 200 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(at + i)));
+            midi.clear();
+            if (at == 0) // for a synth
+                midi.addEvent(juce::MidiMessage::noteOn(1, 57, static_cast<juce::uint8>(100)), 0);
             p.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
+        if (fullExport > 0.f)
+            return back = waited && ready(), out;
         p.setNonRealtime(false);
         for (int i = 0; i < 1000 && !(back = p.litePlaying() == (choice > 0.f)); ++i)
             LikeApp::tick(p), p.processBlock(block, midi);
@@ -3234,10 +3270,15 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
     };
     bool passed = true;
     for (const auto& device : devices) {
-        std::array<bool, 6> back{};
+        std::array<bool, 11> back{};
         const auto full = play(device, 0.f, true, back[0]), automatic = play(device, 1.f, true, back[1]), lite = play(device, 2.f, true, back[2], 0.f, 1.f);
         const auto live = play(device, 2.f, false, back[3]);
         const auto exact = play(device, 0.f, true, back[4], 1.f), exactLite = play(device, 2.f, true, back[5], 1.f);
+        const auto heardLite = play(device, 1.f, true, back[6], 0.f, 1.f, 0), heardFull = play(device, 1.f, true, back[7], 0.f, 0.f, 3);
+        const auto exactHeardLite = play(device, 1.f, true, back[8], 1.f, 0.f, 0);
+        // A modulation Lite that was heard reloads its Full for the export, which starts the LFO a little apart from a fresh one.
+        const auto exactPlayedLite = play(device, 2.f, true, back[9], 1.f, 0.f, 0);
+        const auto fullLite = play(device, 2.f, true, back[10], 0.f, 0.f, -1, 1.f);
         const auto db = [](const std::vector<float>& x, const std::vector<float>& of) {
             double power = 1e-30, difference = 0.;
             for (size_t i = 0; i < of.size() && x.size() == of.size(); ++i)
@@ -3246,7 +3287,12 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         };
         std::printf("%s offline: Auto against Full %.1f dB, Lite against Full %.1f dB, against the live Lite %.1f dB, accurate %.1f dB against Full; live again Full %d, Lite %d\n",
                     device.getFileName().toRawUTF8(), db(automatic, full), db(lite, full), db(lite, live), db(exactLite, exact), back[0], back[2]);
-        passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
+        std::printf("  Auto heard on its Lite against Lite %.1f dB, accurate against Full %.1f dB, against a played Lite's %.1f dB, heard on Full against Full %.1f dB\n",
+                    db(heardLite, lite), db(exactHeardLite, exact), db(exactHeardLite, exactPlayedLite), db(heardFull, full));
+        std::printf("  Lite with Full export against Full %.1f dB, waited for it %d\n", db(fullLite, full), back[10]);
+        passed &= db(fullLite, full) < -100. && back[10];
+        passed &= db(heardLite, lite) < -100. && db(exactHeardLite, exact) < -60. && db(exactHeardLite, exactPlayedLite) < -100. && db(heardFull, full) < -100.;
+        passed &= db(automatic, chain::rig ? full : lite) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
 }

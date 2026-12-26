@@ -1256,6 +1256,7 @@ void LiveWDFPluginEditor::showSettings() {
             static constexpr std::pair<const char*, const char*> exports[] = {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
+                {"full_export", "Full in every block when the host renders offline"},
                 {"report_latency", "Report oversampling delay to the host"},
                 {"computer_keyboard", "Play notes on the computer keyboard"}};
             liteTitle.setText("Preview configuration", juce::dontSendNotification);
@@ -1397,7 +1398,7 @@ void LiveWDFPluginEditor::showSettings() {
         juce::Viewport blocks;
         juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
-        std::array<ExportChoice, 4> exportChoices;
+        std::array<ExportChoice, 5> exportChoices;
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Sheet>(*this), settingsBtn_.getBounds(), this);
 }

@@ -94,6 +94,7 @@ struct CachedParameters {
     const std::atomic<float>* solveQuality = apvts.getRawParameterValue("solve_quality");
     const std::atomic<float>* accurateExport = apvts.getRawParameterValue("accurate_export");
     const std::atomic<float>* export4x = apvts.getRawParameterValue("export_4x");
+    const std::atomic<float>* fullExport = apvts.getRawParameterValue("full_export");
     const std::atomic<float>* noiseHum = apvts.getRawParameterValue("noise_hum");
     const std::atomic<float>* oversampling = apvts.getRawParameterValue("oversampling");
     const std::atomic<float>* cardOversampling = apvts.getRawParameterValue("card_oversampling");
@@ -467,7 +468,7 @@ public:
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
-    bool liteAllowed() const { return compiledPreviewRequested(); }
+    bool liteAllowed() const { return compiledPreviewRequested() && !(isNonRealtime() && *parameters_.fullExport > 0.5f); }
     /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
     bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
     static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
@@ -579,7 +580,7 @@ private:
     const CachedParameters parameters_{apvts_};
     std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
     std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
-    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
+    std::array<juce::RangedAudioParameter*, 15> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
@@ -613,6 +614,8 @@ private:
                 moves.fetch_add(1, std::memory_order_release);
                 if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
                     knobs->wake();
+                if (static_cast<juce::RangedAudioParameter*>(processor->getParameters()[index])->paramID.contains("export"))
+                    static_cast<LiveWDFPluginProcessor*>(processor)->exportChanged();
             }
         }
         void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
@@ -670,7 +673,10 @@ private:
     std::atomic<int> liteFitted_{0}, playingLite_{0};
     void storeLitePlaying();
     int heardPaths() const;
+    int soundingLites() const;
     void showPlayingLite();
+    void exportChanged();
+    std::atomic<bool> exportMoved_{false}; // since the last tick
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
@@ -726,6 +732,10 @@ private:
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
     // most it measured on Full over the table's figure.
     std::atomic<int> autoFull_{0};
+    // What an export plays Full on Auto, bits as autoFull_: what sounded when the host went offline. Until a block has played
+    // live that is its Lite, but Full in the rig, where only the timing plan could tell.
+    std::atomic<int> exportFull_{chain::rig ? 3 : 0};
+    std::atomic<bool> playedLive_{false}; // since the last export
     struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0, lite = 0; long long cut = 0; std::size_t sentBackIn = 0; bool trying = false; } autoPlan_;
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
