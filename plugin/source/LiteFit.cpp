@@ -2027,6 +2027,15 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     stage("table solve", 0, best);
                     break;
                 }
+            // the FIR's taps too: the seed fits levels without phase, from there L-BFGS crawled along the taps-to-shelf valley and settled
+            for (size_t l = 0; l < model.pattern.size(); l++)
+                if (model.layer[l].taps >= 0) {
+                    std::vector<int> taps;
+                    for (int c = 0; c < (model.pattern[l] == kfir ? 1 << kfirKnobs.size() : 1); c++)
+                        for (int j = kernelSize - model.tapCount; j < kernelSize; j++)
+                            taps.push_back(model.layer[l].taps + c * kernelSize + j);
+                    stage("taps solve", 0, solve(model, taps, 0, false));
+                }
 
             if (r.amount > 0) {  // at its own scale the clip-amount term outweighed the waveform tenfold; sized from each start model
                 constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
