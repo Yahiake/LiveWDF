@@ -48,7 +48,7 @@ constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipV
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
-constexpr int lanes = 8;  // a ymm register, two NEON registers
+constexpr int lanes = 8;  // two ymm registers, four NEON registers
 #else
 constexpr int lanes = 4;
 #endif
@@ -138,40 +138,29 @@ void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, dou
 
 // ---------------------------------------------------------------- four pieces side by side
 #if defined(LITEFIT_LANES)
-// eight float lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar
-typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
+// eight lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar. In double, over float buffers: in
+// float a 20 Hz section's bass and a quiet clip's bias rounded, the loss jumped by up to 1e-3 and L-BFGS's line searches failed
+typedef double Lanes __attribute__((vector_size(lanes * sizeof(double))));
+typedef float Floats __attribute__((vector_size(lanes * sizeof(float))));
 struct alignas(sizeof(Lanes)) V {  // where AVX is off the vector type alone gets 16, and std::vector<V> allocates there
     Lanes a = {};
 };
 #define LITEFIT_VOP(op)                                                                      \
     LITEFIT_HOT inline V operator op(V x, V y) { return {x.a op y.a}; }                                  \
-    LITEFIT_HOT inline V operator op(V x, double y) { return {x.a op static_cast<float>(y)}; }           \
-    LITEFIT_HOT inline V operator op(double x, V y) { return {static_cast<float>(x) op y.a}; }           \
+    LITEFIT_HOT inline V operator op(V x, double y) { return {x.a op y}; }           \
+    LITEFIT_HOT inline V operator op(double x, V y) { return {x op y.a}; }           \
     LITEFIT_HOT inline V& operator op##=(V& x, V y) { return x = x op y; }
 LITEFIT_VOP(+)
 LITEFIT_VOP(-)
 LITEFIT_VOP(*)
 LITEFIT_VOP(/)
 LITEFIT_HOT inline V operator-(V x) { return {-x.a}; }
-LITEFIT_HOT inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r; }
-LITEFIT_HOT inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
-// The sections' coefficients and state, and the loss's sums over a chunk: a float a1 or a2 rounds a 20 Hz section's bass by up to
-// .06 dB, so the loss jumped by 1e-6 to 1e-3 between neighbouring points and the line searches near a minimum failed
-typedef double WideLanes __attribute__((vector_size(lanes * sizeof(double))));
-struct alignas(sizeof(WideLanes)) W {
-    WideLanes a = {};
-};
-LITEFIT_HOT inline W operator+(W x, W y) { return {x.a + y.a}; }
-LITEFIT_HOT inline W operator-(W x, W y) { return {x.a - y.a}; }
-LITEFIT_HOT inline W operator*(W x, W y) { return {x.a * y.a}; }
-LITEFIT_HOT inline W& operator+=(W& x, W y) { return x = x + y; }
-LITEFIT_HOT inline W& operator-=(W& x, W y) { return x = x - y; }
-LITEFIT_HOT inline W& operator+=(W& x, V y) { return x += W{__builtin_convertvector(y.a, WideLanes)}; }
+LITEFIT_HOT inline V load(const float* p) { Floats f; std::memcpy(&f, p, sizeof f); return {__builtin_convertvector(f, Lanes)}; }
+LITEFIT_HOT inline void store(float* p, V v) { const Floats f = __builtin_convertvector(v.a, Floats); std::memcpy(p, &f, sizeof f); }
 #else
 struct V {
     double a[lanes] = {};
 };
-using W = V;
 #define LITEFIT_VOP(op)                                                                                         \
     inline V operator op(V x, V y) { for (int i = 0; i < lanes; ++i) x.a[i] = x.a[i] op y.a[i]; return x; }   \
     inline V operator op(V x, double y) { for (int i = 0; i < lanes; ++i) x.a[i] = x.a[i] op y; return x; }   \
@@ -185,7 +174,7 @@ inline V operator-(V x) { for (auto& v : x.a) v = -v; return x; }
 inline V load(const float* p) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = p[i]; return r; }
 inline void store(float* p, V v) { for (int i = 0; i < lanes; ++i) p[i] = static_cast<float>(v.a[i]); }
 #endif
-template <typename T = V, typename F> LITEFIT_HOT T gather(F f) { T r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
+template <typename F> LITEFIT_HOT V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
 LITEFIT_HOT inline int laneCount(V) { return lanes; }
 LITEFIT_HOT inline auto laneOf(V v, int i) { return v.a[i]; }
 template <typename C> LITEFIT_HOT void setLane(V& v, int i, C value) { v.a[i] = value; }
@@ -198,10 +187,6 @@ struct Step {
     float a[lanes];
     LITEFIT_HOT explicit Step(V v) { store(a, v); }
     LITEFIT_HOT explicit operator V() const { return load(a); }
-#if defined(LITEFIT_LANES)
-    LITEFIT_HOT explicit Step(W v) : Step(V{__builtin_convertvector(v.a, Lanes)}) {}
-    LITEFIT_HOT explicit operator W() const { return {__builtin_convertvector(load(a).a, WideLanes)}; }
-#endif
 };
 Step* steps(std::vector<float>& v) { return reinterpret_cast<Step*>(at(v, 0)); }
 
@@ -726,15 +711,15 @@ struct Pack {
     const int N, from;  // backward runs over [from, N)
 
     LITEFIT_HOT V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
-    LITEFIT_HOT lite::Coefficients<W> coefficients(int l, int sec) const {
-        lite::Coefficients<W> c;
+    LITEFIT_HOT lite::Coefficients<V> coefficients(int l, int sec) const {
+        lite::Coefficients<V> c;
         for (int k = 0; k < 5; k++)
-            c[static_cast<size_t>(k)] = gather<W>([&](int i) { return ln[i].coef[l][sec][k]; });
+            c[static_cast<size_t>(k)] = gather([&](int i) { return ln[i].coef[l][sec][k]; });
         return c;
     }
     LITEFIT_HOT void biquadForward(int l, std::vector<float>& out) {
         for (int sec = 0; sec < sections; sec++) {
-            W z1, z2;
+            V z1, z2;
             lite::section(coefficients(l, sec), z1, z2, steps(w.s[l][sec]), steps(w.s[l][sec + 1]), N);
         }
         const V sc = scale(l);
@@ -790,7 +775,7 @@ struct Pack {
             }
         }
         for (int sec = sections - 1; sec >= 0; sec--) {
-            lite::Coefficients<W> gc{};
+            lite::Coefficients<V> gc{};
             lite::sectionBackward(coefficients(l, sec), steps(w.s[l][sec]), steps(w.s[l][sec + 1]), steps(w.g), from, N, needInputGradient || sec > 0, gc);
             for (int i = 0; i < lanes; i++)
                 for (int k = 0; k < 5; k++)
@@ -819,7 +804,7 @@ struct Pack {
             const auto row = [&](int i) -> const Row& { return rows[i * nch + c]; };
             const V A = gather([&](int i) { return row(i).a; }), B = gather([&](int i) { return row(i).b; });
             const V C = gather([&](int i) { return row(i).c; }), D = gather([&](int i) { return row(i).d; });
-            W wave, edge, m1, m2[levelFrames];
+            V wave, edge, m1, m2[levelFrames];
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
                 const V e = pv - yv;
