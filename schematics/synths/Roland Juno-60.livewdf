@@ -163,7 +163,8 @@
     "label": "DCO",
     "bend": "DCO Bend",
     "lfo": "DCO LFO",
-    "octave": "Octave"
+    "range": "Octave",
+    "ranges": "0.5 1 2"
    },
    "visual": {
     "x": 0,
@@ -213,7 +214,8 @@
     "label": "Sub flip-flop",
     "bend": "DCO Bend",
     "lfo": "DCO LFO",
-    "octave": "Octave"
+    "range": "Octave",
+    "ranges": "0.5 1 2"
    },
    "visual": {
     "x": 14,
@@ -260,7 +262,8 @@
    "properties": {
     "cv": "pitch",
     "label": "Key CV",
-    "octave": "Octave"
+    "range": "Octave",
+    "ranges": "0.5 1 2"
    },
    "visual": {
     "x": 28,
@@ -8294,7 +8297,8 @@
     "minHz": 0.3,
     "maxHz": 20.0,
     "delayMinMs": 3.2,
-    "delayMaxMs": 3000.0,
+    "delayMs": 3000.0,
+    "delayShut": 0.6667,
     "potOhms": 50000.0,
     "pullOhms": 22000.0
    },

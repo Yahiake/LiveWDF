@@ -84,7 +84,7 @@ public:
             for (const auto& row : p[k].arrVal)
                 for (const auto& x : row.arrVal) dst->push_back(x.asDouble());
         }
-        sharkTri = p["shark_tri"].asDouble(), sharkSaw = p["shark_saw"].asDouble();
+        sharkTri = p["shark_tri"].asDouble(), sharkSaw = p["shark_saw"].asDouble(), rangeStep = p["range_step"].asDouble(1.);
         if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size())
             return false;
         ring.assign(3 * static_cast<size_t>(blep.taps), 0.);
@@ -101,7 +101,7 @@ public:
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         static constexpr double kRanges[] = {-6.3, -2., -1., 0., 1., 2.};
-        const double vt = in[0] + kRanges[std::clamp(static_cast<int>(std::lround(knob[0] * 5)), 0, 5)];
+        const double vt = in[0] + kRanges[std::clamp(static_cast<int>(std::lround(knob[0] * 5)), 0, 5)] * rangeStep;
         if (vt != shape.vt)
             shape = shapeAt(vt);
         const auto [last, inc, row, w0, w1, sj, sk, tj, tk, h, l] = shape;
@@ -154,7 +154,7 @@ private:
     Blep blep;
     std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, ring;
     Shape shape;
-    double fs = 48000., sharkTri = 0., sharkSaw = 0., phase = 0., prevW = -1.;
+    double fs = 48000., rangeStep = 1., sharkTri = 0., sharkSaw = 0., phase = 0., prevW = -1.;
     int pos = 0;
 };
 

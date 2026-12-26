@@ -23,14 +23,16 @@ a pot across the S/H's range, so the analog voice sees what the Prophet's voice 
 | Waveforms | A: saw, pulse; B: saw, triangle, pulse (switched by 4016 into the mixer OTAs); levels: saw 0..10 V, tri 0..5 V, pulse 0..+10 V (CEM3340 datasheet) | datasheet |
 | Pulse width | PW SUM (LM348) of OSC PW CV + W-MOD PW + P-MOD PW into pin 5: 0 V = 0 %, 5 V = 100 % (datasheet) | T, datasheet |
 | Sync | OSC A hard-synced to OSC B (pin 6/9 via 4016, C4120 .1 uF) | T 2-4, SD431 |
-| Mixer | CA3280 (Id off) OSC A amount / OSC B amount, noise through R4367 100K into the 3320 input | T 2-5, SD431 |
+| Mixer | CA3280 (Id off) OSC A amount / OSC B amount, noise through R4367 100K into the 3320 input; its amount is (V - 0.6 V)/75K of bias (R327, U430), so it starts at about 0.6 of 10 | T 2-5, SD431, SD333, SD430 |
 | Filter | CEM3320, 4-pole LP, 150 pF poly per pole, 1 V/oct, resonance CV into Q CNTL through R4414 200K; FREQ SUM U433 = FILT S/H + FILT SUM CV + P-MOD | T 2-6, SD431 |
 | Filter env amount | CA3280 (Id active) between FILT ENV GEN and the FREQ SUM | T 2-6 |
 | Envelopes | two CEM3310; ATK/DEC/REL CVs 0..-5 V, SUS 0..+5 V (computer 0..+10 V inverted, halved by the R415/R407/R402 networks) | manual T 2-7, SD430 |
 | Final VCA | CA3280 (Id active) driven by AMP ENV; voice out through VOICE SUMMER | T 2-5, SD431 |
 | Poly-mod | sources FILT ENV (CA3280 amount) + OSC B (CA3280 amount) mixed (PMOD buffer LM348) to FREQ A, PW A, FILTER (4016 switches) | T 2-4, SD431 |
 | Wheel-mod | LFO / noise mix (SOURCE MIX) through W-MOD VCA (CA3280) by the mod wheel to FREQ A, FREQ B, PW A, PW B, FILTER | SD334 |
-| LFO | CEM3340 on PCB 3; saw, triangle, square (50 %) selectable; rate range measured | T 2-4, SD334 |
+| Wheel-mod depth, wheel full, SOURCE MIX 0 | triangle +-1.4 octaves on FREQ A and B (182K into 100K), +-10 octaves asked of FILTER (13.3K); saw and square go up only | derived, SD334 |
+| SOURCE MIX | LFO falls from full at 0 to nothing at 9.4; noise starts at 0.6 (Q308 on the 10K/20K divider, Q307 behind 8.2K) | derived, SD334 |
+| LFO | CEM3340 on PCB 3; saw 0..10 V, triangle +-5 V behind U380, square 0..12.8 V, any of them together; 0.044 Hz x 2^(V/1.1) = 0.044..24 Hz over the knob's 0..10 V (487K, 110K, .1 uF; O p.20 says about 0.04..20 Hz) | derived, SD334 |
 
 Panel ranges in real units (Hz, s, cents) for cutoff, resonance, envelope times, LFO rate, glide: measured on the drawn
 sub-circuits and filled in here as each passes ngspice.
@@ -73,8 +75,11 @@ the summer is not drawn, and the 4 V full scale is chosen for a five-note chord.
 same reason: the summed voices need a part between them and the jack.
 
 Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
-CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: shared LFO,
-noise, wheel-mod, glide, OSC sync and INIT FREQ doubling.
+CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: glide
+and INIT FREQ doubling. The LFO and wheel-mod section of SD334 is one for all voices; each voice has a copy, and the copies run in
+step. The 5837's output is drawn as 0..-4.7 V, whose mean is what R394 cancels, at 90 kHz: its data sheet is not at hand. The board has a second 5837 for the mixer
+noise (SD430); here one feeds both. OSC A's sync pulls its timing capacitor down instead of the triangle pin, which this 3340 buffers. The LFO and SOURCE MIX
+knobs give 0..10 V, 120 of the ADC's steps (SD332). The mod wheel is a knob; MIDI's does not move it.
 The CEM3320 follows its sheet: 1M reflected at each stage input (which is why the board has 91K between stages), and a resonance
 transconductance linear in the control current behind the 3.6K input. Its 0.8..1.2 mmho at 100 uA is set to 1.12, where the filter breaks
 into oscillation at 7 (O p.18).

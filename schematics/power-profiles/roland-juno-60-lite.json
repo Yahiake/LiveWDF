@@ -295,7 +295,7 @@
    "to": "tune.bend"
   },
   {
-   "from": "midi.delayed",
+   "from": "midi.lfo_delayed",
    "to": "tune.lfo"
   },
   {
@@ -323,7 +323,7 @@
    "to": "cutoff.env"
   },
   {
-   "from": "midi.delayed",
+   "from": "midi.lfo_delayed",
    "to": "cutoff.lfo"
   },
   {
