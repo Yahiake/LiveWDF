@@ -526,6 +526,7 @@ private:
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
+    friend bool checkSwitchHeard(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -598,14 +599,14 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
     struct Movement : juce::AudioProcessorListener {
-        std::atomic<bool> seen{true};
+        std::atomic<bool> seen{true}, played{false};
         std::atomic<std::uint32_t> moves{1};
         juce::SharedResourcePointer<KnobThread> knobs;
         void audioProcessorParameterChanged(juce::AudioProcessor* processor, int index, float) override {
             if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
                 seen.store(true, std::memory_order_relaxed);
                 moves.fetch_add(1, std::memory_order_release);
-                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
+                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so while that plays the tick keeps it awake
                     knobs->wake();
             }
         }
@@ -922,7 +923,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && (liteFitted() & 2) && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;

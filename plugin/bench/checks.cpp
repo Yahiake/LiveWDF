@@ -2822,6 +2822,15 @@ bool checkEqLiteFollows(const juce::File& eq) {
         std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "message", models, ends, sleeps);
         follows = follows && models > 20 && ends && sleeps;
     }
+    // While it plays, a first move off the message thread is followed before the next tick.
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    p.processBlock(block, midi);
+    p.timerCallback();
+    std::thread([&p] { setParameter(p, "pot_0", .5f); }).join();
+    juce::Thread::sleep(100);
+    EqLight::Moves pots, varRes, resistors;
+    follows = follows && std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors);
     // Closed while it loads, with a knob on the move.
     for (int ms = 0; ms < 40; ms += 2) {
         LiveWDFPluginProcessor closing(false);
@@ -2862,6 +2871,34 @@ bool checkEqSweep(const juce::File& eq) {
     }
     std::printf("worst difference from the unreduced step %.1f dB\n", 20. * std::log10(worst));
     return worst < 1e-6;
+}
+
+// On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
+bool checkSwitchHeard(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    p.timedFallback_ = false;
+    setParameter(p, "lite_eqs", 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(eq))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto play = [&] {
+        for (int i = 0; i < 188; ++i) {
+            if (i % 37 == 0)
+                p.timerCallback();
+            block.clear();
+            p.processBlock(block, midi);
+        }
+    };
+    play();
+    const auto switches = p.getSwitchGroups();
+    const auto trough = std::ranges::find(switches, std::string("Mid Trough"), &wdf::LiveControlGroup::name);
+    if (trough == switches.end())
+        return false;
+    p.setSwitchGroupPosition(static_cast<int>(trough - switches.begin()), 1);
+    play();
+    return p.eqLight_ && p.sideState_.load() == 0;
 }
 
 // On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
@@ -4535,6 +4572,7 @@ const BenchCommand commands[] = {
     {"--check-older-factory-path", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkOlderFactoryPath(f)); }},
     {"--check-eq-lite-follows", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqLiteFollows(f)); }},
     {"--check-eq-sweep", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqSweep(f)); }},
+    {"--check-switch-heard", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchHeard(f)); }},
     {"--check-eq-network", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkEqNetwork(f, {})); }},
     {"--write-eq-network", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkEqNetwork(f, juce::File::getCurrentWorkingDirectory().getChildFile(a[3]))); }},
     {"--check-export-knob-stop", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExportKnobStop(f)); }},

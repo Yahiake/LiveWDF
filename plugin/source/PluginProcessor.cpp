@@ -1590,7 +1590,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (movement_.seen.exchange(false, std::memory_order_acquire)) {
         stillTicks_ = 0;
         movement_.knobs->wake();
-    }
+    } else if (movement_.played.exchange(false, std::memory_order_relaxed))
+        movement_.knobs->wake();
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
