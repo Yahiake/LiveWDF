@@ -147,6 +147,12 @@ void lowerThreadPriority() {
 #endif
 }
 
+void restoreThreadPriority() {
+#if defined(_WIN32)
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+#endif
+}
+
 bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const std::function<bool(size_t, size_t)>& job) {
     std::atomic<size_t> next{0};
     std::atomic<bool> ok{true};

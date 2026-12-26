@@ -92,6 +92,9 @@ struct PoolWorker {
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
     bool load(const wdf::LiveWDFDocument& circuit, float section) {
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
+        for (auto& slot : processor.slots_)
+            if (slot)
+                slot->ownAffineWorker_ = true;
         processor.setNonRealtime(false);
         processor.timedFallback_ = false;
         set("power_amp", section);

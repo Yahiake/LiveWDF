@@ -84,6 +84,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
 
 // Idle scheduling for the calling thread: Linux and Android SCHED_IDLE, Windows idle priority, macOS and iOS background QoS.
 void lowerThreadPriority();
+// Windows only, where std::async reuses its threads; elsewhere each job has a new one.
+void restoreThreadPriority();
 
 // fastfit.Model: the parameters it plays, in torch's named_parameters order and under torch's names.
 struct Model {
