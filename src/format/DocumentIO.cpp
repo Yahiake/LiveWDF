@@ -85,6 +85,8 @@ std::string LiveWDFDocument::toJson() const {
                 json::Value entry;
                 entry["count"] = set.count;
                 entry["assign"] = set.rotate ? "rotate" : "oldest";
+                if (!set.unison.empty())
+                    entry["unison"] = set.unison;
                 entry["notes"] = std::vector<json::Value>(set.notes.begin(), set.notes.end());
                 entry["out"] = set.out;
                 entry["in"] = std::vector<json::Value>(set.in.begin(), set.in.end());
@@ -248,6 +250,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 auto& set = doc.instrument->voices.emplace_back();
                 set.count = std::max(1, entry["count"].asInt(1));
                 set.rotate = entry["assign"].asString("oldest") == "rotate";
+                set.unison = entry["unison"].asString();
                 for (const auto& note : entry["notes"].arrVal)
                     set.notes.push_back(note.asInt());
                 set.out = entry["out"].asString();
@@ -353,6 +356,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 if (props.isObject()) {
                     for (const auto& [k, v] : props.objVal)
                         c.properties[k] = k == "model" ? renamedModel(v.asString()) : v.asString();
+                }
+                if (const auto wave = props["wave"].asString("triangle"); props["cv"].asString() == "lfo" && wave != "triangle" && wave != "saw" && wave != "square") {
+                    error = "LFO \"" + c.id + "\" has an unknown wave \"" + wave + "\": it is triangle, saw or square";
+                    return false;
                 }
 
                 const auto& vis = jc["visual"];
@@ -760,10 +767,10 @@ LiveWDFDocument LiveWDFDocument::chosenOnFactory() const {
     LiveWDFDocument chosen;
     chosen.name = name;
     if (instrument)
-        chosen.instrument.emplace();
+        chosen.instrument = Instrument{};
     std::ranges::copy_if(components, std::back_inserter(chosen.components),
                          [](const SchematicComponent& part) {
-        return part.type == "in" || part.type == "out" || part.properties.contains("select");
+        return part.type == "in" || part.type == "out" || part.properties.contains("select") || part.properties.contains("added");
     });
     std::ranges::copy_if(profileSections, std::back_inserter(chosen.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });

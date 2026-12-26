@@ -239,7 +239,10 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_voice_lite COMMAND livewdf_voice_lite_test
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/tr-808-bass-drum-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-tb-303-lite.json"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/korg-ms-20-lite.json")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/korg-ms-20-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-sh-101-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/mono-voice-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-juno-60-lite.json")
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
@@ -296,6 +299,15 @@ target_link_libraries(LiveWDF_PluginBench PRIVATE
 )
 
 if(LIVEWDF_BUILD_TESTS)
+    # The rig is a compile-time choice, so what must hold in the single-device plugin runs in a bench built as that one.
+    juce_add_console_app(livewdf_device_bench PRODUCT_NAME "livewdf_device_bench")
+    target_sources(livewdf_device_bench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
+    target_include_directories(livewdf_device_bench PRIVATE $<TARGET_PROPERTY:LiveWDF_PluginBench,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(livewdf_device_bench PRIVATE $<$<TARGET_EXISTS:livewdf_nam>:LIVEWDF_NAM=1> JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_device_bench PRIVATE LiveWDF_Plugin livewdf_options
+        juce::juce_audio_processors juce::juce_audio_utils juce::juce_dsp juce::juce_gui_basics juce::juce_gui_extra)
+    add_dependencies(LiveWDF_PluginBench livewdf_device_bench)
+
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)
     add_test(NAME livewdf_output_effect_controls COMMAND LiveWDF_PluginBench --check-output-effect-controls)
     add_test(NAME livewdf_reverb_first_use COMMAND LiveWDF_PluginBench --check-reverb-first-use)
@@ -333,7 +345,10 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf")
-    set_tests_properties(livewdf_lite_chain_cut PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
+    add_test(NAME livewdf_lite_chain_cut_chorus COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
+        --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Clone MN3007.livewdf")
+    set_tests_properties(livewdf_lite_chain_cut livewdf_lite_chain_cut_chorus PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
@@ -400,6 +415,10 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_restored COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf" --check-eq-lite-restored)
+    add_test(NAME livewdf_linked_lite_alone COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-linked-lite-alone)
+    add_test(NAME livewdf_older_factory_path COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-older-factory-path)
     add_test(NAME livewdf_eq_lite_follows COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-lite-follows)
     foreach(eq IN ITEMS "SSL 4000 E 82E242 Black EQ" "Maag EQ4-500 Parallel Circuit Model" "API 560 Graphic EQ Gyrator Model"
@@ -428,8 +447,12 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_offline_plays_full COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf")
+    add_test(NAME livewdf_offline_plays_full_device COMMAND livewdf_device_bench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf")
     add_test(NAME livewdf_removal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-removal)
+    add_test(NAME livewdf_parameter_order COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/bench/parameter-order.txt" --check-parameter-order)
     add_test(NAME livewdf_switch_parameters COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-switch-parameters)
     add_test(NAME livewdf_slot_switch_move_full COMMAND LiveWDF_PluginBench
@@ -442,12 +465,18 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2 amp)
     add_test(NAME livewdf_throw_cover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-throw-cover)
-    add_test(NAME livewdf_voice_switches COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-switches)
+    add_test(NAME livewdf_late_cause COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-late-cause)
+    foreach(synth "Roland Juno-60" "Roland Juno-106")
+        add_test(NAME "livewdf_voice_switches ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-switches)
+    endforeach()
     add_test(NAME livewdf_slot_quality COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-slot-quality)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Triple Rectifier.livewdf" --check-lite-fitted-switch)
+    add_test(NAME livewdf_unit_lite_kept COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Distortion+.livewdf" --check-unit-lite-kept)
     add_test(NAME livewdf_lite_every_throw COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Fuzz Face.livewdf"
@@ -479,6 +508,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
+    add_test(NAME livewdf_steps COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-steps)
     add_test(NAME livewdf_gate_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf" --check-reduction-meter -6 -50 lite)
     add_test(NAME livewdf_gate_reduction_full COMMAND LiveWDF_PluginBench
@@ -486,6 +517,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_recalled_reference COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf"
         --check-recalled-reference "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf")
+    add_test(NAME livewdf_modulation_to_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-modulation-to-lite)
+    set_tests_properties(livewdf_modulation_to_lite PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
     add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-device)
     add_test(NAME livewdf_late_drive COMMAND LiveWDF_PluginBench
@@ -517,16 +551,26 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
-    add_test(NAME livewdf_voice_level COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-level)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
-    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20")
+    add_test(NAME livewdf_unison COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-unison)
+    foreach(synth "Roland Juno-60" "Roland Juno-106" "Sequential Prophet-5" "Minimoog Model D" "Oberheim SEM" "Roland TB-303" "Korg MS-20" "Roland SH-101")
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
-    add_test(NAME livewdf_voice_rest COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/TR-808.livewdf" --check-voice-rest)
+    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Mono Voice" "Poly Voice" "Minimoog Model D")
+        add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
+    endforeach()
+    add_test(NAME livewdf_first_note COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-first-note)
+    add_test(NAME livewdf_lfo_delay COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-106.livewdf" --check-lfo-delay)
+    foreach(synth TR-808 "Mono Voice" "Roland Juno-106" "Roland Juno-60")
+        add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
+    endforeach()
     foreach(kit TR-808 TR-909)
         add_test(NAME "livewdf_kit_lite ${kit}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${kit}.livewdf" --check-kit-lite)

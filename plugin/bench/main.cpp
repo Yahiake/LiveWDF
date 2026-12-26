@@ -76,6 +76,7 @@ int usage() {
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
+    livewdf::CpuMeter::keepLog = false;
     // The checks run with the Lite fallback and the exact output tube solve on, whatever this machine's app settings say.
     livewdf::liteFallback::load();
     livewdf::liteFallback::on = true;
