@@ -224,7 +224,7 @@ Shared derive(const Model& m, const Recipe& r) {
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
-        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(1e3), d[0])); d[0] *= p[0];
+        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(64e3), d[0])); d[0] *= p[0];
         p[1] = 1.5 * sigmoid(th(at.over));
         p[2] = bounded(th(at.threshold), .1, 1.5);
         p[3] = bounded(th(at.sharpness), 1, 12);
