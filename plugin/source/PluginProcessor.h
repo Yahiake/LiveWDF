@@ -514,6 +514,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
+    friend bool checkVoiceRest(const juce::File& instrument);
     friend bool checkStereoDefault(const juce::File& device);
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
@@ -1164,6 +1165,12 @@ private:
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
+    // Samples since the output last moved with no key held, of the voice Lite without a pool and of a pool's shared part.
+    // They rest after kSettleSeconds, when their slowest coupling capacitors have settled too.
+    static constexpr double kSettleSeconds = 10.;
+    int voiceQuiet_ = 0, sharedQuiet_ = 0;
+    long long voiceSkipped_ = 0;
+    double voiceRest_ = 0., sharedRest_ = 0.;
     std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
     double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.

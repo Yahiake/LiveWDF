@@ -3182,6 +3182,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(modulationRight_, modulationRight);
         std::swap(bbdRight_, bbdRight);
         std::swap(voiceLite_, newVoice);
+        voiceQuiet_ = sharedQuiet_ = 0, voiceSkipped_ = 0;
         voiceLoaded_ = voice;
         voiceVolts_.swap(voiceVolts);
         tremolo_.swap(newTremolo);
@@ -4039,6 +4040,7 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 }
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
+    voiceQuiet_ = sharedQuiet_ = 0;
     if (!leftEngine_) return;
     if (voices_) {
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },

@@ -209,6 +209,8 @@ public:
         z2_ = gN_ * b2_ * y - a2_ * out[0];
     }
 
+    bool settles() const noexcept override { return kNow_ < 4.; } // four equal poles ring for ever from here
+
 private:
     double bilinear(const std::vector<double>& t, double r, double c) const noexcept {
         const auto at = [](const std::vector<double>& knots, double x, size_t& i, double& w) {

@@ -357,4 +357,30 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
     }
 }
 
+void Voice::skip(long long samples) noexcept {
+    std::array<std::array<float, 64>, midiNames.size()> still;
+    std::array<const float*, midiNames.size()> midi{};
+    for (const size_t i : drawn_)
+        still[i].fill(static_cast<float>(signals_[line(midiSignal_[i])])), midi[i] = still[i].data();
+    std::array<float, 64> open;
+    open.fill(1.f);
+    std::array<double, 64> unheard;
+    long long passed = std::max(samples - kCatchUp, 0ll);
+    double least = 1.;
+    for (long long n = passed; n <= samples && samples > kCatchUp; ++n) {
+        double off = 0.;
+        for (const auto& slot : slots_) {
+            const double cycles = static_cast<double>(n) * slot.module->cycles();
+            off = std::max(off, std::abs(cycles - std::round(cycles)));
+        }
+        if (off <= least)
+            least = off, passed = n;
+    }
+    for (auto& slot : slots_)
+        slot.module->skip(passed);
+    long long played = samples - passed;
+    for (; played > 0; played -= 64)
+        process(midi.data(), unheard.data(), static_cast<int>(std::min(played, 64ll)), 0, open.data(), opened_);
+}
+
 } // namespace livewdf::voicelite

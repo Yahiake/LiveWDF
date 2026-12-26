@@ -39,6 +39,11 @@ public:
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
+    /// An oscillator's cycles per sample, and `samples` of them passed unplayed.
+    virtual double cycles() const noexcept { return 0.; }
+    virtual void skip(long long) noexcept {}
+    /// False while it sounds with still inputs and no oscillator of its own: a filter that rings by itself.
+    virtual bool settles() const noexcept { return true; }
 };
 
 /// Makes a module, and plays it over a run of samples with its step inlined.
@@ -94,6 +99,14 @@ public:
     /// `env`, `noise` and `lfo` are the sheet's computed envelope, noise and LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
+    /// Catches up after `samples` it was not played for, its CV and knobs as they last were. It passes over as near a whole
+    /// number of the oscillator's cycles as the last kCatchUp samples hold, so the filters behind it are about as they were, and
+    /// plays the rest of them unheard.
+    void skip(long long samples) noexcept;
+    /// Whether it comes to rest with no key held, so that `skip` leaves it as playing on would have.
+    bool settles() const noexcept {
+        return std::ranges::all_of(slots_, [](const Slot& slot) { return slot.module->settles(); });
+    }
     bool reads(std::string_view midi) const noexcept {
         return std::ranges::any_of(drawn_, [&](size_t i) { return midiNames[i] == midi; });
     }
@@ -110,6 +123,7 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
+    static constexpr long long kCatchUp = 32; // the most samples `skip` plays, in the block of the note that wakes it
     size_t line(int signal) const noexcept { return static_cast<size_t>(signal) * run_; }
     void turn() noexcept;
     struct Slot {

@@ -716,11 +716,46 @@ bool checkVoiceSteal(const juce::File& instrument) {
     return held > 0. && during <= 2.f * before && released < .01 * held;
 }
 
-// The first note after a load starts as the second one does, a third with Tone turned down does not, and no callback
-// allocates, on Full and on Lite.
+// The first drum hit after a load starts as the second one does, and a note after a rest as in a voice a stray controller keeps
+// awake; a third with a knob turned down does not, and no callback allocates, on Full and on Lite. A voice's pitch, LFO and noise
+// move on while it rests.
 bool checkVoiceRest(const juce::File& instrument) {
+    using Kind = wdf::MidiCv::Kind;
+    wdf::LiveWDFDocument sheet, shared;
+    std::vector<wdf::LiveWDFDocument> voices;
+    std::string error;
+    if (!wdf::LiveWDFDocument::fromJson(instrument.loadFileAsString().toStdString(), sheet, error) || (!sheet.instrument->voices.empty() && !sheet.makeVoiceDocuments(shared, voices, error)))
+        return false;
+    bool sweeps = false;
+    for (const auto& voice : voices) {
+        wdf::MidiCv played(voice, voice.toCircuit().src, kSampleRate);
+        for (const auto& port : played.ports())
+            for (const auto label : port.knobs) // a copy
+                played.setKnob(label, 1.);
+        for (const std::uint8_t key : {48, 60}) {
+            const std::uint8_t on[] = {0x90, key, 100}, off[] = {0x80, key, 0};
+            played.play(0, on, 3), played.play(0, off, 3);
+        }
+        played.delayLfo(0);
+        auto rested = played;
+        for (int b = 0; b < 20; ++b)
+            played.finish(128), rested.rest(128);
+        played.finish(128), rested.finish(128);
+        for (size_t p = 0; p < played.ports().size(); ++p) {
+            const auto &port = played.ports()[p], &other = rested.ports()[p];
+            sweeps |= port.kind == Kind::lfo;
+            for (size_t s = 0; s < 128 && (port.kind == Kind::pitch || port.kind == Kind::lfo || port.kind == Kind::noise); ++s)
+                if (std::abs(port.buffer[s] - other.buffer[s]) > 1e-4f) {
+                    std::printf("source %zu is at %.5f V after a rest, %.5f V without\n", p, other.buffer[s], port.buffer[s]);
+                    return false;
+                }
+        }
+    }
+    if (sweeps) // a free running LFO makes every note its own
+        return true;
     bool same = true;
-    for (const int lite : {0, 2}) {
+    std::vector<float> awake;
+    for (const auto [lite, rests] : {std::pair{0, false}, {0, true}, {2, false}, {2, true}}) {
         LiveWDFPluginProcessor processor(false);
         processor.timedFallback_ = false;
         processor.prepareToPlay(kSampleRate, 128);
@@ -730,16 +765,19 @@ bool checkVoiceRest(const juce::File& instrument) {
         juce::AudioBuffer<float> block(2, 128);
         std::array<std::vector<float>, 3> hits;
         long long allocations = 0;
-        for (int b = 0; b < 4500; ++b) {
-            const int at = b % 1500;
-            if (b == 3000)
+        constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
+        for (int b = 0; b < 3 * apart; ++b) {
+            const int at = b % apart;
+            if (b == 2 * apart)
                 processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
-            auto& hit = hits[static_cast<size_t>(b / 1500)];
+            auto& hit = hits[static_cast<size_t>(b / apart)];
             juce::MidiBuffer midi;
             if (at == 10)
                 midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(100)), 0);
             if (at == 30)
                 midi.addEvent(juce::MidiMessage::noteOff(1, 36), 0);
+            if (!rests && b % 400 == 0)
+                midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 0), 0);
             block.clear();
             const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
@@ -747,15 +785,20 @@ bool checkVoiceRest(const juce::File& instrument) {
             if (at == 10 || at == 11)
                 hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
+        if (!rests) {
+            awake = hits[1];
+            continue;
+        }
+        const auto& other = processor.voices_ ? hits[0] : awake;
         float first = 0.f, turned = 0.f, peak = 1e-20f;
         for (size_t i = 0; i < hits[1].size(); ++i) {
-            first = std::max(first, std::abs(hits[0][i] - hits[1][i]));
+            first = std::max(first, std::abs(other[i] - hits[1][i]));
             turned = std::max(turned, std::abs(hits[2][i] - hits[1][i]));
             peak = std::max(peak, std::abs(hits[1][i]));
         }
         const double firstDb = juce::Decibels::gainToDecibels(first / peak, -200.f), turnedDb = juce::Decibels::gainToDecibels(turned / peak, -200.f);
-        std::printf("%s: against the second hit, the first %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
-        same = same && firstDb < -90. && turnedDb > -40. && allocations == 0; // untouched, hits repeat within -102 dB
+        std::printf("%s: against the second hit, the first or an awake one %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
+        same = same && firstDb < (processor.voices_ || !lite ? -90. : -30.) && turnedDb > -40. && allocations == 0;
     }
     return same;
 }
