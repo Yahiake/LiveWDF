@@ -515,6 +515,52 @@ bool openDynamics(LiveWDFPluginProcessor& device, const juce::File& file, const 
     return waitForBenchmarkPlan(device, block, midi, true) && device.litePlaying() == lite;
 }
 
+// A step of a switch returns at once and plays on as a device loaded at that throw, on the Lite and on Full.
+bool checkSteps(const juce::File& file) {
+    bool ok = true;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto level = [&](LiveWDFPluginProcessor& device) {
+        double power = 0.;
+        for (int i = 0; i < 375 * 128; ++i) {
+            block.setSample(0, i % 128, .3f * static_cast<float>(std::sin(2. * kPi * 1000. * i / kSampleRate))), block.setSample(1, i % 128, block.getSample(0, i % 128));
+            if (i % 128 == 127)
+                device.processBlock(block, midi), power += std::pow(block.getRMSLevel(0, 0, 128), 2.);
+        }
+        return 10. * std::log10(power / 375. + 1e-20);
+    };
+    for (const bool lite : {true, false}) {
+        LiveWDFPluginProcessor device(false);
+        if (!openDynamics(device, file, {}, lite))
+            return false;
+        for (int i = 0; i < static_cast<int>(device.getSwitchGroups().size()); ++i) {
+            const int from = device.getSwitchGroupPosition(i);
+            const auto start = std::chrono::steady_clock::now();
+            device.setSwitchGroupPosition(i, from == 0 ? 1 : 0);
+            device.timerCallback();
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            juce::MemoryBlock state;
+            device.getStateInformation(state);
+            LiveWDFPluginProcessor fresh(false);
+            fresh.timedFallback_ = false;
+            fresh.prepareToPlay(kSampleRate, 128);
+            fresh.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            const bool same = waitForBenchmarkPlan(fresh, block, midi, true) && fresh.litePlaying() == lite && device.litePlaying() == lite;
+            // The detector's slow capacitor (the G bus's Auto release) still holds the old throw's reduction, for seconds.
+            double stepped = 0., loaded = 1.;
+            int seconds = 0;
+            for (; seconds < 30 && (seconds < 2 || std::abs(stepped - loaded) >= .1); ++seconds)
+                stepped = level(device), loaded = level(fresh);
+            std::printf("%s %s %d to %d: %.2f ms, %.2f dB, loaded there %.2f dB after %d s\n", lite ? "Lite" : "Full", device.getSwitchGroups()[static_cast<size_t>(i)].name.c_str(),
+                        from, from == 0 ? 1 : 0, ms, stepped, loaded, seconds);
+            ok = ok && same && (!lite || device.lightLeft_->sidechain()->parameters == fresh.lightLeft_->sidechain()->parameters) && ms < 50. && std::abs(stepped - loaded) < .1;
+            device.setSwitchGroupPosition(i, from);
+            level(device);
+        }
+    }
+    return ok;
+}
+
 // A dynamics Lite reduces gain as Full does: a 1 kHz tone at -40 then at `loud` dBFS, after `settings`, reduces within 2 dB of Full,
 // which reduces by more than 3 dB.
 bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings) {
@@ -2794,6 +2840,10 @@ bool checkLinkedLiteAlone(const juce::File& device) {
         const bool linked = loads() == restored + 1 && unit.linkOut_ >= 0 && unit.sideState_ == 0 && liteAlone();
         const auto groups = unit.getSwitchGroups();
         const auto inOut = static_cast<int>(std::ranges::find(groups, "Compressor In / Out", &wdf::LiveControlGroup::name) - groups.begin());
+        // The Lite follows this switch without a load; gating a part, here one off at both throws, still takes one.
+        auto& gated = unit.currentDoc_.components.emplace_back();
+        gated.id = "GATED", gated.type = "res";
+        gated.properties = {{"enabledBy", groups[static_cast<size_t>(inOut)].members.front().id}, {"enabledAt", ""}};
         unit.setSwitchGroupPosition(inOut, 1 - unit.getSwitchGroupPosition(inOut));
         loads();
         if (!idle || !linked || !liteAlone() || (unit.copy_ != nullptr) != (place == 0))
@@ -4724,6 +4774,7 @@ const BenchCommand commands[] = {
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
+    {"--check-steps", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSteps(f)); }},
     {"--check-modulation-to-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationToLite(f)); }},
     {"--check-late-device", true, 3, 4, [](const juce::File& f, int n, char**) { return ok(livewdf::checkLateDevice(f, n == 4)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},
