@@ -42,7 +42,7 @@ namespace livewdf::litefit {
 namespace {
 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
-                 wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
+                 wDc = 1, wLateTap = .005, wAmount = .01, wTone = 2e-4, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
@@ -654,11 +654,18 @@ struct Row {
     double a, b, c, d, z, weight, den;  // wave weight a + b gate, edge weight c + d gate gate', z, row weight, dc denominator
 };
 struct Batch {
+    // `count` of the pool's tones from the `from`th on, round and round, into this batch's loss; 0: each once, a full pack's worth
+    void addTones(const Pool& pool, int from = 0, int count = 0) {
+        const int all = pool.tones ? pool.tones->pieces() : 0;
+        for (int i = 0; all && i < (count ? count : (all + lanes - 1) / lanes * lanes); i++)
+            tones.push_back((from + i) % all);
+    }
     std::vector<int> pieces;
     int samples = 0, leadIn = 0, chunks = 0;
     std::vector<Target> targets;
     std::vector<Row> rows;
     double amountScale[3] = {};  // fastfit.clip_amount_loss: the weight over the batch's frames, kurtosis frames, bands
+    std::vector<int> tones;  // pieces of Pool::tones, whose harmonics against Full's are part of the loss
 };
 
 const float* scored(const Pool& pool, const Batch& b, size_t slot) {
@@ -888,7 +895,25 @@ struct Pack {
         return total;
     }
 
-    // the model over the pack's pieces; with a batch also the loss and every gradient
+    // the squared dB between the harmonics of the pack's 1 kHz tones and Full's, both over a -100 dBFS floor, its gradient into w.g
+    double toneLoss(const Pool& pool, const int* pieces, double weight) {
+        std::fill(w.g.begin(), w.g.end(), 0.0f);
+        float played[chunk];
+        double total = 0, level;
+        for (int i = 0; i < lanes; i++) {
+            for (int t = 0; t < chunk; t++)
+                played[t] = at(w.out, N - chunk + t)[i];
+            const double full = toneHarmonics(pool.target.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(pool.length), pool.length, level);
+            const auto over = [floor = std::pow(10, (-100 - level) / 10)](double db) { return 10 * std::log10(std::pow(10, db / 10) + floor); };
+            const double db = toneHarmonics(played, chunk, level, w.gframe.data()), miss = over(db) - over(full);
+            total += weight * miss * miss;
+            for (int t = 0; t < chunk; t++)
+                at(w.g, N - chunk + t)[i] = static_cast<float>(2 * weight * miss * std::pow(10, (db - over(db)) / 10) * w.gframe[static_cast<size_t>(t)]);
+        }
+        return total;
+    }
+
+    // the model over the pack's pieces; with a batch also the loss and every gradient, for tones (R 0) that of their harmonics
     LITEFIT_HOT double run(const Pool& pool, const int* pieces, const Batch* b, int slot0, int R) {
         const size_t L = static_cast<size_t>(pool.length);
         long long since = nowNs();
@@ -912,7 +937,7 @@ struct Pack {
         if (!b)
             return 0;
         const Target* tg = b->targets.data() + slot0;
-        for (int i = 0; i < lanes; i++) {
+        for (int i = 0; R && i < lanes; i++) {
             const float* y = scored(pool, *b, static_cast<size_t>(slot0 + i));
             for (int t = 0; t < b->chunks * chunk; t++) {
                 at(w.y, t)[i] = y[t];
@@ -920,7 +945,7 @@ struct Pack {
             }
         }
         addPhase(0, since);
-        const double total = loss(*b, b->rows.data() + static_cast<size_t>(slot0) * static_cast<size_t>(b->chunks), tg, R);
+        const double total = R ? loss(*b, b->rows.data() + static_cast<size_t>(slot0) * static_cast<size_t>(b->chunks), tg, R) : toneLoss(pool, pieces, wTone / static_cast<double>(b->tones.size()));
         addPhase(2, since);
         for (int t = 0; t < N; t++)
             store(at(w.g, t), load(at(w.g, t)) * outScale);
@@ -1277,17 +1302,18 @@ public:
         const Shared s = derive(m, r_);
         const int P = static_cast<int>(b.pieces.size()), R = P * b.chunks;
         // one sum per pack, added up in pack order: per-thread sums would make the bits depend on which thread ran which pack
-        std::vector<Acc> accs(static_cast<size_t>(P / lanes));
+        std::vector<Acc> accs(static_cast<size_t>(P / lanes) + b.tones.size() / lanes);
         std::vector<double> losses(accs.size(), 0.0);
         for (auto& a : accs)
             a.reset(m.theta.size());
-        parallel(P / lanes, [&](Work& w, size_t, int index) {
-            const int first = index * lanes;
+        parallel(static_cast<int>(accs.size()), [&](Work& w, size_t, int index) {
+            const bool tone = index >= P / lanes;
+            const int first = (tone ? index - P / lanes : index) * lanes;
             w.resize(b.samples, m.pattern);
             Lane ln[lanes];
             Pack pack{s, w, ln, b.samples, directFit() ? std::max(0, b.leadIn - chunk / 4) : 0};  // drops the gradient through older warm-up
             Acc& acc = accs[static_cast<size_t>(index)];
-            losses[static_cast<size_t>(index)] = pack.run(pool, b.pieces.data() + first, &b, first, R);
+            losses[static_cast<size_t>(index)] = tone ? pack.run(*pool.tones, b.tones.data() + first, &b, 0, 0) : pack.run(pool, b.pieces.data() + first, &b, first, R);
             long long since = nowNs();
             for (const auto& lane : ln)
                 laneChain(s, lane, acc);
@@ -1638,7 +1664,9 @@ std::string Model::profileJson(double fullScaleVolts) const {
 double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int scoredFrom,
                        std::vector<double>* gradient, int threads) {
     Kernel kernel(threads, nullptr, recipe(kind));
-    return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, scoredFrom, scoredFrom > 0), gradient);
+    Batch batch = kernel.batch(pool, pieces, samples, scoredFrom, scoredFrom > 0);
+    batch.addTones(pool);
+    return kernel.evaluate(model, pool, batch, gradient);
 }
 #endif
 
@@ -2061,7 +2089,8 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             for (int i = 0, at = step * batchSize; i < batchSize; i++, at++)
                 pick.push_back(kept[at < K ? static_cast<std::uint32_t>(firstPass[static_cast<size_t>(at)]) : generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
-            const Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
+            Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
+            batch.addTones(pool, step * 8, 8);  // from here on: a clean Lite's harmonics in dB are too stiff for L-BFGS, its line search gave up
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
             adamLoss = kernel.evaluate(model, pool, batch, &g);
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
@@ -2096,7 +2125,8 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
             std::vector<int> rows(kept);
             while (rows.size() % lanes)
                 rows.push_back(rows.back());
-            const Batch batch = kernel.batch(pool, rows, length, leadIn, true);
+            Batch batch = kernel.batch(pool, rows, length, leadIn, true);
+            batch.addTones(pool);
             Vec x;
             for (const size_t k : knots)
                 x.push_back(model.theta[k]);
@@ -2122,7 +2152,9 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
         const auto lossOn = [&](std::vector<int> rows) {
             while (rows.size() % lanes)
                 rows.push_back(rows.back());
-            return kernel.evaluate(model, pool, kernel.batch(pool, rows, length, leadIn, true), nullptr);
+            Batch batch = kernel.batch(pool, rows, length, leadIn, true);
+            batch.addTones(pool);
+            return kernel.evaluate(model, pool, batch, nullptr);
         };
         if (!held.empty())  // the held-out rows are few: alone they passed over the start that was best on both and at every knob's end
             result.loss = lossOn(held) + lossOn(kept);
@@ -2180,6 +2212,27 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             positions.push_back(column(j, i));
     pool.knobs = std::move(knobs);
     pool.positions = std::move(positions);
+    if (pool.tones) {  // the same knobs, by name, on the tones Full plays above -100 dBFS
+        Pool tones = *pool.tones;
+        tones.knobs = pool.knobs;
+        for (auto* v : {&tones.positions, &tones.input, &tones.target})
+            v->clear();
+        for (int i = 0; i < pool.tones->pieces(); i++) {
+            const auto& from = *pool.tones;
+            const size_t at = static_cast<size_t>(i), length = static_cast<size_t>(from.length);
+            double level;
+            toneHarmonics(from.target.data() + at * length, from.length, level);
+            if (level < -100)
+                continue;
+            for (const auto& k : pool.knobs) {
+                const auto j = std::ranges::find(from.knobs, k.name, &Knob::name);
+                tones.positions.push_back(j == from.knobs.end() ? static_cast<float>(k.defaultValue) : from.positions[at * from.knobs.size() + static_cast<size_t>(j - from.knobs.begin())]);
+            }
+            tones.input.insert(tones.input.end(), from.input.begin() + static_cast<std::ptrdiff_t>(at * length), from.input.begin() + static_cast<std::ptrdiff_t>((at + 1) * length));
+            tones.target.insert(tones.target.end(), from.target.begin() + static_cast<std::ptrdiff_t>(at * length), from.target.begin() + static_cast<std::ptrdiff_t>((at + 1) * length));
+        }
+        pool.tones = tones.input.empty() ? nullptr : std::make_shared<Pool>(std::move(tones));
+    }
     return bestStart(starts, threads, logLine, [&](std::uint32_t start, bool holdOut, int each) {
         return fitFrom(start, holdOut, kind, pool, each, cancel, start ? nullptr : progress, start ? nullptr : logLine);
     });
