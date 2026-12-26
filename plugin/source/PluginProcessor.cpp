@@ -1587,9 +1587,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (helpers && preampStandIn_ && throwState_.load(std::memory_order_acquire) == 0)
         preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (unitTunes_->finished.exchange(false)) {
+        const std::lock_guard tunesLock(unitTunes_->mutex);  // first: the idle worker may hold it, and audio skips blocks while the engines are locked
         const auto lock = lockEngines();
         const std::lock_guard tailLock(tailMutex_);
-        const std::lock_guard tunesLock(unitTunes_->mutex);
         SuperSimplePowerAmp* const playing[] = {lightLeft_->layers(), lightRight_->layers(), preampLeft_.get(), preampRight_.get()};
         for (size_t i = 0; i < tuneKeys_.size(); ++i)
             if (const auto tuned = unitTunes_->values.find(tuneKeys_[i]); tuned != unitTunes_->values.end() && playing[i] != nullptr)

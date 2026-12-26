@@ -748,7 +748,9 @@ private:
     std::atomic<bool> removed_{false};
     /// `job` for a worker the destructor waits on: its builds stop once this instance is being removed.
     auto stoppable(auto job) {
-        return [removed = &removed_, job = std::move(job)]() mutable {
+        return [removed = &removed_, low = ownAffineWorker_, job = std::move(job)]() mutable {
+            if (low)
+                litefit::lowerThreadPriority();
             const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(removed));
             return job();
         };
