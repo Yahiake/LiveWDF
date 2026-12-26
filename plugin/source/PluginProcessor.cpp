@@ -1525,6 +1525,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    // A pool render holds the lock through whole loads at idle priority, which the message thread must not wait for.
+    std::unique_lock poolLock(loadMutex_, std::defer_lock);
+    if (ownAffineWorker_ && !poolLock.try_lock())
+        return;
     if (!host_ && !ownAffineWorker_)
         logLateCallbacks();
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
