@@ -30,7 +30,6 @@ int main() {
     Pool tones = pool;  // a cleaner Full than the model, up to 0 dBFS as toneLevels
     for (size_t t = 0; t < tones.input.size(); t++)
         tones.target[t] = tones.input[t] = static_cast<float>(.25 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
-    const Pool music = pool;
     pool.tones = std::make_shared<Pool>(std::move(tones));
     Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1}, 5, -1, Setting{}.table, true);
     size_t pairs = 0;  // the last layer's: after the clips, so no clip sees another level
@@ -59,10 +58,8 @@ int main() {
             up.theta[j] += h * gradient[j] / norm;
             down.theta[j] -= h * gradient[j] / norm;
         }
-        const auto& name = model.names[i].first;  // the tones move only a clip's table, drive and bias
-        const Pool& on = name.ends_with("clip_table") || name.ends_with("input_gain_raw") || name.ends_with("clip_bias_raw") ? pool : music;
-        const double central = (lossAndGradient(up, Kind::drive, on, {0, 1, 2, 3}, 16384, 8192, nullptr, 2) -
-                                lossAndGradient(down, Kind::drive, on, {0, 1, 2, 3}, 16384, 8192, nullptr, 2)) / (2 * h);
+        const double central = (lossAndGradient(up, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2) -
+                                lossAndGradient(down, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2)) / (2 * h);
         if (std::fabs(central - norm) > .1 * norm + 1e-3 * std::sqrt(total)) {
             std::printf("%s: gradient %.6g, central difference %.6g\n", model.names[i].first.c_str(), norm, central);
             ok = false;
