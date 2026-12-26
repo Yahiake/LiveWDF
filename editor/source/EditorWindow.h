@@ -175,6 +175,7 @@ public:
     /// Aim the inspector at a selected resistor and type a new value into it --
     /// an edit the panel posts asynchronously, so this step only posts it.
     bool selfTestInspectorValueEdit();
+    bool selfTestInspectorEditLanded();
 
     /// On a later tick, when the message loop has delivered that edit: check
     /// Undo is reachable, and that undoing puts the old number back and redo

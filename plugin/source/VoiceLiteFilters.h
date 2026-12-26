@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <type_traits>
 
 namespace livewdf::voicelite {
 
@@ -58,6 +59,13 @@ struct CutoffLaw {
 private:
     Held knob_, g_;
 };
+#ifdef __GNUC__ // MSVC has no vector types; there each voice plays its filter alone
+#define LIVEWDF_INLINE __attribute__((always_inline))
+typedef double Lanes __attribute__((vector_size(16))); // two voices, in one SSE2 or NEON register
+#else
+#define LIVEWDF_INLINE
+#endif
+
 /// Four TPT one-poles in a loop, the form ota4 and ladder4 share: stage i is y_i = g*(a_i*y_{i-1} -
 /// b_i*y_i) + s_i with y_0 = x - k*hp(y_4); each tanh is a gain at last sample's argument, the loop solved in one step.
 /// OTA: a_i = b_i/c_i of the stage's input difference; transistor ladder: a tanh per node (a_1 of the input pair).
@@ -69,46 +77,128 @@ struct Tpt4 {
     double kVs = 0., kLimit = 0., last = 0.; // a resonance OTA's tanh over y_4 and its output's clip; 0: a linear feedback
     double leak = 0., rail = 1e9; // an OTA's output resistance across each stage's capacitor, half a sample over its time constant; the stages' swing
 
+    /// What a sample leaves for the next: `s`, `d`, `sh` and `last`, of one voice or of two.
+    template <class T> struct State {
+        T s[4], d[5], sh, last;
+    };
+
     double step(double x, double g, double resonance) noexcept {
-        double dn[5] = {d[0], d[1], d[2], d[3], d[4]}, y[4]{0., 0., 0., last};
+        State<double> now{{s[0], s[1], s[2], s[3]}, {d[0], d[1], d[2], d[3], d[4]}, sh, last};
+        const double y = step<double>(now, x, g, resonance);
+        std::copy_n(now.s, 4, s), std::copy_n(now.d, 5, d);
+        sh = now.sh, last = now.last;
+        return y;
+    }
+
+    /// Each tanh gain is held as numerator over denominator, so a stage divides once.
+    template <class T> LIVEWDF_INLINE T step(State<T>& z, T x, T g, T resonance) const noexcept {
+        const auto of = [](double v) { return T{} + v; };
+        struct Gain {
+            T over, under;
+        };
+        const auto gain = [&](T v) {
+            const T q = v * v;
+            return Gain{q > 36. ? of(1.) : 34459425. + q * (4729725. + q * (135135. + q * (990. + q))),
+                        q > 36. ? (v < 0. ? -v : v) : 34459425. + q * (16216200. + q * (945945. + q * (13860. + q * 45.)))};
+        };
+        const T open = of(1. + leak), drive = of(c1), swing = of(1. / vs), high = of(gh), alpha = of(gh != 0. ? 1. / (1. + gh) : 1.), beta = -z.sh * alpha;
+        T dn[5] = {z.d[0], z.d[1], z.d[2], z.d[3], z.d[4]}, y[4]{T{}, T{}, T{}, z.last};
         for (int pass = 0; pass < passes; ++pass) {
-            const double held = kVs > 0. ? resonance * gain(y[3] / kVs) : resonance;
-            const double k = kVs > 0. && std::abs(held * y[3]) > kLimit ? kLimit / std::abs(y[3]) : held;
-            double G[4], S[4];
-            for (int i = 0; i < 4; ++i) {
-                const double ga = g * gain(dn[i]), gb = ladder ? g * gain(dn[i + 1]) : ga * (i == 0 ? c1 : 1.);
-                const double share = 1. / (1. + gb + leak);
-                G[i] = ga * share;
-                S[i] = s[i] * share;
+            T k = resonance;
+            if (kVs > 0.) {
+                const Gain held = gain(y[3] * of(1. / kVs));
+                const T size = y[3] < 0. ? -y[3] : y[3], over = resonance * held.over, limit = of(kLimit);
+                k = (over * size > limit * held.under ? limit : over) / (over * size > limit * held.under ? size : held.under);
             }
-            const double A = G[0] * G[1] * G[2] * G[3];
-            const double B = ((S[0] * G[1] + S[1]) * G[2] + S[2]) * G[3] + S[3];
-            const double alpha = 1. / (1. + gh), beta = -sh / (1. + gh);
+            T N[5], D[5], G[4], H[4];
+            for (int i = 0; i < 4 + ladder; ++i) {
+                const Gain at = gain(dn[i]);
+                N[i] = g * at.over, D[i] = at.under;
+            }
+            for (int i = 0; i < 4; ++i) {
+                const T from = ladder ? D[i + 1] : of(1.);
+                const T share = from / (ladder ? D[i] * (D[i + 1] * open + N[i + 1]) : D[i] * open + (i == 0 ? drive * N[0] : N[i]));
+                G[i] = N[i] * share;
+                H[i] = z.s[i] * D[i] * share;
+            }
+            const T A = G[0] * G[1] * G[2] * G[3];
+            const T B = ((H[0] * G[1] + H[1]) * G[2] + H[2]) * G[3] + H[3];
             y[3] = (A * (x - k * beta) + B) / (1. + k * alpha * A);
-            const double u = x - k * (alpha * y[3] + beta);
-            y[0] = G[0] * u + S[0];
-            y[1] = G[1] * y[0] + S[1];
-            y[2] = G[2] * y[1] + S[2];
-            double prev = u;
-            for (int i = 0; i < 4; ++i) {
-                dn[ladder ? i + 1 : i] = ladder ? y[i] / vs : (prev - (i == 0 ? c1 : 1.) * y[i]) / vs;
-                prev = y[i];
-            }
-            if (ladder)
-                dn[0] = u / vs;
+            const T u = x - k * (alpha * y[3] + beta);
+            y[0] = G[0] * u + H[0];
+            y[1] = G[1] * y[0] + H[1];
+            y[2] = G[2] * y[1] + H[2];
+            dn[0] = (ladder ? u : u - drive * y[0]) * swing;
+            for (int i = 0; i < 4; ++i)
+                if (ladder)
+                    dn[i + 1] = y[i] * swing;
+                else if (i > 0)
+                    dn[i] = (y[i - 1] - y[i]) * swing;
         }
-        for (int i = 0; i < 4; ++i)
-            s[i] = 2. * std::clamp(y[i], -rail, rail) - s[i];
-        std::copy(dn, dn + 5, d);
-        last = y[3];
-        sh = 2. * (gh * y[3] + sh) / (1. + gh) - sh;
+        const T top = of(rail);
+        for (int i = 0; i < 4; ++i) {
+            const T held = y[i] > top ? top : y[i] < -top ? -top : y[i];
+            z.s[i] = 2. * held - z.s[i];
+        }
+        std::copy(dn, dn + 5, z.d);
+        z.last = y[3];
+        z.sh = 2. * (high * y[3] + z.sh) * alpha - z.sh;
         return y[3];
     }
+};
+
+/// A filter on the Tpt4 loop, alone or in two voices at once: `feed` turns its inputs and knobs into the loop's x, g and k,
+/// `heard` the loop's output, and the highpass state it was solved with, into its own.
+template <class Filter> class OnLoop : public Module {
+public:
+    void step(const double* in, const double* knob, double* out) noexcept final {
+        const auto [x, g, k] = own().feed(in, knob);
+        const double held = loop_.sh;
+        out[0] = own().heard(loop_.step(x, g, k), held);
+    }
+
+#ifdef __GNUC__
+    static void two(const std::array<Module*, 2>& modules, const std::array<const double* const*, 2>& in, const std::array<const double*, 2>& knob, const std::array<double*, 2>& out, int samples) noexcept {
+        const std::array<Filter*, 2> own{static_cast<Filter*>(modules[0]), static_cast<Filter*>(modules[1])};
+        Tpt4::State<Lanes> z;
+        const auto each = [&](auto&& move) {
+            for (int v = 0; v < 2; ++v) {
+                auto& loop = own[static_cast<size_t>(v)]->loop_;
+                for (int i = 0; i < 4; ++i)
+                    move(z.s[i], loop.s[i], v);
+                for (int i = 0; i < 5; ++i)
+                    move(z.d[i], loop.d[i], v);
+                move(z.sh, loop.sh, v), move(z.last, loop.last, v);
+            }
+        };
+        each([](Lanes& pair, double& one, int v) { pair[v] = one; });
+        const Tpt4 law = own[0]->loop_;
+        for (int n = 0; n < samples; ++n) {
+            const auto feed = [&](size_t v) {
+                const double now[] = {in[v][0][n], in[v][1][n]};
+                return own[v]->feed(now, knob[v]);
+            };
+            const auto a = feed(0), b = feed(1);
+            const Lanes held = z.sh, y = law.step<Lanes>(z, Lanes{a.x, b.x}, Lanes{a.g, b.g}, Lanes{a.k, b.k});
+            out[0][n] = own[0]->heard(y[0], held[0]), out[1][n] = own[1]->heard(y[1], held[1]);
+        }
+        each([](const Lanes& pair, double& one, int v) { one = pair[v]; });
+    }
+#endif
+
+protected:
+    struct Feed {
+        double x, g, k;
+    };
+    Tpt4 loop_;
+
+private:
+    Filter& own() noexcept { return static_cast<Filter&>(*this); }
 };
 } // namespace filters
 
 /// ota4: four OTA one-poles with tanh at each input, resonance from the fourth back to the first.
-class Ota4 final : public Module {
+class Ota4 final : public filters::OnLoop<Ota4> {
 public:
     std::vector<std::string> inputs() const override { return {"in", "cv"}; }
     std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
@@ -130,21 +220,21 @@ public:
         out[0] = gout_ * y4;
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        out[0] = gout_ * loop_.step(gin_ * in[0], law_.g(in[1], knob[0]), res_(knob[1], [&](double r) { return table(resKnots_, k_, r); }));
+    Feed feed(const double* in, const double* knob) noexcept {
+        return {gin_ * in[0], law_.g(in[1], knob[0]), res_(knob[1], [&](double r) { return table(resKnots_, k_, r); })};
     }
+    double heard(double y, double) const noexcept { return gout_ * y; }
 
 private:
     filters::CutoffLaw law_;
     std::vector<double> resKnots_, k_;
     double vs_ = 1., gin_ = 1., c1_ = 1., gout_ = 1., kVs_ = 0., kLimit_ = 0., leak_ = 0., rail_ = 1e9;
-    filters::Tpt4 loop_;
     Held res_;
 };
 
 /// ladder4: the transistor ladder on the Tpt4 loop, AC-coupled feedback, input coupling highpass, the Nyquist biquad after
 /// the loop, k and a cents shift of the cutoff as tables over Resonance x Cutoff.
-class Ladder4 final : public Module {
+class Ladder4 final : public filters::OnLoop<Ladder4> {
 public:
     std::vector<std::string> inputs() const override { return {"in", "cutoff_cv"}; }
     std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
@@ -198,16 +288,23 @@ public:
         out[0] = 0.;
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
+    Feed feed(const double* in, const double* knob) noexcept {
         if (knob[0] != lastCut_ || knob[1] != lastRes_ || in[1] != lastCv_)
             maps(knob[0], knob[1], in[1]);
         const double u0 = in[0] - hpStart_, hp = hpB0_ * u0 + hpZ_;
         hpZ_ = -hpB0_ * u0 - hpA1_ * hp;
-        const double y = yGain_ * loop_.step(xGain_ * hp, g_, kNow_);
-        out[0] = gN_ * y + z1_;
-        z1_ = gN_ * b1_ * y - a1_ * out[0] + z2_;
-        z2_ = gN_ * b2_ * y - a2_ * out[0];
+        return {xGain_ * hp, g_, kNow_};
     }
+
+    double heard(double y, double) noexcept {
+        y *= yGain_;
+        const double out = gN_ * y + z1_;
+        z1_ = gN_ * b1_ * y - a1_ * out + z2_;
+        z2_ = gN_ * b2_ * y - a2_ * out;
+        return out;
+    }
+
+    bool settles() const noexcept override { return kNow_ < 4.; } // four equal poles ring for ever from here
 
 private:
     double bilinear(const std::vector<double>& t, double r, double c) const noexcept {
@@ -241,7 +338,6 @@ private:
         gN_ = (1. + a1_ + a2_) / (1. + b1_ + b2_);
     }
 
-    filters::Tpt4 loop_;
     std::vector<double> res_, cut_, k_, cents_, corrKnots_, corr_;
     std::array<std::vector<double>, 4> corrCol_;
     double rate_ = 48000., a_ = 0., gamma_ = 1., cut0_ = 0., octavesPerVolt_ = 1., xGain_ = 1., yGain_ = 1.;

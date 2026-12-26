@@ -246,8 +246,12 @@ private:
                 break;
 
             case 8:
-                // The message loop has delivered the edit the last step posted, so
-                // Undo has to have a step to take and the number has to go back.
+                // JUCE calls an overdue timer again before the message loop turns,
+                // so after a slow step the posted edit can still be in the queue.
+                if (!window_->selfTestInspectorEditLanded() && ++editWaits_ < 10) {
+                    --step_;
+                    break;
+                }
                 checkNoted("undoing an inspector edit", window_->selfTestInspectorUndo());
                 break;
 
@@ -284,6 +288,7 @@ private:
     std::unique_ptr<UiLookAndFeel> lookAndFeel_;
 
     int step_ = 0;
+    int editWaits_ = 0;
     int failures_ = 0;
 };
 

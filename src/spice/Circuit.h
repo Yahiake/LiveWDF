@@ -904,7 +904,7 @@ struct Circuit {
 
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,
                    const std::string& vcc, const std::string& vee, const std::string& bias,
-                   const std::string& name) {
+                   const std::string& name, double outputOhms = 15e6) {
         constexpr double mirrorRo = 1.0;
         const auto local = [&](const char* suffix) { return name + "$" + suffix; };
         const auto biasDiode = local("bias_diode");
@@ -920,7 +920,7 @@ struct Circuit {
         addVCVS(drive, outCopy, pos, neg, 1.0, mirrorRo, local("drive_signal"));
         addControlledRes(drive, out, OtaControl::slopeResistance(0.0), name);
         ctrlRes.back().ota = OtaControl{bias, biasDiode};
-        addRes(out, kGroundName, 15e6, local("out_res"));
+        addRes(out, kGroundName, outputOhms, local("out_res"));
         // Clamp references sit a fixed drop inside each rail, fitted with the
         // clamp diodes to Intersil's +13.8/-14.5 V on +-15 V at IABC 5 uA.
         // Each drop circulates in its own resistor, so it draws nothing from
