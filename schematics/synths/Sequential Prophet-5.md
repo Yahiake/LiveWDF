@@ -32,6 +32,9 @@ a pot across the S/H's range, so the analog voice sees what the Prophet's voice 
 | Wheel-mod | LFO / noise mix (SOURCE MIX) through W-MOD VCA (CA3280) by the mod wheel to FREQ A, FREQ B, PW A, PW B, FILTER | SD334 |
 | Wheel-mod depth, wheel full, SOURCE MIX 0 | triangle +-1.4 octaves on FREQ A and B (182K into 100K), +-10 octaves asked of FILTER (13.3K); saw and square go up only | derived, SD334 |
 | SOURCE MIX | LFO falls from full at 0 to nothing at 9.4; noise starts at 0.6 (Q308 on the 10K/20K divider, Q307 behind 8.2K) | derived, SD334 |
+| Unison | every voice on the lowest held note, envelopes struck only when no key was held; the UNISON CV passes GLIDE, which works only here | T 2-2, O 2-8 |
+| Glide | a straight slew of I/C376 volts a second, at most 1470: 480 uA/(1 + exp(V x 2.7/102.7/VT)) = 34 ms an octave at 5, 0.7 s at 8, 5.4 s at 10 | derived, SD334 |
+| Voices apart | each voice's oscillators start at their own phase and sit within 1/128 semitone (the TUNE resolution) | T 2-4 |
 | LFO | CEM3340 on PCB 3; saw 0..10 V, triangle +-5 V behind U380, square 0..12.8 V, any of them together; 0.044 Hz x 2^(V/1.1) = 0.044..24 Hz over the knob's 0..10 V (487K, 110K, .1 uF; O p.20 says about 0.04..20 Hz) | derived, SD334 |
 
 Panel ranges in real units (Hz, s, cents) for cutoff, resonance, envelope times, LFO rate, glide: measured on the drawn
@@ -75,8 +78,8 @@ the summer is not drawn, and the 4 V full scale is chosen for a five-note chord.
 same reason: the summed voices need a part between them and the jack.
 
 Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
-CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn: glide
-and INIT FREQ doubling. The LFO and wheel-mod section of SD334 is one for all voices; each voice has a copy, and the copies run in
+CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). The 2N4250 is drawn with the 2N3906 card. Not drawn:
+INIT FREQ doubling. The LFO and wheel-mod section of SD334 is one for all voices; each voice has a copy, and the copies run in
 step. The 5837's output is drawn as 0..-4.7 V, whose mean is what R394 cancels, at 90 kHz: its data sheet is not at hand. The board has a second 5837 for the mixer
 noise (SD430); here one feeds both. OSC A's sync pulls its timing capacitor down instead of the triangle pin, which this 3340 buffers. The LFO and SOURCE MIX
 knobs give 0..10 V, 120 of the ADC's steps (SD332). The mod wheel is a knob; MIDI's does not move it.

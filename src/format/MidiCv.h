@@ -147,7 +147,7 @@ public:
                         for (std::istringstream in(list->second); in >> port.times[2];)
                             to->push_back(port.times[2]);
                 if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
-                    port.wave = wave->second == "saw" ? Wave::saw : Wave::square;
+                    port.wave = wave->second == "saw" ? Wave::saw : wave->second == "square" ? Wave::square : Wave::triangle;
                 port.times = {value("minHz", 1.), value("maxHz", 1.), value("delayMinMs", 0.) * 1e-3, value("delayMs", 0.) * 1e-3};
                 port.hz = port.times[0];
             }
@@ -189,6 +189,8 @@ public:
         if (std::exchange(bendRange_, semitones) != semitones)
             tune();
     }
+    /// The lowest held note sounds, struck only from silence, whatever the document's keyboard does.
+    void setUnison(bool on) noexcept { unison_ = on; }
     /// The last struck note's velocity, 0..1 per sample, for synths that have none.
     const float* loudness() const noexcept { return loudness_.data(); }
 
@@ -396,8 +398,9 @@ private:
         if (held_.empty())
             return nullptr;
         const auto byNote = [](const Held& a, const Held& b) { return a.note < b.note; };
-        return priority_ == Priority::last ? &held_.back()
-             : priority_ == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
+        const auto priority = unison_ ? Priority::low : priority_;
+        return priority == Priority::last ? &held_.back()
+             : priority == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
     }
 
     void tune() noexcept {
@@ -445,8 +448,9 @@ private:
         const int was = before ? before->note : -1;
         if (held_.size() < 128)
             held_.push_back({note, velocity});
-        if (const auto* now = active(); now->note != was || retrigger_)
-            sound(*now, was < 0 || retrigger_);
+        const bool again = retrigger_ && !unison_;
+        if (const auto* now = active(); now->note != was || again)
+            sound(*now, was < 0 || again);
     }
 
     void noteOff(int note) noexcept {
@@ -481,7 +485,7 @@ private:
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
-    bool retrigger_ = true;
+    bool retrigger_ = true, unison_ = false;
     int at_ = 0;
 };
 

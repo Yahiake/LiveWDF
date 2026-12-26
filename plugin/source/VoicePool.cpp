@@ -6,11 +6,11 @@
 
 namespace livewdf {
 
-VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
+VoicePool::Voice::Voice(const Set& s, int index, int number, const std::vector<wdf::Src>& src, double fs)
     : cv(s.doc, src, fs), set(index), out(s.out) {
     if (!s.liteJson.empty()) {
         liteVoice = std::make_unique<voicelite::Voice>();
-        liteVoice->load(s.liteJson, fs);
+        liteVoice->load(s.liteJson, fs, number);
         liteOutput.resize(wdf::MidiCv::kMaxBlock);
     }
     if (s.engine) {
@@ -86,7 +86,7 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
         sumSources_.push_back(static_cast<size_t>(std::ranges::find(sharedSources, "VOICES_" + std::to_string(k), &wdf::Src::name) - sharedSources.begin()));
         const auto src = set.doc.toCircuit().src;
         for (int v = 0; v < set.spec.count; ++v) {
-            auto& voice = *voices_.emplace_back(std::make_unique<Voice>(set, static_cast<int>(k), src, fs));
+            auto& voice = *voices_.emplace_back(std::make_unique<Voice>(set, static_cast<int>(k), v, src, fs));
             for (const auto& net : set.spec.in) {
                 const auto at = std::ranges::find(src, "SHARED_" + net, &wdf::Src::name);
                 const int node = sharedEngine.nodeIndex(net);
@@ -181,6 +181,8 @@ void VoicePool::mapLiteControl(int group, const std::string& label) {
 }
 
 void VoicePool::mapLiteSwitch(int group, const std::string& label, int throws) {
+    if (label == sets_[0].spec.unison)
+        unisonGroup_ = group;
     for (auto& set : controls_) {
         set.liteSwitches.emplace_back(group, throws - 1);
         set.liteMoves.emplace_back(label, 0.);
@@ -231,17 +233,34 @@ VoicePool::Voice& VoicePool::pick(size_t set) noexcept {
     return *best;
 }
 
+void VoicePool::turnUnison() noexcept {
+    if (std::exchange(unison_, unisonWanted_) == unisonWanted_)
+        return;
+    static constexpr std::uint8_t off[] = {0xb0, 123, 0};
+    for (auto& voice : voices_) // all awake, so that each hears the switch
+        voice->cv.play(0, off, 3), voice->cv.setUnison(unison_), voice->note = -1, voice->idle = false, voice->quiet = 0;
+    for (std::uint8_t note = 0; note < keys_.size(); ++note)
+        if (const std::uint8_t on[] = {0x90, note, keys_[note]}; keys_[note] > 0)
+            play(0, on, 3);
+}
+
 void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
+    turnUnison();
     if (size < 2)
         return;
     const int status = bytes[0] & 0xf0, note = bytes[1], velocity = size > 2 ? bytes[2] : 0;
-    // One voice for every note is a mono keyboard: its own MidiCv holds the keys and picks by the document's priority.
-    if (voices_.size() == 1 && sets_[0].spec.notes.empty()) {
-        auto& voice = *voices_[0];
-        voice.cv.play(offset, bytes, size);
-        voice.note = voice.cv.held();
-        if (voice.note >= 0)
-            voice.idle = false, voice.quiet = 0;
+    if (status == 0x80 || status == 0x90)
+        keys_[bytes[1] & 0x7f] = static_cast<std::uint8_t>(status == 0x90 ? velocity : 0);
+    else if (status == 0xb0 && (note == 120 || note == 123))
+        keys_.fill(0);
+    // One voice for every note is a mono keyboard, and so is unison: each voice's own MidiCv holds the keys and picks one.
+    if ((voices_.size() == 1 || unison_) && sets_[0].spec.notes.empty()) {
+        for (auto& voice : voices_) {
+            voice->cv.play(offset, bytes, size);
+            voice->note = voice->cv.held();
+            if (voice->note >= 0)
+                voice->idle = false, voice->quiet = 0;
+        }
         return;
     }
     if (status == 0x90 && velocity > 0) {
@@ -288,6 +307,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
 }
 
 void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, bool helpers, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept {
+    turnUnison();
     const auto n = static_cast<size_t>(samples);
     // A job still running from an earlier block keeps its voices' engines; their Lites play until it returns.
     auto& busy = busy_;
@@ -320,6 +340,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             voice.cv.rest(samples);
         else
             voice.cv.finish(samples);
+        if (voice.idle && unison_ && voice.liteVoice)
+            voice.liteVoice->rest(samples);
         voice.covered = false;
         if (voice.idle || frozen(voice))
             continue;

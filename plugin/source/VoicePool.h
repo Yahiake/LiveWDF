@@ -11,6 +11,7 @@
 #include "format/MidiCv.h"
 #include "wdf/Engine.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -86,6 +87,7 @@ public:
 
     /// The knob and switch members the voices play, by panel group; the moves reach each voice at its next block.
     void unmap() noexcept {
+        unisonGroup_ = -1;
         for (auto& set : controls_)
             set.knobs.clear(), set.switches.clear(), set.liteKnobs.clear(), set.liteSwitches.clear(), set.pots.clear(), set.varRes.clear(),
                 set.resistors.clear(), set.liteMoves.clear();
@@ -115,6 +117,8 @@ public:
                         set.resistors[resistor++].second = r == static_cast<size_t>(throwOf(group)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
             set.switched = revision_ + 1;
         }
+        if (switches && unisonGroup_ >= 0)
+            unisonWanted_ = throwOf(unisonGroup_) > 0;
         ++revision_;
     }
 
@@ -172,7 +176,7 @@ private:
         std::atomic<bool> stop{false};
         bool covered = false; // its Lite played this block
         std::atomic<long long> aborted{0};
-        Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs);
+        Voice(const Set& s, int index, int number, const std::vector<wdf::Src>& src, double fs);
         double level = 1.;    // its velocity's
         VelocityCutoff open;
         double velocityCutoff = 0.;
@@ -195,6 +199,7 @@ private:
         long long switched = 0; // the revision whose moves carry the switches
     };
 
+    void turnUnison() noexcept;
     void strike(int note, int velocity, int offset, const std::uint8_t* bytes, int size) noexcept;
     Voice& pick(size_t set) noexcept;
     void takeControls(Voice& voice) noexcept;
@@ -210,6 +215,9 @@ private:
     std::vector<std::vector<float>> sharedIn_;
     std::vector<Controls> controls_;
     bool lite_ = false; // no set has an engine
+    int unisonGroup_ = -1;
+    bool unison_ = false, unisonWanted_ = false;
+    std::array<std::uint8_t, 128> keys_{}; // each held key's velocity
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
@@ -223,6 +231,7 @@ private:
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
     friend bool checkPolyphony(const juce::File& voice);
+    friend bool checkUnison(const juce::File& instrument);
     friend bool checkLfoDelay(const juce::File& synth);
 };
 

@@ -885,6 +885,70 @@ bool checkAddedKnobs(const juce::File& instrument) {
     return right;
 }
 
+// Unison puts every voice on the lowest held key without striking it again, and turning it on or off keeps the held keys.
+// A voice at rest glides on beside the ones that play.
+bool checkUnison(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(instrument) || !processor.voices_)
+        return false;
+    const auto groups = wdf::switchControlGroups(processor.getCurrentDocument());
+    const auto unison = static_cast<int>(std::ranges::find(groups, "Unison", &wdf::LiveControlGroup::name) - groups.begin());
+    juce::AudioBuffer<float> block(2, 128);
+    bool right = true, struck = false;
+    const auto play = [&](std::initializer_list<juce::MidiMessage> messages, std::vector<int> expected) {
+        juce::MidiBuffer midi;
+        for (const auto& message : messages)
+            midi.addEvent(message, 0);
+        processor.processBlock(block, midi);
+        std::vector<int> notes;
+        struck = false;
+        for (const auto& voice : processor.voices_->voices_) {
+            notes.push_back(voice->note);
+            const auto& gate = *std::ranges::find(voice->cv.ports(), wdf::MidiCv::Kind::gate, &wdf::MidiCv::Port::kind);
+            struck |= std::ranges::find(gate.buffer.begin(), gate.buffer.begin() + 128, 0.f) != gate.buffer.begin() + 128;
+        }
+        std::ranges::sort(notes);
+        for (const int note : notes)
+            std::printf("%d ", note);
+        std::printf("%s\n", struck ? "struck" : "held");
+        right &= notes == expected;
+    };
+    const auto on = [](int note) { return juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)); };
+    play({on(64), on(57)}, {-1, -1, -1, 57, 64});
+    processor.setSwitchGroupPosition(unison, 1);
+    play({}, {57, 57, 57, 57, 57});
+    play({on(52), on(60)}, {52, 52, 52, 52, 52});
+    right &= !struck;
+    play({juce::MidiMessage::noteOff(1, 52)}, {57, 57, 57, 57, 57});
+    right &= !struck;
+    auto& pool = *processor.voices_;
+    auto &awake = *pool.voices_[0], &rested = *pool.voices_[1];
+    for (auto* voice : {&awake, &rested}) { // heard at the glide
+        voice->liteVoice = std::make_unique<voicelite::Voice>();
+        right &= voice->liteVoice->load(juce::String(pool.sets_[0].liteJson).replace("\"vca.out\"", "\"glide.pitch\"").toStdString(), kSampleRate);
+    }
+    const auto pots = processor.getPotGroups();
+    setParameter(processor, ("pot_" + std::to_string(std::ranges::find(pots, "Glide", &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 1.f);
+    juce::MidiBuffer none;
+    const auto wait = [&](int blocks) { for (int b = 0; b < blocks; ++b) processor.processBlock(block, none); };
+    const auto off = [](int note) { return juce::MidiMessage::noteOff(1, note); };
+    wait(100);
+    play({on(45)}, {45, 45, 45, 45, 45});
+    play({off(64), off(60), off(57), off(45)}, {-1, -1, -1, -1, -1});
+    rested.idle = true;
+    wait(375);
+    right &= rested.idle && !awake.idle;
+    play({on(45)}, {45, 45, 45, 45, 45});
+    std::printf("glide after a second: %.4f V played, %.4f V rested, towards -1.25 V\n", awake.liteOutput[0], rested.liteOutput[0]);
+    right &= std::abs(awake.liteOutput[0] - rested.liteOutput[0]) < 1e-3 && awake.liteOutput[0] > -.75;
+    play({off(45), on(57), on(60), on(64)}, {57, 57, 57, 57, 57});
+    processor.setSwitchGroupPosition(unison, 0);
+    play({}, {-1, -1, 57, 60, 64});
+    return right;
+}
+
 // A voice's Lite starts where the loaded knobs leave its capacitors, so the first note carries no thump.
 bool checkFirstNote(const juce::File& instrument) {
     LiveWDFPluginProcessor processor(false);
@@ -4763,6 +4827,7 @@ const BenchCommand commands[] = {
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},
     {"--check-added-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAddedKnobs(f)); }},
+    {"--check-unison", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkUnison(f)); }},
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-first-note", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFirstNote(f)); }},
     {"--check-lfo-delay", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLfoDelay(f)); }},

@@ -1,8 +1,8 @@
 #pragma once
 
 // The Prophet-5's own modules, each from the drawing's part values: `cem3340`, an oscillator with its frequency and width
-// summers; `cem3310`, the envelope chip behind its control dividers; `prophet-wheel`, the wheel-mod's LFO
-// and noise mix; `prophet-mixer`, the two mixer OTAs; `prophet-mod`,
+// summers; `cem3310`, the envelope chip behind its control dividers; `prophet-glide`, the unison
+// keyboard's lag; `prophet-wheel`, the wheel-mod's LFO and noise mix; `prophet-mixer`, the two mixer OTAs; `prophet-mod`,
 // the poly-mod bus and the filter's frequency summer; `cem3320`, the filter with its resonance pair on ota4's loop;
 // `prophet-vca`, the final VCA into the voice summer. A switch with no label is on.
 
@@ -65,6 +65,13 @@ public:
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
+    /// The oscillators run free of each other and of the keys, and the computer tunes them to 1/128 semitone. The voice is
+    /// squared because equal steps would share out the cycle evenly and cancel unison's fundamental.
+    void setVoice(int voice) noexcept override {
+        const double turn = voice * voice * std::numbers::phi, share = turn - std::floor(turn);
+        start_ = share, tune_ += (share > .5 ? share - 1. : share) / (128. * 12.);
+    }
+
     void setKnobs(const double* knob) noexcept override {
         // The sources in series with the wiper push their current through the pot too.
         const double lower = freq_.ohms * knob[0], total = freq_.ohms + freq_.series, source = lower * (total - lower) / total;
@@ -75,7 +82,7 @@ public:
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
-        phase_ = 0., up_ = true, pos_ = 0;
+        phase_ = start_, up_ = true, pos_ = 0;
         out[0] = peak_, out[1] = peak_ / 2., out[2] = high_ * still_, out[3] = 0.;
         for (size_t i = 0; i < rings_.size(); ++i)
             std::ranges::fill(rings_[i], 0.), std::fill_n(rings_[i].begin(), delay_, out[i]);
@@ -122,7 +129,7 @@ private:
     Blep blep_;
     prophet::Pot freq_, width_;
     std::array<std::vector<double>, 3> rings_;
-    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., rWheelFreq_ = 0., rWheelWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0.;
+    double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., rWheelFreq_ = 0., rWheelWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0., start_ = 0.;
     double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., synced_ = 0., modFreq_ = 0., modWidth_ = 0., wheelFreq_ = 0., wheelWidth_ = 0., widthVolts_ = 0., still_ = 0.;
     Held speed_;
     int delay_ = 0, pos_ = 0;
@@ -176,6 +183,43 @@ private:
     double rSustain_ = 0., sustain_ = 0., v_ = 0.;
     std::array<double, 3> share_{};
     bool gate_ = false, attacking_ = false;
+};
+
+/// An OTA charging C376 towards the keyboard's volts, its bias the share of a long-tailed pair that GLIDE leaves it.
+class ProphetGlide final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"pitch", "gate"}; }
+    std::vector<std::string> knobs() const override { return {"glide", "unison"}; }
+    std::vector<std::string> outputs() const override { return {"pitch"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        fs_ = sampleRate;
+        return prophet::read(block["params"], {{"base_volts", &base_}, {"tail", &tail_}, {"most", &most_}, {"c", &c_}});
+    }
+
+    void setKnobs(const double* knob) noexcept override {
+        step_ = prophet::on(knob[1]) * std::min(tail_ / (1. + std::exp(base_ * knob[0] / prophet::vt)), most_) / (c_ * fs_);
+        seeded_ = seeded_ && step_ > 0.;
+    }
+
+    void reset(const double* in, const double*, double* out) noexcept override { out[0] = volts_ = key_ = in[0], seeded_ = false; }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        key_ = in[0];
+        const double x = (key_ - volts_) / (2. * prophet::vt);
+        out[0] = volts_ = seeded_ ? volts_ + step_ * x * filters::gain(x) : key_;
+        seeded_ = seeded_ || (step_ > 0. && in[1] > 1.);
+    }
+
+    /// The same charge in one go: the sinh of what is left decays exponentially.
+    void skip(long long samples) noexcept override {
+        constexpr double width = 2. * prophet::vt;
+        volts_ = key_ - width * std::asinh(std::sinh((key_ - volts_) / width) * std::exp(-step_ / width * static_cast<double>(samples)));
+    }
+
+private:
+    double fs_ = 48000., base_ = 0., tail_ = 0., most_ = 0., c_ = 1., step_ = 0., volts_ = 0., key_ = 0.;
+    bool seeded_ = false; // a key has set the pitch the glide starts from
 };
 
 /// The LFO's switched waves against the pink noise by SOURCE MIX, through the mod wheel: `smooth` behind the frequency
