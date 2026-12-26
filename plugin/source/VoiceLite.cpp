@@ -272,7 +272,7 @@ void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int s
             midi[7] = port.buffer.data();
         else if (port.kind == Kind::lfo) {
             midi[port.wave == wdf::MidiCv::Wave::triangle ? 8 : port.wave == wdf::MidiCv::Wave::saw ? 14 : 15] = port.buffer.data();
-            if (!port.knobs[1].empty()) // it comes first, so an undelayed one beside it is the lfo
+            if (!midi[16]) // the delayed one comes first, and an older sheet has only the other
                 midi[16] = port.buffer.data();
         } else if (port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white || port.kind == Kind::noise)
             midi[port.kind == Kind::white ? 11 : port.kind == Kind::noise ? 13 : 9] = port.buffer.data();

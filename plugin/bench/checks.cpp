@@ -3425,8 +3425,8 @@ bool checkThrowCover(const juce::File& drive) {
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
-// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range switch, on its last
-// throw, puts Full and the Lite in the same octave. The host reads which plays.
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range or Octave switch, on
+// its last throw, puts Full and the Lite in the same octave. The host reads which plays.
 bool checkVoiceSwitches(const juce::File& synth) {
     bool shown = true;
     std::array<int, 2> turns{};
@@ -3444,7 +3444,7 @@ bool checkVoiceSwitches(const juce::File& synth) {
                 p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
         };
         const auto switches = p.getSwitchGroups();
-        if (const auto range = std::ranges::find(switches, "Range", &wdf::LiveControlGroup::name); range != switches.end())
+        if (const auto range = std::ranges::find_if(switches, [](const auto& group) { return group.name == "Range" || group.name == "Octave"; }); range != switches.end())
             p.setSwitchGroupPosition(static_cast<int>(range - switches.begin()), 2);
         turns[full] = 0;
         float last = 0.f;

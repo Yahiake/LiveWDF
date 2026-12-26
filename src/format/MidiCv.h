@@ -31,7 +31,8 @@ public:
     // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob, or over an exponential time from
     // `delayMinMs`, shut for the first `delayShut` of it. Filled by the voice pool, not by MIDI:
     // voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
-    // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
+    // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
+    // in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Wave { triangle, saw, square };
     enum class Priority { last, low, high };
