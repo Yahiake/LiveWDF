@@ -48,7 +48,7 @@ constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipV
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
-constexpr int lanes = 8;  // a ymm register, two NEON registers
+constexpr int lanes = 8;  // two ymm registers, four NEON registers
 #else
 constexpr int lanes = 4;
 #endif
@@ -139,23 +139,25 @@ void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, dou
 
 // ---------------------------------------------------------------- four pieces side by side
 #if defined(LITEFIT_LANES)
-// eight float lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar
-typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
+// eight lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar. In double, over float buffers: in
+// float a 20 Hz section's bass and a quiet clip's bias rounded, the loss jumped by up to 1e-3 and L-BFGS's line searches failed
+typedef double Lanes __attribute__((vector_size(lanes * sizeof(double))));
+typedef float Floats __attribute__((vector_size(lanes * sizeof(float))));
 struct alignas(sizeof(Lanes)) V {  // where AVX is off the vector type alone gets 16, and std::vector<V> allocates there
     Lanes a = {};
 };
 #define LITEFIT_VOP(op)                                                                      \
     LITEFIT_HOT inline V operator op(V x, V y) { return {x.a op y.a}; }                                  \
-    LITEFIT_HOT inline V operator op(V x, double y) { return {x.a op static_cast<float>(y)}; }           \
-    LITEFIT_HOT inline V operator op(double x, V y) { return {static_cast<float>(x) op y.a}; }           \
+    LITEFIT_HOT inline V operator op(V x, double y) { return {x.a op y}; }           \
+    LITEFIT_HOT inline V operator op(double x, V y) { return {x op y.a}; }           \
     LITEFIT_HOT inline V& operator op##=(V& x, V y) { return x = x op y; }
 LITEFIT_VOP(+)
 LITEFIT_VOP(-)
 LITEFIT_VOP(*)
 LITEFIT_VOP(/)
 LITEFIT_HOT inline V operator-(V x) { return {-x.a}; }
-LITEFIT_HOT inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r; }
-LITEFIT_HOT inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
+LITEFIT_HOT inline V load(const float* p) { Floats f; std::memcpy(&f, p, sizeof f); return {__builtin_convertvector(f, Lanes)}; }
+LITEFIT_HOT inline void store(float* p, V v) { const Floats f = __builtin_convertvector(v.a, Floats); std::memcpy(p, &f, sizeof f); }
 #else
 struct V {
     double a[lanes] = {};
@@ -217,7 +219,7 @@ Shared derive(const Model& m, const Recipe& r) {
         double slope;
         s.og[l] = std::exp(softClamp(th(at.out), std::log(1e-3), std::log(1e3), slope)); s.dog[l] = s.og[l] * slope;
         if (l + 1 < s.L && m.pattern[static_cast<size_t>(l)] == biquad && m.pattern[static_cast<size_t>(l) + 1] == clip)
-            s.og[l] = 1, s.dog[l] = 0;  // the clip's drive is the same gain: left free, the pair drifted to where float no longer resolves the clip
+            s.og[l] = 1, s.dog[l] = 0;  // the clip's drive is the same gain: left free, the pair drifted to where only double resolves the clip
         s.bg[l] = at.branch >= 0 ? th(at.branch) : 1;
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] != clip)
