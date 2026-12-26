@@ -2027,6 +2027,29 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     stage("table solve", 0, best);
                     break;
                 }
+            const int trying = std::getenv("LITEFIT_X") ? std::atoi(std::getenv("LITEFIT_X")) : 0;
+            const auto solveTaps = [&] {
+                for (size_t l = model.pattern.size(); l-- > 0;)
+                    if (model.pattern[l] == kfir || model.pattern[l] == fir) {
+                        std::vector<int> taps;
+                        for (int c = 0; c < (model.pattern[l] == kfir ? 1 << kfirKnobs.size() : 1); c++)
+                            for (int j = kernelSize - model.tapCount; j < kernelSize; j++)
+                                taps.push_back(model.layer[l].taps + c * kernelSize + j);
+                        const double loss = solve(model, taps, 0, false);
+                        stage("taps solve", 0, loss);
+                        return loss;
+                    }
+                return 0.0;
+            };
+            if (trying & 1)
+                solveTaps();
+            for (size_t l = model.pattern.size(); trying & 2 && l-- > 0;)
+                if (model.pattern[l] == clip) {
+                    std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
+                    std::iota(knots.begin(), knots.end(), model.layer[l].table);
+                    stage("table again", 0, solve(model, knots, 0, true));
+                    break;
+                }
 
             if (r.amount > 0) {  // at its own scale the clip-amount term outweighed the waveform tenfold; sized from each start model
                 constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
@@ -2068,6 +2091,13 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
                     list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
             }, true);
+            if (trying & 4) {
+                solveTaps();
+                model.theta = lbfgs(objective, model.theta, directIterations - trialIterations, [&](int it, double loss, int evals) {
+                    lbfgsLoss = loss;
+                    log("lbfgs iter again " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals));
+                }, true);
+            }
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
             polarityCheck();
