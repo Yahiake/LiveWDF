@@ -224,7 +224,7 @@ Shared derive(const Model& m, const Recipe& r) {
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
-        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(64.0), d[0])); d[0] *= p[0];
+        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(1e3), d[0])); d[0] *= p[0];
         p[1] = 1.5 * sigmoid(th(at.over));
         p[2] = bounded(th(at.threshold), .1, 1.5);
         p[3] = bounded(th(at.sharpness), 1, 12);
@@ -1609,11 +1609,10 @@ std::string Model::profileJson(double fullScaleVolts) const {
                 number(std::exp(std::log(sectionLo[place]) + std::log(sectionTop(place, shelf) / sectionLo[place]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
-                ", \"a2\": " + number(c[4]);
+                ", \"a2\": " + number(c[4]) + ", \"freq_min\": " + number(sectionLo[place]) + ", \"freq_max\": " + number(sectionTop(place, shelf));
             if (nk)
                 sectionsJson += ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
-                    ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
-                    ", \"freq_min\": " + number(sectionLo[place]) + ", \"freq_max\": " + number(sectionTop(place, shelf));
+                    ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); });
             sectionsJson += "}";
         }
         sectionsJson += "]";
