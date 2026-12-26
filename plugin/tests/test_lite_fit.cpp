@@ -5,6 +5,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdio>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -25,6 +26,10 @@ int main() {
             pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
         pool.input.insert(pool.input.end(), x.begin(), x.end());
     }
+    Pool tones = pool;  // a cleaner Full than the model
+    for (size_t t = 0; t < tones.input.size(); t++)
+        tones.target[t] = tones.input[t] = static_cast<float>(.1 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
+    pool.tones = std::make_shared<Pool>(std::move(tones));
     Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1}, 5, -1, Setting{}.table, true);
     size_t pairs = 0;  // the last layer's: after the clips, so no clip sees another level
     for (const auto& [name, at] : model.names)

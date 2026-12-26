@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <numbers>
@@ -169,10 +170,11 @@ bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const 
     return ok && !(cancel && *cancel);
 }
 
-Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(int, double, int)>& progress) {
+Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(int, double, int)>& progress, bool untilSettled) {
     Vec g;
     double loss = obj(x, g);
     std::vector<Vec> steps, diffs;
+    std::vector<double> losses;
     int evals = 1;
     for (int it = 0; it < iterations; it++) {
         Vec q(g.size());
@@ -201,7 +203,7 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         double gAbs = 0;
         for (const double v : g)
             gAbs += std::fabs(v);
-        const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
+        const Step s = strongWolfe(obj, x, steps.empty() && (untilSettled || !it) ? std::min(1.0, 1.0 / gAbs) : 1.0, q, loss, g, gtd);
         if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
             break;
         Vec step(q.size()), diff(q.size());
@@ -224,8 +226,12 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         g = s.g;
         evals += s.evals;
         progress(it, loss, evals);
-        if (evals >= iterations * 1.25 || stepMax <= 1e-12)
+        losses.push_back(loss);
+        const bool failed = stepMax <= 1e-12, retry = failed && untilSettled && !steps.empty();
+        if (evals >= iterations * 1.25 || (failed && !retry) || (untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]))
             break;
+        if (retry)  // a failed line search: once more from steepest descent, as Ceres and minFunc do
+            steps.clear(), diffs.clear();
     }
     return x;
 }
@@ -429,6 +435,39 @@ Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& 
             g[d] = loss[d + 1] < 1e30 ? (loss[d + 1] - loss[0]) / step : 0;
         return loss[0];
     };
+}
+
+double toneHarmonics(const float* piece, int length, double& level, double* gradient) {
+    constexpr int n = 8192, period = 48;
+    static const Vec window = [] {
+        Vec v;
+        for (int t = 0; t < n; ++t) {
+            const double w = 2 * std::numbers::pi * t / n;
+            v.push_back((.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) / (.21 * n));
+        }
+        return v;
+    }();
+    const auto turn = [](int h, int t) { return std::polar(1., -2 * std::numbers::pi * (h * t % period) / period); };
+    double folded[period] = {}, power[2] = {1e-30, 1e-30};
+    std::complex<double> part[20];
+    for (int t = 0; t < n; ++t)
+        folded[t % period] += window[static_cast<size_t>(t)] * piece[length - n + t];
+    for (int h = 1; h < 20; ++h) {
+        for (int t = 0; t < period; ++t)
+            part[h] += folded[t] * turn(h, t);
+        power[h > 1] += std::norm(part[h]);
+    }
+    if (gradient) {
+        for (int t = 0; t < period; ++t) {
+            folded[t] = 0;
+            for (int h = 1; h < 20; ++h)
+                folded[t] += (h > 1 ? 1 : -1) * 20 / std::numbers::ln10 / power[h > 1] * std::real(std::conj(part[h]) * turn(h, t));
+        }
+        for (int t = 0; t < n; ++t)
+            gradient[t] = window[static_cast<size_t>(t)] * folded[t % period];
+    }
+    level = 10 * std::log10(power[0]);
+    return 10 * std::log10(power[1]) - level;
 }
 
 // The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps,

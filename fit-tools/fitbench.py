@@ -184,9 +184,9 @@ def scores(dev, bench, doc, docfile, x, full, text, path, out):
             r = subprocess.run(["livewdf-slot", "render", "env", "OMP_NUM_THREADS=8", f"{HERE}/lite_score.sh", os.path.dirname(bench), docfile, dev["section"], path],
                                capture_output=True, text=True)
         m = re.search(r"mel-band error (\S+) dB, median ESR (\S+), aligned ESR (\S+) ", r.stdout)
-        if not m:
+        if not m or r.returncode not in (0, 2):  # 2: scored, but dirtier than Full on a tone
             raise RuntimeError(f"lite_score.sh {path}: {(r.stdout + r.stderr)[-400:]}")
-        return dict(zip(HELD, map(float, m.groups()))), time.monotonic() - t
+        return dict(zip(HELD, map(float, m.groups())), tone_misses=r.stdout.count(", MISS")), time.monotonic() - t
     with ThreadPoolExecutor(1) as ex:
         fh, t = ex.submit(held), time.monotonic()
         y, _ = di(bench, doc, dev, x, text, out)
@@ -232,7 +232,7 @@ def device(dev, bench, setting, tag, x):
                             "fitter_file=plugin/source/LiteFit.cpp (in-app C++ fitter)", f"fitter_sha1={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"command_or_log={newp[:-5]}.log", f"machine=laptop, {AT_ONCE} fits at once, {THREADS} threads, {' '.join(PREFIX)}", f"note=fitbench {tag}, in-app C++")
             for k, v in new.items():
-                if np.isfinite(v):
+                if k in HELD + DI and np.isfinite(v):
                     litesdb("add-result", fid, "measured_by=agent ledger", "input=held-out pool (lite_score.sh)" if k in HELD else "input=take-214050",
                             f"setting={'held-out' if k in HELD else 'default' if k.startswith('def') else 'amount knob max'}", f"metric={k}", f"value={v}",
                             f"unit={'ratio' if k.endswith('esr') else 'dB'}", f"source={tdir}/results.json")
@@ -271,7 +271,7 @@ def table(res, prev, tag, setting, bench, wall, conc):
             cells.append(" / ".join(f(v) for v in (a, b, p.get(k))).strip(" /"))
             if a is not None and b is not None and np.isfinite(a) and np.isfinite(b):
                 wins[k][1] += 1; wins[k][0] += better(k, a, b)
-        lead = f"no Lite: {r['why']}" if r["why"] else f"{r['fit_s']:.1f} (pool {f(r['fit_pool_s'])})"
+        lead = f"no Lite: {r['why']}" if r["why"] else f"{r['fit_s']:.1f} (pool {f(r['fit_pool_s'])})" + (f", DIRTY on {r['new']['tone_misses']} tones" if r["new"].get("tone_misses") else "")
         L.append(f"| {n} | {r['type']}{'; shipped: ' + r['shipped']['note'] if 'note' in r['shipped'] else ''} | {lead} | {r['score_s']:.1f} | {r['render_s']:.0f} | " + " | ".join(cells) + " |")
     L += ["", "at or better than shipped: " + ", ".join(f"{k} {a}/{b}" for k, (a, b) in wins.items()) + f"; round wall {wall:.0f} s"]
     return "\n".join(L) + "\n"
@@ -306,6 +306,7 @@ def main():
     open(f"{OUT}/LEDGER.md", "a").write(f"\n## {a.tag} ({time.strftime('%F %H:%M')})\n\n" + md.split("\n", 2)[2])
     print(md)
     print(f"round wall {wall:.0f} s", flush=True)
+    raise SystemExit(2 if any(r["new"].get("tone_misses") for r in res.values()) else 0)
 
 
 if __name__ == "__main__":
