@@ -20,7 +20,9 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <numeric>
+#include <sstream>
 #include <thread>
 
 namespace livewdf {
@@ -2264,10 +2266,10 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
             continue;
         const auto& key = keys[i] = doc.name + "/" + section->type + "/" + unit.toJson();
         const auto running = shared.running.find(key);
-        const auto tuned = shared.values.find(key);
+        const auto known = shared.values.find(key);
         juce::File file;
         std::vector<double> kept;
-        if (tuned == shared.values.end()) {
+        if (known == shared.values.end()) {
             auto sheet = wdf::withUnit(doc, unit);
             for (auto& part : sheet.components) {
                 part.values.erase("pos"); // a tuned unit is not tuned again for a knob
@@ -2277,8 +2279,8 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
                 + section->type + std::to_string(sampleRate_) + shippedJson[i / 2] + sheet.toJson()))) + ".tune");
             kept = readTune(file);
         }
-        if (tuned != shared.values.end()) {
-            LiteAdapt::apply(*models[i], tuned->second);
+        if (known != shared.values.end()) {
+            LiteAdapt::apply(*models[i], known->second);
         } else if (LiteAdapt::apply(*models[i], kept)) {
             shared.values[key] = std::move(kept);
             file.setLastModificationTime(juce::Time::getCurrentTime());

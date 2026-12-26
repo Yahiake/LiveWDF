@@ -1461,7 +1461,8 @@ private:
     std::array<std::string, 4> tuneKeys_;  // the power Lite's lanes, then the preamp Lite's: the tuned values each plays, empty for the shipped
     std::array<std::string, 4> tuneUnitLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::LiveControlGroup>& groups,
                                              const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found,
-                                             const std::array<std::string, 2>& shippedJson, std::array<bool, 2> plays, const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs);
+                                             const std::array<std::string, 2>& shippedJson, std::array<bool, 2> plays,
+                                             const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs);
     LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
                            std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
                            const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,
