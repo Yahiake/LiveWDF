@@ -28,9 +28,11 @@ public:
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts`, or by its `wave` property a
     // saw or a square from 0 to `volts`, whose rate a knob sets between `minHz` and `maxHz` exponentially, or a switch
-    // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob. Filled by the voice pool, not by MIDI:
+    // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob, or over an exponential time from
+    // `delayMinMs`, shut for the first `delayShut` of it. Filled by the voice pool, not by MIDI:
     // voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
-    // A pitch with a `glide` knob and `glideOn` switch slides from the last note, an octave in `glideMs` to `glideMaxMs`.
+    // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
+    // in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Wave { triangle, saw, square };
     enum class Priority { last, low, high };
@@ -71,10 +73,11 @@ public:
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
-        std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; dco and sub: pitch ratios
-        double range = 1.;                       // dco and sub: the ratio now
+        std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; pitch, dco and sub: pitch ratios
+        double range = 1.;                       // pitch, dco and sub: the ratio now
         bool linearBend = false;
         double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
+        double shut = 0.;                            // lfo: the share of its delay it is silent for
         double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
         double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
         Wave wave = Wave::triangle;
@@ -138,13 +141,14 @@ public:
             if (port.kind == Kind::lfo) {
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
                 port.knobs[1] = part.properties.contains("delay") ? part.properties.at("delay") : "";
-                port.times = {value("minHz", 1.), value("maxHz", 1.), 0., value("delayMs", 0.) * 1e-3};
+                port.shut = value("delayShut", 0.), port.potOhms = value("potOhms", 50e3), port.pullOhms = value("pullOhms", 0.);
                 for (auto [key, to] : {std::pair{"rates", &port.steps}, std::pair{"depths", &port.depths}})
                     if (const auto list = part.properties.find(key); list != part.properties.end())
                         for (std::istringstream in(list->second); in >> port.times[2];)
                             to->push_back(port.times[2]);
                 if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
                     port.wave = wave->second == "saw" ? Wave::saw : Wave::square;
+                port.times = {value("minHz", 1.), value("maxHz", 1.), value("delayMinMs", 0.) * 1e-3, value("delayMs", 0.) * 1e-3};
                 port.hz = port.times[0];
             }
             if (port.kind == Kind::dco || port.kind == Kind::sub) {
@@ -152,11 +156,11 @@ public:
                 port.knobs[1] = part.properties.contains("lfo") ? part.properties.at("lfo") : "";
                 port.times[0] = value("bendCents", 0.);
                 port.lfoCents = value("lfoCents", 0.), port.linearBend = value("linearBend", 0.) > 0.;
-                if (const auto ranges = part.properties.find("ranges"); ranges != part.properties.end()) {
-                    port.knobs[2] = part.properties.at("range");
-                    for (std::istringstream in(ranges->second); in >> port.range;)
-                        port.steps.push_back(port.range);
-                }
+            }
+            if (const auto ranges = part.properties.find("ranges"); ranges != part.properties.end()) {
+                port.knobs[2] = part.properties.at("range");
+                for (std::istringstream in(ranges->second); in >> port.range;)
+                    port.steps.push_back(port.range);
             }
             if (port.kind == Kind::pitch && part.properties.contains("glide")) {
                 port.knobs[0] = part.properties.at("glide"), port.knobs[1] = part.properties.at("glideOn");
@@ -175,7 +179,8 @@ public:
             for (const auto& label : ports_.back().knobs)
                 setKnob(label, .5);
         }
-        std::ranges::stable_partition(ports_, [](const Port& port) { return port.kind == Kind::lfo; }); // a block's vibrato reads it
+        // A block's vibrato reads the first port: the delayed lfo, or else the lfo.
+        std::ranges::stable_sort(ports_, {}, [](const Port& port) { return port.kind != Kind::lfo ? 2 : port.knobs[1].empty() ? 1 : 0; });
         ownBend_ = std::ranges::any_of(ports_, [](const Port& port) { return port.kind == Kind::bend || port.kind == Kind::dco; });
     }
 
@@ -198,7 +203,7 @@ public:
         const auto at = [&](const std::vector<double>& list) { return list[std::min(static_cast<size_t>(std::max(position, 0.)), list.size() - 1)]; };
         for (auto& port : ports_) {
             if (!port.steps.empty() && port.knobs[2] == label)
-                port.range = at(port.steps);
+                port.range = at(port.steps), tune();
             if (port.kind != Kind::pitch || port.times[0] <= 0.)
                 continue;
             if (port.knobs[0] == label)
@@ -221,7 +226,7 @@ public:
             }
         for (auto& port : ports_)
             if (port.kind == Kind::lfo && port.knobs[1] == label)
-                port.opens = 1. / std::max(position * port.times[3] * fs_, 1.);
+                port.opens = 1. / std::max((port.times[2] > 0. ? port.times[2] * std::pow(port.times[3] / port.times[2], bent(port, position, 0.)) : position * port.times[3]) * fs_, 1.);
         for (auto& port : ports_)
             for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
                 if (port.knobs[k] == label) {
@@ -370,7 +375,7 @@ private:
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
             port.opening = std::min(port.opening + port.opens, 1.);
-            return port.volts * port.depth * port.opening * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
+            return port.volts * port.depth * std::max((port.opening - port.shut) / (1. - port.shut), 0.) * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
         const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
@@ -399,8 +404,8 @@ private:
         const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
         for (auto& port : ports_)
             if (port.kind == Kind::pitch && sounding_ >= 0)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) / port.hzPerVolt
-                                                 : port.low + (note - port.refNote) / 12. * port.perOctave;
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * port.range / port.hzPerVolt
+                                                 : port.low + ((note - port.refNote) / 12. + std::log2(port.range)) * port.perOctave;
     }
 
     void sound(const Held& note, bool strike) noexcept {

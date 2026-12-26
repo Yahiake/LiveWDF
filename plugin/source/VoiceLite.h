@@ -83,7 +83,7 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 17> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "ext", "noise", "lfo_saw", "lfo_square", "slide"};
+    static constexpr std::array<const char*, 18> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "ext", "noise", "lfo_saw", "lfo_square", "lfo_delayed", "slide"};
     bool load(const std::string& json, double sampleRate);
     bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
