@@ -240,7 +240,9 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/tr-808-bass-drum-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-tb-303-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/korg-ms-20-lite.json"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-sh-101-lite.json")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-sh-101-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/mono-voice-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-juno-60-lite.json")
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
