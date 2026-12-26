@@ -412,7 +412,7 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
 // of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest counts at that floor) and the
 // median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). Also a held
-// 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than -90 dB, exits 2.
+// 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than -100 dBFS, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
     livewdf::litefit::Pool pool, tones;
     const std::string tonesFile = std::string(argv[3]) + ".tones";
@@ -524,10 +524,11 @@ int liteScore(const juce::File&, int, char** argv) {
         const double full = livewdf::litefit::toneHarmonics(tones.target.data() + p * static_cast<size_t>(tones.length), tones.length, level);
         if (level < -100)
             continue;
+        const double out = level;
         livewdf::litefit::toneHarmonics(tones.input.data() + p * static_cast<size_t>(tones.length), tones.length, level);
-        const bool miss = played > std::max(full, -90.) + 10;
+        const bool miss = played > std::max(full, -100 - out) + 10;
         dirty = dirty || miss;
-        std::printf("1 kHz at %.0f dBFS, knobs%s: harmonics %.1f dB, Full %.1f dB%s\n", level, row.c_str(), played, full, miss ? ", MISS" : "");
+        std::printf("1 kHz at %.0f dBFS, knobs%s: harmonics %.1f dB, Full %.1f dB under %.1f dBFS%s\n", level, row.c_str(), played, full, out, miss ? ", MISS" : "");
     }
     return dirty ? 2 : 0;
 }

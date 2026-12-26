@@ -195,31 +195,37 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         double gAbs = 0;
         for (const double v : g)
             gAbs += std::fabs(v);
-        const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
-        if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
-            break;
-        Vec step(q.size()), diff(q.size());
-        double stepMax = 0;
-        for (size_t j = 0; j < q.size(); j++) {
-            step[j] = s.t * q[j];
-            x[j] += step[j];
-            diff[j] = s.g[j] - g[j];
-            stepMax = std::max(stepMax, std::fabs(step[j]));
-        }
-        if (dot(diff, step) > 1e-10) {
-            steps.push_back(step);
-            diffs.push_back(diff);
-            if (static_cast<int>(steps.size()) > lbfgsHistory) {
-                steps.erase(steps.begin());
-                diffs.erase(diffs.begin());
-            }
-        }
-        loss = s.f;
-        g = s.g;
+        const Step s = strongWolfe(obj, x, steps.empty() ? std::min(1.0, 1.0 / gAbs) : 1.0, q, loss, g, gtd);
         evals += s.evals;
-        progress(it, loss, evals);
-        if (evals >= iterations * 1.25 || stepMax <= 1e-12)
+        double stepMax = 0;
+        if (std::isfinite(s.f)) {  // else the line search ended on an overflow: x stays the last finite point
+            Vec step(q.size()), diff(q.size());
+            for (size_t j = 0; j < q.size(); j++) {
+                step[j] = s.t * q[j];
+                x[j] += step[j];
+                diff[j] = s.g[j] - g[j];
+                stepMax = std::max(stepMax, std::fabs(step[j]));
+            }
+            if (dot(diff, step) > 1e-10) {
+                steps.push_back(step);
+                diffs.push_back(diff);
+                if (static_cast<int>(steps.size()) > lbfgsHistory) {
+                    steps.erase(steps.begin());
+                    diffs.erase(diffs.begin());
+                }
+            }
+            loss = s.f;
+            g = s.g;
+            progress(it, loss, evals);
+        }
+        if (evals >= iterations * 1.25)
             break;
+        if (stepMax <= 1e-12) {  // a failed line search: once more from steepest descent, as Ceres and minFunc do
+            if (steps.empty())
+                break;
+            steps.clear();
+            diffs.clear();
+        }
     }
     return x;
 }
