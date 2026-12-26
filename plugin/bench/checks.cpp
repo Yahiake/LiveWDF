@@ -2797,6 +2797,9 @@ bool checkLinkedLiteAlone(const juce::File& device) {
         const bool linked = loads() == restored + 1 && unit.linkOut_ >= 0 && unit.sideState_ == 0 && liteAlone();
         const auto groups = unit.getSwitchGroups();
         const auto inOut = static_cast<int>(std::ranges::find(groups, "Compressor In / Out", &wdf::LiveControlGroup::name) - groups.begin());
+        // The Lite follows this switch without a load; gating a part, here at either throw, still takes one.
+        auto& gated = std::ranges::find(unit.currentDoc_.components, "res", &wdf::SchematicComponent::type)->properties;
+        gated["enabledBy"] = groups[static_cast<size_t>(inOut)].members.front().id, gated["enabledAt"] = "0|1";
         unit.setSwitchGroupPosition(inOut, 1 - unit.getSwitchGroupPosition(inOut));
         loads();
         if (!idle || !linked || !liteAlone() || (unit.copy_ != nullptr) != (place == 0))
