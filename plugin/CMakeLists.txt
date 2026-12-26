@@ -299,6 +299,15 @@ target_link_libraries(LiveWDF_PluginBench PRIVATE
 )
 
 if(LIVEWDF_BUILD_TESTS)
+    # The rig is a compile-time choice, so what must hold in the single-device plugin runs in a bench built as that one.
+    juce_add_console_app(livewdf_device_bench PRODUCT_NAME "livewdf_device_bench")
+    target_sources(livewdf_device_bench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
+    target_include_directories(livewdf_device_bench PRIVATE $<TARGET_PROPERTY:LiveWDF_PluginBench,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(livewdf_device_bench PRIVATE $<$<TARGET_EXISTS:livewdf_nam>:LIVEWDF_NAM=1> JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_device_bench PRIVATE LiveWDF_Plugin livewdf_options
+        juce::juce_audio_processors juce::juce_audio_utils juce::juce_dsp juce::juce_gui_basics juce::juce_gui_extra)
+    add_dependencies(LiveWDF_PluginBench livewdf_device_bench)
+
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)
     add_test(NAME livewdf_output_effect_controls COMMAND LiveWDF_PluginBench --check-output-effect-controls)
     add_test(NAME livewdf_reverb_first_use COMMAND LiveWDF_PluginBench --check-reverb-first-use)
@@ -438,6 +447,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_offline_plays_full COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf")
+    add_test(NAME livewdf_offline_plays_full_device COMMAND livewdf_device_bench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf")
     add_test(NAME livewdf_removal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-removal)
     add_test(NAME livewdf_parameter_order COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/bench/parameter-order.txt" --check-parameter-order)

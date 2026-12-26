@@ -1607,6 +1607,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
     playedSincePrepare_.store(true, std::memory_order_relaxed);
+    if (!isNonRealtime())
+        playedLive_.store(true, std::memory_order_relaxed);
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
     if (!host_ && !pipelineChunk_) {
         liveMidi.inputs.playAtStart(midiMessages);
