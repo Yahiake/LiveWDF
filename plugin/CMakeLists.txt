@@ -463,6 +463,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-slot-quality)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Triple Rectifier.livewdf" --check-lite-fitted-switch)
+    add_test(NAME livewdf_unit_lite_kept COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Distortion+.livewdf" --check-unit-lite-kept)
     add_test(NAME livewdf_lite_every_throw COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Fuzz Face.livewdf"

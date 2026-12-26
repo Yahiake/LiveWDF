@@ -3668,6 +3668,51 @@ bool checkVoiceSwitches(const juce::File& synth) {
         && moved.second == wanted.second;
 }
 
+// A unit's Lite is tuned once: a restored session plays the kept one at once, and a unit with another value tunes its own.
+bool checkUnitLiteKept(const juce::File& pedal) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(pedal.getFullPathName().toStdString(), doc, error))
+        return false;
+    const auto resistor = std::ranges::find(doc.components, "res", &wdf::SchematicComponent::type)->id + ".value";
+    const juce::TemporaryFile folder;
+    using Rig = LiveWDFPluginProcessor;
+    const auto start = [&](Rig& rig) {
+        rig.unitTunes_->folder = folder.getFile();
+        rig.prepareToPlay(kSampleRate, 128);
+        rig.setBlockLite(false, 2);
+    };
+    const auto tuned = [](const Rig& rig) {
+        const std::lock_guard lock(rig.unitTunes_->mutex);
+        return rig.unitTunes_->values.empty() ? std::vector<double>{} : rig.unitTunes_->values.begin()->second;
+    };
+    Rig first(false), restored(false), changed(false);
+    for (auto* rig : {&first, &restored, &changed})
+        start(*rig);
+    first.setUnits({4711}, {4711});
+    if (!first.loadCircuitDocument(doc) || !first.unitLites().first)
+        return false;
+    const auto began = juce::Time::getMillisecondCounter();
+    juce::TimedCallback poll([&] {
+        if (!first.unitLites().first || juce::Time::getMillisecondCounter() - began > 300000)
+            juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    poll.startTimer(100);
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    poll.stopTimer();
+    juce::MemoryBlock state;
+    first.getStateInformation(state);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    LikeApp::tick(restored);
+    const bool kept = !tuned(first).empty() && restored.unitLites() == std::pair(false, true) && tuned(restored) == tuned(first);
+    changed.setUnits({4711, {{resistor, 1234.}}}, {4711, {{resistor, 1234.}}});
+    const bool again = changed.loadCircuitDocument(doc) && changed.unitLites().first;
+    folder.getFile().deleteRecursively();
+    std::printf("tuned in %.0f s, restored %s, changed %s\n", (juce::Time::getMillisecondCounter() - began) / 1000., kept ? "kept" : "tunes again",
+                again ? "tunes its own" : "does not tune");
+    return kept && again;
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -4756,6 +4801,7 @@ const BenchCommand commands[] = {
         return ok(livewdf::checkLiteEveryThrow(f) && std::all_of(a + 3, a + n, [](const char* more) { return livewdf::checkLiteEveryThrow(juce::File(more)); }));
     }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
+    {"--check-unit-lite-kept", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkUnitLiteKept(f)); }},
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
