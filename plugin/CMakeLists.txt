@@ -413,6 +413,8 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_eq_sweep_${eq}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-sweep)
     endforeach()
+    add_test(NAME livewdf_switch_heard COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-switch-heard)
     add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
@@ -421,6 +423,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-eq-lite-many-sections)
     add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-curve "Air Gain" .8 "160 Hz Gain" .3)
+    add_test(NAME livewdf_eq_lite_curve COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-eq-lite-curve "Mid Gain" .66)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Trident A-Range 1038 Four-Band EQ ED3001.livewdf" --check-eq-lite-failed-move)
     add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench

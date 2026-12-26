@@ -526,6 +526,7 @@ private:
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
+    friend bool checkSwitchHeard(const juce::File& eq);
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -922,7 +923,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && (liteFitted() & 2) && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -1380,6 +1381,7 @@ private:
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
+    std::unique_ptr<SuperSimplePowerAmp> curveLite_; // a fitted EQ Lite as loaded, off the audio thread
     FollowedCurve<CompressorCurve> compressorCurve_;
     // Loaded from its text when a host first asks for the curve.
     std::string compressorJson_;

@@ -1569,6 +1569,10 @@ void LiveWDFPluginProcessor::timerCallback() {
         for (size_t i = 0; i < tuneKeys_.size(); ++i)
             if (const auto tuned = unitTunes_->values.find(tuneKeys_[i]); tuned != unitTunes_->values.end() && playing[i] != nullptr)
                 LiteAdapt::apply(*playing[i], tuned->second);
+        if (const auto tuned = unitTunes_->values.find(tuneKeys_[2]); curveLite_ && tuned != unitTunes_->values.end()) {
+            LiteAdapt::apply(*curveLite_, tuned->second);
+            eqCurve_.moved({});
+        }
     }
     // A capture that went past what a float holds plays silence until it is built again, once; poisoned again it stays
     // out as BROKEN. Never while something loads, which the rebuild would push out of the queue.
@@ -3243,6 +3247,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsCircuit_.store(dynamics, std::memory_order_relaxed);
         dropCurves();
         eqCircuit_.store(eqSheet, std::memory_order_relaxed);
+        curveLite_ = eqSheet && preampLight_ ? std::make_unique<SuperSimplePowerAmp>(*preampLeft_) : nullptr;
         if (fitted && lightSection->type == "dynamics" && lightJson.find("\"whole\"") != std::string::npos) {
             compressorJson_ = lightJson;
             compressorCircuit_.store(true, std::memory_order_relaxed);
@@ -3449,7 +3454,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
-    if ((eqLight_ || warpCorrected_) && !eqFollow_)
+    if ((eqLight_ || warpCorrected_ || curveLite_) && !eqFollow_)
         eqFollow_.emplace([this] { return followEqKnobs(); });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
@@ -4274,7 +4279,8 @@ bool LiveWDFPluginProcessor::followEqKnobs() {
     if (waitsForTails())
         return false;
     deriveEqLight(false);
-    if (!eqJob_.valid())
+    measureEqCurve();
+    if (!eqJob_.valid() && !eqCurve_.waits())
         eqMoves_ = moves;
     return true;
 }
@@ -4288,6 +4294,8 @@ void LiveWDFPluginProcessor::swapThrowLite() {
     throwLeft_->followFullScale(currentDoc_.outputFullScaleVolts());
     throwLeft_->gainScale_ *= static_cast<float>(currentDoc_.liteGain());
     *throwRight_ = *throwLeft_;
+    if (curveLite_)
+        *curveLite_ = *throwLeft_;
     throwAdapt_ = preampStandIn_ ? std::make_unique<LiteAdapt>() : nullptr;
     if (throwAdapt_)
         throwAdapt_->load(throwLeft_.get(), adaptLayers_);
@@ -4418,10 +4426,33 @@ bool LiveWDFPluginProcessor::measureStaticGain() {
 }
 
 void LiveWDFPluginProcessor::measureEqCurve() {
-    if (!eqCurve_.due() || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
+    if (!throwLitePending_.empty() || !eqCurve_.due() || !showsEqCurve())
         return;
-    const bool warped = warpCorrected_ && *parameters_.cardOversampling < .5f;
+    const bool warped = warps() && *parameters_.cardOversampling < .5f;
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
+    const auto derived = eqLight_ && eqDerived_ ? eqTaken_.second : nullptr;
+    if (derived || (curveLite_ && preampLight_)) {
+        std::vector<SuperSimplePowerAmp> chain;
+        std::ranges::copy(std::get<2>(eqTaken_.first), std::back_inserter(key));
+        if (derived)
+            chain.push_back(derived->model->layers);
+        else {
+            std::ranges::copy(switchGroupStates_, std::back_inserter(key));
+            chain.push_back(*curveLite_);
+            for (const auto& [knob, position] : preampKnobs_)
+                chain[0].setKnob(knob, static_cast<float>(key.emplace_back(position->load(std::memory_order_relaxed))));
+        }
+        if (warped && eqTaken_.second && eqTaken_.second->warp)
+            chain.push_back(eqTaken_.second->warp->layers);
+        if (eqCurve_.moved(std::move(key)))
+            eqCurve_.start([chain = std::move(chain), rate = derived ? eqRate_ : sampleRate_,
+                            scale = derived ? 1. : engineOutputFullScaleVolts_ / inputVoltsPerFullScale_](const std::atomic<bool>&) {
+                return std::optional(EqLight::curve(chain, rate, scale));
+            });
+        return;
+    }
+    if (inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
+        return;
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
     if (!eqCurve_.moved(std::move(key)))
