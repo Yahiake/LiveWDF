@@ -544,6 +544,7 @@ private:
     friend bool checkSlotQuality(const juce::File& eq);
     friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
     friend bool checkThrowCover(const juce::File& drive);
+    friend bool checkLateCause(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
@@ -1457,6 +1458,7 @@ private:
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept = {});
     void timerCallback() override;
+    void logLateCallbacks();
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);
     void captureSettledTransferIfRequested() noexcept;

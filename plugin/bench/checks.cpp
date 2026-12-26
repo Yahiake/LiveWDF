@@ -3489,6 +3489,37 @@ bool checkThrowCover(const juce::File& drive) {
     return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1. && step < 1.2f * still;
 }
 
+// A callback held past its cycle says whether its device had fallen back by then.
+bool checkLateCause(const juce::File& drive) {
+    LiveWDFPluginProcessor p(false);
+    p.timedFallback_ = false;
+    bool hold = false, cut = false;
+    p.forcedFallback_ = [&](int sample) {
+        if (hold && sample == 64)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        return cut;
+    };
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(drive))
+        return false;
+    p.setBlockLite(false, 0), p.setBlockLite(true, 0);
+    long long sample = 0;
+    for (int t = 0; t < 5000 && (t == 0 || p.sideState_ != 0 || p.warming()); ++t)
+        LikeApp::tick(p), playTone(p, sample, .05, 220.), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const auto cause = [&](bool fallBack) {
+        hold = cut = false;
+        playTone(p, sample, .05, 220.);
+        hold = true, cut = fallBack;
+        p.cpu_.lateRead = p.cpu_.lateWritten.load();
+        playTone(p, sample, .05, 220.);
+        const unsigned at = p.cpu_.lateRead;
+        return juce::String(p.cpu_.lateWritten != at ? p.cpu_.late[at % p.cpu_.late.size()].cause() : "none");
+    };
+    const auto full = cause(false), fallen = cause(true);
+    std::printf("held on Full: %s, held after a cut: %s\n", full.toRawUTF8(), fallen.toRawUTF8());
+    return full == "ran long, no fallback" && fallen == "ran long after falling back";
+}
+
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
 // coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate. A Range switch, on its last
 // throw, puts Full and the Lite in the same octave. The host reads which plays.
@@ -4618,6 +4649,7 @@ const BenchCommand commands[] = {
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},
     {"--check-throw-cover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkThrowCover(f)); }},
+    {"--check-late-cause", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLateCause(f)); }},
     {"--check-voice-switches", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSwitches(f)); }},
     {"--check-offline-full", true, 3, 5, [](const juce::File& f, int n, char** a) {
         std::vector<juce::File> devices{f};
