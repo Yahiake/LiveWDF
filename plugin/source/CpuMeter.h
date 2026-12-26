@@ -2,6 +2,7 @@
 
 #include "ChainSlots.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -34,7 +35,54 @@ struct CpuMeter {
             t.units.store(units, std::memory_order_relaxed);
     }
     void miss(int i) noexcept { thread[static_cast<size_t>(i)].misses.fetch_add(1, std::memory_order_relaxed); }
-    void cut() noexcept { cuts.fetch_add(1, std::memory_order_relaxed); }
+    void cut(int unit, std::chrono::steady_clock::time_point cutoff) noexcept {
+        cuts.fetch_add(1, std::memory_order_relaxed);
+        if (int none = -1; cutUnit.compare_exchange_strong(none, unit))
+            cutoffAt = cutoff;
+    }
+
+    // What one late callback did. The audio thread fills the ring, the processor's timer empties it.
+    struct Late {
+        double gapNs, ranNs, cycleNs, pastCutoffNs;
+        long long capped;
+        int cutUnit;
+        bool armed;
+        const char* cause() const noexcept {
+            return ranNs <= cycleNs ? "started late" : cutUnit >= 0 ? "ran long after falling back" : capped > 0 ? "work cap" : "ran long, no fallback";
+        }
+    };
+    std::array<Late, 64> late{};
+    std::atomic<unsigned> lateWritten{0}, lateRead{0};
+    const char* lastCause = nullptr; // message thread
+    static inline bool keepLog = true; // off in the bench, whose late blocks are not the user's
+    // This callback's, from every thread playing it.
+    std::atomic<bool> armed{false};
+    std::atomic<int> cutUnit{-1};
+    std::atomic<long long> capped{0};
+    std::atomic<std::chrono::steady_clock::time_point> cutoffAt{};
+    std::chrono::steady_clock::time_point entered{};
+    bool ranLong = true; // the callback before, or it never reached the meter
+    double lastLagNs = 0, lastCycleNs = 0;
+
+    void note(std::chrono::steady_clock::time_point start, double ranNs, double cycleNs, bool ownDevice) noexcept {
+        using Ns = std::chrono::duration<double, std::nano>;
+        const double gapNs = Ns(start - entered).count();
+        // The device gives no cycle start, so an entry is late by its gap over the cycle, less what the entries before
+        // came early in a burst. A host's own schedule, a pause and the wake after an overrun say nothing.
+        const double lagNs = ownDevice && !ranLong && gapNs < 5e8 ? gapNs - lastCycleNs : 0.;
+        lastLagNs = std::min(0., .9 * lastLagNs) + lagNs;
+        ranLong = ranNs > cycleNs;
+        const unsigned at = lateWritten.load(std::memory_order_relaxed);
+        if (std::max(0., lastLagNs) + ranNs > cycleNs && at - lateRead.load(std::memory_order_acquire) < late.size()) {
+            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, cutUnit, armed};
+            lateWritten.store(at + 1, std::memory_order_release);
+        }
+        entered = start;
+        lastCycleNs = cycleNs;
+        armed = false;
+        cutUnit = -1;
+        capped = 0;
+    }
 
     // This thread's time spent waiting for other threads, so far.
     static long long& waitedNs() noexcept {
@@ -44,8 +92,8 @@ struct CpuMeter {
 
     // The whole callback; a late finish is a miss.
     struct Scope {
-        Scope(CpuMeter& m, bool on, double budget) noexcept
-            : meter(on ? &m : nullptr), budgetNs(budget), waited(waitedNs()), start(std::chrono::steady_clock::now()) {}
+        Scope(CpuMeter& m, bool on, double budget, bool live, bool device) noexcept
+            : meter(on ? &m : nullptr), budgetNs(budget), realtime(live), ownDevice(device), waited(waitedNs()), start(std::chrono::steady_clock::now()) {}
         ~Scope() {
             if (!meter)
                 return;
@@ -57,9 +105,12 @@ struct CpuMeter {
                 meter->wholePeak.store(share, std::memory_order_relaxed);
             if (ns > budgetNs)
                 meter->miss(0);
+            if (realtime)
+                meter->note(start, ns, budgetNs, ownDevice);
         }
         CpuMeter* meter;
         double budgetNs;
+        bool realtime, ownDevice;
         long long waited;
         std::chrono::steady_clock::time_point start;
     };

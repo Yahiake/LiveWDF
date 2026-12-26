@@ -1482,6 +1482,29 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
 
+void LiveWDFPluginProcessor::logLateCallbacks() {
+    juce::String lines;
+    const auto ms = [](double ns) { return juce::String(ns * 1e-6, 2) + " ms"; };
+    unsigned at = cpu_.lateRead.load(std::memory_order_relaxed);
+    for (const unsigned end = cpu_.lateWritten.load(std::memory_order_acquire); at != end; ++at) {
+        const auto& late = cpu_.late[at % cpu_.late.size()];
+        cpu_.lastCause = late.cause();
+        lines << juce::Time::getCurrentTime().toISO8601(true) << " " << late.cause() << ": " << ms(late.gapNs) << " since the last start, ran "
+              << ms(late.ranNs) << " of " << ms(late.cycleNs) << ", deadline " << (late.armed ? "armed" : "not armed");
+        if (late.cutUnit >= 0)
+            lines << ", cut in " << slot(late.cutUnit).getCurrentCircuitFile().getFileNameWithoutExtension() << ", ran " << ms(late.pastCutoffNs) << " past it";
+        lines << ", " << late.capped << " capped samples\n";
+    }
+    cpu_.lateRead.store(at, std::memory_order_release);
+    if (lines.isEmpty() || !CpuMeter::keepLog)
+        return;
+    const auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("late-callbacks.log");
+    file.create();
+    if (file.getSize() > 900'000)
+        file.replaceWithText(file.loadFileAsString().getLastCharacters(450'000).fromFirstOccurrenceOf("\n", false, false));
+    file.appendText(lines);
+}
+
 // Changes to grid current or sample rate rebuild the engines.
 void LiveWDFPluginProcessor::timerCallback() {
     for (const auto& [ready, value] : {std::pair{parameters_.fullReady, &LiveWDFPluginProcessor::fullReady},
@@ -1498,6 +1521,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    if (!host_ && !ownAffineWorker_)
+        logLateCallbacks();
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
     // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
     // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
@@ -2641,7 +2666,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     modeTerms_ = false;
     const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
-    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
+    // A send jack takes its signal from an engine's node.
+    const bool sendJack = std::ranges::any_of(playbackDoc.components, [](const auto& part) { return part.type == "scope" && part.properties.contains("jack"); });
+    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && (!attemptedStereoLink_ || (dynamicsWhole && !sendJack));
     // An EQ's Lite needs its circuit only to be derived, so it holds no engine either.
     const bool eqWhole = eqLight && factor == 1 && !attemptedStereoLink_;
     bool liteAlone = (liteWhole || eqWhole) && liteByChoice();
@@ -2902,7 +2929,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (attemptedStereoLink_) {
         const auto sources = playbackDoc.toCircuit().src;
         linkIn = static_cast<int>(std::ranges::find(sources, playbackDoc.inputId(true), &wdf::Src::name) - sources.begin());
-        linkOut = newLeft->nodeIndex(playbackDoc.outputNet(true));
+        linkOut = newLeft ? newLeft->nodeIndex(playbackDoc.outputNet(true)) : outIdx; // a Lite alone reads only that it is linked
     }
     std::array<int, kJacks> jackSources{inSrcIdx, -1, -1};
     if (const auto parts = jackParts(playbackDoc, kJacks - 1); !parts.empty()) {
@@ -3155,6 +3182,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(modulationRight_, modulationRight);
         std::swap(bbdRight_, bbdRight);
         std::swap(voiceLite_, newVoice);
+        voiceQuiet_ = sharedQuiet_ = 0, voiceSkipped_ = 0;
         voiceLoaded_ = voice;
         voiceVolts_.swap(voiceVolts);
         tremolo_.swap(newTremolo);
@@ -4012,6 +4040,7 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 }
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
+    voiceQuiet_ = sharedQuiet_ = 0;
     if (!leftEngine_) return;
     if (voices_) {
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },

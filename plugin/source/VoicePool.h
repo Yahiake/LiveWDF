@@ -38,6 +38,10 @@ struct VelocityCutoff {
     }
 };
 
+/// Released voices, and what they share, stop costing anything once they stay within these volts this long.
+constexpr int kQuietSamples = 4096;
+constexpr float kQuietVolts = 1e-5f;
+
 class VoicePool {
 public:
     using Moves = std::vector<std::pair<int, double>>;
@@ -172,7 +176,7 @@ private:
         double level = 1.;    // its velocity's
         VelocityCutoff open;
         double velocityCutoff = 0.;
-        void cover(int samples) noexcept;
+        voicelite::Voice::Part cover(int samples) noexcept;
         void turn() noexcept;
         void run() noexcept;
     };
@@ -211,7 +215,7 @@ private:
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
     double velocityLevel_ = 0., velocityCutoff_ = 0.;
     const float* ext_ = nullptr;
-    float quietVolts_ = 1e-5f, easeDecay_;
+    float easeDecay_;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
     Job own_;

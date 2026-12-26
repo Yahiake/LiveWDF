@@ -6,10 +6,6 @@
 
 namespace livewdf {
 
-namespace {
-constexpr int kQuietSamples = 4096; // released voices quieter than this long stop costing anything
-}
-
 VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
     : cv(s.doc, src, fs), set(index), out(s.out) {
     if (!s.liteJson.empty()) {
@@ -39,11 +35,11 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
     held = s.rest;
 }
 
-void VoicePool::Voice::cover(int n) noexcept {
+voicelite::Voice::Part VoicePool::Voice::cover(int n) noexcept {
     for (const auto& [label, position] : liteMoves)
         liteVoice->setKnob(label, position);
-    liteVoice->process(cv.ports(), liteOutput.data(), n, 0, cv.loudness(), velocityCutoff);
     covered = true;
+    return liteVoice->part(cv.ports(), liteOutput.data(), n, 0, cv.loudness(), velocityCutoff);
 }
 
 void VoicePool::Voice::turn() noexcept {
@@ -318,10 +314,13 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
     int engines = 0;
     for (auto& v : voices_) {
         auto& voice = *v;
-        voice.cv.finish(samples);
-        voice.covered = false;
         if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
             voice.idle = false;
+        if (voice.idle && voice.ease == 0.f && !voice.engine)
+            voice.cv.rest(samples);
+        else
+            voice.cv.finish(samples);
+        voice.covered = false;
         if (voice.idle || frozen(voice))
             continue;
         for (size_t j = 0; j < voice.feeds.size(); ++j) {
@@ -355,9 +354,17 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         if (!busy[w] && !jobs_[w].share.empty() && !posted[w])
             own_.share.insert(own_.share.end(), jobs_[w].share.begin(), jobs_[w].share.end()), jobs_[w].share.clear();
     // Every Lite plays here while the helpers solve, so each voice has its whole block before any engine can be late.
-    for (auto& voice : voices_)
-        if (voice->liteVoice && !voice->idle)
-            voice->cover(samples);
+    std::array<voicelite::Voice::Part, 2> parts;
+    size_t count = 0;
+    const auto play = [&] { voicelite::Voice::play(std::span(parts).first(std::exchange(count, 0)), samples); };
+    for (int set = -1; auto& voice : voices_)
+        if (voice->liteVoice && !voice->idle) {
+            if (count == parts.size() || (count > 0 && voice->set != set))
+                play();
+            parts[count++] = voice->cover(samples), set = voice->set;
+        }
+    if (count > 0)
+        play();
     own_();
     for (size_t w = 0; w < workers_.size(); ++w) {
         if (!posted[w])
@@ -411,7 +418,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 liteSum_[s] += voice.covered ? levelled(voice.liteOutput[s]) : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
-            if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
+            if (live && voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= kQuietSamples)
                 voice.idle = true;
         }
     }
