@@ -752,6 +752,7 @@ private:
         return [removed = &removed_, low = ownAffineWorker_, job = std::move(job)]() mutable {
             if (low)
                 litefit::lowerThreadPriority();
+            const juce::ScopeGuard restore{[low] { if (low) litefit::restoreThreadPriority(); }};
             const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(removed));
             return job();
         };

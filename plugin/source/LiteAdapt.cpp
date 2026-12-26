@@ -85,7 +85,6 @@ void AdaptWorker::run(std::function<void()> job) {
 }
 
 void AdaptWorker::loop() {
-    litefit::lowerThreadPriority();
     constexpr double share = .04;
     constexpr int turns = 4;
     const auto rank = [](const LiteAdapt& adapt) {
@@ -97,7 +96,11 @@ void AdaptWorker::loop() {
             auto job = std::move(jobs_.front());
             jobs_.erase(jobs_.begin());
             lock.unlock();
-            job();
+            // A thread of its own: Linux does not let this one back up, and add, remove and run wait for its steps.
+            std::thread([&] {
+                litefit::lowerThreadPriority();
+                job();
+            }).join();
             lock.lock();
             continue;
         }

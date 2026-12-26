@@ -2299,13 +2299,15 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
                     tuner->setKnob(index, position);
                 litefit::Pool pool;
                 const bool tuned = !tuner->values().empty() && litefit::renderAtKnobs(unitDoc, type, {}, {}, false, *cancel, pool) && !*cancel;
+                std::vector<double> values;
                 if (tuned) {
                     tuner->tune(pool.input.data(), pool.target.data(), pool.length, pool.pieces(), steps);
-                    keepTune(file, tuner->values());
+                    values = tuner->values();
+                    keepTune(file, values);
                 }
                 const std::lock_guard lock(shared->mutex);
                 if (tuned)
-                    shared->values[key] = tuner->values();
+                    shared->values[key] = std::move(values);
                 if (shared->running[key] == cancel)
                     shared->running.erase(key);
                 shared->finished = true;
