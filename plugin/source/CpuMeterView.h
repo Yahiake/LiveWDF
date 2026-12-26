@@ -96,7 +96,8 @@ public:
         const float x = static_cast<float>(getMouseXYRelative().x) - ringsLeft;
         const int i = static_cast<int>(x / column());
         return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : devices(i, true) + ": " + shares(i)
-            + (i == 0 && juce::Time::getMillisecondCounterHiRes() - dropoutAt_ < 60000.0 ? "; the audio device dropped a block in the last minute" : "");
+            + (i == 0 && juce::Time::getMillisecondCounterHiRes() - dropoutAt_ < 60000.0 ? "; the audio device dropped a block in the last minute" : "")
+            + (i == 0 && meter_.lastCause ? juce::String("; last late block: ") + meter_.lastCause : juce::String());
     }
 
 private:

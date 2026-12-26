@@ -202,16 +202,23 @@ public:
         seeded_ = seeded_ && step_ > 0.;
     }
 
-    void reset(const double* in, const double*, double* out) noexcept override { out[0] = in[0], seeded_ = false; }
+    void reset(const double* in, const double*, double* out) noexcept override { out[0] = volts_ = key_ = in[0], seeded_ = false; }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const double x = (in[0] - out[0]) / (2. * prophet::vt);
-        out[0] = seeded_ ? out[0] + step_ * x * filters::gain(x) : in[0];
+        key_ = in[0];
+        const double x = (key_ - volts_) / (2. * prophet::vt);
+        out[0] = volts_ = seeded_ ? volts_ + step_ * x * filters::gain(x) : key_;
         seeded_ = seeded_ || (step_ > 0. && in[1] > 1.);
     }
 
+    /// The same charge in one go: the sinh of what is left decays exponentially.
+    void skip(long long samples) noexcept override {
+        constexpr double width = 2. * prophet::vt;
+        volts_ = key_ - width * std::asinh(std::sinh((key_ - volts_) / width) * std::exp(-step_ / width * static_cast<double>(samples)));
+    }
+
 private:
-    double fs_ = 48000., base_ = 0., tail_ = 0., most_ = 0., c_ = 1., step_ = 0.;
+    double fs_ = 48000., base_ = 0., tail_ = 0., most_ = 0., c_ = 1., step_ = 0., volts_ = 0., key_ = 0.;
     bool seeded_ = false; // a key has set the pitch the glide starts from
 };
 
@@ -345,7 +352,7 @@ private:
 
 /// ota4's loop with the frequency as a law instead of a table, and a feedback whose clip is the resonance control's own
 /// current.
-class Cem3320 final : public Module {
+class Cem3320 final : public filters::OnLoop<Cem3320> {
 public:
     std::vector<std::string> inputs() const override { return {"in", "cv"}; }
     std::vector<std::string> knobs() const override { return {"resonance"}; }
@@ -370,14 +377,15 @@ public:
         heard_ = out[0] = 0.;
     }
 
-    void step(const double* in, const double*, double* out) noexcept override {
-        const double g = g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), held = loop_.sh;
-        heard_ = (loop_.step(in[0], g, rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)) - held) / (1. + loop_.gh);
-        out[0] = std::clamp(gain_ * heard_, -prophet::rail, prophet::rail);
+    Feed feed(const double* in, const double*) noexcept {
+        return {in[0], g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)};
+    }
+    double heard(double y, double held) noexcept {
+        heard_ = (y - held) / (1. + loop_.gh);
+        return std::clamp(gain_ * heard_, -prophet::rail, prophet::rail);
     }
 
 private:
-    filters::Tpt4 loop_;
     Held g_;
     prophet::Pot pot_;
     double fs_ = 48000., hz_ = 0., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., heard_ = 0., tail_ = 1., gm_ = 0.;
