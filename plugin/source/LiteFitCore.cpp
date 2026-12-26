@@ -197,7 +197,7 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         double gAbs = 0;
         for (const double v : g)
             gAbs += std::fabs(v);
-        const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
+        const Step s = strongWolfe(obj, x, steps.empty() && (untilSettled || !it) ? std::min(1.0, 1.0 / gAbs) : 1.0, q, loss, g, gtd);
         if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
             break;
         Vec step(q.size()), diff(q.size());
@@ -221,8 +221,11 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         evals += s.evals;
         progress(it, loss, evals);
         losses.push_back(loss);
-        if (evals >= iterations * 1.25 || stepMax <= 1e-12 || (untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]))
+        const bool failed = stepMax <= 1e-12, retry = failed && untilSettled && !steps.empty();
+        if (evals >= iterations * 1.25 || (failed && !retry) || (untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]))
             break;
+        if (retry)  // a failed line search: once more from steepest descent, as Ceres and minFunc do
+            steps.clear(), diffs.clear();
     }
     return x;
 }
