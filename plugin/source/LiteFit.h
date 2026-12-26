@@ -1,9 +1,7 @@
 #pragma once
 
-#include <array>
 #include <atomic>
 #include <cmath>
-#include <complex>
 #include <functional>
 #include <memory>
 #include <string>
@@ -61,13 +59,9 @@ struct Pool {
 };
 
 constexpr double toneLevels[] = {-36, -18, -12, -6, 0};  // dBFS
-// dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`
-double toneHarmonics(const float* piece, int length, double& level);
-// the complex amplitudes of a 1 kHz tone's 1st to 19th harmonic over 8192 samples, by number, and the gradient by the samples of
-// the real part of their product with the conjugate of `by`
-using Harmonics = std::array<std::complex<double>, 20>;
-Harmonics harmonics(const float* piece);
-void harmonicsAdjoint(const Harmonics& by, double* gradient);
+// dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`,
+// the dB's derivative by each of those samples to `gradient`
+double toneHarmonics(const float* piece, int length, double& level, double* gradient = nullptr);
 // a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones, no pieces for a shape without a clip
 bool poolFile(const std::string& path, Pool& pool, bool write);
 

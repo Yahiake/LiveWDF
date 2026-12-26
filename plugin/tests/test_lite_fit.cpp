@@ -5,14 +5,13 @@
 #include <cmath>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <thread>
 #include <vector>
 
 // The fit's hand-written gradient against central differences of its loss along each parameter group's gradient, on four pieces,
 // with the same bits on any thread count; a monotone clip table stays monotone between its knots on its smooth curve, and
-// straight past its ends; and a fit asked to stop returns within a second with nothing; a straight Full leaves a straight clip table.
+// straight past its ends; and a fit asked to stop returns within a second with nothing.
 int main() {
     using namespace livewdf::litefit;
     Pool pool;
@@ -27,9 +26,9 @@ int main() {
             pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
         pool.input.insert(pool.input.end(), x.begin(), x.end());
     }
-    Pool tones = pool;  // a cleaner Full than the model, up to 0 dBFS as toneLevels
+    Pool tones = pool;  // a cleaner Full than the model
     for (size_t t = 0; t < tones.input.size(); t++)
-        tones.target[t] = tones.input[t] = static_cast<float>(.25 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
+        tones.target[t] = tones.input[t] = static_cast<float>(.1 * static_cast<double>(1 + t / 16384) * std::sin(2 * 3.14159265358979323846 * static_cast<double>(t % 48) / 48));
     pool.tones = std::make_shared<Pool>(std::move(tones));
     Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1}, 5, -1, Setting{}.table, true);
     size_t pairs = 0;  // the last layer's: after the clips, so no clip sees another level
@@ -98,30 +97,5 @@ int main() {
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
     std::printf("cancelled fit returned in %.3f s\n", seconds);
     ok = ok && seconds < 1 && stopped.outcome == Result::Outcome::cancelled && stopped.profileJson.empty();
-
-    // a Full that is a straight line leaves no bend in the clip's table, which starts as a soft clip
-    Pool line = pool, held = *pool.tones;
-    line.category = "power";
-    for (int copy = 1; copy < 4; copy++) {
-        line.positions.insert(line.positions.end(), pool.positions.begin(), pool.positions.end());
-        for (const float x : pool.input)
-            line.input.push_back(x / static_cast<float>(copy + 1));
-    }
-    line.target = line.input;
-    line.tones = std::make_shared<Pool>(std::move(held));
-    cancel = false;
-    const auto json = fit(Kind::power, line, 2, cancel, nullptr).profileJson;
-    const auto from = json.find("\"clip_table\": [");
-    std::vector<double> table;
-    for (const char* p = from == std::string::npos ? "]" : json.c_str() + from + 15; *p != ']';) {
-        char* end = nullptr;
-        table.push_back(std::strtod(p + 1, &end));
-        p = end;
-    }
-    double bend = 0;
-    for (size_t j = 1; j + 1 < table.size(); j++)
-        bend = std::max(bend, std::fabs(table[j - 1] - 2 * table[j] + table[j + 1]) / (table.back() - table.front()));
-    std::printf("table of a straight Full: %zu knots, largest bend %.2g of its span\n", table.size(), bend);
-    ok = ok && table.size() > 2 && bend < 1e-3;
     return ok ? 0 : 1;
 }

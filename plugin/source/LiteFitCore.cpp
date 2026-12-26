@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <numbers>
@@ -196,38 +197,32 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         double gAbs = 0;
         for (const double v : g)
             gAbs += std::fabs(v);
-        const Step s = strongWolfe(obj, x, steps.empty() ? std::min(1.0, 1.0 / gAbs) : 1.0, q, loss, g, gtd);
-        evals += s.evals;
-        double stepMax = 0;
-        if (std::isfinite(s.f)) {  // else the line search ended on an overflow: x stays the last finite point
-            Vec step(q.size()), diff(q.size());
-            for (size_t j = 0; j < q.size(); j++) {
-                step[j] = s.t * q[j];
-                x[j] += step[j];
-                diff[j] = s.g[j] - g[j];
-                stepMax = std::max(stepMax, std::fabs(step[j]));
-            }
-            if (dot(diff, step) > 1e-10) {
-                steps.push_back(step);
-                diffs.push_back(diff);
-                if (static_cast<int>(steps.size()) > lbfgsHistory) {
-                    steps.erase(steps.begin());
-                    diffs.erase(diffs.begin());
-                }
-            }
-            loss = s.f;
-            g = s.g;
-            progress(it, loss, evals);
-            losses.push_back(loss);
-        }
-        if ((untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]) || evals >= iterations * 1.25)
+        const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
+        if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
             break;
-        if (stepMax <= 1e-12) {  // a failed line search: once more from steepest descent, as Ceres and minFunc do
-            if (steps.empty())
-                break;
-            steps.clear();
-            diffs.clear();
+        Vec step(q.size()), diff(q.size());
+        double stepMax = 0;
+        for (size_t j = 0; j < q.size(); j++) {
+            step[j] = s.t * q[j];
+            x[j] += step[j];
+            diff[j] = s.g[j] - g[j];
+            stepMax = std::max(stepMax, std::fabs(step[j]));
         }
+        if (dot(diff, step) > 1e-10) {
+            steps.push_back(step);
+            diffs.push_back(diff);
+            if (static_cast<int>(steps.size()) > lbfgsHistory) {
+                steps.erase(steps.begin());
+                diffs.erase(diffs.begin());
+            }
+        }
+        loss = s.f;
+        g = s.g;
+        evals += s.evals;
+        progress(it, loss, evals);
+        losses.push_back(loss);
+        if (evals >= iterations * 1.25 || stepMax <= 1e-12 || (untilSettled && losses.size() > 20 && loss > .99 * losses[losses.size() - 21]))
+            break;
     }
     return x;
 }
@@ -433,49 +428,37 @@ Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& 
     };
 }
 
-namespace {
-constexpr int tone = 8192, period = 48;
-const Vec& toneWindow() {
+double toneHarmonics(const float* piece, int length, double& level, double* gradient) {
+    constexpr int n = 8192, period = 48;
     static const Vec window = [] {
         Vec v;
-        for (int t = 0; t < tone; ++t) {
-            const double w = 2 * std::numbers::pi * t / tone;
-            v.push_back((.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) / (.21 * tone));
+        for (int t = 0; t < n; ++t) {
+            const double w = 2 * std::numbers::pi * t / n;
+            v.push_back((.42 - .5 * std::cos(w) + .08 * std::cos(2 * w)) / (.21 * n));
         }
         return v;
     }();
-    return window;
-}
-std::complex<double> toneTurn(size_t h, int t) { return std::polar(1., -2 * std::numbers::pi * (static_cast<int>(h) * t % period) / period); }
-}  // namespace
-
-Harmonics harmonics(const float* piece) {
-    double folded[period] = {};
-    for (int t = 0; t < tone; ++t)
-        folded[t % period] += toneWindow()[static_cast<size_t>(t)] * piece[t];
-    Harmonics out{};
-    for (size_t h = 1; h < out.size(); ++h)
+    const auto turn = [](int h, int t) { return std::polar(1., -2 * std::numbers::pi * (h * t % period) / period); };
+    double folded[period] = {}, power[2] = {1e-30, 1e-30};
+    std::complex<double> part[20];
+    for (int t = 0; t < n; ++t)
+        folded[t % period] += window[static_cast<size_t>(t)] * piece[length - n + t];
+    for (int h = 1; h < 20; ++h) {
         for (int t = 0; t < period; ++t)
-            out[h] += folded[t] * toneTurn(h, t);
-    return out;
-}
-
-void harmonicsAdjoint(const Harmonics& by, double* gradient) {
-    double folded[period] = {};
-    for (size_t h = 1; h < by.size(); ++h)
-        for (int t = 0; t < period; ++t)
-            folded[t] += std::real(std::conj(by[h]) * toneTurn(h, t));
-    for (int t = 0; t < tone; ++t)
-        gradient[t] = toneWindow()[static_cast<size_t>(t)] * folded[t % period];
-}
-
-double toneHarmonics(const float* piece, int length, double& level) {
-    const Harmonics part = harmonics(piece + length - tone);
-    double power = 1e-30;
-    for (size_t h = 2; h < part.size(); ++h)
-        power += std::norm(part[h]);
-    level = 10 * std::log10(std::norm(part[1]) + 1e-30);
-    return 10 * std::log10(power) - level;
+            part[h] += folded[t] * turn(h, t);
+        power[h > 1] += std::norm(part[h]);
+    }
+    if (gradient) {
+        for (int t = 0; t < period; ++t) {
+            folded[t] = 0;
+            for (int h = 1; h < 20; ++h)
+                folded[t] += (h > 1 ? 1 : -1) * 20 / std::numbers::ln10 / power[h > 1] * std::real(std::conj(part[h]) * turn(h, t));
+        }
+        for (int t = 0; t < n; ++t)
+            gradient[t] = window[static_cast<size_t>(t)] * folded[t % period];
+    }
+    level = 10 * std::log10(power[0]);
+    return 10 * std::log10(power[1]) - level;
 }
 
 // The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps,
