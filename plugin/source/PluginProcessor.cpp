@@ -755,7 +755,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     // The VST3 wrapper calls this every block.
     if (nonRealtime == isNonRealtime())
         return;
-    if (nonRealtime && !isNonRealtime() && playedLive_.exchange(false, std::memory_order_relaxed))
+    if (nonRealtime && playedLive_.exchange(false, std::memory_order_relaxed))
         exportFull_.store(~soundingLites(), std::memory_order_relaxed);
     AudioProcessor::setNonRealtime(nonRealtime);
     liteReplan_.store(true, std::memory_order_relaxed);
