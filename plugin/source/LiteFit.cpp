@@ -55,7 +55,7 @@ constexpr int lanes = 4;
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
 enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
-// the first section reaches under the band: a coupling cap's corner at 10 Hz still turns the phase by 45 degrees at 20
+// the first section reaches under the band: a coupling cap's 10 Hz low cut still turns 20 Hz by some 40 degrees
 constexpr double sectionLo[] = {10, 40, 150, 150, 150, 1500}, sectionHi[] = {120, 1200, 6000, 20000, 20000, 12000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak", "high_shelf"};  // by lite::Shape
