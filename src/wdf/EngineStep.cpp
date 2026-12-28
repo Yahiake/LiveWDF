@@ -563,6 +563,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     settleNodes();
     evalCap_ = blockCap_ - blockEvals_;
+    const long long sample = sampleCap() * std::max<long long>(1, std::ssize(rootDevices_));
+    if ((bySample_ = sample > 0 && sample < evalCap_)) evalCap_ = sample;
 
     split_ = false;
     if (!latches_.empty()) {
@@ -746,7 +748,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
-    const bool capped = deviceEvals_ >= evalCap_;
+    const bool spent = deviceEvals_ >= evalCap_;
+    const bool capped = spent && !bySample_;
+    sampleCapped_ += spent && bySample_ && !stateAcceptable();
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;

@@ -135,6 +135,13 @@ public:
             capped += engine ? engine->cappedCount() : 0;
         return capped;
     }
+    /// Samples that played their best iterate at LIVEWDF_SAMPLE_CAP, read between callbacks.
+    long long sampleCappedSamples() const noexcept {
+        long long capped = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+            capped += engine ? engine->sampleCappedCount() : 0;
+        return capped;
+    }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
     struct PastCutoff {

@@ -302,6 +302,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         capped += processor.slot(index).cappedSamples();
     }
     std::printf("work cap: %lld samples\n", capped);
+    std::printf("sample cap: %lld samples\n", processor.sampleCappedSamples());
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = solving.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
