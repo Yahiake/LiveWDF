@@ -231,9 +231,9 @@ public:
         if (ctx.prof)
             tock(ctx.prof->predict);
 
-        const double effTol = std::max(tol, Reduced ? 1e-12 : 1e-9);
+        const double effTol = std::max(ctx.sectionSweep ? ctx.modeTol : tol, Reduced ? 1e-12 : 1e-9);
         // Under the loose Preview tolerance only a Newton step lands the block, like the joint solve.
-        const double landTol = Reduced ? effTol : ctx.policy.blockLanding > 0.0 ? ctx.policy.blockLanding :
+        const double landTol = Reduced || ctx.sectionSweep ? effTol : ctx.policy.blockLanding > 0.0 ? ctx.policy.blockLanding :
                                std::max(std::min(tol, ctx.modeTol), 1e-9);
         bool landing = false;
         // An op-amp carries a one-sample internal state (`opAmpVp`), so the
@@ -267,7 +267,7 @@ public:
                 }
             }
         }
-        const bool start = ctx.powerStart && s == view.count - 1;
+        const bool start = ctx.powerStart && !hasOpAmp && s == view.count - 1;
         if (!hasOpAmp) {
             for (int c : ports) {
                 const double prev = ctx.ii[static_cast<size_t>(c)];
@@ -294,7 +294,7 @@ public:
         int luReuseCount = 0;
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
-        const int localMax = Reduced ? std::min(maxIter, 10) :
+        const int localMax = ctx.sectionSweep ? std::min(maxIter, 6) : Reduced ? std::min(maxIter, 10) :
             std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = start ? -1 : 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
@@ -327,7 +327,7 @@ public:
             curValid = false;
 
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
-            const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
+            const bool canReuse = !ctx.sectionSweep && (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
             const auto backsolve = [&] {
                 std::fill_n(ctx.blockRhs.data(), static_cast<size_t>(n), 0.0);
@@ -362,7 +362,7 @@ public:
                 solveOk = true;
                 ++luReuseCount;
             } else {
-                if (it > 0 && n >= 3) {
+                if (!ctx.sectionSweep && it > 0 && n >= 3) {
                     for (int di : devices) {
                         RootResidual::currentsForDevice(
                             ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
@@ -476,7 +476,7 @@ public:
             };
             correction(false);
             if (it < 0) {
-                // The last full residual saved the power Jacobian at this root.
+                // The last power trial saved its Jacobian at this root.
                 for (int di : devices) {
                     const auto& d = ctx.rootDevices[di];
                     for (int r = d.portBase; r < d.portBase + d.numPorts; ++r)
@@ -668,7 +668,7 @@ public:
                             ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
                             ctx.bjts.data(), ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(),
                             ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
-                            ctx.K, ctx.blockV.data(), ctx.blockI.data(), nullptr, ctx.deviceEvals);
+                            ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.sectionSweep ? ctx.blockJ.data() : nullptr, ctx.deviceEvals);
                     }
 
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
@@ -677,7 +677,7 @@ public:
                         break;
                     // Deuflhard's correction can shrink across the knee while the residual grows.
                     // Only the 14-port power block passed the paired CPU check.
-                    if (pushPull && !Reduced && n == 14) {
+                    if (!ctx.sectionSweep && pushPull && !Reduced && n == 14) {
                         backsolve();
                         if (correction(true))
                             break;
@@ -722,7 +722,7 @@ public:
         }
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
-        } else if (!converged && !landing) {
+        } else if (!ctx.sectionSweep && !converged && !landing) {
             if (!(maxF < ctx.policy.blockNearMiss))
                 return false;
             ctx.looseAccepted = true;
@@ -737,6 +737,8 @@ public:
             }
         }
 
+        if (ctx.sectionSweep && !converged)
+            return false;
         if (acceptedDeviceCurrents)
             *acceptedDeviceCurrents = true;
         return true;
@@ -1244,8 +1246,11 @@ public:
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
-        if (!failed && (ctx.sectionSweep || !ctx.gridLag.empty()) && !ctx.spent())
+        if (!failed && (ctx.sectionSweep || !ctx.gridLag.empty()) && !ctx.spent()) {
+            if (ctx.sectionSweep)
+                RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
+        }
 
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
             // A later block re-solve can move the voltage of an earlier block.
@@ -1257,9 +1262,7 @@ public:
             // Frozen ports keep the currents they were given; F is scratch until the residual.
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 ctx.F[static_cast<size_t>(r)] = ctx.ii[static_cast<size_t>(r)];
-            if (ctx.sectionSweep)
-                RootNewton::currentsInto(newtonCtx, ctx.vv, ctx.ii, ctx.blockJ);
-            else if (!acceptedDeviceCurrents)
+            if (!acceptedDeviceCurrents)
                 RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 if (view.frozen[r])
@@ -1413,10 +1416,20 @@ public:
         double* ii = ctx.ii.data();
         double* lag = ctx.gridLag.data();
         if (ctx.sectionSweep) {
+            // A changed return current also invalidates the downstream drive.
             ctx.powerStart = false;
-            for (int s = 0; s < view.count && !failed && !ctx.spent(); ++s)
-                failed = !solveBlock(view, (*view.order)[s], s, maxIter, tol, true, ctx);
-            return true;
+            bool moved = false;
+            for (int s = 0; s < view.count && !failed && !ctx.spent(); ++s) {
+                const int b = (*view.order)[s];
+                for (int di : (*view.blocks)[b].devices) {
+                    const auto& d = ctx.rootDevices[di];
+                    for (int r = d.portBase; r < d.portBase + d.numPorts; ++r)
+                        moved |= std::abs(ctx.F[r]) > ctx.modeTol;
+                }
+                if (moved)
+                    failed = !solveBlock(view, b, s, maxIter, tol, true, ctx);
+            }
+            return moved;
         }
         bool conducts = false;
         for (const RootDevice& dev : ctx.rootDevices)

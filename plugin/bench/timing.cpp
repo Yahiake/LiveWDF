@@ -218,7 +218,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
             return options.forceFallbackEvery > 0 ? (start + s) % options.forceFallbackEvery == 0 : options.forceFallbackAt.contains(start + s);
         };
     auto& solving = livewdf::SlotCosts::fallbackUnit(processor, livewdf::chain::ampSlot);
-    const auto [sweeps, joint] = solving.sectionWork();
+    const auto [sweeps, joint, failures] = solving.sectionWork();
     for (; start <= frames - options.blockSize; start += options.blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (options.paced)
@@ -304,9 +304,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
     }
     std::printf("work cap: %lld samples\n", capped);
     std::printf("sample cap: %lld samples\n", processor.sampleCappedSamples());
-    const auto [endSweeps, endJoint] = solving.sectionWork();
+    const auto [endSweeps, endJoint, endFailures] = solving.sectionWork();
     if (endSweeps > sweeps)
-        std::printf("section joint: %lld / %lld\n", endJoint - joint, endSweeps - sweeps);
+        std::printf("section joint: %lld / %lld, block failures %lld\n", endJoint - joint, endSweeps - sweeps, endFailures - failures);
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = solving.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",

@@ -110,6 +110,8 @@ public:
     bool explicitRoots() const { return explicitRootsActive_; }
 
     long long sectionSweeps() const { return sectionSweeps_; }
+    long long sectionFailures() const { return sectionFailures_; }
+
     /// Whether the general block Newton is currently driving the solve.
     /// Any multi-stage circuit with at least 2 partitioned blocks uses
     /// block decomposition (solving sequential blocks with folded coupling),
@@ -145,7 +147,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool sectionSweep_ = false;
-    long long sectionSweeps_ = 0;
+    long long sectionSweeps_ = 0, sectionFailures_ = 0;
     bool dearJointFallback_ = false;
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
@@ -423,6 +425,7 @@ protected:
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
         if (sectionSweep_) {
             ++sectionSweeps_;
+            sectionFailures_ += lastBlockSolveFailed_;
             keptV_ = vv_;
             if (!lastConverged_ || lastBlockFallback_) keptV_[0] = NAN;
         }
