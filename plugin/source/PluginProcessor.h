@@ -158,7 +158,8 @@ public:
     /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
     struct PastCutoff {
         long long solve = 0, standby = 0, handoff = 0, lite = 0, wake = 0;
-        int handoffs = 0;
+        long long engineNs = 0, waitNs = 0;
+        int handoffs = 0, serial = 0;
         std::chrono::steady_clock::time_point ampDone{};
     };
     const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }

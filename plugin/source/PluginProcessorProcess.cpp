@@ -1599,7 +1599,11 @@ struct LiveWDFPluginProcessor::ChunkRun {
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
         float leftPeak = 0.0f, rightPeak = 0.0f;
-        p.rightWorker_.runBeside([&] { leftPeak = runChannel(false, from, to); }, [&] { rightPeak = runChannel(true, from, to); });
+        const auto caller = std::this_thread::get_id();
+        p.rightWorker_.runBeside([&] { leftPeak = runChannel(false, from, to); }, [&] {
+            p.pastCutoff_.serial += std::this_thread::get_id() == caller;
+            rightPeak = runChannel(true, from, to);
+        });
         return std::max(leftPeak, rightPeak);
     }
 };
@@ -1873,7 +1877,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto handOff = [&](size_t site, auto&& wait) {
         const auto from = clk::now();
         wait();
-        const auto ns = past(from, clk::now());
+        const auto until = clk::now();
+        pastCutoff_.waitNs += (until - from).count();
+        const auto ns = past(from, until);
         pastCutoff_.handoff += ns;
         waitNs_[site].fetch_add(ns, std::memory_order_relaxed);
     };
@@ -1936,6 +1942,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool standbyPosted = standbyRuns && standbyWorker_.post(standbyJob_);
     pastCutoff_.handoffs += standbyPosted;
     const auto solveFrom = clk::now();
+    const long long waitedBefore = CpuMeter::waitedNs();
     const long long handoffBefore = pastCutoff_.handoff;
     if (leftEngine_ && (standIn || standbyTap || wdf::blockBound()))
         leftEngine_->setDeadline(cutoff);
@@ -1966,7 +1973,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         maxAbsOut = std::max(maxAbsOut, run.runStereoChunk(from, std::min(numSamples, from + kControlChunk)));
     for (int s = 0; rightFlag && s < numSamples; ++s)
         fallbackFlag[s] = std::max({fallbackFlag[s], rightFlag[s], s >= run.rightMissAt ? 1.f : 0.f});
-    pastCutoff_.solve += past(solveFrom, clk::now()) - (pastCutoff_.handoff - handoffBefore);
+    const auto solved = clk::now();
+    const auto waited = CpuMeter::waitedNs() - waitedBefore;
+    pastCutoff_.engineNs += (solved - solveFrom).count() - waited;
+    pastCutoff_.waitNs += waited;
+    pastCutoff_.solve += past(solveFrom, solved) - (pastCutoff_.handoff - handoffBefore);
     const bool standbyInline = standbyRuns && (!standbyPosted || standbyWorker_.takeBack());
     if (standbyInline) {
         const auto standbyFrom = clk::now();

@@ -17,6 +17,22 @@ struct SlotCosts {
     static LiveWDFPluginProcessor& fallbackUnit(LiveWDFPluginProcessor& p, size_t u) {
         return u == static_cast<size_t>(chain::ampSlot) && p.loopSplit_ && p.preampLight_ ? *p.slots_[u] : p.slot(static_cast<int>(u));
     }
+    static LiveWDFPluginProcessor* power(LiveWDFPluginProcessor& p) {
+        return p.loopSplit_ ? p.slots_[chain::ampSlot].get() : nullptr;
+    }
+    static void section(juce::FileOutputStream& out, LiveWDFPluginProcessor& p) {
+        long long rejects = 0, recoveries = 0;
+        for (const auto* e : {p.leftEngine_.get(), p.rightEngine_.get()})
+            if (e) {
+                rejects += e->stateRejectCount();
+                recoveries += e->recoveryCount();
+            }
+        const auto& t = p.pastCutoff();
+        const auto jobs = p.helperJobTimes();
+        for (auto v : {p.evaluations(), p.sampleCappedSamples(), rejects, recoveries, static_cast<long long>(t.serial),
+                       t.engineNs, t.waitNs, t.wake, jobs[0], jobs[1]})
+            out << "," << juce::String(v);
+    }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
         double own = 0;
@@ -198,7 +214,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,evals\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,evals";
+        for (auto name : {"pre", "power"})
+            for (auto field : {"evals", "hits", "rejects", "dc", "serial", "engine_ns", "wait_ns", "wake_ns", "helper_ns", "helper_cpu_ns"})
+                *series << "," << name << "_" << field;
+        *series << "\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -267,8 +287,17 @@ int runWav(const juce::File& file, const WavOptions& options) {
                     << juce::String(solving.standInLog()[0]) << "," << juce::String(solving.standInLog()[1]);
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
-        if (series)
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "," << juce::String(solving.evaluations()) << "\n";
+        if (series) {
+            auto* power = livewdf::SlotCosts::power(processor);
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << ","
+                    << juce::String(processor.evaluations() + (power ? power->evaluations() : 0));
+            livewdf::SlotCosts::section(*series, processor);
+            if (power)
+                livewdf::SlotCosts::section(*series, *power);
+            else
+                *series << ",0,0,0,0,0,0,0,0,0,0";
+            *series << "\n";
+        }
         if (output)
             output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
@@ -302,7 +331,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
         capped += processor.slot(index).cappedSamples();
     }
     std::printf("work cap: %lld samples\n", capped);
-    std::printf("sample cap: %lld samples\n", processor.sampleCappedSamples());
+    auto* power = livewdf::SlotCosts::power(processor);
+    std::printf("sample cap: %lld samples\n", processor.sampleCappedSamples() + (power ? power->sampleCappedSamples() : 0));
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = solving.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
