@@ -2054,6 +2054,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
             const auto [group, index] = processor.standbyPots_.front();
             processor.getAPVTS().getParameter(processor.potParameterId(group))->setValueNotifyingHost(.357f);
             processor.processBlock(block, midi);
+            processor.waitStandby();
             processor.processBlock(block, midi);
             processor.waitStandby();
             if (processor.standbyEngine_->pots()[static_cast<size_t>(index)].position != .357f)
