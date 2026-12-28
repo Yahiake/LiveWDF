@@ -820,8 +820,11 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain::Order& order, bool both) const {
     if (loopHas(order, false))
         return Split::loop;
+    // Only the joint engine can keep the Lite audible during Auto's trial and fade.
+    if (!isNonRealtime() && autoFull_.load(std::memory_order_relaxed) && (playingLite() == 3 || sideState_.load(std::memory_order_relaxed)))
+        return Split::none;
     return both && chain::rig && !host_ && sectionsApart::on.load(std::memory_order_relaxed) && compiledPreviewRequested()
-        && blockLite(true) == 0 && blockLite(false) == 0 ? Split::apart : Split::none;
+        && !liteRequested(liteSwitches[1]) && preampLiteChoice() != 2 ? Split::apart : Split::none;
 }
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
