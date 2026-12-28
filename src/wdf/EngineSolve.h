@@ -109,6 +109,7 @@ public:
     /// bypass the compiled partition until the next full transfer build.
     bool explicitRoots() const { return explicitRootsActive_; }
 
+    long long sectionSweeps() const { return sectionSweeps_; }
     /// Whether the general block Newton is currently driving the solve.
     /// Any multi-stage circuit with at least 2 partitioned blocks uses
     /// block decomposition (solving sequential blocks with folded coupling),
@@ -119,6 +120,7 @@ public:
     bool blockRoots() const {
         if (!plays(route::closed) || groupCount_ <= 0 || explicitRootsActive_)
             return false;
+        if (sectionSweep_) return true;
         // A block with half the ports, or beside a single scalar one, costs about what the joint solve does; stand
         // down, unless another block is an exact closed-form anti-parallel diode pair or has an affine-device reduction.
         if ((halfBlock_ || (blockCount_ == 2 && scalarBlockCount_ <= 1)) && nBjt_ == 0 &&
@@ -142,6 +144,8 @@ protected:
     /// Each level only forwards construction down the chain; the work happens in
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
+    bool sectionSweep_ = false;
+    long long sectionSweeps_ = 0;
     bool dearJointFallback_ = false;
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
@@ -414,7 +418,14 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
+        ctx.sectionSweep = sectionSweep_;
+        ctx.powerStart = sectionSweep_ && keptV_ == vv_;
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
+        if (sectionSweep_) {
+            ++sectionSweeps_;
+            keptV_ = vv_;
+            if (!lastConverged_ || lastBlockFallback_) keptV_[0] = NAN;
+        }
     }
 
     /// Port `r`'s open-circuit voltage with every live column of the `s` blocks
@@ -505,7 +516,12 @@ protected:
     /// move cannot leave the solve against a stale partition.
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
+        static const bool sweep = [] { const char* s = std::getenv("LIVEWDF_SECTION_SWEEP"); return s && std::atoi(s) == 1; }();
+        ctx.sectionSweep = sweep && nPent_ && !circuit_.powerSectionAlone &&
+            std::ranges::any_of(circuit_.tri, &Tri::powerAmp) &&
+            std::ranges::any_of(circuit_.tri, [](const Tri& t) { return !t.powerAmp; });
         solver::RootGroups::refreshRootGroups(ctx);
+        sectionSweep_ = ctx.sectionSweep && groupCount_ > 1;
         double blockWork = 0.0, biggest = 0.0;
         for (int block = 0; block < blockCount_; ++block) {
             const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());

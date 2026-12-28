@@ -93,6 +93,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                                                      " pin off its " + std::string(D::pins[to]) +
                                                      ", which this model cannot simulate");
                 D::add(c, pin, partModel<D>(comp), comp.id);
+                if constexpr (std::is_same_v<D, TriodeDevice>)
+                    c.tri.back().powerAmp = getProp("powerAmp") == "1";
             });
             if (defined)
                 continue;

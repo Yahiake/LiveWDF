@@ -45,6 +45,7 @@ struct RootGroupsContext {
     std::vector<int>& blockOf;
     std::vector<uint8_t>& blockReach;
     std::vector<uint8_t>& blockAdj;
+    bool sectionSweep = false;
 };
 
 class RootGroups {
@@ -231,7 +232,14 @@ public:
             return tg.p == th.g || th.p == tg.g;
         };
 
+        const auto power = [&](int g) {
+            const auto& d = ctx.rootDevices[g];
+            return d.kind == DeviceKind::Pentode ||
+                   (d.kind == DeviceKind::Triode && ctx.circuit.tri[d.compIndex].powerAmp);
+        };
         const auto coupled = [&](int g, int h) -> bool {
+            if (ctx.sectionSweep && (power(g) || power(h)))
+                return power(g);
             if (slope && gridOnPlate(g, h))
                 return true;
             if (lagged(g, h))

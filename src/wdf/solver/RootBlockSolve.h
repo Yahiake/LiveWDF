@@ -98,6 +98,7 @@ struct BlockSolveContext {
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
+    bool sectionSweep = false, powerStart = false;
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -266,6 +267,7 @@ public:
                 }
             }
         }
+        const bool start = ctx.powerStart && s == view.count - 1;
         if (!hasOpAmp) {
             for (int c : ports) {
                 const double prev = ctx.ii[static_cast<size_t>(c)];
@@ -284,7 +286,7 @@ public:
         }
 
         bool converged = false;
-        bool curValid = false;
+        bool curValid = start;
         int fullDescent = 0;
         double maxF = 0.0;
         double prevF = 0.0;
@@ -294,7 +296,7 @@ public:
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
             std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
-        for (int it = 0; it < localMax; ++it) {
+        for (int it = start ? -1 : 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
                     break;
@@ -473,6 +475,16 @@ public:
                 return norm < step;
             };
             correction(false);
+            if (it < 0) {
+                // The last full residual saved the power Jacobian at this root.
+                for (int di : devices) {
+                    const auto& d = ctx.rootDevices[di];
+                    for (int r = d.portBase; r < d.portBase + d.numPorts; ++r)
+                        ctx.blockV[r] += ctx.blockDv[r];
+                }
+                luValid = false;
+                continue;
+            }
 
             for (int di : devices) {
                 const RootDevice& dev = ctx.rootDevices[di];
@@ -1205,7 +1217,7 @@ public:
         int maxIter,
         double tol) noexcept
     {
-        if (!ctx.gridLag.empty())
+        if (!ctx.sectionSweep && !ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
         laggedIntoOpenCircuit(ctx, view, -1.0);
         // Only a lamp replay's view leaves ports out of its blocks; every other view folds whole Z rows.
@@ -1226,13 +1238,13 @@ public:
         bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
             ? &acceptedDeviceCurrents : nullptr;
         for (int s = 0; s < view.count && !failed; ++s)
-            failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx,
+            failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, ctx.sectionSweep, ctx,
                                  saveDeviceCurrentStatus);
 
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
-        if (!failed && !ctx.gridLag.empty() && !ctx.spent())
+        if (!failed && (ctx.sectionSweep || !ctx.gridLag.empty()) && !ctx.spent())
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
 
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
@@ -1245,7 +1257,9 @@ public:
             // Frozen ports keep the currents they were given; F is scratch until the residual.
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 ctx.F[static_cast<size_t>(r)] = ctx.ii[static_cast<size_t>(r)];
-            if (!acceptedDeviceCurrents)
+            if (ctx.sectionSweep)
+                RootNewton::currentsInto(newtonCtx, ctx.vv, ctx.ii, ctx.blockJ);
+            else if (!acceptedDeviceCurrents)
                 RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 if (view.frozen[r])
@@ -1259,12 +1273,12 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
-        const double effTol = ctx.looseAccepted ? ctx.policy.blockNearMiss : std::max(tol, 1e-9);
+        const double effTol = ctx.sectionSweep ? std::max(ctx.modeTol, 1e-9) : ctx.looseAccepted ? ctx.policy.blockNearMiss : std::max(tol, 1e-9);
         const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
-        const bool resweepWorthwhile = ctx.powerTubes && view.count > 1 &&
+        const bool resweepWorthwhile = !ctx.sectionSweep && ctx.powerTubes && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         int repairSweeps = 0;
@@ -1320,7 +1334,7 @@ public:
                 ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
         const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
-        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
+        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || (!ctx.sectionSweep && acceptNearMiss))) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
@@ -1336,7 +1350,7 @@ public:
         ctx.lastBlockSolveFailed = failed;
         ++ctx.blockFallbacks;
         ctx.lastConverged = false;
-        if (failed)
+        if (failed && !ctx.sectionSweep)
             RootNewton::solveRootsNewton(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
         else
             RootNewton::solveRootsNewtonSeeded(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
@@ -1398,6 +1412,12 @@ public:
         const int K = ctx.K;
         double* ii = ctx.ii.data();
         double* lag = ctx.gridLag.data();
+        if (ctx.sectionSweep) {
+            ctx.powerStart = false;
+            for (int s = 0; s < view.count && !failed && !ctx.spent(); ++s)
+                failed = !solveBlock(view, (*view.order)[s], s, maxIter, tol, true, ctx);
+            return true;
+        }
         bool conducts = false;
         for (const RootDevice& dev : ctx.rootDevices)
             conducts |= dev.kind == DeviceKind::Triode && ii[dev.portBase + 2] != lag[K + dev.portBase + 2];

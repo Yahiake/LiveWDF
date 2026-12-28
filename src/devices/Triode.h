@@ -180,6 +180,7 @@ struct Tri {
     std::string g, p, k, gi;
     TriodeModel model;
     std::string name;       // device name (from LiveWDFDocument component ID)
+    bool powerAmp = false;
 };
 
 struct TriodeDevice {

@@ -638,7 +638,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         else if (explicitRootsActive_ && !adjustedTransfer)
             solveRootGroups(maxIter, tol);
         else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0)
-            solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
+            solveRootBlocks(maxIter, tol, !sectionSweep_ && slowLagActive(), adjustedTransfer);
         else
             solveRootsNewton(maxIter, tol);
     } else if (K_ == 0) {
@@ -718,7 +718,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // A block that had to fall back is not paying for itself. Spend a few
     // samples on the joint Newton reference before trying the partition
     // again; this is bounded and cannot disable the block path forever.
-    if (blockFallbacks_ > fallbacksBefore &&
+    if (!sectionSweep_ && blockFallbacks_ > fallbacksBefore &&
         (lastBlockSolveFailed_ || !policy_.retryClosedTriodes || nTri_ == 0 || !allClosedFormBlocks_))
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)

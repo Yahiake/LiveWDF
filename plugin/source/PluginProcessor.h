@@ -128,6 +128,9 @@ public:
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
+    std::pair<long long, long long> sectionWork() const noexcept {
+        return leftEngine_ ? std::pair{leftEngine_->sectionSweeps(), leftEngine_->blockFallbackCount()} : std::pair{0LL, 0LL};
+    }
     long long evaluations() const noexcept {
         long long evals = 0;
         for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
