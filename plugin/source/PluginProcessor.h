@@ -696,7 +696,7 @@ private:
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     enum class Split { none, loop, apart };
-    Split requestedSplit(const chain::Order& order, bool both) const;
+    Split requestedSplit(const chain::Order& order, bool both, bool planFull = false) const;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
@@ -944,6 +944,7 @@ private:
         return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
+    bool sideActive() noexcept;
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
     bool warming() const {
@@ -1315,6 +1316,7 @@ private:
         std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
         int samples = 0, channels = 0, heardBy = -1;
         bool split = false;
+        float* const* side = nullptr;
         float inputGain = 1.f;
         std::chrono::steady_clock::time_point cutoff;
         juce::AudioBuffer<float> storage;
