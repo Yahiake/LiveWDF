@@ -1906,6 +1906,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             std::copy_n(leftData, numSamples, standbyTap_.getWritePointer(2));
             follow(standbyPots_, standbyPotValues_);
             follow(standbyVarRes_, standbyVarResValues_);
+            for (size_t i = 0; i < standbyContacts_.size(); ++i) {
+                const double ohms = contactOhms(contactGlides_[standbyContacts_[i]], glideAt());
+                moved |= std::exchange(standbyResistorValues_[i].second, ohms) != ohms;
+            }
         }
     }
     const double standbyScale = run.makeup * run.tapScale * standbyTapGain_;
@@ -2481,7 +2485,7 @@ std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() con
 void LiveWDFPluginProcessor::runStandby() noexcept {
     const auto& job = standbyJob_;
     if (job.moved)
-        standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
+        standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_, standbyResistorValues_);
     const float* in = standbyTap_.getReadPointer(2);
     float* out = standbyTap_.getWritePointer(3);
     const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;

@@ -3504,7 +3504,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
             if (engine)
                 engine->prepareLiveControls();
-        std::vector<int> contacts;
+        std::vector<int> contacts, standbyResistors;
+        standbyContacts_.clear();
+        standbyResistorValues_.clear();
         contactGlides_.clear();
         for (const auto& target : switchTargets_) {
             const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
@@ -3513,6 +3515,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     continue;
                 const double ohms = resistor == (selected < target.resistors.size() ? target.resistors[selected] : -1)
                     ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
+                if (standbyEngine_) {
+                    const auto& name = leftEngine_->resistors()[static_cast<size_t>(resistor)].name;
+                    if (const int index = standbyEngine_->resIndexByName(name); index >= 0) {
+                        standbyResistors.push_back(index);
+                        standbyContacts_.push_back(contactGlides_.size());
+                        standbyResistorValues_.emplace_back(index, ohms);
+                    }
+                }
                 contacts.push_back(resistor);
                 contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
             }
@@ -3520,6 +3530,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
             if (engine)
                 engine->addLiveResistors(contacts);
+        if (standbyEngine_)
+            standbyEngine_->addLiveResistors(standbyResistors);
         rightResistorMoves_.reserve(contacts.size());
         glideLeft_ = 0;
         if (eqReady.second) {
