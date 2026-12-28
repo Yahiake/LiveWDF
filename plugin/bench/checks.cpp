@@ -217,8 +217,10 @@ bool checkPowerAmp(const juce::File& file) {
         return false;
 
     sectionsApart::on = true;
+    processor.setUnits({76489}, {76489});
     processor.applyPendingCircuitOptions();
-    if (!processor.loopSplit_ || !processor.slots_[chain::ampSlot]->leftEngine_ || processor.slots_[chain::ampSlot]->powerAmpProfileActive_)
+    if (!processor.loopSplit_ || !processor.slots_[chain::ampSlot]->leftEngine_ || processor.slots_[chain::ampSlot]->powerAmpProfileActive_
+        || processor.slots_[chain::ampSlot]->playingUnits_[0].serial != 76489)
         return false;
     parameters.getParameter("solve_quality")->setValueNotifyingHost(0.f);
     processor.applyPendingCircuitOptions();
