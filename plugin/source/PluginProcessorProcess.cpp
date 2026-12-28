@@ -392,7 +392,8 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     auto* top = host_ ? host_ : this;
     if (!wdf::blockBound() || swapStartNs != 0)
         return cutoffShare(blockSamples);
-    const double block = blockSamples / sampleRate_, us = 1e-6 * Calibration::factor();
+    // The cost tables are microseconds per 128 samples.
+    const double block = blockSamples / sampleRate_, us = 1e-6 * Calibration::factor() * blockSamples / 128.;
     unsigned helpers = 0;
     for (int ring = 1; ring < top->cpu_.active.load(std::memory_order_relaxed); ++ring)
         helpers |= top->cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed);
