@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
+#include <string_view>
 
 #include "circuit/SignalFlow.h"
 #include "wdf/DenseSolve.h"
@@ -47,6 +49,28 @@ public:
         if (static_cast<int>(v.size()) < K_)
             return;
         currentsInto(v, i, J);
+    }
+
+    /// A power section's step-fraction net (`SolveNet`) for the hard samples of its linearised start. A net whose law
+    /// ports differ from this root's is refused loudly and the solve runs without one; LIVEWDF_SOLVE_NET=0 refuses all.
+    bool loadSolveNet(const std::string& text) {
+        solveNet_.reset();
+        if (const char* off = std::getenv("LIVEWDF_SOLVE_NET"); off != nullptr && std::string_view(off) == "0")
+            return false;
+        solver::SolveNet net;
+        size_t ports = 0;
+        for (const auto& dev : rootDevices_)
+            for (int p = 0; p < (dev.kind == DeviceKind::Triode ? 2 : dev.numPorts); ++p, ++ports)
+                if (ports < net.rows.size())
+                    net.rows[ports] = static_cast<size_t>(dev.portBase + (dev.kind == DeviceKind::Triode ? 2 * p : p));
+        if (ports != net.rows.size() || !net.parse(text)) {
+            std::cerr << "LiveWDF: solve net refused: "
+                      << (ports != net.rows.size() ? "the root has " + std::to_string(ports) + " law ports, the net 10" : "not a solve net")
+                      << "\n";
+            return false;
+        }
+        solveNet_ = net;
+        return true;
     }
 
     /// Allocation-free root currents: `i` and `J` must already be sized.
@@ -150,6 +174,7 @@ protected:
     int lagCount_ = 0;
     long long lagRevision_ = -1;
     double modeTol_ = 0.0;
+    std::optional<solver::SolveNet> solveNet_;
     /// Preview: a lamp side with no coupling to the rest, replayed from one recorded period of its port currents.
     /// Where the watched cell shunts a node to ground ahead of tube inputs, it is folded into Z at a held value
     /// and its swing enters as the extra current it draws, read from the other ports one sample late.
@@ -560,7 +585,7 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && keptV_ == vv_ ? 12 : 0);
+                                             kept && keptV_ == vv_ ? 12 : 0, solveNet_ ? &*solveNet_ : nullptr);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
