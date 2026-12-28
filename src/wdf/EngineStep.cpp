@@ -1,6 +1,4 @@
 #include "wdf/EngineStep.h"
-#include <cstdio>
-#include <map>
 
 namespace wdf {
 
@@ -752,8 +750,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     const bool spent = deviceEvals_ >= evalCap_;
     const bool capped = spent && !bySample_;
-    static const bool baseline = std::getenv("LIVEWDF_GUARD_BASELINE");
-    const bool swept = !baseline && sectionSweep_ > 1 && lastConverged_ && !settling_;
+    const bool swept = sectionSweep_ > 1 && lastConverged_ && !settling_;
     const bool solved = swept || stateAcceptable();
     sampleCapped_ += spent && bySample_ && !solved;
     const bool cappedMiss = capped && !lastAborted_ && !solved;
@@ -765,19 +762,6 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const bool unsolved = !lastAborted_ && !capped && !solved;
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
-    struct GuardCounts {
-        std::map<std::string, long long> counts;
-        ~GuardCounts() {
-            for (const auto& [key, count] : counts)
-                std::fprintf(stderr, "guard %lld %s\n", count, key.c_str());
-        }
-    };
-    static thread_local GuardCounts guards;
-    const auto count = [&](std::string key) {
-        ++guards.counts[std::to_string(reinterpret_cast<uintptr_t>(this)) + " " + key];
-    };
-    if (!stateOk)
-        count(lastAborted_ ? "abort" : cappedMiss ? "cap" : settling_ ? "settle" : "nonfinite residual");
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -790,19 +774,6 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 maxIndex = n;
             }
             if (!(av <= maxLimit)) {
-                const auto& name = nodeNames()[n];
-                std::string pins;
-                for (const auto& t : circuit_.tri)
-                    if (name == t.p || name == t.g || name == t.k || name == t.gi)
-                        pins += " " + t.name + (name == t.p ? ":plate" : name == t.k ? ":cathode" : ":grid");
-                for (const auto& t : circuit_.pent)
-                    if (name == t.p || name == t.g || name == t.k || name == t.s)
-                        pins += " " + t.name + (name == t.p ? ":plate" : name == t.k ? ":cathode" : name == t.s ? ":screen" : ":grid");
-                for (const auto& c : circuit_.cap)
-                    if (name == c.a || name == c.b) pins += " " + c.name;
-                for (const auto& r : circuit_.res)
-                    if (name == r.a || name == r.b) pins += " " + r.name;
-                count((std::isfinite(v) ? "over " : "nan ") + name + " |" + pins);
                 lastRejectNodeIndex_ = n;
                 lastRejectNodeVolts_ = v;
                 stateOk = false;
@@ -814,13 +785,10 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     }
     for (int k = 0; stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
-            !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12)) {
-            count(!(std::abs(vv_[k]) <= 1e12) ? "port volts" : "port amps");
+            !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12))
             stateOk = false;
-        }
     }
     if (stateOk && unsolved) {
-        count(lastConverged_ ? "played residual >1e12" : "played unconverged");
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
