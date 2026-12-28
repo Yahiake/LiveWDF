@@ -1,4 +1,6 @@
 #include "wdf/EngineStep.h"
+#include <cstdio>
+#include <map>
 
 namespace wdf {
 
@@ -760,6 +762,16 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
+    struct GuardCounts {
+        std::map<std::string, long long> counts;
+        ~GuardCounts() {
+            for (const auto& [key, count] : counts)
+                std::fprintf(stderr, "guard %lld %s\n", count, key.c_str());
+        }
+    };
+    static thread_local GuardCounts guards;
+    if (!stateOk)
+        ++guards.counts[lastAborted_ ? "abort" : cappedMiss ? "cap" : settling_ ? "settle" : "nonfinite residual"];
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -772,6 +784,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 maxIndex = n;
             }
             if (!(av <= maxLimit)) {
+                ++guards.counts[(std::isfinite(v) ? "node volts " : "nonfinite node ") + nodeNames()[n]];
                 lastRejectNodeIndex_ = n;
                 lastRejectNodeVolts_ = v;
                 stateOk = false;
@@ -783,10 +796,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     }
     for (int k = 0; stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
-            !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12))
+            !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12)) {
+            ++guards.counts[!(std::abs(vv_[k]) <= 1e12) ? "port volts" : "port amps"];
             stateOk = false;
+        }
     }
     if (stateOk && unsolved) {
+        ++guards.counts[lastConverged_ ? "played residual >1e12" : "played unconverged"];
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
