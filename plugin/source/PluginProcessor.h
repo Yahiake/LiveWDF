@@ -886,7 +886,8 @@ private:
     int standbyLiteHold_ = 0;
     float standbyLitePhase_ = 0.f;
     std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
-    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
+    std::vector<size_t> standbyContacts_;
+    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_, standbyResistorValues_;
     // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
     struct RailFollow {
         size_t source;
