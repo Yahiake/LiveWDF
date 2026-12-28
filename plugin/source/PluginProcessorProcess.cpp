@@ -2441,7 +2441,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
     using Mode = wdf::route::Mode;
-    const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() ? Mode::preview : Mode::previewLive;
+    const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);
+    const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() && !apart ? Mode::preview : Mode::previewLive;
     const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
         && !route.linked && inIdx == inSourceIndex_;
     const bool outputAlone = bipolarFits && powerAmpTapIndex_ < 0 && sendNode_ < 0 && !tremolo_ && !lfoEngine_;

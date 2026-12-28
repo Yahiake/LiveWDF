@@ -820,8 +820,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain::Order& order, bool both) const {
     if (loopHas(order, false))
         return Split::loop;
-    // Auto needs the joint engine for both fades. Offline Preview renders Full and Auto on that same path.
-    return both && chain::rig && !host_ && !isNonRealtime() && sectionsApart::on.load(std::memory_order_relaxed)
+    return both && chain::rig && !host_ && sectionsApart::on.load(std::memory_order_relaxed)
         && compiledPreviewRequested() && blockLite(true) == 0 && blockLite(false) == 0 ? Split::apart : Split::none;
 }
 

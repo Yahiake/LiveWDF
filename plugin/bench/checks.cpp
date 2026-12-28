@@ -3229,8 +3229,9 @@ bool checkPlaysWithEditor(const juce::File& device) {
 
 // Offline with Accurate export off a block on Lite plays its Lite and any other Full; with it on every block plays Full.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
-    const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f) {
+    const auto play = [](const juce::File& device, float choice, bool offline, bool& back, float accurate = 0.f, float fourTimes = 0.f, bool apart = false) {
         LiveWDFPluginProcessor p(false);
+        sectionsApart::on = apart;
         p.timedFallback_ = false;
         setParameter(p, "accurate_export", accurate), setParameter(p, "export_4x", fourTimes);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
@@ -3239,10 +3240,15 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         std::vector<float> out;
         if (!p.loadCircuitFromFile(device))
             return out;
-        p.setNonRealtime(offline);
+        p.setNonRealtime(offline && !apart);
         p.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
+        if (apart) {
+            if (!waitForBenchmarkPlan(p, block, midi, true))
+                return out;
+            p.setNonRealtime(offline);
+        }
         for (int at = 0; at < 200 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
@@ -3269,6 +3275,13 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
         };
         std::printf("%s offline: Auto against Full %.1f dB, Lite against Full %.1f dB, against the live Lite %.1f dB, accurate %.1f dB against Full; live again Full %d, Lite %d\n",
                     device.getFileName().toRawUTF8(), db(automatic, full), db(lite, full), db(lite, live), db(exactLite, exact), back[0], back[2]);
+        if (devices.size() > 1 && device == devices[1]) {
+            bool unused = false;
+            const auto heard = play(device, 0.f, false, unused, 0.f, 0.f, true);
+            const auto exported = play(device, 0.f, true, unused, 0.f, 0.f, true);
+            std::printf("split export against live %.1f dB\n", db(exported, heard));
+            passed &= db(exported, heard) == -300.;
+        }
         passed &= db(automatic, full) < -120. && db(lite, full) > -60. && db(lite, live) < -100. && db(exactLite, exact) < -100. && back[0] && back[2];
     }
     return passed;
