@@ -80,6 +80,10 @@ struct NewtonContext {
     long long& deviceEvals;
     bool& domainPending;
     bool& domainRepassCut;
+    bool& domainChanged;
+    std::array<float, SolveNet::inputs>& solveNetInputs;
+    bool& solveNetInputsValid;
+    const SolveNet* solveNet;
     double& bestFn;
     bool& keptBest;
     bool& lastConverged;
@@ -465,6 +469,16 @@ public:
                 tock(ctx.prof->lu);
             if (!solved)
                 break;
+            if (it == 0 && ctx.solveNet) {
+                constexpr size_t n = SolveNet::ports;
+                for (size_t p = 0; p < n; ++p) {
+                    const size_t r = ctx.solveNet->rows[p];
+                    ctx.solveNetInputs[p] = static_cast<float>(ctx.F[r]);
+                    ctx.solveNetInputs[n + p] = static_cast<float>(ctx.dv[r]);
+                    ctx.solveNetInputs[2 * n + p] = static_cast<float>(ctx.vv[r] - ctx.vvPrev[r]);
+                }
+                ctx.solveNetInputsValid = true;
+            }
 
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
@@ -835,10 +849,12 @@ public:
     }
 
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {
-        return RootClosedForms::pinTriodeDomains(
+        const bool changed = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             const_cast<unsigned char*>(ctx.triodeDomainPin.data()), ctx.comp,
             ctx.rootDevices.data(), ctx.K);
+        ctx.domainChanged |= changed;
+        return changed;
     }
 
     /// The callers pin from the previous sample's currents before solving, so

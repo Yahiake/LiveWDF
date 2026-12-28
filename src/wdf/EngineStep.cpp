@@ -520,6 +520,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     gridLimitHits_ = 0;
     domainPending_ = false;
     domainRepassCut_ = false;
+    domainChanged_ = false;
+    solveNetInputsValid_ = false;
     lastSampleCapped_ = false;
     keptBest_ = false;
     lastBlockFallback_ = false;

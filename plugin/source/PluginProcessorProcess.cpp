@@ -2505,10 +2505,19 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
         if (&engine != leftEngine_.get() || std::getenv("LIVEWDF_SAMPLE_STATS") == nullptr)
             return;
         try {
-            sampleSolveStats_.push_back({outputOnly ? 0 : static_cast<int>(engine.newtonIterations()),
-                                         outputOnly ? 0 : engine.deviceEvaluations(),
-                                         !outputOnly && engine.lastSampleCapped(), !outputOnly && engine.domainPending(),
-                                         !outputOnly && engine.domainRepassCut(), outputOnly});
+            SampleSolveStat stat;
+            stat.iterations = outputOnly ? 0 : static_cast<int>(engine.newtonIterations());
+            stat.evaluations = outputOnly ? 0 : engine.deviceEvaluations();
+            stat.input = static_cast<float>(input);
+            stat.capped = !outputOnly && engine.lastSampleCapped();
+            stat.domainPending = !outputOnly && engine.domainPending();
+            stat.domainRepassCut = !outputOnly && engine.domainRepassCut();
+            stat.domainChanged = !outputOnly && engine.domainChanged();
+            stat.outputOnly = outputOnly;
+            stat.netInputsValid = !outputOnly && engine.solveNetInputsValid();
+            if (stat.netInputsValid)
+                stat.netInputs = engine.solveNetInputs();
+            sampleSolveStats_.push_back(stat);
         } catch (...) {}
     };
     if (settings.in >= 0)

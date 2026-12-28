@@ -521,9 +521,12 @@ public:
 
 private:
     struct SampleSolveStat {
-        int iterations;
-        long long evaluations;
-        bool capped, domainPending, domainRepassCut, outputOnly;
+        int iterations = 0;
+        long long evaluations = 0;
+        float input = 0.f;
+        bool capped = false, domainPending = false, domainRepassCut = false, domainChanged = false, outputOnly = false;
+        bool netInputsValid = false;
+        std::array<float, wdf::solver::SolveNet::inputs> netInputs{};
     };
     std::vector<SampleSolveStat> sampleSolveStats_;
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,

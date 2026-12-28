@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wdf/DenseTopology.h"
+#include "wdf/solver/SolveNet.h"
 
 namespace wdf::state {
 
@@ -13,6 +14,9 @@ public:
     mutable long long gridLimitHits_ = 0;
     bool domainPending_ = false;
     bool domainRepassCut_ = false;
+    bool domainChanged_ = false;
+    bool solveNetInputsValid_ = false;
+    std::array<float, solver::SolveNet::inputs> solveNetInputs_{};
     bool lastSampleCapped_ = false;
 
     bool fetSolveFailed_ = false;
@@ -30,6 +34,8 @@ public:
         gridLimitHits_ = 0;
         domainPending_ = false;
         domainRepassCut_ = false;
+        domainChanged_ = false;
+        solveNetInputsValid_ = false;
         lastSampleCapped_ = false;
         fetSolveFailed_ = false;
         opAmpSatFallbacks_ = 0;

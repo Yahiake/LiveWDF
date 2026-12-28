@@ -270,6 +270,9 @@ public:
     long long stepLimitHits() const { return limitHits_; }
     bool domainPending() const { return domainPending_; }
     bool domainRepassCut() const { return domainRepassCut_; }
+    bool domainChanged() const { return domainChanged_; }
+    bool solveNetInputsValid() const { return solveNetInputsValid_; }
+    const auto& solveNetInputs() const { return solveNetInputs_; }
     bool lastSampleCapped() const { return lastSampleCapped_; }
 
     using PhaseProfile = wdf::PhaseProfile;

@@ -34,11 +34,17 @@ void LiveWDFPluginProcessor::writeSampleSolveStats() const {
     if (path == nullptr)
         return;
     std::ofstream out(path);
-    out << "sample\titerations\tevaluations\tcapped\tdomain_pending\tdomain_repass_cut\toutput_only\n";
+    out << "sample\titerations\tevaluations\tinput\tcapped\tdomain_pending\tdomain_repass_cut\tdomain_changed\toutput_only\tnet_inputs_valid";
+    for (size_t i = 0; i < wdf::solver::SolveNet::inputs; ++i)
+        out << "\tnet_" << i;
+    out << '\n';
     for (size_t sample = 0; sample < sampleSolveStats_.size(); ++sample) {
         const auto& s = sampleSolveStats_[sample];
-        out << sample << '\t' << s.iterations << '\t' << s.evaluations << '\t' << s.capped << '\t'
-            << s.domainPending << '\t' << s.domainRepassCut << '\t' << s.outputOnly << '\n';
+        out << sample << '\t' << s.iterations << '\t' << s.evaluations << '\t' << s.input << '\t' << s.capped << '\t'
+            << s.domainPending << '\t' << s.domainRepassCut << '\t' << s.domainChanged << '\t' << s.outputOnly << '\t' << s.netInputsValid;
+        for (float value : s.netInputs)
+            out << '\t' << value;
+        out << '\n';
     }
 }
 
