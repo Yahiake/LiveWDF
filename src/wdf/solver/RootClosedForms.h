@@ -128,7 +128,8 @@ public:
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
         int K,
-        bool allPorts = false) noexcept
+        bool allPorts = false,
+        bool write = true) noexcept
     {
         if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
@@ -155,7 +156,8 @@ public:
                 double ig = 0.0;
                 const unsigned char pin = solveTriode(m, voPk, voGik, zData, o, K, ip, ig);
                 changed |= triodeDomainPin[o] != pin;
-                triodeDomainPin[o] = pin;
+                if (write)
+                    triodeDomainPin[o] = pin;
             }
         }
         return changed;

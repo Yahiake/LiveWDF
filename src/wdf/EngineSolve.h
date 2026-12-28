@@ -202,6 +202,7 @@ protected:
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
+            domainPending_, domainRepassCut_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
@@ -595,7 +596,10 @@ protected:
     /// Played Preview starts a power section's root from one Newton step with the last root's Jacobian. With the preamp
     /// in the same root that Jacobian mispredicts the whole chain at an attack, so the step throws the output tubes
     /// through cutoff several times as often and every miss pays the whole amp's root, in the dearest blocks.
-    bool linearisedStart() const noexcept { return policy_.linearisedStart && circuit_.powerSectionAlone; }
+    bool linearisedStart() const noexcept {
+        static const bool enabled = [] { const char* value = std::getenv("LIVEWDF_LINEAR_START"); return value == nullptr || std::string_view(value) != "0"; }();
+        return enabled && policy_.linearisedStart && circuit_.powerSectionAlone;
+    }
 
     /// Multiport Newton seeded from the block solve's result.
     void solveRootsNewtonSeeded(int maxIter, double tol) {

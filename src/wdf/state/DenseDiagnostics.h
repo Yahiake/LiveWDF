@@ -11,6 +11,9 @@ public:
     mutable long long lineTrials_ = 0;
     mutable long long limitHits_ = 0;
     mutable long long gridLimitHits_ = 0;
+    bool domainPending_ = false;
+    bool domainRepassCut_ = false;
+    bool lastSampleCapped_ = false;
 
     bool fetSolveFailed_ = false;
     mutable long long opAmpSatFallbacks_ = 0;
@@ -25,6 +28,9 @@ public:
         lineTrials_ = 0;
         limitHits_ = 0;
         gridLimitHits_ = 0;
+        domainPending_ = false;
+        domainRepassCut_ = false;
+        lastSampleCapped_ = false;
         fetSolveFailed_ = false;
         opAmpSatFallbacks_ = 0;
         prof_ = PhaseProfile{};

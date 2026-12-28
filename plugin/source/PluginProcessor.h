@@ -41,6 +41,7 @@
 #include <memory>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace livewdf {
 namespace litefit { struct PoolWorker; }
@@ -142,6 +143,7 @@ public:
             capped += engine ? engine->sampleCappedCount() : 0;
         return capped;
     }
+    void writeSampleSolveStats() const;
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
     struct PastCutoff {
@@ -518,6 +520,12 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool slots);
 
 private:
+    struct SampleSolveStat {
+        int iterations;
+        long long evaluations;
+        bool capped, domainPending, domainRepassCut, outputOnly;
+    };
+    std::vector<SampleSolveStat> sampleSolveStats_;
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;

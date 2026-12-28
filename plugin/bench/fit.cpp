@@ -165,6 +165,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(channel)), frames * sizeof(float));
     }
     dest.close();
+    processor.writeSampleSolveStats();
     long long capped = processor.cappedSamples();
     for (const auto& [index, slotFile] : slots)
         capped += processor.slot(index).cappedSamples();

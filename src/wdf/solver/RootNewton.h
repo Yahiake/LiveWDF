@@ -78,6 +78,8 @@ struct NewtonContext {
     long long& limitHits;
     long long& gridLimitHits;
     long long& deviceEvals;
+    bool& domainPending;
+    bool& domainRepassCut;
     double& bestFn;
     bool& keptBest;
     bool& lastConverged;
@@ -845,11 +847,17 @@ public:
     /// `view.count` more times.
     static inline void resolveTriodeDomains(NewtonContext& ctx, int maxIter, double tol,
                                             const BlockView& view, const RootDevice* pair = nullptr) noexcept {
-        for (int pass = 0; pass < view.count && !ctx.spent() &&
-                           pinDomains(ctx, view);
-             ++pass)
+        for (int pass = 0; pass < view.count && !ctx.spent() && pinDomains(ctx, view); ++pass) {
             if (!(pair && solvePairPass(ctx, pair, maxIter, std::min(tol, ctx.modeTol), ctx.vv.data())))
                 solveRootsNewtonPass(ctx, maxIter, tol, false, true);
+            if (ctx.spent())
+                ctx.domainRepassCut = true;
+        }
+        if (ctx.spent())
+            ctx.domainPending = RootClosedForms::pinTriodeDomains(
+                view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                const_cast<unsigned char*>(ctx.triodeDomainPin.data()), ctx.comp,
+                ctx.rootDevices.data(), ctx.K, false, false);
     }
 
     /// Multiport Newton for the device currents.

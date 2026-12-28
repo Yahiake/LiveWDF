@@ -2501,6 +2501,16 @@ void LiveWDFPluginProcessor::runStandby() noexcept {
 
 LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engine& engine, std::vector<double>& sources, double input,
                                                                       const StepSettings& settings) noexcept {
+    const auto record = [&](bool outputOnly = false) {
+        if (&engine != leftEngine_.get() || std::getenv("LIVEWDF_SAMPLE_STATS") == nullptr)
+            return;
+        try {
+            sampleSolveStats_.push_back({outputOnly ? 0 : static_cast<int>(engine.newtonIterations()),
+                                         outputOnly ? 0 : engine.deviceEvaluations(),
+                                         !outputOnly && engine.lastSampleCapped(), !outputOnly && engine.domainPending(),
+                                         !outputOnly && engine.domainRepassCut(), outputOnly});
+        } catch (...) {}
+    };
     if (settings.in >= 0)
         sources[static_cast<size_t>(settings.in)] = input;
     double lite = 0., fullShare = 1.;
@@ -2519,9 +2529,12 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
             ? light->follow(std::max(light->rectify(light->sense), linkedRight->rectify(linkedRight->sense)))
             : light->process(light->sense);
     double volts;
-    if (engine.stepOutputOnly(input, volts))
+    if (engine.stepOutputOnly(input, volts)) {
+        record(true);
         return {handOver(volts), nullptr};
+    }
     const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, settings.tolerance);
+    record();
     if (dynamicsControl_ >= 0)
         light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
     if (linkedRight)

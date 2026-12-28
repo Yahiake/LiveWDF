@@ -21,12 +21,26 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <iterator>
 #include <numeric>
 #include <sstream>
 #include <thread>
 
 namespace livewdf {
+
+void LiveWDFPluginProcessor::writeSampleSolveStats() const {
+    const char* path = std::getenv("LIVEWDF_SAMPLE_STATS");
+    if (path == nullptr)
+        return;
+    std::ofstream out(path);
+    out << "sample\titerations\tevaluations\tcapped\tdomain_pending\tdomain_repass_cut\toutput_only\n";
+    for (size_t sample = 0; sample < sampleSolveStats_.size(); ++sample) {
+        const auto& s = sampleSolveStats_[sample];
+        out << sample << '\t' << s.iterations << '\t' << s.evaluations << '\t' << s.capped << '\t'
+            << s.domainPending << '\t' << s.domainRepassCut << '\t' << s.outputOnly << '\n';
+    }
+}
 
 namespace {
 

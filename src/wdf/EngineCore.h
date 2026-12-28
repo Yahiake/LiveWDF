@@ -268,6 +268,9 @@ public:
     long long deviceEvaluations() const { return deviceEvals_; }
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
+    bool domainPending() const { return domainPending_; }
+    bool domainRepassCut() const { return domainRepassCut_; }
+    bool lastSampleCapped() const { return lastSampleCapped_; }
 
     using PhaseProfile = wdf::PhaseProfile;
     void setProfile(bool on) { profileOn_ = on; }

@@ -516,6 +516,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     lineTrials_ = 0;
     limitHits_ = 0;
     gridLimitHits_ = 0;
+    domainPending_ = false;
+    domainRepassCut_ = false;
+    lastSampleCapped_ = false;
     keptBest_ = false;
     lastBlockFallback_ = false;
     lastStateRejected_ = false;
@@ -750,7 +753,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     const bool spent = deviceEvals_ >= evalCap_;
     const bool capped = spent && !bySample_;
-    sampleCapped_ += spent && bySample_ && !stateAcceptable();
+    lastSampleCapped_ = spent && bySample_ && !stateAcceptable();
+    sampleCapped_ += lastSampleCapped_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;
