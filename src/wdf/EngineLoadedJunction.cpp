@@ -429,6 +429,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
     p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
+    p.kept.matrix.resize(m * m); p.kept.inverse = {std::vector<double>(m * m, 1.0), m}; p.kept.slope.resize(m); p.kept.reach.resize(m);
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
@@ -461,6 +462,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         for (auto& guard : p.reverseCutoffs)
             guard.maxVbc = reverseCutoffVoltage(bjts_[guard.device], Z_, K_, guard.port, kFastLiveTolerance / nBjt_);
         p.seed = true;
+        p.kept.ready = false;
         p.cooldown = p.misses = 0;
     }
     if (p.cooldown > 0 && (!p.fullJunctions || p.parked)) { --p.cooldown; return false; }
@@ -572,6 +574,82 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     return true;
 }
 
+/// The Newton step for the residual in `correction`, from an inverse kept over many samples and a small solve over the
+/// laws whose row moved past `tolerance` since (Woodbury). False leaves the step to a full factorisation.
+bool EngineStep::keptCorrection(double tolerance) noexcept {
+    auto& p = loadedJunction_;
+    auto& kept = p.kept;
+    const int m = static_cast<int>(p.laws.size());
+    constexpr int most = Plan::KeptInverse::maxMoved;
+    const auto stamped = [&](int i) { return p.laws[i].fet >= 0 || p.laws[i].ota; };
+    // The map holds negated rows in panels of eight; every column is stored.
+    const auto inverse = [&](int i, int j) -> double& { return kept.inverse.values[(i / 8 * m + j) * 8 + i % 8]; };
+    std::array<int, most> moved;
+    int k = 0;
+    for (int i = 0; i < m && kept.ready && k <= most; ++i) {
+        double change = std::abs(p.slope[i] - kept.slope[i]) * kept.reach[i], size = 1.0 + std::abs(kept.slope[i]) * kept.reach[i];
+        if (stamped(i)) {
+            change = 0.0;
+            size = std::max(1.0, kept.reach[i]);
+            for (int j = i * m; j < (i + 1) * m; ++j) change = std::max(change, std::abs(p.matrix[j] - kept.matrix[j]));
+        }
+        if (change > tolerance * size && k++ < most) moved[k - 1] = i;
+    }
+    if (!kept.ready || k > most) {
+        if (kept.wait > 0) return false;
+        kept.wait = 32;  // bounds the renewals in a block
+        for (int i = 0; i < m; ++i) {
+            if (!stamped(i))
+                for (int j = 0; j < m; ++j) p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - p.slope[i] * p.mutual[i * m + j];
+            const double* row = stamped(i) ? &p.matrix[i * m] : &p.mutual[i * m];
+            kept.reach[i] = std::abs(*std::max_element(row, row + m, [](double a, double b) { return std::abs(a) < std::abs(b); }));
+        }
+        kept.matrix = p.matrix;
+        kept.slope = p.slope;
+        kept.ready = detail::factorLUData(p.matrix.data(), p.pivots.data(), m);
+        for (int j = 0; j < m && kept.ready; ++j) {
+            std::fill(p.step.begin(), p.step.end(), 0.0);
+            p.step[j] = 1.0;
+            detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), m);
+            for (int i = 0; i < m; ++i) inverse(i, j) = -p.step[i];
+        }
+        p.matrix = kept.matrix;
+        if (!kept.ready) return false;
+        k = 0;
+    }
+    kept.inverse.apply(p.correction);
+    const auto& step = kept.inverse.out;
+    std::array<double, most> current;
+    std::array<double, most * most> small;
+    for (int a = 0; a < k; ++a) {
+        const int i = moved[a];
+        const bool whole = stamped(i) || std::abs(kept.slope[i]) < 1e-6;
+        const double ratio = whole ? 0.0 : p.slope[i] / kept.slope[i] - 1.0;
+        if (whole)
+            for (int j = 0; j < m; ++j)
+                p.step[j] = (stamped(i) ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - p.slope[i] * p.mutual[i * m + j]) - kept.matrix[i * m + j];
+        // How far the law's row moved, times a column: the kept matrix times its inverse is the identity, so a row that
+        // only scaled needs one entry of the column.
+        const auto change = [&](const auto& column, double identity) {
+            if (!whole) return ratio * (identity - column(i));
+            double sum = 0.0;
+            for (int j = 0; j < m; ++j) sum += p.step[j] * column(j);
+            return sum;
+        };
+        current[a] = change([&](int j) { return step[j]; }, p.correction[i]);
+        for (int b = 0; b < k; ++b)
+            small[a * k + b] = (a == b) + change([&](int j) { return -inverse(j, moved[b]); }, a == b);
+    }
+    if (k) {
+        if (!detail::factorLUData(small.data(), p.pivots.data(), k)) return false;
+        detail::solveLUData(small.data(), p.pivots.data(), current.data(), k);
+        for (int a = 0; a < k; ++a) p.correction[moved[a]] -= current[a];
+        kept.inverse.apply(p.correction);
+    }
+    std::copy_n(step.begin(), m, p.correction.begin());
+    return true;
+}
+
 /// Newton on the laws' currents `q` from the last ones, under `drive` and the FET gates in `open`.
 bool EngineStep::solveLoadedJunctions() noexcept {
     auto& p = loadedJunction_;
@@ -592,9 +670,14 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
     }
     double error = 0.0;
-    constexpr int usualCorrections = 8, extraCorrections = 4;
+    constexpr int usualCorrections = 8, extraCorrections = 4, keptCorrections = 5;
+    const bool keeps = plays(route::kept) && p.kept.pays;
+    bool full = true;
+    double keptTolerance = .003;
+    p.kept.wait -= p.kept.wait > 0;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
+        p.corrections = iteration;
         error = 0.0;
         for (int i = 0; i < m; ++i) {
             const auto& law = p.laws[i];
@@ -644,7 +727,8 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             error = std::max(error, std::abs(p.correction[i]));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        // A kept inverse closes in by a constant factor, so its residual says less about what is left.
+        if (error <= (full ? 1e-7 : 1e-9)) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
@@ -658,8 +742,10 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
         // A junction deep in cutoff has no slope (under a picosiemens: the cubic tables never give zero), so its row is
         // the identity: its correction is its residual, and only the other rows need elimination for the step.
+        if (iteration > 1 && error > .3 * previousError) keptTolerance = 3e-5;
+        full = !(keeps && iteration < keptCorrections && keptCorrection(keptTolerance));
         int n = 0;
-        for (int i = 0; i < m; ++i) {
+        for (int i = 0; i < m && full; ++i) {
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
             if (!fet && std::abs(p.slope[i]) < 1e-9) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
@@ -677,8 +763,8 @@ bool EngineStep::solveLoadedJunctions() noexcept {
                 packed[b] = fet ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - slope * row[j];
             }
         }
-        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
-        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+        if (full && !detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+        if (full) detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
         for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
         double fraction = 1.0;
         for (int i = 0; i < m; ++i) {

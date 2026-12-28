@@ -65,6 +65,15 @@ struct LoadedJunctionPlan {
         bool ahead = false;
     };
     StateMap states;
+    // The inverse of an earlier Newton matrix, corrected for the laws whose row moved since (`keptCorrection`).
+    struct KeptInverse {
+        static constexpr int maxMoved = 12;
+        detail::TransferMap inverse;
+        std::vector<double> matrix, slope, reach;
+        int wait = 0;
+        bool ready = false, pays = false;
+    };
+    KeptInverse kept;
     std::vector<Law> laws;
     std::vector<LoadedDiodeString> strings;
     std::vector<FetStamp> fets;
@@ -81,7 +90,7 @@ struct LoadedJunctionPlan {
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
     std::vector<double> impedance;
-    int misses = 0, cooldown = 0;
+    int misses = 0, cooldown = 0, corrections = 0;
     bool seed = true, fullJunctions = false, parked = false;
     long long revision = -1, controlRevision = -1;
 
