@@ -450,8 +450,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 stages[static_cast<size_t>(count++)] = i;
                 playing += on;
             }
-        if (split && i + 1 == loopEndAt_)
+        if (split && i + 1 == loopEndAt_) {
             stages[static_cast<size_t>(count++)] = tailPlace;
+            playing += loopSplit_ && slotPlaying(chain::ampSlot);
+        }
     }
     if (playing < 2)
         return false;
