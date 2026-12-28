@@ -239,6 +239,9 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, *parameters_.stereo > 0.5f && buffer.getNumChannels() > 1);
+    if (chainBlock_->side && sideActive())
+        playSide(buffer, *parameters_.stereo > 0.5f && buffer.getNumChannels() > 1,
+                 playedInputScale_.load(std::memory_order_relaxed) / inputVoltsPerFullScale_.load(std::memory_order_relaxed), 1., true);
     applyAmpMakeUp(buffer);
     if (gainAt_ < 0)
         buffer.applyGain(juce::Decibels::decibelsToGain(parameters_.outputMaster->load(std::memory_order_relaxed)));
@@ -246,6 +249,11 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         for (auto* sample = buffer.getWritePointer(ch); sample != buffer.getWritePointer(ch) + buffer.getNumSamples(); ++sample)
             if (!std::isfinite(*sample))
                 *sample = 0.0f;
+    if (chainBlock_->side) {
+        heardGeneration_ = engineGeneration_;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, buffer.getNumSamples() - 1);
+    }
 }
 
 void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept {
@@ -601,6 +609,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             std::fill_n(block.standIn[1], numSamples, 0.f);
         }
     }
+    block.side = split && apart_ && numSamples <= sideIn_.getNumSamples() && sideActive() ? sideIn_.getArrayOfWritePointers() : nullptr;
     block.heardBy = standIn < 0 ? -1 : standIn + 1;
     pipelineChunk_ = true;
     for (int ch = 0; ch < numChannels; ++ch)
@@ -1065,12 +1074,22 @@ void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* li
         tremolo_->process(&standbyTap, 1, numSamples);
 }
 
-// Keeps the block's input for the Lites beside a switch, when they play; a dropped side is let go of here.
-bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept {
+bool LiveWDFPluginProcessor::sideActive() noexcept {
     int state = sideState_.load(std::memory_order_acquire);
     if (state == 9)
         sideState_.compare_exchange_strong(state, 3, std::memory_order_release);
-    if (state == 0 || state == 3 || state == 9 || !side_ || buffer.getNumSamples() > sideIn_.getNumSamples())
+    return state != 0 && state != 3 && state != 9 && side_;
+}
+
+bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept {
+    // The head can already be on the next chunk when the tail mixes this one.
+    if (!host_ && ampPart == AmpPart::head) {
+        if (auto side = chainBlock_->side)
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                juce::FloatVectorOperations::copy(side[ch] + tailChunkEnd - buffer.getNumSamples(), buffer.getReadPointer(ch), buffer.getNumSamples());
+        return false;
+    }
+    if (!sideActive() || buffer.getNumSamples() > sideIn_.getNumSamples())
         return false;
     for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2); ++ch)
         sideIn_.copyFrom(ch, 0, buffer, ch, 0, buffer.getNumSamples());
@@ -1082,7 +1101,8 @@ bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffe
 void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept {
     auto& s = *side_;
     const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
-    juce::AudioBuffer<float> lite(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    const bool tail = !host_ && ampPart == AmpPart::tail;
+    juce::AudioBuffer<float> lite(tail ? chainBlock_->side : sideIn_.getArrayOfWritePointers(), lanes, tail ? tailChunkEnd - numSamples : 0, numSamples);
     if (s.preampOn) {
         lite.applyGain(static_cast<float>(inGain));
         playLayers(*s.preamp, *s.preampRight, s.preampKnobs, lite, wantStereo);
@@ -2377,6 +2397,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
                 lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
         } else
             buffer.applyGain(fallbackGain);
+        if (!host_ && ampPart == AmpPart::head)
+            return false;
         playUnits(buffer, ampAt_ + 1, loopEndAt_);
         processOutputEffects(buffer);
         return false;
