@@ -134,11 +134,24 @@ public:
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
+    long long evaluations() const noexcept {
+        long long evals = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
+            evals += engine ? engine->totalEvaluations() : 0;
+        return evals;
+    }
     /// Samples this circuit played past its block's work cap, read between callbacks.
     long long cappedSamples() const noexcept {
         long long capped = 0;
         for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
             capped += engine ? engine->cappedCount() : 0;
+        return capped;
+    }
+    /// Samples that played their best iterate at LIVEWDF_SAMPLE_CAP, read between callbacks.
+    long long sampleCappedSamples() const noexcept {
+        long long capped = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+            capped += engine ? engine->sampleCappedCount() : 0;
         return capped;
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
