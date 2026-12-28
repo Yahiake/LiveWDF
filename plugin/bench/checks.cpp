@@ -2050,6 +2050,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
             for (int ch = 0; ch < 2; ++ch)
                 out[ch].insert(out[ch].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
         }
+        if (misses && !processor.standbyPots_.empty()) {
+            const auto [group, index] = processor.standbyPots_.front();
+            processor.getAPVTS().getParameter(processor.potParameterId(group))->setValueNotifyingHost(.357f);
+            processor.processBlock(block, midi);
+            processor.waitStandby();
+            processor.processBlock(block, midi);
+            processor.waitStandby();
+            if (processor.standbyEngine_->pots()[static_cast<size_t>(index)].position != .357f)
+                return decltype(out){};
+        }
         // The stand-in reads Full's LFO node while Full is in time and steps the shadow LFO from Full's state after a cut,
         // so one step of each from the same state has to make the same control.
         if (auto& lfo = processor.lfoEngine_; !misses && lfo) {
