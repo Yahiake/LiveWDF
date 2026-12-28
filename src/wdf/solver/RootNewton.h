@@ -26,6 +26,8 @@
 
 namespace wdf::solver {
 
+inline thread_local bool overEight;
+
 struct NewtonContext {
     // Buffers and topology references
     std::vector<double>& vv;
@@ -429,6 +431,7 @@ public:
                 break;
             }
 
+            if (it == 8) overEight = true;
             const double firstBase = base;
             tPhase = tick();
             const bool solved = newtonStep(ctx, [&] {
@@ -734,6 +737,7 @@ public:
             const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
+            if (steps == 8) overEight = true;
             double dv[nMax];
             for (int r = 0; r < n; ++r)
                 dv[r] = -cur->F[r];

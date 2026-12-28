@@ -17,6 +17,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
+        cap8.evals += cap8.mode != 0;
         const int port = device.portBase;
         const double* zp = Z_.data() + static_cast<size_t>(port) * K_;
         const double* zg = zp + 2 * K_;
@@ -537,7 +538,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // anchor to the DC operating point after a sustained stall and solve
     // the current sample from there. This recovery runs only after
     // consecutive rejected samples, not on normal switch changes.
-    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    solver::overEight = false;
+    const bool single = cap8.single();
+    if (!single && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
         ++recoveries_;
@@ -629,9 +632,18 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
-        if (folded || !latches_.empty())
+        if (single) {
+            auto ctx = makeNewtonContext();
+            ctx.keepBestOn = false;
+            ctx.evalCap = kNoCap;
+            solver::RootNewton::pinDomains(ctx, staticBlockView());
+            const bool start = cap8.mode == 'B' && cap8.run && solver::RootNewton::linearisedStart(ctx);
+            cap8.helpers += start;
+            solver::RootNewton::solveRootsNewtonPass(ctx, cap8.mode == 'U' ? maxIter : 8 - start, tol, false, start);
+            vvPrev_ = vv_;
+        } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
             solveRootGroups(maxIter, tol);
@@ -648,7 +660,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
+    if (!single && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
@@ -658,7 +670,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (!single && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -746,20 +758,28 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
-    const bool capped = deviceEvals_ >= evalCap_;
+    if (cap8.mode) {
+        ++cap8.samples;
+        cap8.evals += deviceEvals_;
+        cap8.over += solver::overEight;
+        cap8.misses += !lastConverged_;
+        cap8.run = lastConverged_ ? 0 : cap8.run + 1;
+        cap8.longest = std::max(cap8.longest, cap8.run);
+    }
+    const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
-    const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
+    const bool unsolved = !cap8.single() && !lastAborted_ && !capped && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
-        const double maxLimit = lim_.maxNodeVolts;
+        const double maxLimit = cap8.single() ? std::numeric_limits<double>::max() : lim_.maxNodeVolts;
         for (int n = 0; n < N_; ++n) {
             const double v = nodeData[n];
             const double av = std::abs(v);
@@ -777,9 +797,10 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastMaxNodeVolts_ = maxVolts;
         lastMaxNodeIndex_ = maxIndex;
     }
+    const double portLimit = cap8.single() ? std::numeric_limits<double>::max() : 1e12;
     for (int k = 0; stateOk && k < K_; ++k) {
-        if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
-            !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12))
+        if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
+            !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
             stateOk = false;
     }
     if (stateOk && unsolved) {
