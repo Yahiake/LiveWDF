@@ -2647,8 +2647,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     auto& newLight = *light;
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
-    const bool loopSplit = (attemptedSplit_ != Split::none || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
-        && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
+    bool loopSplit = false;
+    if ((attemptedSplit_ != Split::none || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive) {
+        auto& power = *slots_[chain::ampSlot];
+        power.setUnits(playingUnits_[0], playingUnits_[1]);
+        loopSplit = power.loadCircuitDocument(doc, false);
+    }
     if (beforeExactPower && preampLight && !loopSplit)
         return false;
     wdf::LiveWDFDocument sectionDoc;
