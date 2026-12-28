@@ -47,6 +47,7 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
+    sectionsApart::on = false;
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
         return false;
     // The Lite switches act in Preview only.
@@ -213,6 +214,15 @@ bool checkPowerAmp(const juce::File& file) {
         return false;
     select(LiveWDFPluginProcessor::AmpSection::both);
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both))
+        return false;
+
+    sectionsApart::on = true;
+    processor.applyPendingCircuitOptions();
+    if (!processor.loopSplit_ || !processor.slots_[chain::ampSlot]->leftEngine_ || processor.slots_[chain::ampSlot]->powerAmpProfileActive_)
+        return false;
+    parameters.getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.applyPendingCircuitOptions();
+    if (processor.loopSplit_ || !checkMode(LiveWDFPluginProcessor::AmpSection::both))
         return false;
 
     processor.setStateInformation(preampState.getData(), static_cast<int>(preampState.getSize()));
@@ -2016,6 +2026,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     const auto render = [&](bool misses, bool lite = true) {
         liteFallback::on = lite;
         livewdf::LiveWDFPluginProcessor processor;
+        sectionsApart::on = false;
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
