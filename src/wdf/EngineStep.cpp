@@ -790,8 +790,11 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
-        ++stateRejections_;
-        ++consecutiveStateRejects_;
+        // At the sample cap the next sample carries the solve on, so a run of them is no stall to recover from.
+        if (!(spent && bySample_)) {
+            ++stateRejections_;
+            ++consecutiveStateRejects_;
+        }
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.
