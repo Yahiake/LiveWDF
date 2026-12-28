@@ -146,7 +146,7 @@ protected:
     /// Each level only forwards construction down the chain; the work happens in
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
-    bool sectionSweep_ = false;
+    int sectionSweep_ = 0;
     long long sectionSweeps_ = 0, sectionFailures_ = 0;
     bool dearJointFallback_ = false;
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
@@ -519,12 +519,12 @@ protected:
     /// move cannot leave the solve against a stale partition.
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
-        static const bool sweep = [] { const char* s = std::getenv("LIVEWDF_SECTION_SWEEP"); return s && std::atoi(s) == 1; }();
-        ctx.sectionSweep = sweep && nPent_ && !circuit_.powerSectionAlone &&
+        static const int sweep = [] { const char* s = std::getenv("LIVEWDF_SECTION_SWEEP"); return s ? std::atoi(s) : 0; }();
+        ctx.sectionSweep = sweep >= 1 && sweep <= 3 && nPent_ && !circuit_.powerSectionAlone &&
             std::ranges::any_of(circuit_.tri, &Tri::powerAmp) &&
             std::ranges::any_of(circuit_.tri, [](const Tri& t) { return !t.powerAmp; });
         solver::RootGroups::refreshRootGroups(ctx);
-        sectionSweep_ = ctx.sectionSweep && groupCount_ > 1;
+        sectionSweep_ = ctx.sectionSweep && groupCount_ > 1 ? sweep : 0;
         double blockWork = 0.0, biggest = 0.0;
         for (int block = 0; block < blockCount_; ++block) {
             const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());

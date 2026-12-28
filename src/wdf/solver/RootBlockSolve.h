@@ -98,7 +98,8 @@ struct BlockSolveContext {
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
-    bool sectionSweep = false, powerStart = false;
+    int sectionSweep = 0;
+    bool powerStart = false;
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -737,7 +738,10 @@ public:
             }
         }
 
-        if (ctx.sectionSweep && !converged)
+        if (ctx.sectionSweep > 1) {
+            ctx.lastBlockResidual = std::max(ctx.lastBlockResidual, maxF);
+            ctx.lastBlockSolveFailed |= !converged;
+        } else if (ctx.sectionSweep && !converged)
             return false;
         if (acceptedDeviceCurrents)
             *acceptedDeviceCurrents = true;
@@ -1234,6 +1238,23 @@ public:
         ctx.newtonIters = 0;
         ctx.deviceEvals = 0;
         ctx.keptBest = false;
+
+        if (ctx.sectionSweep > 1) {
+            // Accept the last local iterates. finishStep still rolls back out-of-range states.
+            for (int pass = 1; pass < ctx.sectionSweep; ++pass) {
+                ctx.lastBlockResidual = 0.0;
+                for (int s = 0; s < view.count; ++s)
+                    if (!solveBlock(view, (*view.order)[s], s, maxIter, tol, true, ctx))
+                        ctx.lastBlockResidual = std::numeric_limits<double>::infinity();
+                ctx.powerStart = false;
+            }
+            laggedIntoOpenCircuit(ctx, view, 1.0);
+            ctx.lastConverged = true;
+            ctx.lastResidual = ctx.lastBlockResidual;
+            ctx.vvPrev2 = ctx.vvPrev;
+            ctx.vvPrev = ctx.vv;
+            return;
+        }
 
         bool failed = false;
         bool acceptedDeviceCurrents = false;
