@@ -1,6 +1,7 @@
 #include "Bench.h"
 
 #ifdef __GLIBC__
+#include <sched.h>
 #include <sys/resource.h>
 #include <time.h>
 
@@ -23,7 +24,8 @@ ThreadUsage threadUsage() {
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
     rusage ru{};
     getrusage(RUSAGE_THREAD, &ru);
-    return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw};
+    return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs,
+            ru.ru_minflt, ru.ru_majflt, ru.ru_nvcsw, ru.ru_nivcsw, sched_getcpu()};
 }
 #else
 ThreadUsage threadUsage() { return {}; }

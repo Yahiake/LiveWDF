@@ -51,8 +51,9 @@
 struct ThreadUsage {
     double cpuNs = 0.0;
     long long allocs = 0;
-    long long faults = 0;
+    long long minor = 0, major = 0, voluntary = 0;
     long long preemptions = 0;
+    int cpu = -1;
 };
 
 ThreadUsage threadUsage();

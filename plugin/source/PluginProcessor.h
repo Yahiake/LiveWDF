@@ -1320,7 +1320,12 @@ private:
         int lo = 0, hi = 0, us = 0;
         long long busyNs = 0;
         ChainBlock* block = nullptr;
-        void operator()() noexcept { p->playChainJob(*this); }
+        void operator()() noexcept {
+            if (p->measureAmpJob_ && worker == &p->chainWorkers_[chain::ampSlot])
+                p->measureAmpJob_(*this);
+            else
+                p->playChainJob(*this);
+        }
     };
     // A pipelined block's stages and buffers, kept off the callback's stack and the host's buffer so that a helper
     // never reaches either: stage k reads planes 2k and 2k+1 and writes 2k+2 and 2k+3; the first two hold the input.
@@ -1353,6 +1358,7 @@ private:
     }
     void chainBack() noexcept;
     void playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs = nullptr) noexcept;
+    void (*measureAmpJob_)(ChainJob&) = nullptr;
     void playChainJob(ChainJob& job) noexcept;
 
     /// A source that is running an AC signal: which source, how big, how fast.

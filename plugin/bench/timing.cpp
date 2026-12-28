@@ -1,5 +1,32 @@
 #include "Bench.h"
 
+namespace {
+
+struct CallbackCost {
+    double wallNs, cpuNs;
+    long long allocs, minor, major, voluntary, preemptions, waitNs;
+    int cpu = -1;
+
+    void write(juce::FileOutputStream& out) const {
+        for (auto v : {voluntary, preemptions, minor, major, static_cast<long long>(cpu), waitNs})
+            out << "," << juce::String(v);
+    }
+};
+
+CallbackCost measure(auto&& run) {
+    const auto waited = livewdf::CpuMeter::waitedNs();
+    const auto u0 = threadUsage();
+    const auto w0 = std::chrono::steady_clock::now();
+    run();
+    const auto w1 = std::chrono::steady_clock::now();
+    const auto u1 = threadUsage();
+    return {std::chrono::duration<double, std::nano>(w1 - w0).count(), u1.cpuNs - u0.cpuNs, u1.allocs - u0.allocs,
+            u1.minor - u0.minor, u1.major - u0.major, u1.voluntary - u0.voluntary, u1.preemptions - u0.preemptions,
+            livewdf::CpuMeter::waitedNs() - waited, u1.cpu};
+}
+
+}  // namespace
+
 namespace livewdf {
 
 // --slot-costs: each circuit's busy time per block as publishLoads leaves it, the thread that played it and its Lite
@@ -19,6 +46,13 @@ struct SlotCosts {
     }
     static LiveWDFPluginProcessor* power(LiveWDFPluginProcessor& p) {
         return p.loopSplit_ ? p.slots_[chain::ampSlot].get() : nullptr;
+    }
+    // The amp worker always joins before the WAV bench reads its row.
+    static inline CallbackCost ampJob{};
+    static void measureAmp(LiveWDFPluginProcessor& p) {
+        p.measureAmpJob_ = [](LiveWDFPluginProcessor::ChainJob& job) {
+            ampJob = measure([&] { job.p->playChainJob(job); });
+        };
     }
     static void section(juce::FileOutputStream& out, LiveWDFPluginProcessor& p) {
         long long rejects = 0, recoveries = 0;
@@ -102,23 +136,6 @@ struct SlotCosts {
 }  // namespace livewdf
 
 namespace {
-
-struct CallbackCost {
-    double wallNs, cpuNs;
-    long long allocs, faults, preemptions;
-};
-
-CallbackCost measureBlock(livewdf::LiveWDFPluginProcessor& processor,
-                          juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto u0 = threadUsage();
-    const auto w0 = std::chrono::steady_clock::now();
-    processor.processBlock(buffer, midi);
-    const auto w1 = std::chrono::steady_clock::now();
-    const auto u1 = threadUsage();
-    return {std::chrono::duration<double, std::nano>(w1 - w0).count(),
-            u1.cpuNs - u0.cpuNs, u1.allocs - u0.allocs, u1.faults - u0.faults,
-            u1.preemptions - u0.preemptions};
-}
 
 struct DeadlineMisses {
     int wall = 0, cpu = 0, wallOnlyPreempted = 0;
@@ -218,7 +235,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (auto name : {"pre", "power"})
             for (auto field : {"evals", "hits", "rejects", "dc", "serial", "engine_ns", "wait_ns", "wake_ns", "helper_ns", "helper_cpu_ns"})
                 *series << "," << name << "_" << field;
-        *series << "\n";
+        livewdf::SlotCosts::measureAmp(processor);
+        *series << ",audio_nvcsw,audio_nivcsw,audio_minflt,audio_majflt,audio_cpu,audio_wait_ns"
+                   ",stage_cpu_us,stage_wall_us,stage_nvcsw,stage_nivcsw,stage_minflt,stage_majflt,stage_cpu,stage_wait_ns\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -252,7 +271,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
         midi.addEvents(options.notes, start, options.blockSize, -start);
         const auto workBefore = solving.engineWork();
         const auto helperBefore = processor.helperJobTimes();
-        const auto cost = measureBlock(processor, buffer, midi);
+        auto& stage = livewdf::SlotCosts::ampJob;
+        stage = {};
+        const auto cost = measure([&] { processor.processBlock(buffer, midi); });
         const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + options.blockSize;
@@ -296,6 +317,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 livewdf::SlotCosts::section(*series, *power);
             else
                 *series << ",0,0,0,0,0,0,0,0,0,0";
+            cost.write(*series);
+            *series << "," << juce::String(stage.cpuNs / 1e3, 1) << "," << juce::String(stage.wallNs / 1e3, 1);
+            stage.write(*series);
             *series << "\n";
         }
         if (output)
@@ -304,8 +328,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
         allocBlocks += cost.allocs != 0;
-        faults += cost.faults;
-        faultBlocks += cost.faults != 0;
+        faults += cost.minor + cost.major;
+        faultBlocks += cost.minor + cost.major != 0;
     }
     const auto spread = [](std::vector<double>& v) {
         std::sort(v.begin(), v.end());
