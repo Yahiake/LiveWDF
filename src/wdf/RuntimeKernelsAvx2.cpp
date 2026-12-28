@@ -31,7 +31,7 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
 }  // namespace
 
 constinit const RuntimeKernels avx2Kernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels, dense::solveGroups
 };
 
 }  // namespace wdf::detail

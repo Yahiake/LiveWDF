@@ -1437,3 +1437,41 @@ TEST_CASE("Preview with every route off plays a random catalogue pick like Previ
         CHECK(10. * std::log10(difference / signal + 1e-300) < -84.);
     }
 }
+
+TEST_CASE("Junctions solved group by group stay within Preview's tolerance of a full Newton solve", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::groupJunctionLaws;
+        using EngineStep::loadedJunction_;
+    };
+    const auto file = GENERATE("UREI-1176LN-Rev-D", "ADR-Compex-F760X-RS", "Drawmer-DS201", "Neve-33609J");
+    CAPTURE(file);
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile(std::string("schematics/studio/dynamics/") + file + ".livewdf", error));
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    Candidate grouped(circuit, 48000.), full(circuit, 48000.), strict(circuit, 48000.);
+    const int output = grouped.nodeIndex(document.outputNet());
+    for (auto* engine : {&grouped, &full}) {
+        REQUIRE(engine->prepareLoadedJunctionPreview(input, false));
+        engine->useRoutes(wdf::route::Mode::preview, wdf::route::junction);
+    }
+    strict.useRoutes(wdf::route::Mode::preview, 0);
+    const auto screen = std::exchange(wdf::fixedPlanScreen, 1);
+    CHECK(grouped.groupJunctionLaws(input, 1.2));
+    wdf::fixedPlanScreen = screen;
+    CHECK(grouped.loadedJunction_.groups.size() > 5);
+    auto sources = grouped.dcValues();
+    std::minstd_rand random(1);
+    double slow = 0., groupedError = 0., fullError = 0.;
+    for (int i = 0; i < 4000; ++i) {
+        const double white = std::uniform_real_distribution<double>(-1., 1.)(random);
+        slow += .05 * (white - slow);
+        sources[input] = (i < 3500 ? 1. : 15.) * (slow + .2 * white);
+        const double expected = strict.step(sources, wdf::Engine::kDefaultMaxIterations, 1e-9)[output];
+        groupedError = std::max(groupedError, std::abs(grouped.step(sources)[output] - expected));
+        fullError = std::max(fullError, std::abs(full.step(sources)[output] - expected));
+    }
+    CHECK(groupedError < fullError + 20e-6);
+}

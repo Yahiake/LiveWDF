@@ -122,9 +122,9 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
 }
 
 unsigned route::forMode(Mode mode) {
-    static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
+    static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~unsigned{groups}; }();
     constexpr unsigned every = closed | packed | optical | plan;
-    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar | states;
+    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar | states | groups;
     constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
                                   preview | triode | zerorows};
     return table[static_cast<int>(mode)] & kept;
@@ -168,7 +168,13 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
-        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && states) {
+        const bool taken = why("junction", prepareLoadedJunctionPreview(inputSource));
+        if (taken && routes & route::groups)
+            for (int plan = 0; plan < 2; ++plan) {
+                why("junction groups", groupJunctionLaws(inputSource, requestedPeak));
+                std::swap(loadedJunction_, railedJunction_);
+            }
+        if (taken && states) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode));
             foldJunctionStates(railedJunction_, outputNode);
         }

@@ -26,12 +26,19 @@ struct DrivePanel {
 void assignDrivePanels(const DrivePanel*, std::size_t, const int*,
                        const double*, const int*, const double*, double*) noexcept;
 
+/// One row of a system, `scale * row` plus `unit` on the diagonal.
+struct GroupRow {
+    const double* row;
+    double scale, unit;
+};
+
 struct RuntimeKernels {
     bool (*solve)(double*, double*, int);
     bool (*factorLU)(double*, int*, int);
     void (*solveLU)(const double*, const int*, double*, int);
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
+    double (*solveGroups)(const GroupRow*, const int*, int, const double*, double*);
 };
 
 const RuntimeKernels& runtimeKernels() noexcept;

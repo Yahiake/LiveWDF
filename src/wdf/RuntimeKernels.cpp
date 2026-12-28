@@ -52,7 +52,7 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
 }
 
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels, dense::solveGroups
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
