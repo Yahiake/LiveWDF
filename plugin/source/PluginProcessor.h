@@ -128,6 +128,12 @@ public:
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
+    long long evaluations() const noexcept {
+        long long evals = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
+            evals += engine ? engine->totalEvaluations() : 0;
+        return evals;
+    }
     /// Samples this circuit played past its block's work cap, read between callbacks.
     long long cappedSamples() const noexcept {
         long long capped = 0;

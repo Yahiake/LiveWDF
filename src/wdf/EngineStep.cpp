@@ -512,7 +512,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tol = std::max(tol, policy_.powerTubeStop);
 
     newtonIters_ = 0;
-    deviceEvals_ = 0;
+    totalEvals_ += deviceEvals_, deviceEvals_ = 0;
     lineTrials_ = 0;
     limitHits_ = 0;
     gridLimitHits_ = 0;
@@ -542,7 +542,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         recoverOperatingPoint();
         ++recoveries_;
         newtonIters_ = 0;
-        deviceEvals_ = 0;
+        totalEvals_ += deviceEvals_, deviceEvals_ = 0;
         lineTrials_ = 0;
         limitHits_ = 0;
         gridLimitHits_ = 0;
@@ -646,7 +646,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastResidual_ = 0.0;
         keptBest_ = false;
         newtonIters_ = 0;
-        deviceEvals_ = 0;
+        totalEvals_ += deviceEvals_, deviceEvals_ = 0;
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.

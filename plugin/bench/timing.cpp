@@ -198,7 +198,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,evals\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -268,7 +268,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series)
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "," << juce::String(solving.evaluations()) << "\n";
         if (output)
             output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);

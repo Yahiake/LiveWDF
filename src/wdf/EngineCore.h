@@ -266,6 +266,7 @@ public:
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
     long long deviceEvaluations() const { return deviceEvals_; }
+    long long totalEvaluations() const { return totalEvals_ + deviceEvals_; }
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
 
@@ -1166,7 +1167,7 @@ protected:
     bool unboundedRetry_ = false;
     bool settling_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
-    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0, sampleCapped_ = 0;
+    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0, sampleCapped_ = 0, totalEvals_ = 0;
     bool bySample_ = false;
     bool lastAborted_ = false;
     long long aborts_ = 0;
