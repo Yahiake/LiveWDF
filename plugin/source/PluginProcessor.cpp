@@ -3007,6 +3007,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                            standbyBias, standbySources, standbyAc, standbyControl, standbyPairs);
         if (standbyOut < 0)
             newStandby.reset();
+        else
+            newStandby->prepareLiveControls();
     }
     std::vector<RailFollow> railFollow;
     if (cutReady && (profileActive || newStandby)) {
