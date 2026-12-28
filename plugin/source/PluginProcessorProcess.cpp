@@ -392,7 +392,8 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     auto* top = host_ ? host_ : this;
     if (!wdf::blockBound() || swapStartNs != 0)
         return cutoffShare(blockSamples);
-    const double block = blockSamples / sampleRate_, us = 1e-6 * Calibration::factor();
+    // The cost tables are microseconds per 128 samples.
+    const double block = blockSamples / sampleRate_, us = 1e-6 * Calibration::factor() * blockSamples / 128.;
     unsigned helpers = 0;
     for (int ring = 1; ring < top->cpu_.active.load(std::memory_order_relaxed); ++ring)
         helpers |= top->cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed);
@@ -405,7 +406,9 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     // In stereo each channel plays its own Lite after the cutoff, on this thread unless the right one has its own core.
     const double lanes = *parameters_.stereo > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
-    double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
+    // The peak is clock time, so without a bound one block the system interrupted holds the cutoff back for seconds.
+    const double lite = lanes * liteUs_.load(std::memory_order_relaxed) * us;
+    double after = liteStandIn ? std::max(lite, std::min(liteReserve_, lite > 0. ? 2. * lite : .25 * block)) : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
             after += cost(top->slot(unit)) * overlap;
