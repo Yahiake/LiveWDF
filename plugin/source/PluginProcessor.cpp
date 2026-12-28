@@ -820,11 +820,9 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain::Order& order, bool both) const {
     if (loopHas(order, false))
         return Split::loop;
-    // Only the joint engine can keep the Lite audible during Auto's trial and fade.
-    if (!isNonRealtime() && autoFull_.load(std::memory_order_relaxed) && (playingLite() == 3 || sideState_.load(std::memory_order_relaxed)))
-        return Split::none;
-    return both && chain::rig && !host_ && sectionsApart::on.load(std::memory_order_relaxed) && compiledPreviewRequested()
-        && !liteRequested(liteSwitches[1]) && preampLiteChoice() != 2 ? Split::apart : Split::none;
+    // Auto needs the joint engine for both fades. Offline Preview renders Full and Auto on that same path.
+    return both && chain::rig && !host_ && !isNonRealtime() && sectionsApart::on.load(std::memory_order_relaxed)
+        && compiledPreviewRequested() && blockLite(true) == 0 && blockLite(false) == 0 ? Split::apart : Split::none;
 }
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
@@ -2401,6 +2399,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
                                : lightSection->type == "modulation" ? 5 : 1];
+    attemptedSplit_ = requestedSplit(chainOrder(), hasPowerAmp && section == AmpSection::both);
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
     attemptedPreampLite_ = preampLiteChoice();
     // An amp with nothing in its loop plays its whole-amp Lite, where it has one, in place of its preamp and power Lites.
@@ -2496,9 +2495,9 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
                return sw != doc.components.end() && doc.partEnabled(*sw);
            }))
         return nullptr;
-    const auto kept = std::pair(attemptedPowerAmpProfile_, attemptedPreampLite_);
+    const auto kept = std::tuple(attemptedPowerAmpProfile_, attemptedPreampLite_, attemptedSplit_);
     auto lites = chooseLites(doc, sections, sections.end(), wdf::potControlGroups(doc), section, hasPowerAmp, false);
-    std::tie(attemptedPowerAmpProfile_, attemptedPreampLite_) = kept;
+    std::tie(attemptedPowerAmpProfile_, attemptedPreampLite_, attemptedSplit_) = kept;
     if (!(lites.preampLight && (lites.profileActive || !hasPowerAmp || section != AmpSection::both))
         && !(lites.profileActive && lites.lightSection->type == "amp"))
         return nullptr;
@@ -2625,7 +2624,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
-    attemptedSplit_ = requestedSplit(chainOrder(), hasPowerAmp && section == AmpSection::both);
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedLiteFallback_ = liteFallback::on.load(std::memory_order_relaxed);
