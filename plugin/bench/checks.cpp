@@ -2053,18 +2053,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         if (misses && !processor.standbyPots_.empty()) {
             const auto [group, index] = processor.standbyPots_.front();
             processor.getAPVTS().getParameter(processor.potParameterId(group))->setValueNotifyingHost(.357f);
-            processor.processBlock(block, midi);
-            processor.waitStandby();
-            processor.processBlock(block, midi);
-            processor.waitStandby();
+            const auto shift = std::ranges::find(groups, "Treble Shift", &wdf::LiveControlGroup::name);
+            if (shift != groups.end())
+                processor.setSwitchGroupPosition(static_cast<int>(shift - groups.begin()), 1);
+            for (int i = 0; i < processor.glideLength_ + block.getNumSamples(); i += block.getNumSamples()) {
+                processor.processBlock(block, midi);
+                processor.waitStandby();
+            }
             if (processor.standbyEngine_->pots()[static_cast<size_t>(index)].position != .357f)
                 return decltype(out){};
-            if (const auto shift = std::ranges::find(groups, "Treble Shift", &wdf::LiveControlGroup::name); shift != groups.end()) {
-                processor.setSwitchGroupPosition(static_cast<int>(shift - groups.begin()), 1);
-                for (int i = 0; i <= processor.glideLength_; i += block.getNumSamples()) {
-                    processor.processBlock(block, midi);
-                    processor.waitStandby();
-                }
+            if (shift != groups.end()) {
                 const int contact = processor.standbyEngine_->resIndexByName("TREBLE SHIFT_B");
                 if (contact < 0 || processor.standbyEngine_->resistors()[static_cast<size_t>(contact)].value != wdf::kSpdtClosedOhms)
                     return decltype(out){};
