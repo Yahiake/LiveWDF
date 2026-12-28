@@ -219,6 +219,9 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
+        } else if (apart_) {
+            // The preamp's stand-in load differs from the load at the full circuit's tap.
+            buffer.applyGain(static_cast<float>(standbyTapGain_));
         }
     }
     at += samples;
@@ -433,7 +436,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
     // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
     const bool split = hasCircuit() && (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
-        && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
+        && (apart_ || loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
         && *mix_ >= 99.9f;
     loopStaged_ = !split && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
     const bool loopStages = split || loopStaged_;

@@ -224,43 +224,52 @@ struct StereoCircuits final : juce::AudioParameterBool {
 
 }  // namespace
 
-namespace liteFallback {
-static juce::File file() {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("lite-fallback-off");
+static juce::File settingFile(const char* name) {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile(name);
 }
 
+static void saveSetting(const char* name, bool enabled) {
+    if (enabled)
+        settingFile(name).deleteFile();
+    else
+        settingFile(name).create();
+}
+
+namespace liteFallback {
 void load() {
     static std::once_flag once;
-    std::call_once(once, [] { on = !file().existsAsFile(); });
+    std::call_once(once, [] { on = !settingFile("lite-fallback-off").existsAsFile(); });
 }
 
 void save(bool enabled) {
     on = enabled;
-    if (enabled)
-        file().deleteFile();
-    else
-        file().create();
+    saveSetting("lite-fallback-off", enabled);
 }
 }  // namespace liteFallback
 
-namespace pairSolve {
-static juce::File file() {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("pair-solve-off");
+namespace sectionsApart {
+void load() {
+    static std::once_flag once;
+    std::call_once(once, [] { on = !settingFile("sections-apart-off").existsAsFile(); });
 }
 
+void save(bool enabled) {
+    on = enabled;
+    saveSetting("sections-apart-off", enabled);
+}
+}  // namespace sectionsApart
+
+namespace pairSolve {
 bool on() { return wdf::solver::gPairSolve.load(std::memory_order_relaxed); }
 
 void load() {
     static std::once_flag once;
-    std::call_once(once, [] { wdf::solver::setPairSolve(!file().existsAsFile()); });
+    std::call_once(once, [] { wdf::solver::setPairSolve(!settingFile("pair-solve-off").existsAsFile()); });
 }
 
 void save(bool enabled) {
     wdf::solver::setPairSolve(enabled);
-    if (enabled)
-        file().deleteFile();
-    else
-        file().create();
+    saveSetting("pair-solve-off", enabled);
 }
 }  // namespace pairSolve
 
@@ -415,6 +424,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         knobValues_[static_cast<size_t>(i)] = knobParameters().getRawParameterValue(potParameterId(i));
     liteFallback::load();
     pairSolve::load();
+    sectionsApart::load();
     if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
         livewdf::StandaloneInput::follow(*standalone);
     if (host) {
@@ -807,6 +817,13 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
     });
 }
 
+LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain::Order& order, bool both) const {
+    if (loopHas(order, false))
+        return Split::loop;
+    return both && chain::rig && !host_ && sectionsApart::on.load(std::memory_order_relaxed) && compiledPreviewRequested()
+        && blockLite(true) == 0 && blockLite(false) == 0 ? Split::apart : Split::none;
+}
+
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
 void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
@@ -881,7 +898,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                                                                                  unsigned lite, unsigned twice) {
     if (!order)
         order = chainOrder();
-    const bool split = loopHas(*order, false);
+    const bool split = requestedSplit(*order, ampSection_ == AmpSection::both) != Split::none;
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
     for (const int unit : *order) {
@@ -1761,7 +1778,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
         attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
+        || attemptedSplit_ != requestedSplit(chainOrder(), ampSection_ == AmpSection::both) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
         || (*parameters_.stereo > 0.5f ? unitsFolded_ : unitsSplit_))) {
         const juce::File circuitFile = currentFile_;
@@ -2385,7 +2402,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     attemptedPreampLite_ = preampLiteChoice();
     // An amp with nothing in its loop plays its whole-amp Lite, where it has one, in place of its preamp and power Lites.
     const auto whole = std::ranges::find(sections, "amp", &wdf::ProfileSection::type);
-    const bool wholeLite = whole != sections.end() && section == AmpSection::both && !attemptedLoopSplit_ && attemptedPowerAmpProfile_
+    const bool wholeLite = whole != sections.end() && section == AmpSection::both && attemptedSplit_ == Split::none && attemptedPowerAmpProfile_
         && attemptedPreampLite_ && tremoloSection == sections.end() && doc.sectionSwitchedAsFitted(*whole) && !modelJson(&*whole).empty();
     if (wholeLite)
         lightSection = &*whole, lightJson = modelJson(lightSection);
@@ -2441,7 +2458,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late;
     // so does a Full preamp before a power Lite or split by its loop, or a Full power section, while the Lite fallback is on.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive")
-        || (section == AmpSection::both && (profileActive || attemptedLoopSplit_) && !wholeLite && attemptedLiteFallback_)
+        || (section == AmpSection::both && (profileActive || attemptedSplit_ != Split::none) && !wholeLite && attemptedLiteFallback_)
         || (powerStandIn && !profileActive);
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
@@ -2470,7 +2487,7 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     wdf::LiveWDFDocument cut;
     std::string error;
     // An amp split at the cut can play as a head and a tail stage, and neither plays a side, so its switch would wait forever.
-    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || loopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
+    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedSplit_ != Split::none || loopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
         || std::ranges::any_of(sections, [&](const auto& found) {
                const auto sw = std::ranges::find(doc.components, found.tremolo.sw, &wdf::SchematicComponent::id);
                return sw != doc.components.end() && doc.partEnabled(*sw);
@@ -2605,7 +2622,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
-    attemptedLoopSplit_ = loopHas(chainOrder(), false);
+    attemptedSplit_ = requestedSplit(chainOrder(), hasPowerAmp && section == AmpSection::both);
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedLiteFallback_ = liteFallback::on.load(std::memory_order_relaxed);
@@ -2630,7 +2647,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     auto& newLight = *light;
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
-    const bool loopSplit = (attemptedLoopSplit_ || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
+    const bool loopSplit = (attemptedSplit_ != Split::none || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
         && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
     if (beforeExactPower && preampLight && !loopSplit)
         return false;
@@ -3175,6 +3192,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteAdapt_.swap(adapt);
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
+        apart_ = loopSplit && attemptedSplit_ == Split::apart;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileAvailable;
         profileLoaded_ = profileLoaded;

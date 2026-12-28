@@ -78,6 +78,12 @@ void load();
 void save(bool enabled);
 }
 
+namespace sectionsApart {
+inline std::atomic<bool> on{true};
+void load();
+void save(bool enabled);
+}
+
 /// Experimental: Preview solves a push-pull output pair exactly (wdf::solver::gPairSolve). An app setting, on by default.
 namespace pairSolve {
 bool on();
@@ -689,6 +695,8 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    enum class Split { none, loop, apart };
+    Split requestedSplit(const chain::Order& order, bool both) const;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
@@ -714,7 +722,8 @@ private:
     int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    Split attemptedSplit_ = Split::none;
+    bool apart_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
