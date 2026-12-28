@@ -576,3 +576,4 @@ modulation_switch_23
 eq_switch_23
 wah_switch_23
 delay_switch_23
+full_export

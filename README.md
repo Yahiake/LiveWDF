@@ -19,7 +19,7 @@ What's in the Rig:
 - 33 amps, 52 pedals and effects and 40 studio devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
 - Factory rig presets by player and band, your own, and four quick rigs to switch between.
 - A tuner, and Preview and Accurate modes to trade CPU for detail.
-- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Accurate plays every block Full, and exports never use a Lite.
+- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Accurate plays every block Full, and an export renders what was heard unless Accurate export or Full export is on.
 - Cab and reverb impulse responses.
 
 The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
