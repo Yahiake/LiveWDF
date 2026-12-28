@@ -752,14 +752,17 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     const bool spent = deviceEvals_ >= evalCap_;
     const bool capped = spent && !bySample_;
-    sampleCapped_ += spent && bySample_ && !stateAcceptable();
-    const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
+    static const bool baseline = std::getenv("LIVEWDF_GUARD_BASELINE");
+    const bool swept = !baseline && sectionSweep_ > 1 && lastConverged_ && !settling_;
+    const bool solved = swept || stateAcceptable();
+    sampleCapped_ += spent && bySample_ && !solved;
+    const bool cappedMiss = capped && !lastAborted_ && !solved;
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
-    const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
+    const bool unsolved = !lastAborted_ && !capped && !solved;
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     struct GuardCounts {
@@ -770,8 +773,11 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         }
     };
     static thread_local GuardCounts guards;
+    const auto count = [&](std::string key) {
+        ++guards.counts[std::to_string(reinterpret_cast<uintptr_t>(this)) + " " + key];
+    };
     if (!stateOk)
-        ++guards.counts[lastAborted_ ? "abort" : cappedMiss ? "cap" : settling_ ? "settle" : "nonfinite residual"];
+        count(lastAborted_ ? "abort" : cappedMiss ? "cap" : settling_ ? "settle" : "nonfinite residual");
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -784,7 +790,19 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 maxIndex = n;
             }
             if (!(av <= maxLimit)) {
-                ++guards.counts[(std::isfinite(v) ? "node volts " : "nonfinite node ") + nodeNames()[n]];
+                const auto& name = nodeNames()[n];
+                std::string pins;
+                for (const auto& t : circuit_.tri)
+                    if (name == t.p || name == t.g || name == t.k || name == t.gi)
+                        pins += " " + t.name + (name == t.p ? ":plate" : name == t.k ? ":cathode" : ":grid");
+                for (const auto& t : circuit_.pent)
+                    if (name == t.p || name == t.g || name == t.k || name == t.s)
+                        pins += " " + t.name + (name == t.p ? ":plate" : name == t.k ? ":cathode" : name == t.s ? ":screen" : ":grid");
+                for (const auto& c : circuit_.cap)
+                    if (name == c.a || name == c.b) pins += " " + c.name;
+                for (const auto& r : circuit_.res)
+                    if (name == r.a || name == r.b) pins += " " + r.name;
+                count((std::isfinite(v) ? "over " : "nan ") + name + " |" + pins);
                 lastRejectNodeIndex_ = n;
                 lastRejectNodeVolts_ = v;
                 stateOk = false;
@@ -797,12 +815,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     for (int k = 0; stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12)) {
-            ++guards.counts[!(std::abs(vv_[k]) <= 1e12) ? "port volts" : "port amps"];
+            count(!(std::abs(vv_[k]) <= 1e12) ? "port volts" : "port amps");
             stateOk = false;
         }
     }
     if (stateOk && unsolved) {
-        ++guards.counts[lastConverged_ ? "played residual >1e12" : "played unconverged"];
+        count(lastConverged_ ? "played residual >1e12" : "played unconverged");
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
@@ -836,7 +854,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         } else if (!cappedMiss || blockEvals_ == deviceEvals_) {
             // One that missed with its block's whole budget meets the same state next block, so it counts as a stall.
             ++stateRejections_;
-            ++consecutiveStateRejects_;
+            // A fixed sweep outside the hard bounds holds the state without scheduling a DC reset.
+            consecutiveStateRejects_ = swept ? 0 : consecutiveStateRejects_ + 1;
         }
         tock(prof_.post);
         return node_;
