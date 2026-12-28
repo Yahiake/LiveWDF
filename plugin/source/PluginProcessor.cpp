@@ -2654,7 +2654,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if ((attemptedSplit_ != Split::none || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive) {
         auto& power = *slots_[chain::ampSlot];
         power.setUnits(playingUnits_[0], playingUnits_[1]);
-        loopSplit = power.loadCircuitDocument(doc, false);
+        loopSplit = power.loadCircuitDocument(doc, initializePotParameters);
     }
     if (beforeExactPower && preampLight && !loopSplit)
         return false;
@@ -3511,7 +3511,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // not a sample-rate rebuild, so the saved `pos` becomes the knob value;
         // an oversampling change calls the private overload with `false` and
         // leaves the user's knob where it is.
-        if (initializePotParameters)
+        // The split power section loads before the amp publishes their shared knobs.
+        const bool drawnPower = initializePotParameters && host_ && slotIndex_ == chain::ampSlot;
+        if (initializePotParameters && !drawnPower)
             syncPotParametersFromDocument(doc);
 
         // Start at the saved knob positions. Measure ramp progress in host
@@ -3520,7 +3522,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         potsMoving_ = false;
         for (int i = 0; i < potControlCount_; ++i) {
             auto& control = potControls_[static_cast<size_t>(i)];
-            const double value = control.targetPosition();
+            const double value = drawnPower ? control.targetPosition(knobs[static_cast<size_t>(i)].load()) : control.targetPosition();
             control.position.setCurrentAndTargetValue(std::isfinite(value) ? value : 0.5);
         }
         applyLiveControlsToEngines(true, true);
