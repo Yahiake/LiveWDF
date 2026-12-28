@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"359957109ce1f9be": "001","5ec12735fae6b09b": "00011111110","d9334cd1c1ab2a70": "00011111110","e2dece62a45f6699": "001"},"junction": {"74b7a6f792b738dd": "1","822bdba5f3524e7f": "1","c47d967ffe1ecf2a": "1","ef9bd35fe516b5f2": "1"},"key": "ad8ae24eb70f0ad7"},
   "author": "LiveWDF",
   "category": "Noise Suppressor",
   "powerAmpProfile": "isp-decimator-ii.json",

@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"0a1ac74fe09b0507": "11111100010111","9cc61cbe12dedf71": "11111111","f55e992459c2c896": "11111100011111","f5bc6f8ed5b992a0": "11111111"},"junction": {"37d9c24814211de7": "1","50414d8abf944b42": "1","a4deb7a82cd77758": "1","a967d9425551d689": "1"},"key": "e2bfaa8ad8a87711"},
   "version": 3,
   "name": "Drawmer DS201",
   "category": "Dynamics",

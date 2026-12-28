@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"3260aea5d468d8da": "11","bf13e6373766fffd": "11"},"junction": {"0649310033c7f9c6": "1","fdc98eda329a210f": "1"},"key": "259d521333c5ac8c"},
   "author": "LiveWDF",
   "category": "Dynamics",
   "powerAmpProfile": "empirical-labs-fatso-el7.json",

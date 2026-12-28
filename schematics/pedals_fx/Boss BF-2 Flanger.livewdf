@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"b154ce83f07d52ca": "0111010011","d717433eae71badd": "0110010011"},"junction": {"2cf3654d865c42d9": "1","4786f92b37878d0e": "1","7b541e6d4c7d49c0": "0","9c8c61b5783c5cad": "0"},"key": "61836fc76036ca89"},
   "author": "LiveWDF",
   "category": "Modulation",
   "profileSections": [

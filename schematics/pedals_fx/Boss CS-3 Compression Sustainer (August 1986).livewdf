@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"333d26bc1a10384f": "100001100","84d8e5fb25a3f56b": "10001","aa2f897ee9886100": "10001","b2539a4de7bfdcbc": "100001100"},"junction": {"190bed1f1af576b0": "1","2c2c8f3ee0fc7209": "0","35d8539dab0d2eca": "1","4d5680c59b1a916c": "0","b20603bd4b459ea9": "1","e57864a361144ac5": "1","eccb9050b1d79bd0": "0","f8395ca0596d0a97": "0"},"key": "b2031935868f8e63"},
   "author": "LiveWDF",
   "category": "Compressor",
   "powerAmpProfile": "boss-cs-3-compression-sustainer-august-1986.json",

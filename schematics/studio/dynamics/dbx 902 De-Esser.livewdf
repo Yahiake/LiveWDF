@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"431308473a3b6093": "11111111","9e3f6728429af4b0": "11111111"},"junction": {"82e7bf696cc24cf7": "1","84c200525b6438f4": "1"},"key": "a240161bcac1e1be"},
   "author": "LiveWDF",
   "category": "Dynamics",
   "powerAmpProfile": "dbx-902-de-esser.json",

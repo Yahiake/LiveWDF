@@ -76,6 +76,7 @@ struct BlockSolveContext {
     // Diagnostics & state counters
     long long& newtonIters;
     long long& deviceEvals;
+    long long& work;
     long long& limitHits;
     long long& gridLimitHits;
     bool& lastBlockFallback;
@@ -327,6 +328,7 @@ public:
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
+            ctx.work += 3 * n * n;
             const auto backsolve = [&] {
                 std::fill_n(ctx.blockRhs.data(), static_cast<size_t>(n), 0.0);
                 int row = 0;
@@ -420,6 +422,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
 
+                ctx.work += n * n * n / 3;
                 if (n < 3 || n > 64) {
                     solveOk = detail::solveData(ctx.blockM.data(), ctx.blockRhs.data(), n);
                 } else {

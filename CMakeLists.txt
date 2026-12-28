@@ -39,6 +39,16 @@ add_library(livewdf STATIC ${LIVEWDF_SOURCES})
 target_include_directories(livewdf PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(livewdf PRIVATE livewdf_options)
+
+file(GLOB_RECURSE LIVEWDF_ENGINE_SOURCES CONFIGURE_DEPENDS src/wdf/* src/devices/* src/spice/*)
+set(engine_hash "${CMAKE_CURRENT_BINARY_DIR}/generated/EngineHash.h")
+add_custom_command(OUTPUT "${engine_hash}"
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src" "-DENGINE_HASH_HEADER=${engine_hash}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EngineHash.cmake"
+    DEPENDS ${LIVEWDF_ENGINE_SOURCES} cmake/EngineHash.cmake
+    VERBATIM)
+target_sources(livewdf PRIVATE "${engine_hash}")
+set_source_files_properties(src/format/ProbeCache.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(livewdf PRIVATE LIVEWDF_VERSION_STRING="${LIVEWDF_VERSION}")
 set_target_properties(livewdf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

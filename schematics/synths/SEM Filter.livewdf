@@ -1,4 +1,5 @@
 {
+  "compiled": {"devices": {"05afddc1e02166fb": "111111","8022835da6e6ba50": "111111"},"junction": {"1b703df544aa0aec": "1","ea6131dc476c3efd": "1"},"key": "4d329cf9d52cb00c"},
   "version": 3,
   "name": "SEM Filter",
   "category": "Synth",

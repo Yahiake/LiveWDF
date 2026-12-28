@@ -1,16 +1,13 @@
+#include "format/ProbeCache.h"
 #include "wdf/Engine.h"
-
-#include <chrono>
-#include <optional>
 
 namespace wdf {
 
 // This probe nominates op-amps on their linear branch and transistors whose
 // base-emitter voltage barely moves. The same conditions are checked again
 // on each actual sample, including signals absent from the probe.
-void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
+void EngineStep::replayJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                        std::vector<bool>& buffers) const {
-    if (linearAmps.empty() && buffers.empty()) return;
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return;
@@ -54,24 +51,18 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
-bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+bool EngineStep::replayJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
     }
-    // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
+    // The route's work is counted against the generic Preview solve and checked against Fast: the generic Preview
     // solve alone sits near −87 dB of Fast on the MT-2.
-    // a fixed screen takes no timing decision, so the generic solve only plays for the cutoff guards
-    std::optional<Engine> reference;
-    if (!fixedPlanScreen || !crossedCutoffs.empty())
-        reference.emplace(circuit_, fs_);
-    Engine preview(circuit_, fs_), fast(circuit_, fs_);
-    if ((reference && reference->Z_ != Z_) || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
-    if (reference) {
-        reference->prepareCircuitPlan();
-        reference->useRoutes(route::Mode::preview);
-    }
+    Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
+    if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
+    reference.prepareCircuitPlan();
+    reference.useRoutes(route::Mode::preview);
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
     preview.prepareCircuitPlan();
@@ -83,7 +74,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};
     std::vector<double> signal(N_), difference(N_), genericDifference(N_);
-    const auto initial = reference ? reference->node_ : fast.node_;
+    const auto initial = reference.node_;
     auto source = dcValues_;
     bool valid = true;
     std::array<std::vector<double>, 3> samples;
@@ -96,29 +87,25 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             const double a = b < 5 ? .008 : 1.2;
             input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
-        double times[2]{};
-        // Alternate the timed order without charging waveform comparison to a path.
-        for (int pass = 0; pass < 2; ++pass) {
-            const int mode = (b+pass)%2;
-            if (!mode && !reference)
-                continue;
-            Engine& engine = mode ? preview : *reference;
-            const auto start = std::chrono::steady_clock::now();
+        double work[2]{};
+        for (int mode = 0; mode < 2; ++mode) {
+            Engine& engine = mode ? preview : reference;
+            const auto start = engine.work();
             for (int i = 0; i < frames; ++i) {
                 source[inputSource] = dcValues_[inputSource] + input[i];
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
             }
-            times[mode] = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            work[mode] = double(engine.work() - start);
         }
-        ratios[b] = times[1] / std::max(1e-12, times[0]);
+        ratios[b] = work[1] / work[0];
         for (int i = 0; i < frames; ++i) {
             source[inputSource] = dcValues_[inputSource] + input[i];
             std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
         }
         if (!crossedCutoffs.empty()) {
-            // Reconstruct the reference terminals outside both timed regions.
+            // Reconstruct the reference terminals.
             const auto voltage = [&](int port, int frame) {
                 const auto& term = rootPortInfo_[port];
                 const auto node = [&](int n) { return n == N_ ? 0.0 : samples[0][size_t(frame)*N_ + n]; };
@@ -140,10 +127,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 const double ac = samples[2][k] - initial[j];
                 signal[j] += ac*ac;
                 difference[j] += err*err;
-                if (reference) {
-                    const double genericErr = samples[0][k] - samples[2][k];
-                    genericDifference[j] += genericErr*genericErr;
-                }
+                const double genericErr = samples[0][k] - samples[2][k];
+                genericDifference[j] += genericErr*genericErr;
             }
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
@@ -159,8 +144,38 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.controlRevision = liveControlRevision();
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
-    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not less work");
     return true;
+}
+
+void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
+                                       std::vector<bool>& buffers) const {
+    if (linearAmps.empty() && buffers.empty()) return;
+    auto bits = ProbeCache::decide(circuit_, "devices", fs_, inputSource, {}, [&] {
+        replayJunctionDevices(inputSource, linearAmps, buffers);
+        std::string found;
+        for (const auto* flags : {&linearAmps, &buffers})
+            for (const bool flag : *flags) found += flag ? '1' : '0';
+        return found;
+    });
+    bits.resize(linearAmps.size() + buffers.size(), '0');
+    for (size_t i = 0; i < bits.size(); ++i)
+        (i < linearAmps.size() ? linearAmps[i] : buffers[i - linearAmps.size()]) = bits[i] == '1';
+}
+
+// The answer, then the transistors that left their reverse cutoff.
+bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+    const auto& p = loadedJunction_;
+    declineReason_ = "screen: decided before";
+    auto bits = ProbeCache::decide(circuit_, "junction", fs_, inputSource,
+        {double(p.laws.size()), double(p.buffers.size()), double(p.reverseCutoffs.size()), double(p.linearPoles.size())}, [&] {
+            std::string found(1, replayJunctionBenefit(inputSource, crossedCutoffs) ? '1' : '0');
+            for (const auto crossed : crossedCutoffs) found += crossed ? '1' : '0';
+            return found;
+        });
+    bits.resize(1 + crossedCutoffs.size(), '0');
+    for (size_t i = 0; i < crossedCutoffs.size(); ++i) crossedCutoffs[i] = bits[1 + i] == '1';
+    return bits[0] == '1';
 }
 
 } // namespace wdf
