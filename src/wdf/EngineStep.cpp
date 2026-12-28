@@ -512,7 +512,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tol = std::max(tol, policy_.powerTubeStop);
 
     newtonIters_ = 0;
-    deviceEvals_ = 0;
+    totalEvals_ += deviceEvals_, deviceEvals_ = 0;
     lineTrials_ = 0;
     limitHits_ = 0;
     gridLimitHits_ = 0;
@@ -542,7 +542,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         recoverOperatingPoint();
         ++recoveries_;
         newtonIters_ = 0;
-        deviceEvals_ = 0;
+        totalEvals_ += deviceEvals_, deviceEvals_ = 0;
         lineTrials_ = 0;
         limitHits_ = 0;
         gridLimitHits_ = 0;
@@ -563,6 +563,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     settleNodes();
     evalCap_ = blockCap_ - blockEvals_;
+    const long long sample = sampleCap() * std::max<long long>(1, std::ssize(rootDevices_));
+    if ((bySample_ = sample > 0 && sample < evalCap_)) evalCap_ = sample;
 
     split_ = false;
     if (!latches_.empty()) {
@@ -644,7 +646,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastResidual_ = 0.0;
         keptBest_ = false;
         newtonIters_ = 0;
-        deviceEvals_ = 0;
+        totalEvals_ += deviceEvals_, deviceEvals_ = 0;
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
@@ -746,7 +748,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
-    const bool capped = deviceEvals_ >= evalCap_;
+    const bool spent = deviceEvals_ >= evalCap_;
+    const bool capped = spent && !bySample_;
+    sampleCapped_ += spent && bySample_ && !stateAcceptable();
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;
@@ -786,8 +790,11 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
-        ++stateRejections_;
-        ++consecutiveStateRejects_;
+        // At the sample cap the next sample carries the solve on, so a run of them is no stall to recover from.
+        if (!(spent && bySample_)) {
+            ++stateRejections_;
+            ++consecutiveStateRejects_;
+        }
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.

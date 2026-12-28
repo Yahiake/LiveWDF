@@ -65,6 +65,13 @@ inline bool blockBound() {
     return bound;
 }
 
+/// LIVEWDF_SAMPLE_CAP=n: Newton iterations one sample may spend over all its passes, trials and retries before its best
+/// iterate plays, as LiveSPICE's iteration count does; unset, a sample has only its block's cap.
+inline long long sampleCap() {
+    static const long long cap = [] { const char* cap = std::getenv("LIVEWDF_SAMPLE_CAP"); return cap ? std::atoll(cap) : 0; }();
+    return cap;
+}
+
 /// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
 /// device, before its remaining samples keep their last iterate.
 constexpr long long kWorkCapPerStep = 64;
@@ -259,6 +266,7 @@ public:
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
     long long deviceEvaluations() const { return deviceEvals_; }
+    long long totalEvaluations() const { return totalEvals_ + deviceEvals_; }
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
 
@@ -320,6 +328,7 @@ public:
     }
     /// Samples that ran past their block's work cap and kept their last iterate.
     long long cappedCount() const { return capped_; }
+    long long sampleCappedCount() const { return sampleCapped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
     long long abortCount() const { return aborts_; }
@@ -1158,7 +1167,8 @@ protected:
     bool unboundedRetry_ = false;
     bool settling_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
-    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
+    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0, sampleCapped_ = 0, totalEvals_ = 0;
+    bool bySample_ = false;
     bool lastAborted_ = false;
     long long aborts_ = 0;
     long long recoveries_ = 0;
