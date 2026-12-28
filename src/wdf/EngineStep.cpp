@@ -17,6 +17,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
+        ++deviceEvals_;
         const int port = device.portBase;
         const double* zp = Z_.data() + static_cast<size_t>(port) * K_;
         const double* zg = zp + 2 * K_;
@@ -31,6 +32,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     };
     double maxCorrection = 0.;
     for (int sweep = 1;; ++sweep) {
+        ++newtonIters_;
         for (const auto& device : rootDevices_)
             visit(device, iv_[device.portBase], iv_[device.portBase + 2]);
         if (sweep < sweeps)
