@@ -3177,7 +3177,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
-        } else if (initializePotParameters && side_) {
+        } else if ((initializePotParameters || loopSplit) && side_) {
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
         }

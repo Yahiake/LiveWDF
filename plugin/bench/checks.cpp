@@ -3256,6 +3256,8 @@ bool checkOfflineFull(const std::vector<juce::File>& devices) {
             p.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
+        if (apart && !LikeApp::apart(p))
+            return std::vector<float>{};
         p.setNonRealtime(false);
         for (int i = 0; i < 1000 && !(back = p.litePlaying() == (choice > 0.f)); ++i)
             LikeApp::tick(p), p.processBlock(block, midi);
