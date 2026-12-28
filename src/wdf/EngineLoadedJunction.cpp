@@ -594,6 +594,8 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     double error = 0.0;
     constexpr int usualCorrections = 8, extraCorrections = 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
+        ++newtonIters_;
+        deviceEvals_ += m;
         const double previousError = error;
         error = 0.0;
         for (int i = 0; i < m; ++i) {
