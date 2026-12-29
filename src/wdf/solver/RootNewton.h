@@ -495,15 +495,17 @@ public:
 
     static inline thread_local int pivots[256];
 
-    /// The drop of v[row] (less v[minus]) with `a` amperes more drawn at `port` and `b` at the next, every law on its tangent.
-    static double response(NewtonContext& ctx, int port, double a, double b, int row, int minus) noexcept {
+    /// Leaves in `rN` the currents that answer `a` amperes more drawn at `port` and `b` at the next, every law on its tangent.
+    static void draw(NewtonContext& ctx, int port, double a, double b) noexcept {
         for (int j = 0; j < ctx.nRed; ++j)
             ctx.rN[j] = ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0;
         detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
-        const auto z = [&](int r, int j) { return r < 0 ? 0.0 : ctx.Z[static_cast<size_t>(r) * ctx.K + ctx.redCol[j]]; };
+    }
+    /// What the last `draw` takes off v[row].
+    static double drop(const NewtonContext& ctx, int row) noexcept {
         double sum = 0.0;
         for (int j = 0; j < ctx.nRed; ++j)
-            sum += (z(row, j) - z(minus, j)) * ctx.rN[j];
+            sum += ctx.Z[static_cast<size_t>(row) * ctx.K + ctx.redCol[j]] * ctx.rN[j];
         return sum;
     }
 
@@ -908,7 +910,7 @@ public:
 
                 if (pieces.on)
                     pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
-                                 [&](int port, double a, double b, int row, int minus) { return response(ctx, port, a, b, row, minus); });
+                                 [&](int port, double a, double b) { draw(ctx, port, a, b); }, [&](int row) { return drop(ctx, row); });
                 else if (!(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
