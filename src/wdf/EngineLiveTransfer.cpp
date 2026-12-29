@@ -422,6 +422,11 @@ void EngineStep::prepareSlowLag() {
     std::vector<int> partOf(K_);
     for (size_t g = 0; g < rootDevices_.size(); ++g)
         std::fill_n(partOf.begin() + rootDevices_[g].portBase, rootDevices_[g].numPorts, part[g]);
+    // Reordered around its late reads, a partition can join blocks that solve apart without them.
+    const auto work = [](const std::vector<NewtonBlock>& blocks, int count) {
+        return std::accumulate(blocks.begin(), blocks.begin() + count, 0.0,
+                               [](double sum, const auto& b) { return sum + std::pow(b.ports.size(), 3); });
+    };
     std::vector<uint8_t> readLate(K_);
     std::vector<double> late(size_t(K_) * K_), m(size_t(K_) * K_), t(K_);
     for (bool retry = true; retry;) {
@@ -429,6 +434,7 @@ void EngineStep::prepareSlowLag() {
         lagOrder_.resize(rootDevices_.size());
         auto ctx = makeRootGroupsContext(lagBlocks_, lagOrder_, owner, closed, antiParallel, lagCount_, scalars);
         if (!solver::RootGroups::buildRootOrder(ctx, true, &slope, &lag) ||
+            work(lagBlocks_, lagCount_) > work(newtonBlocks_, blockCount_) ||
             (lagCount_ == blockCount_ && std::all_of(lagBlocks_.begin(), lagBlocks_.begin() + lagCount_, [](const auto& b) { return b.lagged.empty(); })))
             lagCount_ = 0;
         for (int b = 0; b < lagCount_; ++b)
