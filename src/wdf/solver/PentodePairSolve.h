@@ -84,7 +84,7 @@ public:
             c = Miss;
             for (const Warm* w : {&ahead, static_cast<const Warm*>(&st)})
                 if (c == Miss && w->pairCase == BothOn && w->plate[0] > 0. && w->plate[1] > 0. &&
-                    both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals, 10))
+                    both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals))
                     c = BothOn;
             if (c == Miss) {
                 // Seeds: each tube alone, the stronger one's current moves the other's drive.
@@ -113,8 +113,16 @@ public:
                             c = PlateOff;
                         }
                     }
-                    if (c != PlateOff && both(t, std::max(r[0].vp, 1e-3), std::max(r[1].vp, 1e-3), q, Zp, vg, itol, s, evals))
-                        c = BothOn;
+                    // Where Newton on the plates stalls, the tubes once more in turns, each a bracketed scalar, start it nearer.
+                    for (int turn = 0; c == Miss && turn < 2; ++turn) {
+                        for (int a : {k, o})
+                            if (turn > 0) {
+                                d = drive(a, r[1 - a], 1 - a);
+                                r[a] = alone(a, r[a].E, d.vp, d.vs);
+                            }
+                        if (both(t, std::max(r[0].vp, 1e-3), std::max(r[1].vp, 1e-3), q, Zp, vg, itol, s, evals))
+                            c = BothOn;
+                    }
                 }
             }
         }
@@ -292,7 +300,7 @@ private:
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals, int maxSteps = 40) noexcept {
+                     double itol, One (&o)[2], long long& evals) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -308,7 +316,7 @@ private:
             return o[0].s.P > 0. && o[1].s.P > 0.;
         };
         bool ok = false;
-        for (int it = 0; it < maxSteps && at(); ++it) {
+        for (int it = 0; it < 10 && at(); ++it) {
             for (int k = 0; k < 2; ++k)
                 f[k] = emission(*t[k], vg[k], o[k].vs, o[k].eg, o[k].es, evals);
             double dE[2][2], dIs[2][2], Jm[2][2];

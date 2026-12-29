@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <cmath>
+#include <numeric>
 #include <algorithm>
 #include <chrono>
 #include <limits>
@@ -616,7 +617,7 @@ public:
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
     /// only, whose Jacobian takes the pair's sensitivity, I + (Z_TT - Z_TP Y Z_PT) J_T with Y = J_P (I + Z_PP J_P)^-1.
-    /// Grid limiter, four halvings and stop as solveRootsNewtonPass, but every powered stop lands and no per-row step limits:
+    /// Four halvings and stop as solveRootsNewtonPass, the grid limiter only up to conduction, but every powered stop lands and no per-row step limits:
     /// they cut the output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps.
     /// The pair's own solve starts from the outer step's tangent at its last root; the first one's is at `root` with ii and J,
     /// where vv is the linearised start. A pair miss or `maxIter` steps without the stop
@@ -724,7 +725,7 @@ public:
         const auto limitGrids = [&](double* v, const auto& from) {
             for (const auto& gl : ctx.gridJunctionLimiters)
                 for (int t = 1; t < n; t += 2)
-                    if (gl.port == pT[t]) {
+                    if (gl.port == pT[t] && from(t) <= TriodeModel::kGridLines[0].on) {
                         bool hit = false;
                         v[t] = gl.limitGrid(from(t), v[t], hit);
                         ctx.gridLimitHits += hit;
@@ -732,7 +733,8 @@ public:
         };
 
         for (int t = 0; t < n; ++t)
-            cur->v[t] = ctx.vv[pT[t]];
+            cur->v[t] = t % 2 == 0 && ctx.triodeDomainPin[pT[t]] == 1
+                ? std::clamp(ctx.vv[pT[t]], 0., TriodeModel::kShort * std::max(ctx.vOc[pT[t]], 0.)) : ctx.vv[pT[t]];
         limitGrids(cur->v, [&](int t) { return ctx.vvPrev[pT[t]]; });
         cur->warm = PentodePairSolve::warmAt(tubes, vRoot, iRoot);
         double to[6];
@@ -742,17 +744,24 @@ public:
             return false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         bool reached = false;
-        int steps = 0;
+        const auto newtonStep = [&](const Iterate& x, double* d) {
+            double A[nMax * nMax];
+            std::copy(M, M + n * n, A);
+            for (int r = 0; r < n; ++r)
+                d[r] = -x.F[r];
+            return detail::solveData(A, d, n);
+        };
+        const auto size = [n](const double* d) { return std::sqrt(std::inner_product(d, d + n, d, 0.)); };
+        double dv[nMax]{}, last[nMax], moved[nMax]{};
+        int steps = 0, reversals = 0;
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
             // output stage multiplies it; one linear step from inside the mode's stop takes it out.
             const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
-            double dv[nMax];
-            for (int r = 0; r < n; ++r)
-                dv[r] = -cur->F[r];
-            if (!linearise(*cur) || !detail::solveData(M, dv, n))
+            std::copy(dv, dv + n, last);
+            if (!linearise(*cur) || !newtonStep(*cur, dv))
                 break;
             const auto small = [](double d) { return std::abs(d) <= 1e-2; };
             if (landing && std::all_of(dv, dv + n, small)) {
@@ -782,6 +791,11 @@ public:
                 }
             }
             double s = 1.;
+            // Two steps back in a row straddle a knee: take the secant's crossing between the last two iterates.
+            const double back = size(moved), ahead = size(dv);
+            const bool reversed = std::inner_product(dv, dv + n, moved, 0.) < -.5 * back * ahead && 2. * ahead > back;
+            if ((reversals = reversed ? reversals + 1 : 0) >= 2)
+                s = back / (size(last) + ahead);
             for (int h = 0; h < 4 && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
                 for (int t = 0; t < n; ++t)
@@ -798,7 +812,15 @@ public:
                     return false;
                 if (trial->norm <= cur->norm)
                     break;
+                // Past a knee the residual may rise on a good step: keep it where the next step by this Jacobian is shorter.
+                double next[nMax];
+                const auto longer = [](double a, double b) { return std::abs(a) < std::abs(b); };
+                if (newtonStep(*trial, next) && std::abs(*std::max_element(next, next + n, longer)) <=
+                        std::abs(*std::max_element(dv, dv + n, longer)))
+                    break;
             }
+            for (int t = 0; t < n; ++t)
+                moved[t] = trial->v[t] - cur->v[t];
             std::swap(cur, trial);
         }
         ctx.newtonIters += std::max(steps, 1);
