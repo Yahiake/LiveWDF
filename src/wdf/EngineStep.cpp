@@ -661,8 +661,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                                                       tol, false, start);
             for (int p = 0; cap8.repin && p < blockCount_ && cap8.remaining > 0 && solver::RootNewton::pinDomains(ctx, staticBlockView()); ++p)
                 solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
-            if (cap8.rescue.log.cost)
-                cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data());
+            if (cap8.rescue.log.cost) {
+                solver::RootNewton::tubeDrives(ctx, vv_.data(), ii_.data(), iv_.data());
+                cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data(), iv_.data());
+            }
             vvPrev_ = vv_;
         } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);

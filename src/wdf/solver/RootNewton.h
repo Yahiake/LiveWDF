@@ -387,15 +387,43 @@ public:
         vg = grid - z(2, 0) * ip - z(2, 2) * ig;
     }
 
-    /// The same for every triode, pentode grid and coupled plate pair at `v`, the last iterate's `ii`, `J` and step `dv`;
-    /// `i` takes the devices' currents there, the other ports' tangent ones.
-    static void devicesOnLoadLines(NewtonContext& ctx, double* v, double* i) noexcept {
-        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
+    /// The currents the last iterate's tangent gives at its step `dv`.
+    static void tangentCurrents(const NewtonContext& ctx, double* i) noexcept {
         std::copy_n(ctx.ii.data(), ctx.K, i);
         for (const auto& dev : ctx.rootDevices)
             for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                 for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
                     i[r] += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
+    }
+
+    /// What `tubesOnLoadLines` solves against at `v`, `i`: a tube port's voltage with its own currents taken out, a coupled
+    /// plate's with both plates', a screen's as it is.
+    static void tubeDrives(const NewtonContext& ctx, const double* v, const double* i, double* drive) noexcept {
+        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
+        const RootDevice* pair = coupledPentodes(ctx);
+        std::copy_n(v, ctx.K, drive);
+        for (const auto& dev : ctx.rootDevices) {
+            const int o = dev.portBase;
+            if (dev.kind == DeviceKind::Triode) {
+                for (int r : {o, o + 2})
+                    drive[r] += z(r, o) * i[o] + z(r, o + 2) * i[o + 2];
+            } else if (dev.kind == DeviceKind::Pentode) {
+                drive[o + 1] += z(o + 1, o + 1) * i[o + 1];
+                if (pair)
+                    drive[o] += z(o, pair[0].portBase) * i[pair[0].portBase] + z(o, pair[1].portBase) * i[pair[1].portBase];
+            }
+        }
+    }
+
+    /// The same for every triode, pentode grid and coupled plate pair at `v`, the last iterate's `ii`, `J` and step `dv`;
+    /// `i` takes the devices' currents there, the other ports' tangent ones.
+    static void devicesOnLoadLines(NewtonContext& ctx, double* v, double* i) noexcept {
+        tangentCurrents(ctx, i);
+        tubesOnLoadLines(ctx, v, i);
+    }
+
+    static void tubesOnLoadLines(NewtonContext& ctx, double* v, double* i) noexcept {
+        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
             if (dev.kind == DeviceKind::Triode)
@@ -601,12 +629,24 @@ public:
                             ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] *= keep);
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
-                    if (ctx.rescue && ctx.rescue->log.cost && (it == 0 || it == 3))
-                        ctx.rescue->stand(it != 0, ctx.vv.data(), ctx.F.data(), ctx.dv.data(), ctx.vt.data(), ctx.vvPrev.data());
-                    offered = ctx.rescue && it == ctx.rescue->after && base >= ctx.rescue->least && !last &&
-                        ctx.rescue->propose(ctx.vv.data(), ctx.F.data(), ctx.dv.data(), ctx.vt.data(), ctx.vvPrev.data(), ctx.K);
-                    if (offered && ctx.rescue->gate != Rescue::Residual)
-                        ctx.vt.swap(ctx.rescue->v), ++ctx.rescue->used;
+                    if (auto* net = last || (it != 0 && it != 3) ? nullptr : ctx.rescue; net && ((it == net->after && base >= net->least) || net->log.cost)) {
+                        for (int r = 0; r < ctx.K; ++r)
+                            net->F[r] = ctx.vv[r] + ctx.dv[r];
+                        tangentCurrents(ctx, net->i.data());
+                        tubeDrives(ctx, net->F.data(), net->i.data(), net->v.data());
+                        if (net->log.cost)
+                            net->stand(it != 0, ctx.vv.data(), ctx.F.data(), ctx.dv.data(), net->v.data());
+                        offered = it == net->after && base >= net->least && net->propose(ctx.vv.data(), ctx.F.data(), ctx.dv.data());
+                        if (offered) {
+                            std::fill_n(net->i.data(), ctx.K, 0.);
+                            for (int r = 0; r < ctx.K; ++r)
+                                if (std::find(net->row.begin(), net->row.end(), r) == net->row.end())
+                                    net->v[r] = ctx.vt[r];
+                            tubesOnLoadLines(ctx, net->v.data(), net->i.data());
+                            if (net->gate != Rescue::Residual)
+                                ctx.vt.swap(net->v), ++net->used;
+                        }
+                    }
                     for (int r = 0; r < ctx.K; ++r)
                         lastStep[r] = ctx.vt[r] - ctx.vv[r];
                 }

@@ -19,10 +19,10 @@
 namespace wdf::solver {
 
 struct Rescue {
-    static constexpr int ports = 10, inputs = 5 * ports, hidden = 8;
+    static constexpr int ports = 10, inputs = 4 * ports, hidden = 8;
     enum Gate { Always, Head, Residual, Never };
     std::array<int, ports> row{};
-    int after = -1, form = 0, gate = Head;
+    int after = -1, gate = Head;
     float least = 0.f;  ///< a first residual under this converges by itself
     alignas(32) float scale[inputs], mu[inputs], sd[inputs], w1[inputs][hidden], b1[hidden], w2[hidden][ports], b2[ports],
         out[ports], smu[hidden], ssd[hidden], s1[hidden][hidden], sb1[hidden], s2[hidden], sb2[1];
@@ -53,7 +53,7 @@ struct Rescue {
             return true;
         };
         int at = 0;
-        if (!(in >> key >> at >> form >> least) || key != "rescuenet" || !read("scale", scale, inputs) || !read("mu", mu, inputs) ||
+        if (!(in >> key >> at >> least) || key != "rescuenet" || !read("scale", scale, inputs) || !read("mu", mu, inputs) ||
             !read("sd", sd, inputs) || !read("w1", w1[0], inputs, hidden, hidden) || !read("b1", b1, hidden) ||
             !read("w2", w2[0], hidden, ports, ports) || !read("b2", b2, ports) || !read("out", out, ports) ||
             !read("smu", smu, hidden) || !read("ssd", ssd, hidden) || !read("s1", s1[0], hidden, hidden, hidden) ||
@@ -71,7 +71,9 @@ struct Rescue {
                 y[c] += x[a] * w[a][c];
     }
 
-    /// The net's trial from `x`: residual, Newton step, plain trial minus v, v, v minus the last root. `to` is relative to v.
+    /// `to`: the net's correction to the drives `RootNewton::tubeDrives` takes from the plain trial. `x`: residual, Newton step,
+    /// those drives minus v, v. Returns the head's score, a saving when positive. Inputs and corrections run through Mitchell's
+    /// piecewise linear log2 and its inverse.
     float infer(const float* x, float* to) const noexcept {
         alignas(32) float z[inputs], h[hidden], y[ports], g[hidden];
         for (int k = 0; k < inputs; ++k) {
@@ -83,12 +85,8 @@ struct Rescue {
         for (float& a : h)
             a = std::max(a, .1f * a);
         dense(h, w2, b2, y);
-        const float* step = x + 2 * ports;
         for (int p = 0; p < ports; ++p)
-            if (form == 0)  // a fraction of the plain trial's move
-                to[p] = step[p] * (-1.f + 4.f / (1.f + std::exp(-y[p])));
-            else  // a move from the plain trial, signed exponential
-                to[p] = step[p] + out[p] * std::copysign(std::exp2(std::min(std::abs(y[p]), 20.f)) - 1.f, y[p]);
+            to[p] = out[p] * std::copysign(std::bit_cast<float>(static_cast<std::int32_t>(std::min(std::abs(y[p]), 20.f) * 0x1p23f) + 0x3f800000) - 1.f, y[p]);
         for (int k = 0; k < hidden; ++k)
             h[k] = (h[k] - smu[k]) * ssd[k];
         dense(h, s1, sb1, g);
@@ -98,25 +96,23 @@ struct Rescue {
         return saving;
     }
 
-    /// Puts the net's trial into `v`, false when the head expects no saving from it.
-    bool propose(const double* at, const double* residual, const double* newton, const double* trial, const double* last, int K) noexcept {
+    /// Corrects the drives in `v`, false when the head expects no saving from it.
+    bool propose(const double* at, const double* residual, const double* newton) noexcept {
         alignas(32) float x[inputs], to[ports];
         for (size_t p = 0; p < row.size(); ++p) {
             const int r = row[p];
-            x[p] = float(residual[r]), x[ports + p] = float(newton[r]), x[2 * ports + p] = float(trial[r] - at[r]);
-            x[3 * ports + p] = float(at[r]), x[4 * ports + p] = float(at[r] - last[r]);
+            x[p] = float(residual[r]), x[ports + p] = float(newton[r]), x[2 * ports + p] = float(v[size_t(r)] - at[r]), x[3 * ports + p] = float(at[r]);
         }
         ++ran;
         const float saving = infer(x, to);
         if (gate == Never || (gate == Head && !(saving > 0.f)))
             return false;
-        std::copy_n(trial, K, v.data());
         for (size_t p = 0; p < row.size(); ++p)
-            v[size_t(row[p])] = at[row[p]] + double(to[p]);
+            v[size_t(row[p])] += double(to[p]);
         return true;
     }
 
-    /// Training rows: the ten ports at the first and the fourth outer step of a solve, and its root.
+    /// Training rows: the ten ports at the first and the fourth outer step of a solve, and its root with the root's drives.
     struct Log {
         std::FILE *rows = nullptr, *cost = nullptr;
         int piece = 0;
@@ -124,17 +120,17 @@ struct Rescue {
         std::array<std::array<float, 64>, 2> at;
     } log;
 
-    void stand(int which, const double* at, const double* residual, const double* newton, const double* trial, const double* last) noexcept {
+    void stand(int which, const double* at, const double* residual, const double* newton, const double* drive) noexcept {
         auto& x = log.at[size_t(which)];
         size_t n = 4;
-        for (const auto* part : {at, residual, newton, trial, last})
+        for (const auto* part : {at, residual, newton, drive})
             for (int r : row)
                 x[n++] = float(part[r]);
         log.pending[which] = true;
     }
 
     /// Every sample's outer steps and evaluations; rows of every solve over five steps and of one easy one in sixteen.
-    void record(long long sample, int steps, long long evals, bool converged, const double* root) {
+    void record(long long sample, int steps, long long evals, bool converged, const double* root, const double* drive) {
         const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps), std::uint16_t(evals)};
         std::fwrite(cost, sizeof(cost[0]), 4, log.cost);
         for (size_t w = 0; w < 2; ++w) {
@@ -143,7 +139,7 @@ struct Rescue {
             auto& x = log.at[w];
             x[0] = float(log.piece), x[1] = float(sample), x[2] = float(converged ? steps : -steps), x[3] = float(3 * w);
             for (size_t p = 0; p < row.size(); ++p)
-                x[54 + p] = float(root[row[p]]);
+                x[44 + p] = float(drive[row[p]]), x[54 + p] = float(root[row[p]]);
             std::fwrite(x.data(), sizeof(float), x.size(), log.rows);
         }
     }
