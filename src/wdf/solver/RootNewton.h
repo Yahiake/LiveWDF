@@ -94,7 +94,7 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
-    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256 };
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -496,10 +496,12 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{};
+        double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0.;
+        int level = -1;
+        const int stretch = ctx.tangentEnd ? std::max(1, ctx.remaining / 8) : 1;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
-            if (!curValid) {
+            const auto evaluate = [&] {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
@@ -507,7 +509,28 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 curValid = true;
+            };
+            // Path following in the corner width, one Newton step a level (Chen and Mangasarian 1996; Qi and Sun 1993),
+            // from the last sample's root once a sharp step has not cut the residual tenfold.
+            if (ctx.raw & NewtonContext::Sharpen && it == 1 && base > .1 * startBase && base >= tol) {
+                ++gRoundCounts.scheduled;
+                std::copy_n(ctx.vvPrev.data(), ctx.K, ctx.vv.data());
+                setRoundLevel(level = 0);
+                evaluate();
             }
+            while (level >= 0 && level < 5 && (base < tol || (it - 1) / stretch > level)) {
+                setRoundLevel(++level);
+                if (level == 5) {
+                    // The sharp plate floors are domains, read from the currents the last level left.
+                    std::fill(ctx.dv.begin(), ctx.dv.end(), 0.);
+                    devicesOnLoadLines(ctx, ctx.vv.data(), ctx.iv.data());
+                }
+                evaluate();
+            }
+            if (!curValid)
+                evaluate();
+            if (it == 0)
+                startBase = base;
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
@@ -587,7 +610,7 @@ public:
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
-                if (ctx.raw & NewtonContext::LoadLine) {
+                if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins)) {
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
                     // (Walker and Ni 2011), the midpoint of a pure two-cycle.
@@ -632,11 +655,11 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting.
                 for (int r = 0; r < ctx.K; ++r)
-                    if (ctx.raw & NewtonContext::LoadLine)
+                    if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins))
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                     else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
-                if (ctx.raw & NewtonContext::LoadLine)
+                if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins))
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
@@ -666,6 +689,8 @@ public:
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
             }
+            if (level >= 0 && level < 5)
+                continue;
 
             if (base < tol && !(poweredPreview && base >= ctx.modeTol)) {
                 reached = true;
@@ -700,6 +725,10 @@ public:
             }
         }
 
+        if (level >= 0) {
+            ++gRoundCounts.ended[level];
+            setRoundLevel(5);
+        }
         if (!curValid) {
             tPhase = tick();
             currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
