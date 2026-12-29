@@ -16,7 +16,7 @@ namespace wdf::solver {
 struct OpAmpPieces {
     static constexpr size_t kAmps = 128;
     std::array<signed char, kAmps> at, left, was;  // set by the first `choose`, so an unused solve pays nothing
-    std::array<double, kAmps> drawn;  ///< each amp's output current where its law was last taken with its slopes
+    std::array<double, kAmps> drawn, slope;  ///< each amp's output current and conductance where its law was last taken
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
     size_t stage = sharpness.size() - 1;
@@ -78,17 +78,18 @@ struct OpAmpPieces {
             const auto l = law(ctx, dev);
             const int o = dev.portBase, p = at[dev.compIndex];
             const double raw = l.bias + l.gain * (v[o + 1] - v[o + 2]);
-            double slope;
-            const double source = clamped(l, p, raw, slope);
+            double open;
+            const double source = clamped(l, p, raw, open);
             const double weight = oa.outputVoltageWeight();
             double g = 0.0;
             drawn[dev.compIndex] = i[o] = oa.outputCurrent(weight * v[o] - source, g);
+            slope[dev.compIndex] = g;
             const double embedded = oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
             if (embedded > 0.0)
                 i[o] -= embedded * v[o];
             double* row = J + static_cast<size_t>(o) * ctx.K;
             row[o] = weight * g - embedded;
-            row[o + 1] = -slope * l.gain * g;
+            row[o + 1] = -open * l.gain * g;
             row[o + 2] = -row[o + 1];
         });
     }
@@ -100,16 +101,14 @@ struct OpAmpPieces {
             const auto j = dev.compIndex;
             if (dev.kind != DeviceKind::OpAmp || j >= at.size() || at[j] == was[j])
                 return;
-            const auto& oa = ctx.opAmps[j];
             const auto l = law(ctx, dev);
             const int o = dev.portBase;
             double* row = J + static_cast<size_t>(o) * ctx.K;
-            const double embedded = oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
-            const double g = (row[o] + embedded) / oa.outputVoltageWeight(), raw = l.bias + l.gain * (v[o + 1] - v[o + 2]);
-            double slope;
-            i[o] += g * clamped(l, was[j], raw, slope);
-            i[o] -= g * clamped(l, at[j], raw, slope);
-            row[o + 1] = -slope * l.gain * g;
+            const double g = slope[j], raw = l.bias + l.gain * (v[o + 1] - v[o + 2]);
+            double open;
+            i[o] += g * clamped(l, was[j], raw, open);
+            i[o] -= g * clamped(l, at[j], raw, open);
+            row[o + 1] = -open * l.gain * g;
             row[o + 2] = -row[o + 1];
         });
     }
