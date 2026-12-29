@@ -418,6 +418,11 @@ void EngineStep::prepareSlowLag() {
     std::vector<int> owner;
     bool closed = false, antiParallel = false;
     int scalars = 0;
+    const auto part = partsBehindOpenThrows(circuit_);
+    std::vector<int> partOf(K_);
+    for (size_t g = 0; g < rootDevices_.size(); ++g)
+        std::fill_n(partOf.begin() + rootDevices_[g].portBase, rootDevices_[g].numPorts, part[g]);
+    std::vector<uint8_t> readLate(K_);
     std::vector<double> late(size_t(K_) * K_), m(size_t(K_) * K_), t(K_);
     for (bool retry = true; retry;) {
         retry = false;
@@ -432,9 +437,10 @@ void EngineStep::prepareSlowLag() {
         // The pairwise rule misses a long loop: a late column closing around the solved
         // forward path. Refuse unless |J (I + Zs J)^-1 Zl| stays below 1/4 over the sweep.
         std::fill(late.begin(), late.end(), 0.0);
+        std::fill(readLate.begin(), readLate.end(), uint8_t{0});
         for (int b = 0; b < lagCount_; ++b)
             for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged)
-                late[size_t(r) * K_ + d.col] = d.z;
+                late[size_t(r) * K_ + d.col] = d.z, readLate[size_t(d.col)] = 1;
         for (int point = 0; point < 4096 && lagCount_ > 1; point += 29) {
             at(point);
             std::fill(m.begin(), m.end(), 0.0);
@@ -457,6 +463,9 @@ void EngineStep::prepareSlowLag() {
                 detail::solveLUData(m.data(), pivots.data(), x.data(), K_);
                 for (const auto& d : rootDevices_)
                     for (int r = d.portBase; r < d.portBase + d.numPorts; ++r) {
+                        // Across an open throw a unit current is far past any the part can draw: count only what loops.
+                        if (partOf[r] != partOf[c] && !readLate[r])
+                            continue;
                         double di = 0.0;
                         for (int k = d.portBase; k < d.portBase + d.numPorts; ++k)
                             di += J_[size_t(r) * K_ + k] * x[k];
