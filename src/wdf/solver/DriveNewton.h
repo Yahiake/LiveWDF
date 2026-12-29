@@ -27,6 +27,7 @@ class DriveNewton {
         Unit unit[nMax]{};
         int units = 0, n = 0, port[nMax]{}, own[nMax]{};
         explicit Net(const NewtonContext& c) noexcept : ctx(c) {}
+        bool paired(const RootDevice& d) const noexcept { return std::any_of(unit, unit + units, [&](const Unit& u) { return u.mate == &d; }); }
         double z(int a, int b) const noexcept { return ctx.Z[static_cast<size_t>(port[a]) * ctx.K + port[b]]; }
         /// Impedance a unit solves itself. In pentodes: each grid's own and the plates', which leaves the answer in closed form;
         /// the screens' and what couples the grids (a shared bias feed) is network. An op-amp's inputs carry no current.
@@ -77,14 +78,26 @@ class DriveNewton {
         }
     }
 
+    /// The next pentode across the output transformer, which pulls this plate the other way. Four tubes make two such pairs.
+    static const RootDevice* otherSide(const Net& net, const RootDevice& d) noexcept {
+        const NewtonContext& ctx = net.ctx;
+        const RootDevice* best = nullptr;
+        double most = 0.;
+        for (const RootDevice* o = &d + 1; o != ctx.rootDevices.data() + ctx.rootDevices.size(); ++o)
+            if (o->kind == DeviceKind::Pentode && !net.paired(*o))
+                if (const double z = ctx.Z[static_cast<size_t>(d.portBase) * ctx.K + o->portBase]; z < most)
+                    best = o, most = z;
+        return best;
+    }
+
     static bool gather(Net& net) noexcept {
         const NewtonContext& ctx = net.ctx;
         if (ctx.staticMode || ctx.frozen)
             return false;
         for (const auto& d : ctx.rootDevices) {
-            const RootDevice* mate = d.kind == DeviceKind::Pentode ? RootNewton::plateMate(ctx, d) : nullptr;
-            if (mate && mate < &d)
+            if (net.paired(d))
                 continue;
+            const RootDevice* mate = d.kind == DeviceKind::Pentode ? otherSide(net, d) : nullptr;
             Unit& u = net.unit[net.units];
             const bool triode = d.kind == DeviceKind::Triode;
             u.dev = &d, u.mate = mate, u.base = net.n, u.n = triode ? 2 : mate ? 6 : d.numPorts;
