@@ -104,7 +104,7 @@ public:
     class MixedAffineSetup {
     public:
         MixedAffineSetup(const Engine& engine, const Circuit& circuit)
-            : circuit_(circuit), transfer_(static_cast<size_t>(engine.rootCount() * engine.rootCount())) {}
+            : circuit_(foldDiodeStacks(circuit)), transfer_(static_cast<size_t>(engine.rootCount() * engine.rootCount())) {}
         void build(std::optional<std::span<const unsigned>> cachedMasks = {});
         std::vector<unsigned> slopeMasks() const;
         double sampleRate() const noexcept { return rate_; }
