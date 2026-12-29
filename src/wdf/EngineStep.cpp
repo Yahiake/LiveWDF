@@ -549,9 +549,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         cap8.remaining = cap8.limit - reserve;
         cap8.firstDi[0] = NAN;
     }
-    if (!single && !cap16 && !cap8.limit && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    if (((!single && !cap16 && !cap8.limit) || cap8.tangentSteps) && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
+        const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         recoverOperatingPoint();
+        cap8.tangentSteps = steps;
+        cap8.raw = raw;
         ++recoveries_;
         newtonIters_ = 0;
         deviceEvals_ = 0;
@@ -564,6 +567,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    if (cap8.tangentSteps && K_)
+        cap8.remaining = cap8.tangentSteps;
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
     if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
@@ -648,11 +653,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.keepBestOn = false;
             ctx.evalCap = kNoCap;
             solver::RootNewton::pinDomains(ctx, staticBlockView());
-            const bool start = cap8.mode == 'B' && cap8.run && solver::RootNewton::linearisedStart(ctx);
+            const bool start = (cap8.mode == 'B' ? cap8.run != 0 : cap8.keepTangent && !consecutiveStateRejects_) && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
             solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps,
-                                                      tol, false, start, true, cap8.tangentSteps, cap8.unlimited);
+                                                      tol, false, start);
+            for (int p = 0; cap8.repin && p < blockCount_ && cap8.remaining > 0 && solver::RootNewton::pinDomains(ctx, staticBlockView()); ++p)
+                solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
             cap8.linearMiss = cap8.tangentSteps && !lastConverged_;
             vvPrev_ = vv_;
         } else if (folded || !latches_.empty())
@@ -669,6 +676,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         keptBest_ = false;
         newtonIters_ = 0;
         deviceEvals_ = 0;
+    }
+    if (cap8.mode == 'K' && !lastConverged_) {
+        cap8.linearMiss = true;
+        auto ctx = makeNewtonContext();
+        solver::RootNewton::projectCurrents(ctx);
+        vvPrev2_ = vvPrev_ = vv_;
+        cap8.remaining = -1;
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
@@ -809,6 +823,21 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         cap8.run = lastConverged_ ? 0 : cap8.run + 1;
         cap8.longest = std::max(cap8.longest, cap8.run);
     }
+    if (cap8.dump && cap8.samples > cap8.dumpFrom && cap8.samples <= cap8.dumpEnd) {
+        auto ctx = makeNewtonContext();
+        const auto evals = deviceEvals_;
+        solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
+        deviceEvals_ = evals;
+        const double head[] = {double(cap8.samples), double(cap8.linearMiss), double(newtonIters_), lastResidual_,
+                               double(K_), double(capState_.size()), double(indState_.size()), double(N_)};
+        std::fwrite(head, sizeof(double), std::size(head), cap8.dump);
+        std::fwrite(cap8.trace.data(), sizeof(double), cap8.trace.size(), cap8.dump);
+        for (const auto* v : {&vv_, &ii_, &iv_, &vOc_})
+            std::fwrite(v->data(), sizeof(double), size_t(K_), cap8.dump);
+        for (const auto* v : {&capState_, &indState_, &node_})
+            std::fwrite(v->data(), sizeof(double), v->size(), cap8.dump);
+        cap8.trace.fill(0.);
+    }
     const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
@@ -822,7 +851,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
-        const double maxLimit = cap8.single() ? std::numeric_limits<double>::max() : lim_.maxNodeVolts;
+        const double maxLimit = cap8.single() && !cap8.tangentSteps ? std::numeric_limits<double>::max() : lim_.maxNodeVolts;
         for (int n = 0; n < N_; ++n) {
             const double v = nodeData[n];
             const double av = std::abs(v);
@@ -840,7 +869,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastMaxNodeVolts_ = maxVolts;
         lastMaxNodeIndex_ = maxIndex;
     }
-    const double portLimit = cap8.single() ? std::numeric_limits<double>::max() : 1e12;
+    const double portLimit = cap8.single() && !cap8.tangentSteps ? std::numeric_limits<double>::max() : 1e12;
     for (int k = 0; stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
@@ -955,46 +984,52 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     stepHeldRails();
     // Incident waves, then store the reactive states for the next sample.
     // Direct pre-compiled updates avoid acrossPort indirections and branch checks.
-    const auto commitWave = [&](double& history, double wave) {
-        if (!cap8.tangentSteps || std::isfinite(wave))
-            history = wave;
-        else
-            ++cap8.helpers;
-    };
     double* LIVEWDF_RESTRICT capStateData = capState_.data();
     for (const auto& u : capBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
+        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
     }
     for (const auto& u : capToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
+        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
     }
     for (const auto& u : capFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
+        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
     }
     for (const auto& u : capZero_) {
         const double vPort = eoffData[u.portIdx];
-        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
+        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
     }
 
     double* LIVEWDF_RESTRICT indStateData = indState_.data();
     for (const auto& u : indBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
+        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
+        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
+        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indZero_) {
         const double vPort = eoffData[u.portIdx];
-        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
+        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+    }
+    if (cap8.damp) {
+        // Trapezoidal keeps an error in a capacitor's current (an inductor's voltage) alternating undamped. A missed
+        // sample stores the step's mean instead, backward Euler's value; charge and flux stay as solved.
+        cap8.portV.resize(net_.capOf.size());
+        for (size_t j = 0; j < net_.capOf.size(); ++j) {
+            const double v = acrossPort(j, node_) + eoffData[j], swing = 0.5 * (v - std::exchange(cap8.portV[j], v));
+            if (cap8.linearMiss && net_.capOf[j] >= 0)
+                capState_[static_cast<size_t>(net_.capOf[j])] = v + swing;
+            if (cap8.linearMiss && net_.indOf[j] >= 0)
+                indState_[static_cast<size_t>(net_.indOf[j])] -= swing;
+        }
     }
     tock(prof_.post);
     if (!unsolved)

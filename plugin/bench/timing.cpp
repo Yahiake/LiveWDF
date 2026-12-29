@@ -26,10 +26,22 @@ struct SlotCosts {
                     const char* mode = std::getenv("LIVEWDF_CAP8");
                     c.mode = std::string_view(mode) == "16" ? 'C' : *mode;
                     c.limit = std::string_view(mode) == "J16" ? 16 : std::string_view(mode) == "J8" ? 8 : 0;
-                    if (c.mode == 'L') {
-                        const std::string_view variant(mode);
-                        c.tangentSteps = variant.starts_with("L16") ? 16 : 8;
-                        c.unlimited = variant.ends_with("u");
+                    // L<steps> is one bypassing pass, K<steps> the stock route; both end on the last tangent. Flags: u no limiting,
+                    // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
+                    // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss.
+                    if (c.mode == 'L' || c.mode == 'K') {
+                        const std::string_view flags(mode);
+                        const auto has = [&](char flag) { return flags.find(flag) != flags.npos; };
+                        c.tangentSteps = std::atoi(mode + 1);
+                        c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K');
+                        c.repin = has('r');
+                        c.keepTangent = has('l');
+                        c.damp = has('d');
+                    }
+                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
+                        c.dump = std::fopen(dump, "wb");
+                        c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
+                        c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
                     }
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());

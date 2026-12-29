@@ -180,7 +180,8 @@ protected:
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data()
+            plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data(),
+            cap8.tangentSteps != 0, cap8.raw, cap8.dump ? cap8.trace.data() : nullptr
         };
     }
 
@@ -560,10 +561,11 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && keptV_ == vv_ ? 12 : 0, cap8.limit ? cap8.firstDi.data() : nullptr);
+                                             kept && (cap8.tangentSteps || keptV_ == vv_) ? std::max(12, cap8.tangentSteps) : 0,
+                                             cap8.limit ? cap8.firstDi.data() : nullptr, keptV_ != vv_);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
-            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
+            keptV_[0] = (lastConverged_ && !keptBest_) || cap8.keepTangent ? keptV_[0] : NAN;
         }
     }
 

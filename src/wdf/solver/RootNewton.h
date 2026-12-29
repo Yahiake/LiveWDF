@@ -93,6 +93,10 @@ struct NewtonContext {
     bool dropZeroCorrections = false;
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
+    bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16 };
+    int raw = 0;
+    double* trace = nullptr;
     bool spent() const noexcept {
         return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -378,8 +382,7 @@ public:
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true, bool tangent = false,
-                                           bool unlimited = false) noexcept {
+                                           bool allowExtraBacktracking = true) noexcept {
         if (ctx.remaining < 0) return false;
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
@@ -407,7 +410,7 @@ public:
             }
         }
 
-        if (!unlimited) {
+        if (!(ctx.raw & NewtonContext::NoJunctionLimit)) {
             for (const auto& gl : ctx.gridJunctionLimiters) {
                 const int r = gl.port;
                 bool limited = false;
@@ -419,7 +422,7 @@ public:
         if (ctx.prof)
             tock(ctx.prof->predict);
 
-        const RootDevice* platePair = unlimited ? nullptr : coupledPentodes(ctx);
+        const RootDevice* platePair = ctx.raw & NewtonContext::NoPlates ? nullptr : coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
@@ -461,16 +464,18 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->lu);
             if (!solved) {
-                if (tangent)
+                if (ctx.tangentEnd)
                     projectCurrents(ctx);
                 break;
             }
 
+            const bool last = ctx.tangentEnd && ctx.remaining == 0;
+            const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
             const double* LIVEWDF_RESTRICT sUp = ctx.stepUp.data();
             const double* LIVEWDF_RESTRICT sDown = ctx.stepDown.data();
-            for (int r = 0; !unlimited && r < ctx.K; ++r) {
+            for (int r = 0; !(raw & NewtonContext::NoStepLimit) && r < ctx.K; ++r) {
                 const double d = dvData[r];
                 const double lim = (d >= 0.0) ? sUp[r] : sDown[r];
                 const double mag = std::abs(d);
@@ -482,6 +487,8 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.dv[static_cast<size_t>(r)] *= scale;
             }
+            if (ctx.trace && it < 16)
+                ctx.trace[3 * it] = base, ctx.trace[3 * it + 1] = scale, ctx.trace[3 * it + 2] = maxAbs(ctx.dv, ctx.K);
             // A landing step over 10 mV crosses a tube's knee, where the linear currents land volts off: iterate instead.
             if (landing && std::ranges::all_of(ctx.dv, [](double d) { return std::abs(d) <= 1e-2; })) {
                 advanceCurrents(ctx);
@@ -499,14 +506,14 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = unlimited ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
+            const int maxTrials = raw & NewtonContext::NoLineSearch ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + stepSize * ctx.dv[static_cast<size_t>(r)];
 
-                if (!unlimited) {
+                if (!(raw & NewtonContext::NoJunctionLimit)) {
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
@@ -519,7 +526,7 @@ public:
                 }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = maxAbs(ctx.ft, ctx.K);
-                if (platePair && (ftNorm >= base || h > 0))
+                if (platePair && !(raw & NewtonContext::NoPlates) && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
                 if (ftNorm <= base || h + 1 == maxTrials || ctx.spent())
                     break;
@@ -529,12 +536,13 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->linesearch);
 
-            if (tangent && it + 1 == maxIter && !(ftNorm < tol)) {
+            if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting.
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 advanceCurrents(ctx);
                 projectCurrents(ctx);
+                ctx.remaining = -1;
                 base = ftNorm;
                 break;
             }
@@ -587,7 +595,7 @@ public:
                 reached = curValid && base < roundingFloor(ctx);
                 // A full step that still cut the residual tenfold is converging: near a kilovolt its last digits
                 // sit under this step test.
-                if (reached || (!tangent && !(base < 0.1 * firstBase)))
+                if (reached || (!ctx.tangentEnd && !(base < 0.1 * firstBase)))
                     break;
             }
         }
@@ -760,7 +768,7 @@ public:
         if (!evaluate(*cur))
             return false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
-        bool reached = false;
+        bool reached = false, landed = true;
         int steps = 0;
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
@@ -776,7 +784,8 @@ public:
             if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
             const auto small = [](double d) { return std::abs(d) <= 1e-2; };
-            if (landing && std::all_of(dv, dv + n, small)) {
+            const bool last = ctx.tangentEnd && ctx.remaining == 0;
+            if (last || (landing && std::all_of(dv, dv + n, small))) {
                 double dvP[6], jdv[nMax];
                 for (int u = 0; u < n; ++u) {
                     jdv[u] = 0.;
@@ -789,7 +798,7 @@ public:
                         dvP[c] -= W[c * n + u] * jdv[u];
                 }
                 // The pair moves by its sensitivity: over 10 mV on its ports too the landing crosses a knee.
-                if (std::all_of(dvP, dvP + 6, small)) {
+                if (last || std::all_of(dvP, dvP + 6, small)) {
                     for (int c = 0; c < 6; ++c) {
                         cur->vP[c] += dvP[c];
                         for (int e = 0; e < 6; ++e)
@@ -798,6 +807,9 @@ public:
                     for (int t = 0; t < n; ++t)
                         cur->i[t] += jdv[t], cur->v[t] += dv[t];
                     reached = true;
+                    landed = landing && std::all_of(dv, dv + n, small) && std::all_of(dvP, dvP + 6, small);
+                    if (!landed)
+                        ctx.remaining = -1;
                     ++steps;
                     break;
                 }
@@ -841,7 +853,7 @@ public:
             }
         ctx.keptBest = false;
         ctx.lastResidual = cur->norm;
-        ctx.lastConverged = true;
+        ctx.lastConverged = landed;
         return true;
     }
 
@@ -868,14 +880,15 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2, int keptSteps = 0, double* firstDi = nullptr) noexcept {
+                                        std::vector<double>& vvPrev2, int keptSteps = 0, double* firstDi = nullptr,
+                                        bool fresh = false) noexcept {
         pinDomains(ctx, view);
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
         // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
         // An eliminable pentode pair takes solvePairPass instead, which lands with the pair's own sensitivity.
-        const bool started = keptSteps > 0 && linearisedStart(ctx);
+        const bool started = keptSteps > 0 && ((ctx.tangentEnd && fresh) || linearisedStart(ctx));
         if (started && firstDi)
             std::copy_n(ctx.rN.data(), ctx.nRed, firstDi);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
