@@ -7,12 +7,12 @@
 
 namespace wdf::solver {
 
-/// Newton on the devices' drives q = vOc - Zoff i, where every device answers i = R(q) in closed form on its own load line, so
-/// the error left in a step is the network's alone. A corner two devices push each other across makes the sharp slopes flip for
-/// ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land between the two, and
-/// every slope is averaged over the stretch its device just crossed, sharp again as the error falls. The residual is always the
-/// real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running out of steps leaves the last
-/// linearised currents, never a rounded law's.
+/// Newton on the devices' drives q = vOc - Zoff i, where every tube, diode and controlled resistor answers i = R(q) in closed
+/// form on its own load line, so the error left in a step is the network's alone. A corner two devices push each other across
+/// makes the sharp slopes flip for ever. How far a step undoes the last one then softens the whole circuit at once: the step is
+/// cut to land between the two, and every slope is averaged over the stretch its device just crossed, sharp again as the error
+/// falls. The residual is always the real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running
+/// out of steps leaves the last linearised currents, never a rounded law's.
 class DriveNewton {
     static constexpr int nMax = 32;
     static constexpr double kFade = .25;  ///< the share of the last step's gentleness that stays
@@ -30,10 +30,10 @@ class DriveNewton {
         bool paired(const RootDevice& d) const noexcept { return std::any_of(unit, unit + units, [&](const Unit& u) { return u.mate == &d; }); }
         double z(int a, int b) const noexcept { return ctx.Z[static_cast<size_t>(port[a]) * ctx.K + port[b]]; }
         /// Impedance a unit solves itself. In pentodes: each grid's own and the plates', which leaves the answer in closed form;
-        /// the screens' and what couples the grids (a shared bias feed) is network. An op-amp's inputs carry no current.
+        /// the screens' and what couples the grids (a shared bias feed) is network.
         bool inside(int a, int b) const noexcept {
             const Unit& u = unit[own[a]];
-            return own[a] == own[b] && (u.dev->kind == DeviceKind::Pentode ? PentodePairSolve::closed(a - u.base, b - u.base) : u.dev->kind != DeviceKind::OpAmp || b == u.base);
+            return own[a] == own[b] && (u.dev->kind != DeviceKind::Pentode || PentodePairSolve::closed(a - u.base, b - u.base));
         }
         bool screen(int t) const noexcept { return unit[own[t]].dev->kind == DeviceKind::Pentode && (t - unit[own[t]].base) % 3 == 2; }
         double off[nMax * nMax], open[nMax];  ///< Zoff and vOc in the units' order
@@ -71,8 +71,6 @@ class DriveNewton {
         }
         case DeviceKind::ControlledRes:
             return !ctx.comp.otaCurrentLaw[c] && ctx.comp.dbx200Crossover[c] == 0.;
-        case DeviceKind::OpAmp:
-            return !ctx.opAmps[c].hasClassABOutput() && !ctx.opAmps[c].softRails;
         default:
             return false;
         }
@@ -131,22 +129,6 @@ class DriveNewton {
             u.S[0][0] = 1. / (std::max(ctx.ctrlResValues[comp], 1e-12) + z(0, 0));
             u.i[0] = u.S[0][0] * u.q[0];
             return true;
-        case DeviceKind::OpAmp: {
-            ++ctx.deviceEvals;
-            const auto& amp = ctx.opAmps[comp];
-            const double prev = ctx.opAmpVp[comp], alpha = std::clamp(ctx.opAmpAlpha[comp], 0., 1.), gain = alpha * amp.openLoopGain / (1. + alpha);
-            const auto source = [&](double d) { double slope; return OpAmpEngineLaw::sourceVoltage(amp, d, prev, alpha, ctx.opAmpMaxDv[comp], false, &slope); };
-            // i = g (weight out - s), s = clamp(prev / (1 + alpha) + gain (in - (z1 - z2) i)).
-            const double low = source(-1e9), high = source(1e9), weight = amp.outputVoltageWeight(), g = 1. / (amp.outputImpedance + weight * z(0, 0));
-            const double loop = gain * (z(1, 0) - z(2, 0)) * g, open = prev / (1. + alpha) + gain * (u.q[1] - u.q[2]) - loop * weight * u.q[0];
-            const bool held = loop >= 1. || open <= (1. - loop) * low || open >= (1. - loop) * high;
-            const double s = loop >= 1. ? open + loop * high >= high ? high : low : std::clamp(open / (1. - loop), low, high);
-            const double in = held ? 0. : gain / (1. - loop), out = held ? 0. : -loop * weight / (1. - loop);
-            std::fill_n(u.S[0], 18, 0.);
-            u.S[0][0] = g * (weight - out), u.S[0][1] = -g * in, u.S[0][2] = g * in;
-            u.i[0] = g * (weight * u.q[0] - s), u.i[1] = u.i[2] = 0.;
-            return true;
-        }
         case DeviceKind::Triode: {
             ++ctx.deviceEvals;
             const auto& m = ctx.comp.of<TriodeDevice>()[u.dev->compIndex].model;
