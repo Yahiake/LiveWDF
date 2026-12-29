@@ -269,7 +269,7 @@ public:
         bool repin = false, damp = false, keepTangent = false;
         std::vector<double> portV;
         std::FILE* dump = nullptr;
-        long long dumpFrom = 0, dumpEnd = 0;
+        long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
         std::array<double, 48> trace{};
         bool single() const { return mode == 'L' || mode == 'A' || mode == 'B' || mode == 'U'; }
     } cap8;

@@ -1,0 +1,111 @@
+#pragma once
+
+#include "devices/Pentode.h"
+#include "devices/Triode.h"
+
+/// Tube laws with their hard joins blended, to measure what the joins cost a bounded Newton solve. Every blend is the
+/// quadratic knee LiveSPICE uses on its pentode grid; parameters stay ours and the derivatives are exact.
+namespace wdf::solver {
+
+enum SmoothLaw { SmoothPentodeGrid = 1, SmoothTriodeGrid = 2, SmoothCutoff = 4, SmoothPlateZero = 8, PublishedLaws = 16 };
+inline int gSmoothLaws = 0;
+
+struct SmoothLaws {
+    struct Value {
+        double f, d;
+    };
+    /// max(x, 0) with a quadratic blend over +-w.
+    static constexpr Value ramp(double x, double w) noexcept {
+        if (x >= w)
+            return {std::max(x, 0.), x > 0. ? 1. : 0.};
+        return x <= -w ? Value{0., 0.} : Value{(x + w) * (x + w) / (4. * w), (x + w) / (2. * w)};
+    }
+    static Value softPower(double gain, double slope, double x, double power) noexcept {
+        double sp, sg;
+        softplusSigmoid(slope * x, sp, sg);
+        const double i = gain * std::pow(sp / slope, power);
+        return {i, sp > 0. ? power * i * slope * sg / sp : 0.};
+    }
+
+    static constexpr Value triodeGrid(double v) noexcept {
+        // The three lines' crossings and slope steps.
+        constexpr double at[] = {-0.0745, 0.228616, 0.803333}, step[] = {1. / 3494., 1. / 1550. - 1. / 3494., 1. / 1100. - 1. / 1550.};
+        Value i{0., 0.};
+        for (int k = 0; k < 3; ++k) {
+            const Value r = ramp(v - at[k], .05);
+            i.f += step[k] * r.f, i.d += step[k] * r.d;
+        }
+        return i;
+    }
+    static constexpr Value pentodeGrid(double v) noexcept {
+        // Least squares on 1 nA (e^(v / 25 mV) - 1) up to 1.5 mA: 0.05 mA rms, 0.11 mA at worst.
+        const Value r = ramp(v - .37818, .092106);
+        return {.108071 * r.f, .108071 * r.d};
+    }
+
+    /// Plate and grid current; `hard` is the law and grid slope as they stand, kept for the joins not blended.
+    static TriodeModel::Currents triode(const TriodeModel& m, double vgk, double vpk, const TriodeModel::Currents& hard,
+                                        double& ig, double& dig) noexcept {
+        if (gSmoothLaws & PublishedLaws) {
+            // Dempwolf and Zolzer, DAFx-11, RSD-1.
+            const Value g = softPower(6.177e-4, 9.901, vgk, 1.314), k = softPower(2.242e-3, 3.4, vpk / 103.2 + vgk, 1.26);
+            ig = g.f + 8.025e-8, dig = g.d;
+            return {k.f - ig, k.d - g.d, k.d / 103.2};
+        }
+        if (m.gridConducts && gSmoothLaws & SmoothTriodeGrid) {
+            const Value g = triodeGrid(vgk);
+            ig = g.f, dig = g.d;
+        }
+        if (!(gSmoothLaws & (SmoothCutoff | SmoothPlateZero)))
+            return hard;
+        const Value q = ramp(vpk + m.cg * vgk + m.c0, gSmoothLaws & SmoothCutoff ? 4. : 0.);
+        const double ip = m.p.kP2 * q.f * q.f, dq = m.two_kP2 * q.f * q.d;
+        if (!(gSmoothLaws & SmoothPlateZero))
+            return {ip, m.cg * dq, dq};
+        const Value p = ramp(vpk, 1.);
+        const double cold = std::exp(-p.f), on = 1. - cold;
+        return {ip * on, m.cg * dq * on, dq * on + ip * cold * p.d};
+    }
+
+    static PentodeCurrents pentode(const ReefmanPentode& m, double vgk, double vsk, double vpk) noexcept {
+        PentodeCurrents c;
+        if (gSmoothLaws & PublishedLaws) {
+            // Koren's published cards.
+            KorenPentode k = m.quadric == &kQuadric6V6S    ? KorenPentode{10.7, 1.31, 1672., 4500., 41.16, 12.7}
+                             : m.quadric == &kQuadric6L6GC ? KorenPentode{8.7, 1.35, 1460., 4500., 48., 12.}
+                                                           : KorenPentode::el34();
+            c = k.eval(vgk, vsk, vpk);
+            c.ig = c.dig_dvgk = 0.;
+        } else {
+            const auto& t = *m.quadric;
+            const double w = gSmoothLaws & SmoothCutoff ? .5 : 0.;
+            double e = 0., eg = 0., es = 0.;
+            for (int j = 0; j < 5 && vsk > 0.; ++j) {
+                const Value h = ramp(vgk + t.av[j] * vsk - t.knot[j], w);
+                e += t.coef[j] * h.f * h.f;
+                eg += 2. * t.coef[j] * h.f * h.d;
+                es += 2. * t.coef[j] * t.av[j] * h.f * h.d;
+            }
+            constexpr double f2 = QuadricEmission::screenFade * QuadricEmission::screenFade;
+            const double d = vsk * vsk + f2, fade = vsk * vsk / d;
+            es = es * fade + e * 2. * vsk * f2 / (d * d);
+            e *= fade, eg *= fade;
+            const Value p = ramp(vpk, gSmoothLaws & SmoothPlateZero ? 2. : 0.);
+            const double k = 1. / (1. + t.beta * p.f), dk = -t.beta * k * k;
+            const double toPlate = t.plate * (1. - k) + t.lambda * p.f, toScreen = t.rho + t.sigma * k;
+            c.ip = e * toPlate, c.dip_dvgk = eg * toPlate, c.dip_dvsk = es * toPlate;
+            c.dip_dvpk = e * (t.lambda - t.plate * dk) * p.d;
+            c.is = e * toScreen, c.dis_dvgk = eg * toScreen, c.dis_dvsk = es * toScreen;
+            c.dis_dvpk = e * t.sigma * dk * p.d;
+            m.evalGrid(vgk, c.ig, c.dig_dvgk);
+        }
+        if (gSmoothLaws & (SmoothPentodeGrid | PublishedLaws)) {
+            const Value g = pentodeGrid(vgk);
+            c.ig = g.f, c.dig_dvgk = g.d;
+        }
+        c.scale(m.count);
+        return c;
+    }
+};
+
+}  // namespace wdf::solver

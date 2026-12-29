@@ -94,7 +94,7 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
-    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16 };
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64 };
     int raw = 0;
     double* trace = nullptr;
     bool spent() const noexcept {
@@ -469,7 +469,7 @@ public:
                 break;
             }
 
-            const bool last = ctx.tangentEnd && ctx.remaining == 0;
+            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & NewtonContext::LawEnd);
             const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
@@ -776,7 +776,11 @@ public:
             const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
-            if (ctx.remaining-- <= 0) break;
+            if (ctx.remaining-- <= 0) {
+                reached = ctx.tangentEnd;
+                landed = false;
+                break;
+            }
             if (steps == 8) overEight = true;
             double dv[nMax];
             for (int r = 0; r < n; ++r)
@@ -784,7 +788,7 @@ public:
             if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
             const auto small = [](double d) { return std::abs(d) <= 1e-2; };
-            const bool last = ctx.tangentEnd && ctx.remaining == 0;
+            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & NewtonContext::LawEnd);
             if (last || (landing && std::all_of(dv, dv + n, small))) {
                 double dvP[6], jdv[nMax];
                 for (int u = 0; u < n; ++u) {
@@ -855,6 +859,29 @@ public:
         ctx.lastResidual = cur->norm;
         ctx.lastConverged = landed;
         return true;
+    }
+
+    /// Replace the pentode pair's tangent currents by its exact ones at the drive the other devices' currents leave it: a
+    /// linear step across a grid line or cutoff loses the whole plate current, which the transformer then stores.
+    static void exactPair(NewtonContext& ctx, const double* v, const double* i) noexcept {
+        const RootDevice* pair = eliminablePair(ctx);
+        if (!pair)
+            return;
+        double q[6], Zpp[6][6], v0[6], i0[6], vP[6], iP[6], JP[6][6]{};
+        const auto port = [&](int c) { return pair[c / 3].portBase + c % 3; };
+        for (int a = 0; a < 6; ++a) {
+            const double* z = ctx.Z.data() + static_cast<size_t>(port(a)) * ctx.K;
+            q[a] = ctx.vOc[port(a)], v0[a] = v[port(a)], i0[a] = i[port(a)];
+            for (int c = 0; c < ctx.K; ++c)
+                q[a] -= z[c] * ctx.ii[c];
+            for (int b = 0; b < 6; ++b)
+                Zpp[a][b] = z[port(b)], q[a] += z[port(b)] * ctx.ii[port(b)];
+        }
+        const ReefmanPentode* tubes[2] = {&ctx.pentodes[pair[0].compIndex].reefman, &ctx.pentodes[pair[1].compIndex].reefman};
+        auto warm = PentodePairSolve::warmAt(tubes, v0, i0);
+        if (PentodePairSolve::eliminate(tubes, q, Zpp, warm, 1e-4, vP, iP, JP, ctx.deviceEvals) != PentodePairSolve::Miss)
+            for (int c = 0; c < 6; ++c)
+                ctx.ii[port(c)] = iP[c];
     }
 
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {

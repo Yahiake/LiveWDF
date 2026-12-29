@@ -28,20 +28,27 @@ struct SlotCosts {
                     c.limit = std::string_view(mode) == "J16" ? 16 : std::string_view(mode) == "J8" ? 8 : 0;
                     // L<steps> is one bypassing pass, K<steps> the stock route; both end on the last tangent. Flags: u no limiting,
                     // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
-                    // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss.
+                    // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss,
+                    // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss.
                     if (c.mode == 'L' || c.mode == 'K') {
                         const std::string_view flags(mode);
                         const auto has = [&](char flag) { return flags.find(flag) != flags.npos; };
                         c.tangentSteps = std::atoi(mode + 1);
-                        c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K');
+                        c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K') + 32 * has('a') + 64 * has('e');
                         c.repin = has('r');
                         c.keepTangent = has('l');
                         c.damp = has('d');
                     }
+                    // Laws with blended joins, L and U only: g pentode grid, G triode grid, c cutoffs, v plate at zero, m all four;
+                    // z the published Dempwolf-Zolzer and Koren laws.
+                    const std::string_view laws(mode);
+                    const auto law = [&](char flag) { return laws.find(flag) != laws.npos; };
+                    wdf::solver::gSmoothLaws = law('m') ? 15 : law('g') + 2 * law('G') + 4 * law('c') + 8 * law('v') + 16 * law('z');
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
                         c.dump = std::fopen(dump, "wb");
                         c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
                         c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
+                        c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
                     }
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());
