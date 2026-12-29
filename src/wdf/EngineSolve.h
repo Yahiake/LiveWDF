@@ -37,6 +37,10 @@ public:
     int reducedPorts() const noexcept { return nRed_; }
     bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
     bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
+    /// Tubes keep the load line for every device while it has an exact trial for each; the held pieces take the rest.
+    bool playsPieces() {
+        return railTrials() && !(exactTrials() && std::ranges::any_of(rootDevices_, [](const RootDevice& d) { return d.kind == DeviceKind::Triode || d.kind == DeviceKind::Pentode; }));
+    }
     void softenRails() {
         for (auto& amp : opAmps_)
             amp.softRails = true;

@@ -609,7 +609,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
-        recoverOperatingPoint();
+        capped_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
         cap8.goesOn = false;
         cap8.tangentSteps = steps;
         cap8.raw = raw;

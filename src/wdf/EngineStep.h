@@ -34,8 +34,7 @@ public:
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
         on = on && latches_.empty();  // a synth's timed switches split the sample their own way
-        static const bool off = std::getenv("LIVEWDF_SOLVER");  // `stock`, or the flags the bench sets itself
-        if (off || on == capped_)
+        if (labSolve_ || on == capped_)
             return;
         capped_ = on;
         cap8.goesOn = false;
@@ -43,7 +42,7 @@ public:
         cap8.tangentSteps = on ? 8 : 0;
         cap8.raw = !on ? 0 : Raw::KeepBest;
         cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
-        const bool rails = on && K_ && railTrials();
+        const bool rails = on && K_ && playsPieces();
         cap8.stock = on && !rails && !exactTrials();
         if (!on || cap8.stock)
             return;
@@ -193,6 +192,7 @@ public:
                 step(sources);
             settling_ = false;
         }
+        rest_ = {capState_, indState_, vv_, ii_, opAmpVp_};
     }
 
     static constexpr int kDefaultMaxIterations = 60;
@@ -345,6 +345,15 @@ protected:
         resetControlledDevices();
     }
 
+    /// Back to the point the last `reset` settled on; copies only, so the audio thread may.
+    void returnToRest() {
+        resetPreviewState();
+        capState_ = rest_.caps, indState_ = rest_.inductors, ii_ = rest_.currents, opAmpVp_ = rest_.poles;
+        vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
+        std::ranges::fill(keptV_, NAN);
+        resetSolverHistory();
+    }
+
     void resetSolverHistory() {
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
@@ -473,7 +482,9 @@ protected:
         explicit operator bool() const noexcept { return section != nullptr; }
     };
     ExactSectionPtr exact_;
+    struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
     bool capped_ = false;
+    bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();
