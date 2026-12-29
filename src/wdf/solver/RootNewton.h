@@ -98,7 +98,7 @@ struct NewtonContext {
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
                Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536, Rails = 131072, SharpRails = 262144, DriveSteps = 524288, Descent = 1048576,
-               NoPlatePair = 2097152, Eliminate = 4194304 };
+               NoPlatePair = 2097152, Eliminate = 4194304, KeepBest = 8388608 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values

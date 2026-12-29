@@ -50,7 +50,7 @@ private:
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
-            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0},
+            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0}, {"best", Raw::KeepBest, 0},
             {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
@@ -106,7 +106,7 @@ private:
         if (has("stock") && names.size() > 1)
             refuse("stock stands alone");
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
-               "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
+               "publishedlaws", "repin", "missstart", "net", "rails", "best"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
         needs({"mix", "net", "descent", "stockpre", "noplatepair", "chord", "fixedlu", "panels"}, "loadline");
         needs({"elim"}, "freestart");
