@@ -795,7 +795,7 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
         c.addRes(from, "0", 1e6);
     }
     c.addRes("out", "throw", 1e9);
-    c.addDiode("throw", "0", wdf::DiodeModel(1e-9, 1.0, 10.0, 1e10), "D");
+    c.addDiode("0", "throw", wdf::DiodeModel(1e-9, 1.0, 10.0, 1e10), "D");  // the output starts far below ground
     Probe preview(c, kFs), accurate(c, kFs);
     const int out = preview.nodeIndex("out"), throwAt = static_cast<int>(c.res.size()) - 1;
     for (auto* engine : {&preview, &accurate}) {
