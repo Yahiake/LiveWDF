@@ -208,10 +208,6 @@ public:
             }
             return m;
         };
-        // Preview reads the weaker direction of a weak loop (supply, screen and
-        // bias nodes) one sample late. Delayed, a loop rings at Nyquist unless the
-        // gain around it, bounded by Z and the steepest device slopes, is below 1;
-        // the margin is far lower because the late coupling also carries signal.
         // What only open switch throws join is late whichever way the signal flows: the side with the lower
         // impedance hardly feels the other, which reads it on time.
         const auto part = slope ? partsBehindOpenThrows(ctx.circuit) : std::vector<int>{};
@@ -219,6 +215,10 @@ public:
         for (int g = 0; slope && g < nGroups; ++g)
             for (int r = ctx.rootDevices[g].portBase; part[g] >= 0 && r < ctx.rootDevices[g].portBase + ctx.rootDevices[g].numPorts; ++r)
                 highest[part[g]] = std::max(highest[part[g]], z[static_cast<size_t>(r) * ctx.K + r]);
+        // Preview reads the weaker direction of a weak loop (supply, screen and
+        // bias nodes) one sample late. Delayed, a loop rings at Nyquist unless the
+        // gain around it, bounded by Z and the steepest device slopes, is below 1;
+        // the margin is far lower because the late coupling also carries signal.
         const auto lagged = [&](int g, int h) {
             if (slope && part[g] != part[h] && part[g] >= 0 && part[h] >= 0)
                 return std::pair(highest[part[g]], part[g]) < std::pair(highest[part[h]], part[h]) &&
