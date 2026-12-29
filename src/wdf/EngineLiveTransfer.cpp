@@ -444,9 +444,12 @@ void EngineStep::prepareSlowLag() {
         // forward path. Refuse unless |J (I + Zs J)^-1 Zl| stays below 1/4 over the sweep.
         std::fill(late.begin(), late.end(), 0.0);
         std::fill(readLate.begin(), readLate.end(), uint8_t{0});
+        lagAcrossThrows_ = false;
         for (int b = 0; b < lagCount_; ++b)
-            for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged)
+            for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged) {
                 late[size_t(r) * K_ + d.col] = d.z, readLate[size_t(d.col)] = 1;
+                lagAcrossThrows_ |= partOf[r] != partOf[d.col];
+            }
         for (int point = 0; point < 4096 && lagCount_ > 1; point += 29) {
             at(point);
             std::fill(m.begin(), m.end(), 0.0);
@@ -555,6 +558,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             partCount_ = preparedEngine.partCount_;
             std::swap(lagHeld_, preparedEngine.lagHeld_);
             lagCount_ = preparedEngine.lagCount_;
+            lagAcrossThrows_ = preparedEngine.lagAcrossThrows_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
         if (setup.routes_) {

@@ -797,12 +797,20 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
     c.addRes("out", "throw", 1e9);
     c.addDiode("throw", "0", wdf::DiodeModel(1e-9, 1.0, 10.0, 1e10), "D");
     Probe preview(c, kFs), accurate(c, kFs);
-    const int out = preview.nodeIndex("out");
+    const int out = preview.nodeIndex("out"), throwAt = static_cast<int>(c.res.size()) - 1;
+    for (auto* engine : {&preview, &accurate}) {
+        engine->prepareLiveControls();
+        engine->addLiveResistors({throwAt});
+    }
     preview.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), false, 1.0, false);
     preview.useRoutes(wdf::route::Mode::previewLive);
     CHECK(preview.blocks() == 4);
     double worst = 0.0;
     for (int n = 0; n < 2000; ++n) {
+        // Halfway the throw closes as a played switch does, over 960 samples from 100 megohms to an ohm.
+        for (auto* engine : {&preview, &accurate})
+            if (n >= 1000 && n < 1960)
+                REQUIRE(engine->setLiveControls({}, {}, {{throwAt, std::pow(10.0, 8.0 * (1959 - n) / 959)}}));
         const double x = std::sin(n * 0.1);
         const double a = accurate.step({x})[out];
         worst = std::max(worst, std::abs(preview.step({x}, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance)[out] - a));
