@@ -41,6 +41,13 @@ struct DerkDPlate {
         return v <= 0. ? 0. : v * (conductance + saturation / (knee + v));
     }
 
+    /// The hyperbola through `scale * atan(v / knee)` at `v` with its slope there, both laws concave from zero.
+    static DerkDPlate through(double scale, double width, double v) noexcept {
+        const double x = v / width, at = std::atan(x), bend = x / ((1. + x * x) * at);
+        const double h = v * bend / (1. - bend);
+        return {h, 0., scale * at * (h + v) / v, 0.};
+    }
+
     double isolatedVoltage(double drive, double resistance) const noexcept {
         if (drive <= 0.)
             return drive;

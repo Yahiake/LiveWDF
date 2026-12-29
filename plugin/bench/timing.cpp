@@ -33,6 +33,9 @@ struct SlotCosts {
                     c.keepTangent = lab.missStart;
                     c.damp = lab.damp;
                     c.roundFirst = lab.wideFirst;
+                    c.stock = c.raw & wdf::solver::NewtonContext::LoadLine && !engine.exactTrials();
+                    if (c.stock)
+                        c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = false;
                     wdf::solver::gSmoothLaws = lab.laws;
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
                         c.dump = std::fopen(dump, "wb");
@@ -84,10 +87,10 @@ struct SlotCosts {
                 continue;
             }
             const auto& c = engine->cap8;
-            const auto evals = [&](double q) {
+            const auto at = [&](const std::vector<long long>& count, double q) {
                 long long left = static_cast<long long>(q * static_cast<double>(c.samples));
                 size_t i = 0;
-                while (i + 1 < c.evalCount.size() && (left -= c.evalCount[i]) >= 0)
+                while (i + 1 < count.size() && (left -= count[i]) >= 0)
                     ++i;
                 return i;
             };
@@ -95,9 +98,9 @@ struct SlotCosts {
             while (most && !c.evalCount[most])
                 --most;
             std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
-                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"net_ran\":%lld,\"net_used\":%lld}",
-                        c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), evals(.5), evals(.99), most,
-                        c.innerPeak, c.rescue.ran, c.rescue.used);
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld}",
+                        c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
+                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used);
         }
         std::printf("}\n");
         if (!power)

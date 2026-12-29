@@ -101,7 +101,7 @@ struct NewtonContext {
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
     bool keptStart = false;  ///< ii and J are the laws' at vv already
-    double gridExtra[2]{};   ///< a pentode grid's current above its tangent, by component
+    double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
         if (events) {
             events->insert(events->end(), {kind, a, b, double(n)});
@@ -380,7 +380,10 @@ public:
             return;
         const double base = ctx.ii[g] - slope * ctx.vv[g];
         double ig, dig;
-        const double x = PentodePairSolve::grid(ctx.pentodes[dev.compIndex].reefman, (tangent + y * base) / rest, y / rest, ig, dig);
+        const auto& model = ctx.pentodes[dev.compIndex];
+        const double drive = (tangent + y * base) / rest, z = y / rest;
+        const double x = model.modelKind == PentodeModelKind::Reefman ? PentodePairSolve::grid(model.reefman, drive, z, ig, dig)
+                                                                      : PentodePairSolve::grid(model.koren, drive, z, ig, dig);
         const double extra = ig - (base + slope * x);
         for (int r = 0; r < K; ++r)
             ctx.dv[r] -= answer(r) * extra;
@@ -395,15 +398,15 @@ public:
         RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
-        std::fill_n(ctx.gridExtra, 2, 0.);
-        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= 2 && ctx.nRed <= 64) {
+        std::ranges::fill(ctx.gridExtra, 0.);
+        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64) {
             int pivots[64];
             if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
                 return false;
             detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
             expand(ctx);
             for (const auto& dev : ctx.rootDevices)
-                if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman)
+                if (dev.kind == DeviceKind::Pentode)
                     gridOnNetwork(ctx, dev, pivots);
             return true;
         }
@@ -447,7 +450,7 @@ public:
                 for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
                     i[r] += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
         for (const auto& dev : ctx.rootDevices)
-            if (dev.kind == DeviceKind::Pentode && dev.compIndex < 2)
+            if (dev.kind == DeviceKind::Pentode && dev.compIndex < std::size(ctx.gridExtra))
                 i[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
     }
 
@@ -455,7 +458,6 @@ public:
     /// plate's with both plates', a screen's as it is.
     static void tubeDrives(const NewtonContext& ctx, const double* v, const double* i, double* drive) noexcept {
         const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
-        const RootDevice* pair = coupledPentodes(ctx);
         std::copy_n(v, ctx.K, drive);
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
@@ -464,8 +466,9 @@ public:
                     drive[r] += z(r, o) * i[o] + z(r, o + 2) * i[o + 2];
             } else if (dev.kind == DeviceKind::Pentode) {
                 drive[o + 1] += z(o + 1, o + 1) * i[o + 1];
-                if (pair)
-                    drive[o] += z(o, pair[0].portBase) * i[pair[0].portBase] + z(o, pair[1].portBase) * i[pair[1].portBase];
+                drive[o] += z(o, o) * i[o];
+                if (const RootDevice* mate = plateMate(ctx, dev))
+                    drive[o] += z(o, mate->portBase) * i[mate->portBase];
             }
         }
     }
@@ -477,32 +480,114 @@ public:
         tubesOnLoadLines(ctx, v, i);
     }
 
+    /// The pentode whose plate shares `dev`'s output transformer, or null.
+    static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
+        for (const auto& other : ctx.rootDevices)
+            if (&other != &dev && other.kind == DeviceKind::Pentode && ctx.Z[static_cast<size_t>(dev.portBase) * ctx.K + other.portBase] != 0.)
+                return &other;
+        return nullptr;
+    }
+
+    /// Whether every device has an exact trial below: only then may a solve go without the limiters and the line search.
+    static bool exactTrials(const NewtonContext& ctx) noexcept {
+        return std::ranges::all_of(ctx.rootDevices, [&](const RootDevice& dev) {
+            switch (dev.kind) {
+            case DeviceKind::Triode: case DeviceKind::Pentode: case DeviceKind::ControlledRes: return true;
+            case DeviceKind::Diode: {
+                const auto& m = ctx.comp.of<DiodeDevice>()[dev.compIndex].model;
+                return !m.stack && m.perveance == 0. && m.isat > 0.;
+            }
+            case DeviceKind::OpAmp: return !ctx.opAmps[dev.compIndex].hasClassABOutput() && !ctx.opAmps[dev.compIndex].softRails;
+            default: return false;
+            }
+        });
+    }
+
+    /// An op-amp on its load line: its source is a clamped line in its input, its input a line in its output current.
+    static void opAmpOnLoadLine(const NewtonContext& ctx, const RootDevice& dev, double* v, double* i) noexcept {
+        const auto& amp = ctx.opAmps[dev.compIndex];
+        const int o = dev.portBase;
+        const auto z = [&](int a) { return ctx.Z[static_cast<size_t>(o + a) * ctx.K + o]; };
+        double low, high, gain;
+        const double prev = ctx.opAmpVp[dev.compIndex], alpha = ctx.opAmpAlpha[dev.compIndex], slew = ctx.opAmpMaxDv[dev.compIndex];
+        const auto source = [&](double d, double& slope) { return OpAmpEngineLaw::sourceVoltage(amp, d, prev, alpha, slew, ctx.staticMode, &slope); };
+        low = source(-1e9, gain), high = source(1e9, gain);
+        gain = ctx.staticMode ? amp.openLoopGain : alpha * amp.openLoopGain / (1. + alpha);
+        const double bias = ctx.staticMode ? 0. : prev / (1. + alpha);
+        const double weight = amp.outputVoltageWeight(), g = 1. / (amp.outputImpedance + weight * z(0));
+        const double out = v[o] + z(0) * i[o], in = v[o + 1] - v[o + 2] + (z(1) - z(2)) * i[o];
+        // i = g (weight out - S), S = clamp(bias + gain (in - (z1 - z2) i)).
+        const double loop = gain * (z(1) - z(2)) * g, open = bias + gain * in - loop * weight * out;
+        const double S = loop < 1. ? std::clamp(open / (1. - loop), low, high) : open + loop * high >= high ? high : low;
+        const double now = g * (weight * out - S), moved = now - i[o];
+        for (int r = 0; r < 3; ++r)
+            v[o + r] -= z(r) * moved;
+        i[o] = now;
+    }
+
     static void tubesOnLoadLines(NewtonContext& ctx, double* v, double* i) noexcept {
         const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
             if (dev.kind == DeviceKind::Triode)
                 triodeOnLoadLine(ctx, dev, v[o], v[o + 2], i[o], i[o + 2]);
-            else if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman) {
+            else if (dev.kind == DeviceKind::OpAmp)
+                opAmpOnLoadLine(ctx, dev, v, i);
+            else if (dev.kind == DeviceKind::Diode) {
+                // The junction with the load line's resistance in series is the same closed law.
+                const auto& m = ctx.comp.of<DiodeDevice>()[dev.compIndex].model;
+                const double drive = v[o] + z(o, o) * i[o];
+                if (z(o, o) > 0. && (m.bv == 0. || drive > -m.bv)) {
+                    double slope;
+                    DiodeModel(m.isat, m.n, m.rs + z(o, o), m.rp).eval(drive, i[o], slope);
+                    v[o] = drive - z(o, o) * i[o];
+                }
+            } else if (dev.kind == DeviceKind::Pentode && z(o + 1, o + 1) > 0.) {
+                const auto& model = ctx.pentodes[dev.compIndex];
                 const int g = o + 1;
-                const auto& m = ctx.pentodes[dev.compIndex].reefman;
+                const double drive = v[g] + z(g, g) * i[g];
                 double dig;
-                if (z(g, g) > 0.)
-                    v[g] = PentodePairSolve::grid(m, v[g] + z(g, g) * i[g], z(g, g), i[g], dig);
+                v[g] = model.modelKind == PentodeModelKind::Reefman ? PentodePairSolve::grid(model.reefman, drive, z(g, g), i[g], dig)
+                                                                    : PentodePairSolve::grid(model.koren, drive, z(g, g), i[g], dig);
             }
         }
-        if (const RootDevice* pair = coupledPentodes(ctx)) {
-            const int l = pair[0].portBase, r = pair[1].portBase;
-            const double cold1[] = {-1., v[l + 1], v[l + 2]}, cold2[] = {-1., v[r + 1], v[r + 2]};
-            const double drive1 = v[l] + z(l, l) * i[l] + z(l, r) * i[r], drive2 = v[r] + z(r, l) * i[l] + z(r, r) * i[r];
-            DerkDPlate law1, law2;
-            double plate1, plate2;
-            if (law1.at(ctx.pentodes[pair[0].compIndex], cold1, 0.) && law2.at(ctx.pentodes[pair[1].compIndex], cold2, 0.) &&
-                solvePentodePlatePair(law1, law2, drive1, drive2, z(l, l), z(r, r), z(l, r), plate1, plate2)) {
-                v[l] = plate1, v[r] = plate2;
-                i[l] = law1.current(plate1), i[r] = law2.current(plate2);
-            }
+        for (const auto& dev : ctx.rootDevices)
+            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && mate < &dev))
+                platesOnLoadLine(ctx, dev, mate, v, i);
+    }
+
+    /// One plate, or two on a transformer, at the grids and screens in `v`. A plate law of its own (Koren's arctangent) goes
+    /// through the hyperbola that touches it, which a few rounds make exact.
+    static void platesOnLoadLine(const NewtonContext& ctx, const RootDevice& left, const RootDevice* right, double* v, double* i) noexcept {
+        const RootDevice* dev[] = {&left, right};
+        const int tubes = right ? 2 : 1, l = left.portBase, r = right ? right->portBase : l;
+        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
+        DerkDPlate law[2];
+        double scale[2]{}, width[2]{}, drive[2], plate[2];
+        for (int t = 0; t < tubes; ++t) {
+            const int o = dev[t]->portBase;
+            const auto& model = ctx.pentodes[dev[t]->compIndex];
+            drive[t] = v[o] + z(o, l) * i[l] + (right ? z(o, r) * i[r] : 0.);
+            plate[t] = v[o] > 0. ? v[o] : 1.;
+            if (model.modelKind == PentodeModelKind::Koren) {
+                width[t] = model.koren.kvb;
+                scale[t] = model.koren.eval(v[o + 1], v[o + 2], width[t]).ip / std::atan(1.);
+                law[t] = {1., 0., 0., 0.};
+            } else if (const double cold[] = {-1., v[o + 1], v[o + 2]}; !law[t].at(model, cold, 0.))
+                return;
         }
+        const int rounds = width[0] > 0. || width[1] > 0. ? 5 : 1;
+        for (int round = 0; round < rounds; ++round) {
+            for (int t = 0; t < tubes; ++t)
+                if (scale[t] > 0.)
+                    law[t] = DerkDPlate::through(scale[t], width[t], std::max(plate[t], .05));
+            if (!right)
+                plate[0] = law[0].isolatedVoltage(drive[0], z(l, l));
+            else if (!solvePentodePlatePair(law[0], law[1], drive[0], drive[1], z(l, l), z(r, r), z(l, r), plate[0], plate[1]))
+                return;
+        }
+        for (int t = 0; t < tubes; ++t)
+            v[dev[t]->portBase] = plate[t], i[dev[t]->portBase] = law[t].current(plate[t]);
     }
 
     static void advanceCurrents(NewtonContext& ctx) noexcept {
@@ -511,7 +596,7 @@ public:
                 for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
                     ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
         for (const auto& dev : ctx.rootDevices)
-            if (dev.kind == DeviceKind::Pentode && dev.compIndex < 2)
+            if (dev.kind == DeviceKind::Pentode && dev.compIndex < std::size(ctx.gridExtra))
                 ctx.ii[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
     }
 
@@ -684,7 +769,7 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + stepSize * ctx.dv[static_cast<size_t>(r)];
 
-                if (!(raw & NewtonContext::NoJunctionLimit)) {
+                if (!(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
@@ -703,7 +788,8 @@ public:
                         const double keep = (was - dot) / (now - 2. * dot + was);
                         for (int r = 0; r < ctx.K; ++r)
                             ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] *= keep);
-                        ctx.gridExtra[0] *= keep, ctx.gridExtra[1] *= keep;
+                        for (double& extra : ctx.gridExtra)
+                            extra *= keep;
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
                     if (auto* net = last || (it != 0 && it != 3) ? nullptr : ctx.rescue; net && ((it == net->after && base >= net->least) || net->log.cost)) {

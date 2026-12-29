@@ -638,6 +638,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
+    if (cap8.mode)
+        cap8.began = std::chrono::steady_clock::now();
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
@@ -754,6 +756,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
+    if (cap8.mode)
+        ++cap8.nsCount[size_t(std::min<long long>((std::chrono::steady_clock::now() - cap8.began) / std::chrono::nanoseconds(50), 4095))];
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);

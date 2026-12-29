@@ -279,6 +279,9 @@ public:
         solver::Rescue rescue;
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
+        std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
+        std::chrono::steady_clock::time_point began;
+        bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
         }
