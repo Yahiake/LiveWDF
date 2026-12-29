@@ -4,8 +4,6 @@
 #include "devices/Triode.h"
 
 #include <algorithm>
-#include <atomic>
-#include <cstdio>
 
 /// Tube laws with their hard joins blended, to measure what the joins cost a bounded Newton solve. Every blend is the
 /// quadratic knee LiveSPICE uses on its pentode grid; parameters stay ours and the derivatives are exact.
@@ -13,24 +11,9 @@ namespace wdf::solver {
 
 enum SmoothLaw { SmoothPentodeGrid = 1, SmoothTriodeGrid = 2, SmoothCutoff = 4, SmoothPlateZero = 8, PublishedLaws = 16, WideJoins = 32 };
 inline int gSmoothLaws = 0;
-/// One sharpness for every corner: 1 the wide joins, 0 the laws as they stand. Per thread: the sections solve side by side.
-inline thread_local double gRoundness = 1.;
+/// Per thread: the sections solve side by side.
 inline thread_local int gRoundLaws = 0;
 inline int smoothLaws() noexcept { return gSmoothLaws | gRoundLaws; }
-inline constexpr double kRoundLevels[] = {1., .5, .25, .1, .03, 0.};
-inline void setRoundLevel(int level) noexcept {
-    gRoundness = kRoundLevels[std::min(level, 5)];
-    gRoundLaws = gRoundness > 0. ? 47 : 0;
-}
-/// Samples that ended at each level, and those that needed the schedule.
-struct RoundCounts {
-    std::atomic<long long> ended[6]{}, scheduled = 0;
-    ~RoundCounts() {
-        if (scheduled)
-            std::printf("round schedule: %lld samples, ended at level 0..5: %lld %lld %lld %lld %lld %lld\n", scheduled.load(), ended[0].load(), ended[1].load(), ended[2].load(), ended[3].load(), ended[4].load(), ended[5].load());
-    }
-};
-inline RoundCounts gRoundCounts;
 
 struct SmoothLaws {
     struct Value {
@@ -49,7 +32,7 @@ struct SmoothLaws {
         return {i, sp > 0. ? power * i * slope * sg / sp : 0.};
     }
 
-    static double width(double narrow, double wide) noexcept { return smoothLaws() & WideJoins ? wide * gRoundness : narrow; }
+    static double width(double narrow, double wide) noexcept { return smoothLaws() & WideJoins ? wide : narrow; }
     /// A plate voltage that closes smoothly at zero, from above only when wide.
     static Value plate(double v, double narrow, double wide) noexcept {
         const double w = width(narrow, wide);
@@ -68,7 +51,7 @@ struct SmoothLaws {
     }
     static Value pentodeGrid(double v) noexcept {
         // Least squares on 1 nA (e^(v / 25 mV) - 1) up to 1.5 mA: 0.05 mA rms, 0.11 mA at worst.
-        const Value r = ramp(v - .37818, std::max(.092106, width(0., .5)));
+        const Value r = ramp(v - .37818, width(.092106, .5));
         return {.108071 * r.f, .108071 * r.d};
     }
 
