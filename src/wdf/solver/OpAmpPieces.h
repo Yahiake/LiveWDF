@@ -205,11 +205,13 @@ struct OpAmpPieces {
                 devices([&](const RootDevice& other) {
                     const int q = other.portBase;
                     if (other.kind == DeviceKind::Diode && q != o && std::abs(z(o, o) + z(o, q)) <= 1e-9 * z(o, o) &&
-                        std::abs(z(o, o) - z(q, q)) <= 1e-9 * z(o, o))
+                        std::abs(z(o, o) - z(q, q)) <= 1e-9 * z(o, o) && ctx.vOc[o] + ctx.vOc[q] <= 1e-6)
                         twin = &other;
                 });
+                // Two diodes across one branch, a supply between them where they clamp to its rails.
+                const double both = twin ? ctx.vOc[o] + ctx.vOc[twin->portBase] : 0.0;
                 if (twin && twin->portBase < o)
-                    vt[o] = -vt[twin->portBase];
+                    vt[o] = both - vt[twin->portBase];
                 if ((twin && twin->portBase < o) || std::abs(vt[o] - v[o]) <= .2 * (m.stack ? m.stack->nvt : m.nvt))
                     return;
                 const int q = twin ? twin->portBase : o;
@@ -220,14 +222,14 @@ struct OpAmpPieces {
                     m.eval(x, y, dy);
                     if (twin) {
                         double y2, dy2;
-                        diode(ctx, *twin).eval(-x, y2, dy2);
+                        diode(ctx, *twin).eval(both - x, y2, dy2);
                         y -= y2, dy += dy2;
                     }
                 };
                 draw(o, 1.0, 0.0);
                 const double r = drop(o);
                 const double x = meet(v[o], vt[o] - v[o], i[o] - (twin ? i[q] : 0.0), slope, r, bound,
-                                      [&](double amps) { return amps < 0.0 && twin ? -reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw);
+                                      [&](double amps) { return amps < 0.0 && twin ? both - reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw);
                 follow(o + 1, x - vt[o], r);
                 vt[o] = x;
             }
