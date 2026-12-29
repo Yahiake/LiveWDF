@@ -489,6 +489,11 @@ void EngineStep::prepareSlowLag() {
             retry = worst >= 0;
         }
     }
+    // The parts keep a subset of the late reads accepted above.
+    partOrder_.resize(rootDevices_.size());
+    auto parts = makeRootGroupsContext(partBlocks_, partOrder_, owner, closed, antiParallel, partCount_, scalars);
+    if (lagCount_ == 0 || !solver::RootGroups::buildRootOrder(parts, true, &slope, &lag, true))
+        partCount_ = 0;
     opAmpVp_ = rest;
     lagHeld_.assign(K_, 0.0);
     lagRevision_ = linearRebuilds();
@@ -538,6 +543,9 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         if (setup.routes_ & route::lag || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
+            std::swap(partBlocks_, preparedEngine.partBlocks_);
+            std::swap(partOrder_, preparedEngine.partOrder_);
+            partCount_ = preparedEngine.partCount_;
             std::swap(lagHeld_, preparedEngine.lagHeld_);
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;

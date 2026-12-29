@@ -108,7 +108,8 @@ public:
 
     /// Build the Newton blocks and their dependency order.
     static bool buildRootOrder(RootGroupsContext& ctx, bool allowSignalFlowPruning = true,
-                               const std::vector<double>* slope = nullptr, std::vector<uint8_t>* lag = nullptr) {
+                               const std::vector<double>* slope = nullptr, std::vector<uint8_t>* lag = nullptr,
+                               bool wholeParts = false) {
         ctx.hasAntiParallelBlock = false;
         ctx.blockCount = 0;
         ctx.scalarBlockCount = 0;
@@ -242,7 +243,7 @@ public:
         };
 
         const auto coupled = [&](int g, int h) -> bool {
-            if (slope && gridOnPlate(g, h))
+            if (slope && ((wholeParts && part[g] == part[h]) || gridOnPlate(g, h)))
                 return true;
             if (lagged(g, h))
                 return false;
@@ -448,7 +449,7 @@ public:
                 everyPrunedCouplingLagged = g == h || !zCoupled(g, h) || coupled(g, h) || lagged(g, h);
         if (allowSignalFlowPruning &&
             (!ctx.allClosedFormBlocks || cutCouplingIntoPair) && !(useSignalFlow && everyPrunedCouplingLagged))
-            return buildRootOrder(ctx, false, slope, lag);
+            return buildRootOrder(ctx, false, slope, lag, wholeParts);
 
         compileBlockZAndPredFold(ctx.newtonBlocks, ctx.groupOrder.data(), nb, ctx.rootDevices.data(), ctx.Z.data(), ctx.K,
                                  lag ? lag->data() : nullptr, nGroups);

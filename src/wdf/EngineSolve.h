@@ -146,6 +146,9 @@ protected:
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
+    std::vector<NewtonBlock> partBlocks_;  ///< one block per part open throws separate, played while `lagBlocks_` rests
+    std::vector<int> partOrder_;
+    int partCount_ = 0;
     std::vector<double> lagHeld_;
     int lagCount_ = 0;
     long long lagRevision_ = -1;
@@ -405,7 +408,8 @@ protected:
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
         auto newtonCtx = makeNewtonContext();
-        BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
+        BlockView view = slowLag && blockFallbackCooldown_ > 0 ? BlockView{&partBlocks_, &partOrder_, partCount_, lagHeld_.data()}
+                       : slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
         if ((lamp_.period && plays(route::lamp)) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
@@ -536,6 +540,7 @@ protected:
     void refreshBlockZValues() {
         solver::RootGroups::refreshBlockZValues(newtonBlocks_, blockCount_, rootDevices_.data(), Z_.data(), K_);
         solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
+        solver::RootGroups::refreshBlockZValues(partBlocks_, partCount_, rootDevices_.data(), Z_.data(), K_);
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
             const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;
