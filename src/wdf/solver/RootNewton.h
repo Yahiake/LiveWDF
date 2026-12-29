@@ -95,7 +95,7 @@ struct NewtonContext {
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
-               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768 };
+               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -654,7 +654,7 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0.;
+        double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0., back[2][64]{};
         int level = -1;
         bool mixed = false;
         const int stretch = ctx.tangentEnd ? std::max(1, ctx.remaining / 8) : 1;
@@ -792,6 +792,20 @@ public:
                             extra *= keep;
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
+                    // A step back to the third last iterate is a cycle of three: go on from its centre.
+                    if (ctx.raw & NewtonContext::MixThree && it >= 2 && !mixed) {
+                        double miss = 0., step = 0.;
+                        for (int r = 0; r < ctx.K; ++r)
+                            miss += (ctx.vt[r] - back[1][r]) * (ctx.vt[r] - back[1][r]), step += (ctx.vt[r] - ctx.vv[r]) * (ctx.vt[r] - ctx.vv[r]);
+                        if (miss < .01 * step) {
+                            mixed = true;
+                            ++ctx.limitHits;
+                            std::ranges::fill(ctx.gridExtra, 0.);
+                            for (int r = 0; r < ctx.K; ++r)
+                                ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] = (back[0][r] + back[1][r] - 2. * ctx.vv[r]) / 3.);
+                            devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
+                        }
+                    }
                     if (auto* net = last || (it != 0 && it != 3) ? nullptr : ctx.rescue; net && ((it == net->after && base >= net->least) || net->log.cost)) {
                         for (int r = 0; r < ctx.K; ++r)
                             net->F[r] = ctx.vv[r] + ctx.dv[r];
@@ -870,6 +884,8 @@ public:
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);
                 maxDelta = std::max(maxDelta, std::abs(ctx.vt[rs] - ctx.vv[rs]));
+                if (ctx.raw & NewtonContext::MixThree)
+                    back[1][r] = std::exchange(back[0][r], ctx.vv[rs]);
                 ctx.vv[rs] = ctx.vt[rs];
                 maxV = std::max(maxV, std::abs(ctx.vv[rs]));
             }
