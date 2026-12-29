@@ -13,8 +13,8 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false;
-    int bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
+    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false;
+    int chord = 0, bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
     static const SolverLab& get() {
@@ -65,11 +65,14 @@ private:
             if (std::find(names.begin(), names.end(), name) != names.end())
                 refuse(name + " is given twice");
             names.push_back(name);
-            const bool valued = name == "bound" || name == "inner" || name == "net" || name == "netgate";
+            const bool valued = name == "chord" || name == "bound" || name == "inner" || name == "net" || name == "netgate";
             if (!valued && word != name)
                 refuse(name + " takes no value");
             if (const auto bit = std::find_if(std::begin(bits), std::end(bits), [&](const auto& b) { return name == b.name; }); bit != std::end(bits))
                 lab.raw |= bit->raw, lab.laws |= bit->laws;
+            else if (name == "chord") lab.chord = number(name, value);
+            else if (name == "fixedlu") lab.fixedLu = true;
+            else if (name == "panels") lab.panels = true;
             else if (name == "bound") lab.bound = number(name, value);
             else if (name == "inner") lab.inner = number(name, value);
             else if (name == "onepass") lab.onepass = true;
@@ -105,7 +108,7 @@ private:
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
                "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
-        needs({"mix", "net", "descent", "stockpre", "noplatepair"}, "loadline");
+        needs({"mix", "net", "descent", "stockpre", "noplatepair", "chord", "fixedlu", "panels"}, "loadline");
         needs({"innerkeep"}, "inner");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");

@@ -16,6 +16,12 @@
 
 #include <float.h>
 
+#if defined(_MSC_VER)
+#define LIVEWDF_KERNEL_RESTRICT __restrict
+#else
+#define LIVEWDF_KERNEL_RESTRICT __restrict__
+#endif
+
 // Each variant gets private copies of the solver and its helpers so the
 // linker cannot select an AVX2 implementation for a baseline call site.
 namespace wdf::detail::dense {
@@ -470,6 +476,77 @@ inline void solveLUData(const double* aData, const int* piv, double* bData, int 
     case 24: solveLUFixed<24>(aData, piv, bData); return;
     default: solveLUGeneric(aData, piv, bData, n); return;
     }
+}
+
+// Columns padded to whole vectors, L and U apart with zeros where the other lives: every loop runs over full blocks.
+constexpr int kLanes = 4;
+inline void subtractBlocks(double* LIVEWDF_KERNEL_RESTRICT x, const double* LIVEWDF_KERNEL_RESTRICT y, double f, int from, int to) {
+    for (int b = from & ~(kLanes - 1); b < to; b += kLanes)
+        for (int l = 0; l < kLanes; ++l)
+            x[b + l] -= f * y[b + l];
+}
+
+template <int N>
+inline bool factorPlainFixed(const double* matrix, double* LIVEWDF_KERNEL_RESTRICT out, int size) {
+    const int n = N ? N : size, p = (n + kLanes - 1) & ~(kLanes - 1);
+    double* LIVEWDF_KERNEL_RESTRICT lower = out;
+    double* LIVEWDF_KERNEL_RESTRICT upper = out + n * p;
+    double* LIVEWDF_KERNEL_RESTRICT inverse = upper + n * p;
+    for (int c = 0; c < n; ++c) {
+        for (int r = 0; r < n; ++r)
+            upper[c * p + r] = matrix[r * n + c];
+        for (int r = n; r < p; ++r)
+            upper[c * p + r] = 0.0;
+    }
+    for (int k = 0; k < n; ++k) {
+        double* column = upper + k * p;
+        const double pivot = column[k];
+        if (!(pivotMagnitude(pivot) > .05 && pivotMagnitude(pivot) <= DBL_MAX))
+            return false;
+        inverse[k] = 1.0 / pivot;
+        double* l = lower + k * p;
+        for (int b = 0; b < p; ++b)
+            l[b] = column[b] * inverse[k];
+        for (int r = 0; r <= k; ++r)
+            l[r] = 0.0;
+        for (int r = k; r < n; ++r)
+            column[r] = 0.0;
+        for (int c = k + 1; c < n; ++c)
+            if (const double f = upper[c * p + k]; f != 0.0)
+                subtractBlocks(upper + c * p, l, f, k + 1, p);
+    }
+    return true;
+}
+
+template <int N>
+inline void solvePlainFixed(const double* factors, double* rhs, int size) {
+    const int n = N ? N : size, p = (n + kLanes - 1) & ~(kLanes - 1);
+    const double *upper = factors + n * p, *inverse = upper + n * p;
+    double x[64];
+    for (int r = 0; r < p; ++r)
+        x[r] = r < n ? rhs[r] : 0.0;
+    for (int k = 0; k + 1 < n; ++k)
+        subtractBlocks(x, factors + k * p, x[k], k + 1, p);
+    for (int k = n - 1; k >= 0; --k) {
+        rhs[k] = x[k] * inverse[k];
+        subtractBlocks(x, upper + k * p, rhs[k], 0, k);
+    }
+}
+
+template <int N = 24>
+inline bool factorPlainData(const double* a, double* out, int n) {
+    if constexpr (N == 0)
+        return factorPlainFixed<0>(a, out, n);
+    else
+        return n == N ? factorPlainFixed<N>(a, out, n) : factorPlainData<N - 1>(a, out, n);
+}
+
+template <int N = 24>
+inline void solvePlainData(const double* a, double* b, int n) {
+    if constexpr (N == 0)
+        solvePlainFixed<0>(a, b, n);
+    else
+        n == N ? solvePlainFixed<N>(a, b, n) : solvePlainData<N - 1>(a, b, n);
 }
 
 }  // namespace

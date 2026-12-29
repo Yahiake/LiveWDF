@@ -9,6 +9,7 @@
 #include <cstring>
 #include <utility>
 
+#include "wdf/solver/HeldFactors.h"
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/solver/RootResidual.h"
@@ -102,6 +103,7 @@ struct NewtonContext {
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
+    HeldFactors* factors = nullptr;
     bool keptStart = false;  ///< ii and J are the laws' at vv already
     int softened = 0;  ///< steps `sharp` softened
     double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
@@ -177,7 +179,11 @@ public:
     static inline void residualInto(const NewtonContext& ctx, const std::vector<double>& v,
                                     const std::vector<double>& vOc, const std::vector<double>& Z,
                                     const std::vector<double>& i, std::vector<double>& F) noexcept {
-        if (ctx.zPanels)
+        if (ctx.factors && ctx.factors->packed) {
+            ctx.factors->map.apply(i);
+            for (int r = 0; r < ctx.K; ++r)
+                F[r] = v[r] - vOc[r] + ctx.factors->map.out[r];
+        } else if (ctx.zPanels)
             applyPanels<true>(ctx, i.data(), v.data(), F.data());
         else
             RootResidual::residualInto(v.data(), vOc.data(), ctx.Zred.empty() ? Z.data() : ctx.Zred.data(),
@@ -350,7 +356,15 @@ public:
 
     /// `dv` from the reduced currents in `rN`.
     static void expand(NewtonContext& ctx) noexcept {
-        if (ctx.zPanels)
+        if (ctx.factors && ctx.factors->packed) {
+            // The ports the reduction dropped carry no current.
+            std::fill_n(ctx.dv.begin(), ctx.K, 0.);
+            for (int j = 0; j < ctx.nRed; ++j)
+                ctx.dv[ctx.redCol[j]] = ctx.rN[j];
+            ctx.factors->map.apply(ctx.dv);
+            for (int r = 0; r < ctx.K; ++r)
+                ctx.dv[r] = -ctx.F[r] - ctx.factors->map.out[r];
+        } else if (ctx.zPanels)
             applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
         else
             RootJacobian::expandStep(ctx.rN.data(), ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data(), ctx.F.data(),
@@ -360,7 +374,8 @@ public:
     /// Moves `dv` to where a conducting pentode grid's exact law, not its tangent, meets the rest of the linearised network.
     /// The network's answer to a unit current there is one more right-hand side; a tangent alone walks down the exponential
     /// one thermal voltage a step.
-    static void gridOnNetwork(NewtonContext& ctx, const RootDevice& dev, const int* pivots) noexcept {
+    template<class Solve>
+    static void gridOnNetwork(NewtonContext& ctx, const RootDevice& dev, Solve&& solve) noexcept {
         const int g = dev.portBase + 1, K = ctx.K, n = ctx.nRed;
         const double slope = ctx.J[static_cast<size_t>(g) * K + g];
         const double tangent = ctx.vv[g] + ctx.dv[g];
@@ -369,16 +384,22 @@ public:
         const int j = static_cast<int>(std::find(ctx.redCol.data(), ctx.redCol.data() + n, g) - ctx.redCol.data());
         if (j == n)
             return;
-        double unit[64]{};
-        unit[j] = 1.;
-        detail::solveLUData(ctx.Mr.data(), pivots, unit, n);
-        const auto answer = [&](int r) {
-            double v = 0.;
-            for (int c = 0; c < n; ++c)
-                v += (ctx.Zred.empty() ? ctx.Z[static_cast<size_t>(r) * K + ctx.redCol[c]] : ctx.Zred[static_cast<size_t>(r) * n + c]) * unit[c];
-            return v;
-        };
-        const double y = answer(g), rest = 1. - y * slope;
+        double own[64];
+        double* answer = ctx.factors ? ctx.factors->columns.data() + static_cast<size_t>(dev.compIndex) * K : own;
+        if (!(ctx.factors && ctx.factors->answered >> dev.compIndex & 1)) {
+            double unit[64]{};
+            unit[j] = 1.;
+            solve(unit);
+            for (int r = 0; r < K; ++r) {
+                double v = 0.;
+                for (int c = 0; c < n; ++c)
+                    v += (ctx.Zred.empty() ? ctx.Z[static_cast<size_t>(r) * K + ctx.redCol[c]] : ctx.Zred[static_cast<size_t>(r) * n + c]) * unit[c];
+                answer[r] = v;
+            }
+            if (ctx.factors)
+                ctx.factors->answered |= 1u << dev.compIndex;
+        }
+        const double y = answer[g], rest = 1. - y * slope;
         if (!(y > 0. && rest > 1e-12))
             return;
         const double base = ctx.ii[g] - slope * ctx.vv[g];
@@ -389,7 +410,7 @@ public:
                                                                       : PentodePairSolve::grid(model.koren, drive, z, ig, dig);
         const double extra = ig - (base + slope * x);
         for (int r = 0; r < K; ++r)
-            ctx.dv[r] -= answer(r) * extra;
+            ctx.dv[r] -= answer[r] * extra;
         ctx.gridExtra[dev.compIndex] = extra;
     }
 
@@ -398,12 +419,14 @@ public:
     static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
         const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
         const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+        if (ctx.factors)
+            return heldStep(ctx, z, colOf, assembled);
         RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
         std::ranges::fill(ctx.gridExtra, 0.);
         // The kept factors cost more than the plain solve, so only a step from near a grid's conduction asks for them.
-        const bool grids = ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64 &&
+        const bool grids = ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64 && ctx.K <= 64 &&
             std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return dev.kind == DeviceKind::Pentode && ctx.vv[dev.portBase + 1] > -1.; });
         if (grids) {
             int pivots[64];
@@ -413,7 +436,7 @@ public:
             expand(ctx);
             for (const auto& dev : ctx.rootDevices)
                 if (dev.kind == DeviceKind::Pentode)
-                    gridOnNetwork(ctx, dev, pivots);
+                    gridOnNetwork(ctx, dev, [&](double* unit) { detail::solveLUData(ctx.Mr.data(), pivots, unit, ctx.nRed); });
             return true;
         }
         if (ctx.raw & NewtonContext::Rails) {
@@ -430,6 +453,44 @@ public:
         if (solved)
             expand(ctx);
         return solved;
+    }
+
+    /// `newtonStep` through the kept factors, made anew when a slope moved too far.
+    template<class Mark>
+    static bool heldStep(NewtonContext& ctx, const double* z, const int* colOf, Mark&& assembled) noexcept {
+        auto& f = *ctx.factors;
+        const int n = ctx.nRed;
+        f.reused = f.fits(ctx.rootDevices, ctx.J, ctx.K);
+        if (f.reused) {
+            for (const auto& dev : ctx.rootDevices)
+                for (int k = 0; k < dev.numActiveRows; ++k) {
+                    double sum = 0.;
+                    for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
+                        sum -= ctx.J[static_cast<size_t>(activePort(dev, k)) * ctx.K + c] * ctx.F[c];
+                    ctx.rN[dev.activeRowBase + k] = sum;
+                }
+        } else {
+            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K);
+            RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K, ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+            f.pivoted = !(f.plain && n <= 64 && detail::factorPlainData(ctx.Mr.data(), f.lu.data(), n));
+            if (f.pivoted) {
+                f.unpivotable += f.plain;
+                std::copy_n(ctx.Mr.data(), static_cast<size_t>(n) * n, f.lu.data());
+                if (!(f.held = detail::factorLUData(f.lu.data(), f.pivots.data(), n)))
+                    return false;
+            }
+            f.J = ctx.J, f.held = true, f.answered = 0;
+        }
+        ++(f.reused ? f.kept : f.factored);
+        assembled();
+        std::ranges::fill(ctx.gridExtra, 0.);
+        f.solve(ctx.rN.data(), n);
+        expand(ctx);
+        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && ctx.pentodes.size() <= std::size(ctx.gridExtra) && n <= 64)
+            for (const auto& dev : ctx.rootDevices)
+                if (dev.kind == DeviceKind::Pentode)
+                    gridOnNetwork(ctx, dev, [&](double* unit) { f.solve(unit, n); });
+        return true;
     }
 
     static inline thread_local int pivots[256];
@@ -980,6 +1041,8 @@ public:
                 }
             }
 
+            if (ctx.factors && ctx.factors->reused && ftNorm > .5 * firstBase)
+                ctx.factors->held = false;
             recent[1] = std::exchange(recent[0], firstBase);
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
