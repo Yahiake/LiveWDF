@@ -4422,6 +4422,9 @@ void LiveWDFPluginProcessor::swapThrowLite() {
 void LiveWDFPluginProcessor::followSwitchParameters() {
     if (loading() || handoverCopy_) // a copy shares the slot's parameters and hears of a move from the slot
         return;
+    // Fading out, the old device still plays while the parameters are the new rig's already.
+    if ((host_ ? host_ : this)->swap_.load(std::memory_order_acquire) == Swap::toStandIn)
+        return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
     std::vector<std::string> names{currentDoc_.name};
