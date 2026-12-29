@@ -791,6 +791,8 @@ private:
     std::atomic<bool> hurry_{false};
     bool inSwap_ = false;
     juce::AudioBuffer<float> swapBuffer_;
+    juce::MidiBuffer swapMidi_;
+    BlockWorker swapWorker_;
     void playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void ringOut(juce::AudioBuffer<float>& buffer) noexcept;
     void serviceQuickRigs();

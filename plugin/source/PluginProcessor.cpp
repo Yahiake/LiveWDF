@@ -5268,6 +5268,8 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
                 return std::move(built);
             }));
             building = true;
+            swapMidi_.ensureSize(4096);
+            swapWorker_.start();
         }
     }
 }

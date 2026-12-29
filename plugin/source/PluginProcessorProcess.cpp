@@ -352,12 +352,14 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
     const int warm = static_cast<int>(sampleRate_ * (toStandIn ? .015 : .25)), fade = static_cast<int>(sampleRate_ * .03);
     const auto progress = [&](int sample) { return juce::jlimit(0.f, 1.f, static_cast<float>(swapSamples_ + sample - warm) / static_cast<float>(fade)); };
     const auto gain = [&](float x) { return toStandIn ? std::sin(x * juce::MathConstants<float>::halfPi) : x; };
-    if (swapSamples_ < warm + 2 * fade) {
-        for (int ch = 0; ch < channels; ++ch)
-            for (int i = 0; i < samples; ++i)
-                buffer.getWritePointer(ch)[i] *= gain(1.f - progress(i));
-        outgoing.processBlock(buffer, midi);
-    } else {
+    const auto playOutgoing = [&] {
+        if (swapSamples_ < warm + 2 * fade) {
+            for (int ch = 0; ch < channels; ++ch)
+                for (int i = 0; i < samples; ++i)
+                    buffer.getWritePointer(ch)[i] *= gain(1.f - progress(i));
+            outgoing.processBlock(buffer, midi);
+            return;
+        }
         buffer.clear();
         outgoing.ringOut(buffer);
         // A newer switch is waiting, so the tail fades out instead of ringing to its end.
@@ -366,8 +368,16 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
             tailGain_ = std::max(0.f, from - static_cast<float>(samples) / static_cast<float>(fade));
             buffer.applyGainRamp(0, samples, from, tailGain_);
         }
-    }
-    incoming.processBlock(swapBuffer_, midi);
+    };
+    swapMidi_.clear();
+    swapMidi_.addEvents(midi, 0, samples, 0);
+    auto playIncoming = [&, start = swapStartNs] {
+        swapStartNs = start;
+        incoming.processBlock(swapBuffer_, swapMidi_);
+        swapStartNs = 0;
+    };
+    // Two whole rigs on one core take longer than a block.
+    swapWorker_.runBeside(playOutgoing, playIncoming);
     for (int ch = 0; ch < channels; ++ch)
         for (int i = 0; i < samples; ++i)
             buffer.getWritePointer(ch)[i] += swapBuffer_.getSample(ch, i) * gain(progress(i));
@@ -1751,7 +1761,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         // A Lite fit's pool plays its processors on threads of its own, never the audio one.
-        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime() && !ownAffineWorker_)
+        if (!inSwap_ && !quickRig_ && !Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime() && !ownAffineWorker_)
            #if JUCE_ANDROID
             Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
            #else
