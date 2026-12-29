@@ -273,7 +273,7 @@ public:
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
         long long driven = 0, softened = 0;  ///< samples the drive pass solved, samples `sharp` softened
         int tangentSteps = 0, raw = 0;
-        bool repin = false, damp = false, keepTangent = false, roundFirst = false;
+        bool repin = false, damp = false, keepTangent = false, roundFirst = false, predict = false;
         std::vector<double> portV;
         std::FILE* dump = nullptr;
         std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine

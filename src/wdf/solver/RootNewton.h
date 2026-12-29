@@ -1315,6 +1315,8 @@ public:
         }
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         bool reached = false, landed = true;
+        const bool curve = ctx.raw & NewtonContext::Sharpen;
+        double moved[nMax]{}, gentle = 0.;
         int steps = 0;
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
@@ -1371,6 +1373,13 @@ public:
                 }
             }
             double s = 1.;
+            if (curve) {
+                double undone = 0., length = 0.;
+                for (int t = 0; t < n; ++t)
+                    undone -= dv[t] * moved[t], length += moved[t] * moved[t];
+                if (undone > .7 * length)
+                    s -= .5 * std::min(undone / length, 1.);
+            }
             for (int h = 0; h < (ctx.raw & NewtonContext::NoLineSearch ? 1 : 4) && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
                 for (int t = 0; t < n; ++t)
@@ -1400,7 +1409,25 @@ public:
                 if (trial->norm <= cur->norm || cur->open)
                     break;
             }
-            cur = trial;
+            const Iterate* from = std::exchange(cur, trial);
+            if (curve) {  // the one pass's rule on the triode rows
+                double back = 0., size = 0.;
+                for (int t = 0; t < n; ++t) {
+                    const double d = cur->v[t] - from->v[t];
+                    back -= d * moved[t], size += moved[t] * moved[t], moved[t] = d;
+                }
+                const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0.;
+                gentle = cur->norm < tol ? 0. : std::max(reversed * std::min(1., cur->norm / from->norm), .25 * gentle);
+                for (int t = 0; gentle > 1e-3 && t < n; t += 2) {
+                    const double length = moved[t] * moved[t] + moved[t + 1] * moved[t + 1];
+                    for (int r = t; length > 1e-12 && r < t + 2; ++r) {
+                        const double off = cur->i[r] - from->i[r] - cur->J[r][t] * moved[t] - cur->J[r][t + 1] * moved[t + 1];
+                        cur->J[r][t] += gentle * off * moved[t] / length;
+                        cur->J[r][t + 1] += gentle * off * moved[t + 1] / length;
+                    }
+                }
+                ctx.softened += gentle > 1e-3;
+            }
             if (cur->norm < best->norm)
                 best = cur;
             for (Iterate* x : {&first, &second, &third})
