@@ -292,6 +292,7 @@ public:
         const bool full = trial.full && !ctx.opAmps.empty();
         OpAmpPieces pieces;
         pieces.on = !Reduced && hasOpAmp && (trial.pieces || trial.sharpen);
+        const bool placing = pieces.on && trial.place && n >= 3 && n <= 64;
         const auto all = [&](auto&& f) {
             for (int di : devices)
                 f(ctx.rootDevices[di]);
@@ -299,6 +300,15 @@ public:
         bool luValid = false;
         int luReuseCount = 0;
         alignas(16) int piv[64];
+        const auto response = [&](int r) {
+            for (int j = 0; j < n; ++j)
+                ctx.blockRhs[static_cast<size_t>(j)] = ports[static_cast<size_t>(j)] == r;
+            detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
+            double sum = 0.0;
+            for (int j = 0; j < n; ++j)
+                sum += ctx.Z[static_cast<size_t>(r) * ctx.K + ports[static_cast<size_t>(j)]] * ctx.blockRhs[static_cast<size_t>(j)];
+            return sum;
+        };
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
             std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : trial.cap && !ctx.opAmps.empty() ? trial.cap : 24);
@@ -310,6 +320,10 @@ public:
             ++ctx.newtonIters;
             opAmpSample.block = std::max(opAmpSample.block, it + 1);
             if (!curValid) {
+                if (placing && it == 0) {
+                    pieces.choose(ctx, all, ctx.blockV.data(), -1);
+                    pieces.start(ctx, all, ctx.blockV.data(), ctx.ii.data());
+                }
                 for (int di : devices) {
                     RootResidual::currentsForDevice(
                         ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
@@ -493,7 +507,7 @@ public:
 
             for (int di : devices) {
                 const RootDevice& dev = ctx.rootDevices[di];
-                if (dev.kind == DeviceKind::Bjt) {
+                if (dev.kind == DeviceKind::Bjt && !placing) {
                     const int o = dev.portBase;
                     const auto& m = ctx.bjts[dev.compIndex];
                     double nextCe = 0.0, nextBe = 0.0;
@@ -627,6 +641,9 @@ public:
                         }
                     }
 
+                    if (placing)
+                        pieces.place(ctx, all, it, ctx.blockVOld.data(), ctx.blockDv.data(), ctx.blockI.data(),
+                                     ctx.blockJ.data(), ctx.blockV.data(), response);
                     // Limit junctions belonging to this block
                     for (const auto& gl : ctx.gridJunctionLimiters) {
                         bool inBlock = false;
@@ -648,6 +665,8 @@ public:
                     }
                     for (const auto& jl : ctx.junctionLimiters) {
                         bool inBlock = false;
+                        if (placing)
+                            break;
                         for (int di : devices) {
                             const auto& dev = ctx.rootDevices[di];
                             if (jl.port >= dev.portBase && jl.port < dev.portBase + dev.numPorts) {
@@ -679,7 +698,8 @@ public:
                     }
 
                     if (pieces.on) {
-                        pieces.choose(ctx, all, ctx.blockV.data(), it);
+                        if (!placing)
+                            pieces.choose(ctx, all, ctx.blockV.data(), it);
                         pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), nullptr);
                         luValid &= !pieces.moved && !pieces.pending;
                     }

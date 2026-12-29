@@ -8,15 +8,17 @@
 #include <limits>
 
 #include "wdf/DenseTopology.h"
+#include "devices/Devices.h"
 
 // Experiment, all off by default: LIVEWDF_OPAMP_TRIAL lists "full" (no line search in op-amp circuits), "pieces"
 // (each op-amp held on one affine piece of its clamp per Newton iterate), "sharpen" (from the first step that crosses a
-// clamp, a gentle corner that sharpens step by step to the hard one) and "cap<n>" (at most n steps a solve, a
+// clamp, a gentle corner that sharpens step by step to the hard one), "place" (pieces, and each trial puts every junction
+// and class-AB output on its own law where the rest of the circuit, linearised, meets it) and "cap<n>" (at most n steps a solve, a
 // miss commits its last tangent). LIVEWDF_OPAMP_CENSUS prints each engine's step counts when it goes.
 namespace wdf::solver {
 
 struct OpAmpTrial {
-    bool full = false, pieces = false, sharpen = false, census = false;
+    bool full = false, pieces = false, sharpen = false, place = false, census = false;
     int cap = 0;
     bool soft = false;   // "soft": the model's tanh rails; "knee<volts>": a C1 knee of that half-width instead
     double knee = 0.0;
@@ -25,8 +27,9 @@ struct OpAmpTrial {
             OpAmpTrial t;
             t.census = std::getenv("LIVEWDF_OPAMP_CENSUS") != nullptr;
             if (const char* e = std::getenv("LIVEWDF_OPAMP_TRIAL")) {
-                t.full = std::strstr(e, "full");
-                t.pieces = std::strstr(e, "pieces");
+                t.full = std::strstr(e, "full") || std::strstr(e, "place");
+                t.place = std::strstr(e, "place");
+                t.pieces = t.place || std::strstr(e, "pieces");
                 if (const char* k = std::strstr(e, "knee"))
                     t.knee = std::atof(k + 4);
                 t.sharpen = std::strstr(e, "sharpen");
@@ -153,7 +156,7 @@ struct OpAmpPieces {
             const double weight = oa.outputVoltageWeight();
             double g = 0.0;
             i[o] = oa.outputCurrent(weight * v[o] - source, g);
-            if (oa.hasClassABOutput())
+            if (oa.hasClassABOutput() && !OpAmpTrial::flags().place)
                 g = std::max(g, 1.0 / oa.outputImpedance);
             const double embedded = oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
             if (embedded > 0.0)
@@ -167,7 +170,115 @@ struct OpAmpPieces {
         });
     }
 
+    /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is.
+    template<class Ctx, class Devices>
+    void start(const Ctx& ctx, const Devices& devices, double* v, const double* i) const noexcept {
+        devices([&](const RootDevice& dev) {
+            if (dev.kind != DeviceKind::OpAmp || !ctx.opAmps[dev.compIndex].hasClassABOutput() || dev.compIndex >= at.size())
+                return;
+            const auto& oa = ctx.opAmps[dev.compIndex];
+            const int o = dev.portBase;
+            const double top = .9 * oa.outputCurrentLimit;
+            double g;
+            v[o] = source(ctx, dev, v) + oa.classABVoltageError(std::clamp(oa.physicalOutputCurrent(v[o], i[o]), -top, top), g);
+        });
+    }
+
+    /// `vt` holds the full Newton step `v + dv` from the laws `i`, `J` at `v`. Take the op-amps' next pieces there, then
+    /// move each class-AB output and junction onto its law: at the current the step predicts for an output, and for a
+    /// junction where its law meets the load line of the linearised rest, whose resistance `response(port)` gives.
+    template<class Ctx, class Devices, class Response>
+    void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
+               const double* J, double* vt, const Response& response) noexcept {
+        choose(ctx, devices, vt, it);
+        const auto K = static_cast<size_t>(ctx.K);
+        devices([&](const RootDevice& dev) {
+            const int o = dev.portBase;
+            const double* row = J + static_cast<size_t>(o) * K + o;
+            if (dev.kind == DeviceKind::OpAmp && ctx.opAmps[dev.compIndex].hasClassABOutput()) {
+                const auto& oa = ctx.opAmps[dev.compIndex];
+                const double limit = oa.outputCurrentLimit, from = oa.physicalOutputCurrent(v[o], i[o]);
+                const double src = source(ctx, dev, vt), error = vt[o] - src;
+                const double to = oa.physicalOutputCurrent(vt[o], i[o] + row[0] * dv[o] + row[1] * dv[o + 1] + row[2] * dv[o + 2]);
+                double g;
+                const double top = oa.classABVoltageError(limit, g);
+                if (std::abs(from) >= limit) {
+                    if (error * std::copysign(1.0, from) < top)
+                        vt[o] = src + oa.classABVoltageError(std::copysign(.9 * limit, from), g);
+                } else if (std::abs(to) >= .9 * limit && (std::abs(from) < .89 * limit || from * to < 0.0)) {
+                    vt[o] = src + oa.classABVoltageError(std::copysign(.9 * limit, to), g);
+                } else if (std::abs(to) < .999 * limit) {
+                    vt[o] = src + oa.classABVoltageError(to, g);
+                } else {
+                    vt[o] = src + std::copysign(std::max(std::abs(error), 1.0001 * top), to);
+                }
+            } else if (dev.kind == DeviceKind::Bjt) {
+                const auto& m = ctx.bjts[dev.compIndex];
+                const double s = m.pnp ? -1.0 : 1.0;
+                bool limited = false;
+                const double be = m.diode.limit(s * v[o + 1], s * vt[o + 1], limited);
+                const double bc = m.diodeBc.limit(s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]), limited);
+                vt[o + 1] = s * be;
+                vt[o] = s * (be - bc);
+            } else if (dev.kind == DeviceKind::Diode) {
+                const auto& m = diode(ctx, dev);
+                if (m.perveance > 0.0 || std::abs(dv[o]) <= .2 * (m.stack ? m.stack->nvt : m.nvt))
+                    return;
+                const RootDevice* twin = nullptr;
+                const auto z = [&](int r, int c) { return ctx.Z[static_cast<size_t>(r) * K + static_cast<size_t>(c)]; };
+                devices([&](const RootDevice& other) {
+                    const int q = other.portBase;
+                    if (other.kind == DeviceKind::Diode && q != o && std::abs(z(o, o) + z(o, q)) <= 1e-9 * z(o, o) &&
+                        std::abs(z(o, o) - z(q, q)) <= 1e-9 * z(o, o))
+                        twin = &other;
+                });
+                if (twin && twin->portBase < o)
+                    return;
+                const int q = twin ? twin->portBase : o;
+                const double slope = row[0] + (twin ? J[static_cast<size_t>(q) * K + q] : 0.0);
+                double r = response(o);
+                r /= std::max(1.0 - slope * r, 1e-12);
+                const auto law = [&](double x, double& y, double& dy) {
+                    m.eval(x, y, dy);
+                    if (twin) {
+                        double y2, dy2;
+                        diode(ctx, *twin).eval(-x, y2, dy2);
+                        y -= y2, dy += dy2;
+                    }
+                };
+                const double to = v[o] + dv[o], wave = to + r * (i[o] - (twin ? i[q] : 0.0) + slope * dv[o]);
+                double lo = std::min(0.0, wave), hi = std::max(0.0, wave), x = std::clamp(v[o], lo, hi);
+                for (int n = 0; n < 40; ++n) {
+                    double y, dy;
+                    law(x, y, dy);
+                    const double f = x + r * y - wave;
+                    (f > 0.0 ? hi : lo) = x;
+                    double next = x - f / (1.0 + r * dy);
+                    if (!(next > lo && next < hi))
+                        next = .5 * (lo + hi);
+                    const bool done = std::abs(next - x) < 1e-9;
+                    x = next;
+                    if (done)
+                        break;
+                }
+                vt[o] = x;
+                if (twin)
+                    vt[q] = -x;
+            }
+        });
+    }
+
 private:
+    template<class Ctx>
+    static const DiodeModel& diode(const Ctx& ctx, const RootDevice& dev) noexcept {
+        return ctx.comp.template of<DiodeDevice>()[dev.compIndex].model;
+    }
+    template<class Ctx>
+    double source(const Ctx& ctx, const RootDevice& dev, const double* v) const noexcept {
+        const auto l = law(ctx, dev);
+        const int p = at[dev.compIndex];
+        return p > 0 ? l.hi : p < 0 ? l.lo : l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]);
+    }
     bool started = false, finished = false;
     struct Law { double bias, gain, lo, hi; };
     template<class Ctx>

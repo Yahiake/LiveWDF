@@ -336,17 +336,41 @@ public:
         RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
+        if (OpAmpTrial::flags().place && !ctx.opAmps.empty() && ctx.nRed <= 256) {
+            if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
+                return false;
+            detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
+            expandCorrection(ctx, z, colOf);
+            return true;
+        }
         const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
         const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
                           : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
                                           : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-        if (solved) {
-            if (ctx.zPanels)
-                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
-            else
-                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
-        }
+        if (solved)
+            expandCorrection(ctx, z, colOf);
         return solved;
+    }
+
+    static void expandCorrection(NewtonContext& ctx, const double* z, const int* colOf) noexcept {
+        if (ctx.zPanels)
+            applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+        else
+            RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
+    }
+
+    static inline thread_local int pivots[256];
+
+    /// How far port `r` drops per ampere more its device draws, with every law on its tangent.
+    static double response(NewtonContext& ctx, int r) noexcept {
+        std::fill_n(ctx.rN.data(), ctx.nRed, 0.0);
+        for (int j = 0; j < ctx.nRed; ++j)
+            ctx.rN[j] = ctx.redCol[j] == r;
+        detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
+        double sum = 0.0;
+        for (int j = 0; j < ctx.nRed; ++j)
+            sum += ctx.Z[static_cast<size_t>(r) * ctx.K + ctx.redCol[j]] * ctx.rN[j];
+        return sum;
     }
 
     /// The linearised start: one full Newton step from the last root, whose currents and Jacobian `ii` and `J` still
@@ -368,7 +392,7 @@ public:
         const auto& trial = OpAmpTrial::flags();
         const bool full = trial.full && !ctx.opAmps.empty();
         OpAmpPieces pieces;
-        pieces.on = (trial.pieces || trial.sharpen) && !ctx.opAmps.empty();
+        pieces.on = (trial.pieces || trial.sharpen) && !ctx.opAmps.empty() && ctx.nRed <= 256;
         const auto all = [&](auto&& f) {
             for (const auto& dev : ctx.rootDevices)
                 f(dev);
@@ -419,6 +443,10 @@ public:
             ++opAmpSample.joint;
             if (!curValid) {
                 tPhase = tick();
+                if (trial.place && pieces.on && it == 0) {
+                    pieces.choose(ctx, all, ctx.vv.data(), -1);
+                    pieces.start(ctx, all, ctx.vv.data(), ctx.ii.data());
+                }
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
                 if (pieces.on) {
                     if (it == 0)
@@ -499,8 +527,14 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + stepSize * ctx.dv[static_cast<size_t>(r)];
 
-                ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
-                ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
+                const bool placed = trial.place && pieces.on;
+                if (placed) {
+                    pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
+                                 [&](int r) { return response(ctx, r); });
+                } else {
+                    ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
+                    ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
+                }
                 if (h == 0) {
                     currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
                     stepHasJ = true;
@@ -509,7 +543,8 @@ public:
                     stepHasJ = false;
                 }
                 if (pieces.on) {
-                    pieces.choose(ctx, all, ctx.vt.data(), it);
+                    if (!placed)
+                        pieces.choose(ctx, all, ctx.vt.data(), it);
                     pieces.apply(ctx, all, ctx.vt.data(), ctx.iv.data(), stepHasJ ? ctx.Jt.data() : nullptr);
                 }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
@@ -533,7 +568,7 @@ public:
                 for (const auto& dev : ctx.rootDevices)
                     for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                         for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
-                            ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * (ctx.vt[q] - ctx.vv[q]);
+                            ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * (trial.place ? ctx.dv[q] : ctx.vt[q] - ctx.vv[q]);
                 residualInto(ctx, ctx.vOc, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vv[r] = ctx.vOc[r] - ctx.F[r];
