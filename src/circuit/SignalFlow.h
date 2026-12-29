@@ -149,6 +149,53 @@ inline std::unordered_set<std::string> findRailNodes(const Circuit& c) {
 
 }  // namespace detail
 
+/// For each device, in `RootLayout` order, the part of the circuit it is left in once every open throw is cut.
+/// Ground and nodes held by a source connect nothing.
+inline std::vector<int> partsBehindOpenThrows(const Circuit& c) {
+    std::unordered_map<std::string, int> ids;
+    std::vector<int> part;
+    std::unordered_set<std::string> held{kGroundName};
+    for (const auto& s : c.src)
+        if (s.a == kGroundName || s.b == kGroundName)
+            held.insert({s.a, s.b});
+    const auto find = [&](int i) { while (part[i] != i) i = part[i] = part[part[i]]; return i; };
+    const auto at = [&](const std::string& node) {
+        const auto [it, fresh] = ids.try_emplace(node, static_cast<int>(part.size()));
+        if (fresh) part.push_back(it->second);
+        return it->second;
+    };
+    const auto join = [&](const auto& nodes) {
+        int first = -1;
+        for (const auto& n : nodes)
+            if (const std::string node(n); !held.contains(node)) {
+                const int i = find(at(node));
+                part[i] = first = first < 0 ? i : find(first);
+            }
+        return first;
+    };
+    using Pair = std::array<std::string_view, 2>;
+    for (const auto& e : c.res)
+        if (e.value < kOpenThrowOhms) join(Pair{e.a, e.b});
+    for (const auto& e : c.cap) join(Pair{e.a, e.b});
+    for (const auto& e : c.isrc) join(Pair{e.a, e.b});
+    for (const auto& e : c.src) join(Pair{e.a, e.b});
+    for (const auto& e : c.vcvs) join(std::array<std::string_view, 4>{e.outA, e.outB, e.inA, e.inB});
+    for (const auto& e : c.ind) join(Pair{e.a, e.b});
+    for (const auto& m : c.mutual) {
+        std::vector<std::string_view> nodes;
+        for (const auto& e : c.ind)
+            if (std::ranges::find(m.indNames, e.name) != m.indNames.end()) nodes.insert(nodes.end(), {e.a, e.b});
+        join(nodes);
+    }
+    std::vector<int> device;
+    RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>()) device.push_back(join(D::nodes(e)));
+    });
+    for (int& d : device)
+        if (d >= 0) d = find(d);
+    return device;
+}
+
 /// Analyze the directed signal flow of a Circuit.
 /// Matches the exact device order of `RootLayout` / `EngineCore::rootDevices_`.
 inline FlowGraph analyzeSignalFlow(const Circuit& c) {

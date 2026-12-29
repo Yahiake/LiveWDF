@@ -263,6 +263,9 @@ struct ControlledResDevice {
     static constexpr std::array active{0};
 };
 
+/// A resistor this large is an open switch throw.
+inline constexpr double kOpenThrowOhms = 1e9;
+
 struct Res {
     std::string a, b;
     double value = 0.0;

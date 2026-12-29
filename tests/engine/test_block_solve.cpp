@@ -774,3 +774,47 @@ TEST_CASE("Preview refuses a late supply read that closes around the forward gai
     REQUIRE((preview.late() > 0) == decoupled);
     REQUIRE((preview.blocks() > 1) == decoupled);
 }
+
+TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it hangs from", "[blocksolve][preview]") {
+    struct Probe : wdf::Engine {
+        using Engine::Engine;
+        int blocks() const { return lagCount_; }
+    };
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.0);
+    c.addSrc("b", "0", 300.0);
+    std::string from = "in";
+    for (const std::string n : {"0", "1", "2"}) {
+        c.addRes(from, "g" + n, 470e3);
+        c.addRes("g" + n, "0", 22e3);
+        c.addRes("b", "p" + n, 100e3);
+        c.addRes("k" + n, "0", 1.5e3);
+        c.addTri("g" + n, "p" + n, "k" + n, "g" + n, lwdf_test::gridlessQuadric());
+        from = n == "2" ? "out" : "c" + n;
+        c.addCap("p" + n, from, 22e-9);
+        c.addRes(from, "0", 1e6);
+    }
+    c.addRes("out", "throw", 1e9);
+    c.addDiode("0", "throw", wdf::DiodeModel(1e-9, 1.0, 10.0, 1e10), "D");  // the output starts far below ground
+    Probe preview(c, kFs), accurate(c, kFs);
+    const int out = preview.nodeIndex("out"), throwAt = static_cast<int>(c.res.size()) - 1;
+    for (auto* engine : {&preview, &accurate}) {
+        engine->reset();
+        engine->prepareLiveControls();
+        engine->addLiveResistors({throwAt});
+    }
+    preview.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), false, 1.0, false);
+    preview.useRoutes(wdf::route::Mode::previewLive, wdf::route::closed | wdf::route::lag);
+    CHECK(preview.blocks() == 4);
+    double worst = 0.0;
+    for (int n = 0; n < 2000; ++n) {
+        // Halfway the throw closes as a played switch does, over 960 samples from 100 megohms to an ohm.
+        for (auto* engine : {&preview, &accurate})
+            if (n >= 1000 && n < 1960)
+                REQUIRE(engine->setLiveControls({}, {}, {{throwAt, std::pow(10.0, 8.0 * (1959 - n) / 959)}}));
+        const double x = std::sin(n * 0.1);
+        const double a = accurate.step({x})[out];
+        worst = std::max(worst, std::abs(preview.step({x}, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance)[out] - a));
+    }
+    CHECK(worst < 1e-3);
+}
