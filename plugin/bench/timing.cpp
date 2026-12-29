@@ -52,6 +52,11 @@ struct SlotCosts {
                         engine.softenRails();
                     if (c.stock)
                         c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = c.predict = false;
+                    if (auto* right = section->rightEngine_.get()) {
+                        auto& r = right->cap8;
+                        r.mode = c.mode, r.tangentSteps = c.tangentSteps, r.raw = c.raw, r.inner = c.inner, r.innerKeep = c.innerKeep, r.runaway = c.runaway;
+                        r.factors.keep = c.factors.keep, r.factors.plain = c.factors.plain, r.factors.packed = c.factors.packed;
+                    }
                     wdf::solver::gSmoothLaws = lab.laws;
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && (section != &p || !p.loopSplit_)) {
                         c.dump = std::fopen(dump, "wb");

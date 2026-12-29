@@ -98,7 +98,7 @@ struct NewtonContext {
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
                Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536, Rails = 131072, SharpRails = 262144, DriveSteps = 524288, Descent = 1048576,
-               NoPlatePair = 2097152, Eliminate = 4194304, KeepBest = 8388608 };
+               NoPlatePair = 2097152, Eliminate = 4194304, KeepBest = 8388608, PlateSides = 16777216 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -470,7 +470,7 @@ public:
                     ctx.rN[dev.activeRowBase + k] = sum;
                 }
         } else {
-            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K);
+            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K), f.answers.resize(static_cast<size_t>(n) * n), f.asked.assign(static_cast<size_t>(n), 0);
             RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K, ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
             f.pivoted = !(f.plain && n <= 64 && detail::factorPlainData(ctx.Mr.data(), f.lu.data(), n));
             if (f.pivoted) {
@@ -498,11 +498,16 @@ public:
 
     /// Leaves in `rN` the currents that answer `a` amperes more drawn at `port` and `b` at the next, every law on its tangent.
     static void draw(NewtonContext& ctx, int port, double a, double b) noexcept {
+        const auto amps = [&](int j) { return ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0; };
         for (int j = 0; j < ctx.nRed; ++j)
-            ctx.rN[j] = ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0;
-        if (ctx.factors)
-            ctx.factors->solve(ctx.rN.data(), ctx.nRed);
-        else
+            ctx.rN[j] = ctx.factors ? 0.0 : amps(j);
+        for (int j = 0; ctx.factors && j < ctx.nRed; ++j)
+            if (const double x = amps(j); x != 0.0) {
+                const double* unit = ctx.factors->answer(j, ctx.nRed);
+                for (int k = 0; k < ctx.nRed; ++k)
+                    ctx.rN[k] += x * unit[k];
+            }
+        if (!ctx.factors)
             detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
     }
     /// What the last `draw` takes off v[row].
@@ -579,7 +584,11 @@ public:
             } else if (dev.kind == DeviceKind::Pentode) {
                 drive[o + 1] += z(o + 1, o + 1) * i[o + 1];
                 drive[o] += z(o, o) * i[o];
-                if (const RootDevice* mate = plateMate(ctx, dev))
+                if (ctx.raw & NewtonContext::PlateSides) {
+                    for (const auto& mate : ctx.rootDevices)
+                        if (&mate != &dev && mate.kind == DeviceKind::Pentode)
+                            drive[o] += z(o, mate.portBase) * i[mate.portBase];
+                } else if (const RootDevice* mate = plateMate(ctx, dev))
                     drive[o] += z(o, mate->portBase) * i[mate->portBase];
             }
         }
@@ -716,7 +725,8 @@ public:
     /// The pentode whose plate shares `dev`'s output transformer, or null.
     static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         for (const auto& other : ctx.rootDevices)
-            if (&other != &dev && other.kind == DeviceKind::Pentode && ctx.Z[static_cast<size_t>(dev.portBase) * ctx.K + other.portBase] != 0.)
+            if (const double z = ctx.Z[static_cast<size_t>(dev.portBase) * ctx.K + other.portBase];
+                &other != &dev && other.kind == DeviceKind::Pentode && (ctx.raw & NewtonContext::PlateSides ? z < 0. : z != 0.))
                 return &other;
         return nullptr;
     }
@@ -786,8 +796,11 @@ public:
             }
         }
         for (const auto& dev : ctx.rootDevices)
-            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair)))
+            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair))) {
                 platesOnLoadLine(ctx, dev, mate, v, i);
+                if (mate && ctx.raw & NewtonContext::PlateSides)
+                    break;
+            }
     }
 
     /// One plate, or two on a transformer, at the grids and screens in `v`. A plate law of its own (Koren's arctangent) goes
@@ -795,7 +808,20 @@ public:
     static void platesOnLoadLine(const NewtonContext& ctx, const RootDevice& left, const RootDevice* right, double* v, double* i) noexcept {
         const RootDevice* dev[] = {&left, right};
         const int tubes = right ? 2 : 1, l = left.portBase, r = right ? right->portBase : l;
-        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
+        // With PlateSides a further tube on a side plays its first one: its column of Z joins that one's.
+        const auto side = [&](const RootDevice& d) { return right && ctx.Z[static_cast<size_t>(l) * ctx.K + d.portBase] < 0. ? 1 : 0; };
+        const auto further = [&](auto&& f) {
+            if (right && ctx.raw & NewtonContext::PlateSides)
+                for (const auto& d : ctx.rootDevices)
+                    if (d.kind == DeviceKind::Pentode && &d != &left && &d != right)
+                        f(d.portBase, dev[side(d)]->portBase);
+        };
+        const auto z = [&](int a, int b) {
+            const double* row = &ctx.Z[static_cast<size_t>(a) * ctx.K];
+            double sum = row[b];
+            further([&](int port, int lead) { sum += lead == b ? row[port] : 0.; });
+            return sum;
+        };
         DerkDPlate law[2];
         double scale[2]{}, width[2]{}, drive[2], plate[2];
         for (int t = 0; t < tubes; ++t) {
@@ -822,6 +848,7 @@ public:
         }
         for (int t = 0; t < tubes; ++t)
             v[dev[t]->portBase] = plate[t], i[dev[t]->portBase] = law[t].current(plate[t]);
+        further([&](int port, int lead) { v[port] = v[lead], i[port] = i[lead]; });
     }
 
     static void advanceCurrents(NewtonContext& ctx) noexcept {
