@@ -15573,11 +15573,79 @@
       "wave": "47a0946957cee5816da7d9489ed8ec4706ee410c5c3a57221261399ee8a0bdd9.f32.gz",
       "wave_sha256": "47a0946957cee5816da7d9489ed8ec4706ee410c5c3a57221261399ee8a0bdd9",
       "reference_stride": 7
+    },
+    "Ceriatone Molecular 100/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 366187,
+      "line_trials": 16532,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 14961,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 10.586868346685556,
+        "mean": 0.05237413739153706,
+        "peak": 30.3288101254996,
+        "max_step": 11.474666107809298,
+        "band_375": 10.160339461551635,
+        "band_1500": 6.770263456005425,
+        "band_6000": 1.8319379459434124
+      },
+      "wave_bounds": {
+        "ac_rms": 10.586868346685556,
+        "mean": 0.05237413739153706,
+        "peak": 30.3288101254996,
+        "max_step": 11.474666107809298
+      },
+      "circuit_sha256": "5e02937c6161f1f5f0eb919f4ac6228692896a20285acad1b98a2f2bff2700ba",
+      "case": "Ceriatone Molecular 100",
+      "wave": "b2b4ccf502b782b12155a160fe94ff76e6710ac6e42c24b97a2a36e14da58914.f32.gz",
+      "wave_sha256": "b2b4ccf502b782b12155a160fe94ff76e6710ac6e42c24b97a2a36e14da58914",
+      "reference_stride": 7
+    },
+    "Ceriatone Molecular 100/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 276097,
+      "line_trials": 13484,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 13886,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 10.666491402005516,
+        "mean": 0.05028119212196875,
+        "peak": 30.677739983163505,
+        "max_step": 11.529474342750802,
+        "band_375": 10.245083035891058,
+        "band_1500": 6.815475787081664,
+        "band_6000": 1.8415962470714737
+      },
+      "wave_bounds": {
+        "ac_rms": 10.666491402005516,
+        "mean": 0.05028119212196875,
+        "peak": 30.677739983163505,
+        "max_step": 11.529474342750802
+      },
+      "circuit_sha256": "5e02937c6161f1f5f0eb919f4ac6228692896a20285acad1b98a2f2bff2700ba",
+      "case": "Ceriatone Molecular 100",
+      "wave": "b399b0be7099dfa82e0e388ebe65a5419950c9024d3e28fa2dd3e9c536a2832f.f32.gz",
+      "wave_sha256": "b399b0be7099dfa82e0e388ebe65a5419950c9024d3e28fa2dd3e9c536a2832f",
+      "reference_stride": 7
     }
   },
   "provenance": {
-    "declared_core_revision": "efcb67c7470d7a0c519703a605bf234ac82094ed",
-    "renderer_sha256": "ebb795161ddc12df374dafb037e710d528810d3f0b0c7a38ef4d351a393e71ee",
+    "declared_core_revision": "f42b3fa4abc9938c4b5da1fd121f6147ce8ba0c9",
+    "renderer_sha256": "a4ec0b27190385094fac177dfd2b04734fab1dbb53b3cac3ae76d89961bd8250",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
