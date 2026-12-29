@@ -57,6 +57,10 @@ struct SlotCosts {
                         c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
                         c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
                     }
+                    if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
+                        c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
+                        c.problemsOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 5;
+                    }
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());
                     if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)

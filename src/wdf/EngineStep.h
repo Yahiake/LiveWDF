@@ -484,6 +484,7 @@ protected:
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
     void loadSources(const double* sources, size_t count) noexcept;
+    void writeProblem();
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
