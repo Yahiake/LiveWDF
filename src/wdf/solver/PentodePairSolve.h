@@ -63,8 +63,6 @@ public:
                 break;
         }
         One s[2];
-        for (int k = 0; k < 2; ++k)
-            s[k] = {q[3 * k], q[3 * k + 2], 0., split(*t[k], q[3 * k]), 0., 0.};
         const auto drive = [&](int o, const One& k, int kk) {
             return One{q[3 * o] - Zp[3 * o][3 * kk] * k.E * k.s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * kk + 2] * k.E * k.s.S, 0., {}, 0., 0.};
         };
@@ -77,6 +75,8 @@ public:
         };
         // A both-on root answers the on-tests: they run only where the estimate does not walk straight to one.
         Case c = bothFrom(ahead, true) ? BothOn : Off;
+        for (int k = 0; c == Off && k < 2; ++k)
+            s[k] = {q[3 * k], q[3 * k + 2], 0., split(*t[k], q[3 * k]), 0., 0.};
         const bool on0 = c == Off && on(*t[0], vg[0], q[2], evals), on1 = c == Off && on(*t[1], vg[1], q[5], evals);
         if (on0 != on1) {
             // A non-negative screen mutual only lowers the partner's screen: it stays off.
