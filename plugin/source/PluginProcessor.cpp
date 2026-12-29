@@ -1718,9 +1718,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         parameters_.powerAmp->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    if (host_ && slotIndex_ == chain::ampSlot && host_->apart_ && host_->sideState_.load(std::memory_order_relaxed))
-        return;
-    const bool profileChanged = liteSwitched();
+    const bool switching = host_ && slotIndex_ == chain::ampSlot && host_->apart_ && host_->sideState_.load(std::memory_order_relaxed);
+    const bool profileChanged = liteSwitched() && (!switching || isNonRealtime());
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -3177,7 +3176,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
-        } else if ((initializePotParameters || loopSplit) && side_) {
+        } else if ((initializePotParameters || (loopSplit && attemptedSplit_ != Split::apart)) && side_) {
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
         }

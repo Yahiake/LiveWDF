@@ -952,6 +952,7 @@ private:
                                        : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
     }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
+    void easeReload(juce::AudioBuffer<float>& buffer, bool toLite = false) noexcept;
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
