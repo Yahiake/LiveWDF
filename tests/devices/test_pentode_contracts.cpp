@@ -181,6 +181,30 @@ TEST_CASE("coupled DerkD plates recover both voltages across cutoff", "[pentodec
     }
 }
 
+TEST_CASE("a pentode pair solve answers within six steps however far the drive jumps", "[pentodecontracts][newton]") {
+    using Pair = wdf::solver::PentodePairSolve;
+    const wdf::ReefmanPentode* tubes[2] = {&wdf::k6L6GCPair.reefman, &wdf::k6L6GCPair.reefman};
+    double Zp[6][6]{};
+    Zp[0][0] = Zp[3][3] = 594., Zp[0][3] = Zp[3][0] = -551.;
+    Zp[1][1] = 61155., Zp[4][4] = 38118.;
+    Zp[2][2] = Zp[5][5] = 235., Zp[2][5] = Zp[5][2] = .35;
+    Pair::Warm warm;
+    long long most = 0, lost = 0;
+    for (int n = 0; n < 20000; ++n) {
+        const double swing = std::sin(.4 * n) * std::sin(.00548 * n);
+        const double q[6] = {470. + 900. * swing, 208. * swing - 35., 455., 470. - 900. * swing, -208. * swing - 35., 455.};
+        double v[6], i[6], J[6][6]{};
+        std::fill(v, v + 6, NAN);
+        long long evals = 0;
+        Pair::eliminate(tubes, q, Zp, warm, warm, 1e-4, v, i, J, evals);
+        lost += !std::all_of(v, v + 6, [](double x) { return std::abs(x) < 1e4; });
+        most = std::max(most, evals);
+    }
+    CHECK(lost == 0);
+    // Two laws a step, and at most five on-tests and bracket ends around them.
+    CHECK(most <= 2 * 6 + 5);
+}
+
 TEST_CASE("an eliminated pentode pair lands on the joint Newton root", "[pentodecontracts][newton]") {
     using Pair = wdf::solver::PentodePairSolve;
     const auto& tube = wdf::k6L6GCPair;
@@ -206,7 +230,11 @@ TEST_CASE("an eliminated pentode pair lands on the joint Newton root", "[pentode
         Pair::Warm warm;
         double v[6], i[6], J[6][6]{};
         long long evals = 0;
-        REQUIRE(Pair::eliminate(tubes, d.q, Zp, warm, warm, 1e-12, v, i, J, evals) == d.c);
+        Pair::Case solved = Pair::Off;
+        for (int calls = 0; calls < 20 && (calls == 0 || warm.open); ++calls)
+            solved = Pair::eliminate(tubes, d.q, Zp, warm, warm, 1e-12, v, i, J, evals);
+        REQUIRE_FALSE(warm.open);
+        REQUIRE(solved == d.c);
         double x[6], f[6];
         std::copy(d.q, d.q + 6, x);
         x[1] = std::min(x[1], 0.), x[4] = std::min(x[4], 0.);

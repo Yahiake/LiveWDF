@@ -618,8 +618,7 @@ public:
     /// Grid limiter, four halvings and stop as solveRootsNewtonPass, but every powered stop lands and no per-row step limits:
     /// they cut the output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps.
     /// The pair's own solve starts from the outer step's tangent at its last root; the first one's is at `root` with ii and J,
-    /// where vv is the linearised start. A pair miss or `maxIter` steps without the stop
-    /// leave vv, ii and J as they were.
+    /// where vv is the linearised start. `maxIter` steps without the stop leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
         constexpr int nMax = kPairOuterRows;
         constexpr double innerStop = 1e-4;  // the inner solves stop on a step that moves a port less, its square is left
@@ -669,9 +668,7 @@ public:
                 for (int t = 0; t < n; ++t)
                     q[c] -= Zpt[c][t] * x.i[t];
             }
-            if (PentodePairSolve::eliminate(tubes, q, Zpp, ahead, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
-                    PentodePairSolve::Miss)
-                return false;
+            PentodePairSolve::eliminate(tubes, q, Zpp, ahead, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals);
             x.norm = 0.;
             for (int r = 0; r < n; ++r) {
                 double f = x.v[r] - ctx.vOc[pT[r]];
@@ -745,8 +742,9 @@ public:
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
             // output stage multiplies it; one linear step from inside the mode's stop takes it out.
-            const bool landing = poweredPreview && cur->norm < tol;
-            if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
+            // An open pair is on no root of its laws yet, whatever the triode rows say.
+            const bool closed = cur->norm < tol && !cur->warm.open, landing = poweredPreview && closed;
+            if ((reached = closed && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             double dv[nMax];
             for (int r = 0; r < n; ++r)
@@ -795,7 +793,7 @@ public:
                 }
                 if (!evaluate(*trial, tangent(to, cur->vP, cur->iP, [&](int r, int c) { return cur->JP[r][c]; })))
                     return false;
-                if (trial->norm <= cur->norm)
+                if (trial->norm <= cur->norm || cur->warm.open)
                     break;
             }
             std::swap(cur, trial);
