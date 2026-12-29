@@ -418,6 +418,10 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
+        // A whole part starts where the joint solve would, not at the last sample.
+        for (int r = 0; view.blocks == &partBlocks_ && r < K_; ++r)
+            vv_[static_cast<size_t>(r)] = solver::RootNewton::predict(vvPrev_[static_cast<size_t>(r)], vvPrev2_[static_cast<size_t>(r)],
+                                                                      predDown_[static_cast<size_t>(r)], predUp_[static_cast<size_t>(r)]);
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
