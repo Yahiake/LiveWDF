@@ -541,6 +541,7 @@ public:
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0.;
         int level = -1;
+        bool mixed = false;
         const int stretch = ctx.tangentEnd ? std::max(1, ctx.remaining / 8) : 1;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
@@ -667,7 +668,8 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (!std::exchange(mixed, false) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                        mixed = true;  // never twice in a row: that shrinks onto a knee that is no root
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
                         for (int r = 0; r < ctx.K; ++r)
