@@ -361,15 +361,14 @@ public:
 
     static inline thread_local int pivots[256];
 
-    /// How far port `r` drops per ampere more its device draws, with every law on its tangent.
-    static double response(NewtonContext& ctx, int r) noexcept {
-        std::fill_n(ctx.rN.data(), ctx.nRed, 0.0);
+    static double response(NewtonContext& ctx, int port, double a, double b, int row, int minus) noexcept {
         for (int j = 0; j < ctx.nRed; ++j)
-            ctx.rN[j] = ctx.redCol[j] == r;
+            ctx.rN[j] = ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0;
         detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
         double sum = 0.0;
         for (int j = 0; j < ctx.nRed; ++j)
-            sum += ctx.Z[static_cast<size_t>(r) * ctx.K + ctx.redCol[j]] * ctx.rN[j];
+            sum += (ctx.Z[static_cast<size_t>(row) * ctx.K + ctx.redCol[j]] -
+                    (minus < 0 ? 0.0 : ctx.Z[static_cast<size_t>(minus) * ctx.K + ctx.redCol[j]])) * ctx.rN[j];
         return sum;
     }
 
@@ -530,7 +529,7 @@ public:
                 const bool placed = trial.place && pieces.on;
                 if (placed) {
                     pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
-                                 [&](int r) { return response(ctx, r); });
+                                 [&](int port, double a, double b, int row, int minus) { return response(ctx, port, a, b, row, minus); });
                 } else {
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());

@@ -300,13 +300,16 @@ public:
         bool luValid = false;
         int luReuseCount = 0;
         alignas(16) int piv[64];
-        const auto response = [&](int r) {
+        const auto response = [&](int port, double a, double b, int row, int minus) {
             for (int j = 0; j < n; ++j)
-                ctx.blockRhs[static_cast<size_t>(j)] = ports[static_cast<size_t>(j)] == r;
+                ctx.blockRhs[static_cast<size_t>(j)] = ports[static_cast<size_t>(j)] == port ? a : ports[static_cast<size_t>(j)] == port + 1 ? b : 0.0;
             detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
             double sum = 0.0;
-            for (int j = 0; j < n; ++j)
-                sum += ctx.Z[static_cast<size_t>(r) * ctx.K + ports[static_cast<size_t>(j)]] * ctx.blockRhs[static_cast<size_t>(j)];
+            for (int j = 0; j < n; ++j) {
+                const size_t c = static_cast<size_t>(ports[static_cast<size_t>(j)]), K = static_cast<size_t>(ctx.K);
+                sum += (ctx.Z[static_cast<size_t>(row) * K + c] - (minus < 0 ? 0.0 : ctx.Z[static_cast<size_t>(minus) * K + c])) *
+                       ctx.blockRhs[static_cast<size_t>(j)];
+            }
             return sum;
         };
         const double* LIVEWDF_RESTRICT bz = networkZ.data();

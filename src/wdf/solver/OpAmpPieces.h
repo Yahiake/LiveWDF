@@ -198,7 +198,8 @@ struct OpAmpPieces {
 
     /// `vt` holds the full Newton step `v + dv` from the laws `i`, `J` at `v`. Take the op-amps' next pieces there, then
     /// move each class-AB output and junction onto its law: at the current the step predicts for an output, and for a
-    /// junction where its law meets the load line of the linearised rest, whose resistance `response(port)` gives.
+    /// junction where its law meets the load line of the linearised rest. `response(port, a, b, row, minus)` is the drop of
+    /// v[row] (less v[minus]) with `a` amperes more drawn at the port and `b` at the next.
     template<class Ctx, class Devices, class Response>
     void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
                const double* J, double* vt, const Response& response) noexcept {
@@ -227,14 +228,14 @@ struct OpAmpPieces {
             } else if (dev.kind == DeviceKind::Bjt) {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0;
-                // pnjlim, but a junction below its critical voltage goes there at once.
-                const auto limit = [](const auto& d, double from, double to) {
-                    bool limited = false;
-                    to = d.limit(from, to, limited);
-                    return limited && from < d.vcrit ? d.vcrit : to;
+                const auto junction = [&](const auto& d, double from, double to, auto&& r) {
+                    double y, slope;
+                    d.eval(from, y, slope);
+                    return std::abs(to - from) <= .2 * d.nvt ? to : meet(from, to - from, y, slope, r(), [&](double x, double& i1, double& g1) { d.eval(x, i1, g1); });
                 };
-                const double be = limit(m.diode, s * v[o + 1], s * vt[o + 1]);
-                const double bc = limit(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]));
+                const double be = junction(m.diode, s * v[o + 1], s * vt[o + 1], [&] { return response(o, 1.0, 1.0 / m.Bf, o + 1, -1); });
+                const double bc = junction(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]),
+                                           [&] { return response(o, -1.0 - 1.0 / m.Br, 1.0 / m.Br, o + 1, o); });
                 vt[o + 1] = s * be;
                 vt[o] = s * (be - bc);
             } else if (dev.kind == DeviceKind::Diode) {
@@ -253,9 +254,7 @@ struct OpAmpPieces {
                     return;
                 const int q = twin ? twin->portBase : o;
                 const double slope = row[0] + (twin ? J[static_cast<size_t>(q) * K + q] : 0.0);
-                double r = response(o);
-                r /= std::max(1.0 - slope * r, 1e-12);
-                const auto law = [&](double x, double& y, double& dy) {
+                const auto pairLaw = [&](double x, double& y, double& dy) {
                     m.eval(x, y, dy);
                     if (twin) {
                         double y2, dy2;
@@ -263,21 +262,7 @@ struct OpAmpPieces {
                         y -= y2, dy += dy2;
                     }
                 };
-                const double to = v[o] + dv[o], wave = to + r * (i[o] - (twin ? i[q] : 0.0) + slope * dv[o]);
-                double lo = std::min(0.0, wave), hi = std::max(0.0, wave), x = std::clamp(v[o], lo, hi);
-                for (int n = 0; n < 40; ++n) {
-                    double y, dy;
-                    law(x, y, dy);
-                    const double f = x + r * y - wave;
-                    (f > 0.0 ? hi : lo) = x;
-                    double next = x - f / (1.0 + r * dy);
-                    if (!(next > lo && next < hi))
-                        next = .5 * (lo + hi);
-                    const bool done = std::abs(next - x) < 1e-9;
-                    x = next;
-                    if (done)
-                        break;
-                }
+                const double x = meet(v[o], dv[o], i[o] - (twin ? i[q] : 0.0), slope, response(o, 1.0, 0.0, o, -1), pairLaw);
                 vt[o] = x;
                 if (twin)
                     vt[q] = -x;
@@ -286,6 +271,30 @@ struct OpAmpPieces {
     }
 
 private:
+    /// Where a junction's law meets the load line that the step `dv` from `from` leaves it: `r` is the drop per ampere
+    /// with every law on its tangent, this one's own `slope` still in it.
+    template<class Law>
+    static double meet(double from, double dv, double current, double slope, double r, const Law& law) noexcept {
+        if (!(r > 0.0))
+            return from + dv;
+        r /= std::max(1.0 - slope * r, 1e-12);
+        const double wave = from + dv + r * (current + slope * dv);
+        double lo = std::min(0.0, wave), hi = std::max(0.0, wave), x = std::clamp(from, lo, hi);
+        for (int n = 0; n < 40; ++n) {
+            double y, dy;
+            law(x, y, dy);
+            const double f = x + r * y - wave;
+            (f > 0.0 ? hi : lo) = x;
+            double next = x - f / (1.0 + r * dy);
+            if (!(next > lo && next < hi))
+                next = .5 * (lo + hi);
+            const bool done = std::abs(next - x) < 1e-9;
+            x = next;
+            if (done)
+                break;
+        }
+        return x;
+    }
     template<class Ctx>
     static const DiodeModel& diode(const Ctx& ctx, const RootDevice& dev) noexcept {
         return ctx.comp.template of<DiodeDevice>()[dev.compIndex].model;
