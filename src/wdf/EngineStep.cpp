@@ -742,7 +742,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solver::gRoundLaws = 47;
             const bool drive = cap8.raw & solver::NewtonContext::DriveSteps && !ctx.rescue && solver::DriveNewton::solve(ctx, steps, tol);
             const auto* pair = cap8.raw & solver::NewtonContext::Eliminate && ctx.keptStart ? solver::RootNewton::eliminablePair(ctx, solver::RootNewton::kPairOuterRows) : nullptr;
-            const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16), std::min(tol, modeTol_), vv_.data());
+            const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16) + ctx.keepBestOn, std::min(tol, modeTol_), vv_.data());
             cap8.eliminated += folds;
             if (!drive && !folds)
                 solver::RootNewton::solveRootsNewtonPass(ctx, steps + ctx.keepBestOn, tol, cap8.predict && !ctx.keptStart, start);
