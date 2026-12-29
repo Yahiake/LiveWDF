@@ -136,21 +136,23 @@ struct Rescue {
     }
 
     struct State {
-        alignas(32) float mixed[mid], tube[in];
+        alignas(32) float all[mid + in];  ///< the middle's slices, then the tubes' features: what the last piece reads
     };
 
     /// Positive where the estimate should save work.
     float score(const float* z, State& s) const noexcept {
-        lanes(z, wi, bi, s.tube), leak(s.tube);
-        dense(s.tube, m, mb, s.mixed), leak(s.mixed);
+        alignas(32) float tube[in], mixed[mid];
+        lanes(z, wi, bi, tube), leak(tube);
+        dense(tube, m, mb, mixed), leak(mixed);
+        std::copy_n(tube, in, std::copy_n(mixed, mid, s.all));
         float saving;
-        dense(s.mixed, c, cb, &saving);
+        dense(mixed, c, cb, &saving);
         return saving;
     }
 
     /// The correction to the `target` drives.
     void estimate(const State& s, float (&drive)[2 * tubes]) const noexcept {
-        lanes(s.mixed, wo, bo, drive);
+        lanes(s.all, wo, bo, drive);
         for (size_t k = 0; k < std::size(drive); ++k)
             drive[k] = out[k] * std::copysign(std::bit_cast<float>(static_cast<std::int32_t>(std::min(std::abs(drive[k]), 20.f) * 0x1p23f) + 0x3f800000) - 1.f, drive[k]);
     }
