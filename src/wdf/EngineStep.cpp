@@ -192,6 +192,7 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
+    solver::opAmpSample.nextSolve();
     solveRootsNewtonPass(maxIter, tol, false, true);
     reconstructNodes(adjustedTransfer);
     return lastConverged_;
@@ -511,6 +512,19 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (landsPowerTubes())
         tol = std::max(tol, policy_.powerTubeStop);
 
+    solver::opAmpSample = {};
+    struct Count {
+        EngineStep& e;
+        ~Count() {
+            if (e.settling_ || !solver::OpAmpTrial::flags().census)
+                return;
+            auto& c = e.opAmpCensus_;
+            c.K = e.K_, c.amps = static_cast<int>(e.opAmps_.size()), c.blocks = e.blockCount_;
+            c.latches = static_cast<int>(e.latches_.size());
+            c.add(e.lastConverged_, e.lastStateRejected_);
+        }
+    } count{*this};
+    const int stepCap = opAmps_.empty() ? 0 : solver::OpAmpTrial::flags().cap;
     newtonIters_ = 0;
     deviceEvals_ = 0;
     lineTrials_ = 0;
@@ -537,7 +551,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // anchor to the DC operating point after a sustained stall and solve
     // the current sample from there. This recovery runs only after
     // consecutive rejected samples, not on normal switch changes.
-    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    if (!stepCap && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
         ++recoveries_;
@@ -649,6 +663,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
     if (K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
+        ++solver::opAmpSample.otherRail;
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
@@ -658,7 +673,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (!stepCap && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -666,6 +681,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 start += Z_[static_cast<size_t>(r) * K_ + c] * iiSafe_[static_cast<size_t>(c)];
             vOcStart_[static_cast<size_t>(r)] = start;
         }
+        ++solver::opAmpSample.sourceSteps;
         vOcTarget_ = vOc_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;

@@ -15,6 +15,7 @@
 #include "wdf/solver/PentodePairSolve.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/OpAmpPieces.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -362,8 +363,16 @@ public:
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true) noexcept {
+                                           bool allowExtraBacktracking = true, bool cut = false) noexcept {
         bool usedExtraBacktracking = false;
+        const auto& trial = OpAmpTrial::flags();
+        const bool full = trial.full && !ctx.opAmps.empty();
+        OpAmpPieces pieces;
+        pieces.on = trial.pieces && !ctx.opAmps.empty();
+        const auto all = [&](auto&& f) {
+            for (const auto& dev : ctx.rootDevices)
+                f(dev);
+        };
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
         clk::time_point tPhase = tick();
@@ -407,9 +416,15 @@ public:
         double base = 0.0;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
+            ++opAmpSample.joint;
             if (!curValid) {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                if (pieces.on) {
+                    if (it == 0)
+                        pieces.choose(ctx, all, ctx.vv.data(), -1);
+                    pieces.apply(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
+                }
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                 base = maxAbs(ctx.F, ctx.K);
                 if (ctx.prof)
@@ -445,7 +460,7 @@ public:
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
             const double* LIVEWDF_RESTRICT sUp = ctx.stepUp.data();
             const double* LIVEWDF_RESTRICT sDown = ctx.stepDown.data();
-            for (int r = 0; r < ctx.K; ++r) {
+            for (int r = 0; r < ctx.K && !full; ++r) {
                 const double d = dvData[r];
                 const double lim = (d >= 0.0) ? sUp[r] : sDown[r];
                 const double mag = std::abs(d);
@@ -477,7 +492,7 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
+            const int maxTrials = full ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -493,17 +508,40 @@ public:
                     currentsOnlyInto(ctx, ctx.vt, ctx.iv);
                     stepHasJ = false;
                 }
+                if (pieces.on) {
+                    pieces.choose(ctx, all, ctx.vt.data(), it);
+                    pieces.apply(ctx, all, ctx.vt.data(), ctx.iv.data(), stepHasJ ? ctx.Jt.data() : nullptr);
+                }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = maxAbs(ctx.ft, ctx.K);
+                if (pieces.pending)
+                    ftNorm = std::max(ftNorm, 1.0);
                 if (platePair && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
                 if (ftNorm <= base || h + 1 == maxTrials || ctx.spent())
                     break;
-                stepSize = clampAwareStep(ctx, stepSize);
+                const double next = clampAwareStep(ctx, stepSize);
+                ++opAmpSample.halvings;
+                opAmpSample.railHalvings += next != .5 * stepSize;
+                stepSize = next;
             }
             usedExtraBacktracking |= h >= 4;
             if (ctx.prof)
                 tock(ctx.prof->linesearch);
+
+            if (cut && it + 1 == maxIter && !(ftNorm < tol)) {
+                for (const auto& dev : ctx.rootDevices)
+                    for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                        for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                            ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * (ctx.vt[q] - ctx.vv[q]);
+                residualInto(ctx, ctx.vOc, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+                for (int r = 0; r < ctx.K; ++r)
+                    ctx.vv[r] = ctx.vOc[r] - ctx.F[r];
+                ++opAmpSample.cuts;
+                ctx.keptBest = ctx.lastConverged = false;
+                ctx.lastResidual = ftNorm;
+                return false;
+            }
 
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
@@ -548,6 +586,8 @@ public:
                 // keeps its own retry rule.
                 if (!curValid && !ctx.policy.skipIdenticalRetry) {
                     currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                    if (pieces.on)
+                        pieces.apply(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
                     curValid = true;
                 }
                 reached = curValid && base < roundingFloor(ctx);
@@ -561,6 +601,8 @@ public:
         if (!curValid) {
             tPhase = tick();
             currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+            if (pieces.on)
+                pieces.apply(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
             residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
             if (ctx.prof)
                 tock(ctx.prof->device);
@@ -834,6 +876,13 @@ public:
                                         const BlockView& view, std::vector<double>& vvPrev,
                                         std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
         pinDomains(ctx, view);
+        if (!ctx.opAmps.empty() && OpAmpTrial::flags().cap) {
+            solveRootsNewtonPass(ctx, std::max(1, OpAmpTrial::flags().cap - opAmpSample.block), tol, true, false, true, true);
+            resolveTriodeDomains(ctx, maxIter, tol, view);
+            vvPrev2 = vvPrev;
+            vvPrev = ctx.vv;
+            return;
+        }
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
@@ -862,6 +911,13 @@ public:
                                               const BlockView& view, std::vector<double>& vvPrev,
                                               std::vector<double>& vvPrev2) noexcept {
         pinDomains(ctx, view);
+        if (!ctx.opAmps.empty() && OpAmpTrial::flags().cap) {
+            solveRootsNewtonPass(ctx, std::max(1, OpAmpTrial::flags().cap - opAmpSample.block), tol, false, true, true, true);
+            resolveTriodeDomains(ctx, maxIter, tol, view);
+            vvPrev2 = vvPrev;
+            vvPrev = ctx.vv;
+            return;
+        }
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, false, true);
         if (!ctx.lastConverged && !ctx.spent())
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);

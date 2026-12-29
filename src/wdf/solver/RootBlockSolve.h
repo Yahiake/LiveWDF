@@ -288,18 +288,27 @@ public:
         int fullDescent = 0;
         double maxF = 0.0;
         double prevF = 0.0;
+        const auto& trial = OpAmpTrial::flags();
+        const bool full = trial.full && !ctx.opAmps.empty();
+        OpAmpPieces pieces;
+        pieces.on = !Reduced && hasOpAmp && trial.pieces;
+        const auto all = [&](auto&& f) {
+            for (int di : devices)
+                f(ctx.rootDevices[di]);
+        };
         bool luValid = false;
         int luReuseCount = 0;
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
+            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : trial.cap && !ctx.opAmps.empty() ? trial.cap : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
                     break;
             }
             ++ctx.newtonIters;
+            opAmpSample.block = std::max(opAmpSample.block, it + 1);
             if (!curValid) {
                 for (int di : devices) {
                     RootResidual::currentsForDevice(
@@ -308,10 +317,16 @@ public:
                         ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                         ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                 }
+                if (pieces.on) {
+                    pieces.choose(ctx, all, ctx.blockV.data(), it - 1);
+                    pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data());
+                }
                 if (ctx.prof)
                     tock(ctx.prof->device);
 
                 maxF = blockResidual<Reduced>(block, ctx, n);
+                if (pieces.pending)
+                    maxF = std::max(maxF, 1.0);
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 if (maxF < landTol) {
@@ -368,6 +383,8 @@ public:
                             ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                     }
+                    if (pieces.on)
+                        pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data());
                     if (ctx.prof)
                         tock(ctx.prof->device);
                 }
@@ -502,6 +519,8 @@ public:
                         scale = lim / mag;
                 }
             }
+            if (full)
+                scale = 1.0;
             if (scale < 1.0) {
                 ++ctx.limitHits;
                 for (int di : devices) {
@@ -598,7 +617,7 @@ public:
                 const double baseF = maxF;
                 double stepSize = 1.0;
                 double ftNorm = 0.0;
-                const int maxLineTrials = 4;
+                const int maxLineTrials = full ? 1 : 4;
                 for (int h = 0; h < maxLineTrials; ++h) {
                     for (int di : devices) {
                         const RootDevice& dev = ctx.rootDevices[di];
@@ -659,7 +678,14 @@ public:
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), nullptr, ctx.deviceEvals);
                     }
 
+                    if (pieces.on) {
+                        pieces.choose(ctx, all, ctx.blockV.data(), it);
+                        pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), nullptr);
+                        luValid &= !pieces.moved;
+                    }
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
+                    if (pieces.pending)
+                        ftNorm = std::max(ftNorm, 1.0);
 
                     if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
@@ -670,6 +696,7 @@ public:
                         if (correction(true))
                             break;
                     }
+                    ++opAmpSample.halvings;
                     stepSize *= 0.5;
                 }
                 if (ctx.prof)

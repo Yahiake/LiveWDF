@@ -52,6 +52,7 @@
 #include "wdf/compile/DcStarts.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
+#include "wdf/solver/OpAmpPieces.h"
 
 namespace wdf {
 
@@ -255,6 +256,8 @@ public:
     double getInductorState(size_t k) const noexcept {
         return k < indState_.size() ? indState_[k] : 0.0;
     }
+
+    solver::OpAmpCensus opAmpCensus_;
 
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
