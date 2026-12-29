@@ -128,7 +128,7 @@ private:
         excludes({"elim"}, "drive", "drive has its own steps");
         excludes({"elim"}, "sharp", "sharp has its own steps");
         excludes({"descent"}, "sharp", "sharp has its own steps");
-        excludes({"mix", "descent", "net", "drive", "sharp"}, "curve", "both set the step");
+        excludes({"mix", "descent", "drive", "sharp"}, "curve", "both set the step");
         excludes({"missstart"}, "freestart", "both set the start");
         excludes({"pairend"}, "lawend", "both set the last step");
         if (has("net") && lab.net.empty())
