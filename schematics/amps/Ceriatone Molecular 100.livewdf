@@ -1223,22 +1223,6 @@
       }
     },
     {
-      "id": "R-leak ZA",
-      "type": "res",
-      "properties": {
-        "tol": "0"
-      },
-      "values": {
-        "value": 1000000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 362,
-        "y": 56
-      }
-    },
-    {
       "id": "B+ V1",
       "type": "rail",
       "properties": {
@@ -2964,18 +2948,6 @@
         "rotation": 0,
         "x": 376,
         "y": 52
-      }
-    },
-    {
-      "id": "GND39",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 362,
-        "y": 62
       }
     },
     {
@@ -5985,18 +5957,6 @@
     {
       "points": [
         {
-          "x": 362,
-          "y": 58
-        },
-        {
-          "x": 362,
-          "y": 60
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 26,
           "y": 122
         },
@@ -7731,18 +7691,6 @@
         {
           "x": 356,
           "y": 60
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 356,
-          "y": 54
-        },
-        {
-          "x": 362,
-          "y": 54
         }
       ]
     },
