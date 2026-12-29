@@ -50,7 +50,7 @@ private:
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
-            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0},
+            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
@@ -102,7 +102,7 @@ private:
                "publishedlaws", "repin", "missstart", "net"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
         needs({"mix", "net"}, "loadline");
-        needs({"nomix2"}, "mix");
+        needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
         excludes({"inner", "norestart", "nodomain"}, "onepass", "one pass has no pair solve, restart or domain re-solve");
         excludes({"nosteplimit", "nogridlimit", "nolinesearch", "noplates", "nonmonotone"}, "loadline", "the load line already replaces it");

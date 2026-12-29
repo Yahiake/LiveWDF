@@ -17,7 +17,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
-        cap8.evals += cap8.mode != 0;
+        ++cap8.swept;
         const int port = device.portBase;
         const double* zp = Z_.data() + static_cast<size_t>(port) * K_;
         const double* zg = zp + 2 * K_;
@@ -638,6 +638,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
+    if (cap8.mode)
+        cap8.began = std::chrono::steady_clock::now();
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
@@ -757,6 +759,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
+    if (cap8.mode)
+        ++cap8.nsCount[size_t(std::min<long long>((std::chrono::steady_clock::now() - cap8.began) / std::chrono::nanoseconds(50), 4095))];
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);
@@ -838,9 +842,10 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             cap8.tail[i++] += steps > threshold;
         cap8.innerPeak = std::max(cap8.innerPeak, solver::PentodePairSolve::innerSteps);
         ++cap8.samples;
-        cap8.evals += deviceEvals_;
+        const long long evals = deviceEvals_ + std::exchange(cap8.swept, 0);
+        cap8.evals += evals;
         ++cap8.stepCount[size_t(std::clamp(steps, 0, 63))];
-        ++cap8.evalCount[size_t(std::min<long long>(deviceEvals_, 4095))];
+        ++cap8.evalCount[size_t(std::min<long long>(evals, 4095))];
         cap8.over += steps > 8;
         cap8.misses += !lastConverged_;
         cap8.run = lastConverged_ ? 0 : cap8.run + 1;

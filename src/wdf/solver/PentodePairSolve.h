@@ -231,7 +231,8 @@ private:
     }
 
 public:
-    static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
+    template<class Tube>
+    static double grid(const Tube& t, double qg, double zgg, double& ig, double& dig) noexcept {
         // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
         // w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
         const double is = t.grid_is * t.count, a = zgg * is, vt = t.grid_vt, c = qg + a;

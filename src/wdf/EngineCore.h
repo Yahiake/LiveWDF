@@ -263,6 +263,7 @@ public:
         int inner = 0, remaining = std::numeric_limits<int>::max();
         bool linearMiss = false;
         long long hits = 0, peak = 0, innerPeak = 0;
+        long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
@@ -278,6 +279,9 @@ public:
         solver::Rescue rescue;
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
+        std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
+        std::chrono::steady_clock::time_point began;
+        bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
         }
