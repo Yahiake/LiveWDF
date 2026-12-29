@@ -127,6 +127,8 @@ struct DeadlineMisses {
 
 }  // namespace
 
+wdf::Engine* splitPowerEngine(livewdf::LiveWDFPluginProcessor& processor) { return livewdf::SlotCosts::splitPower(processor); }
+
 // Plays a WAV through processBlock() one callback at a time and reports the
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const WavOptions& options) {

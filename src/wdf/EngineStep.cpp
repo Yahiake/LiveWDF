@@ -751,7 +751,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     if (solveWork.record)
-        solveWork.add(deviceEvals_);
+        solveWork.add(deviceEvals_, vv_.data());
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;

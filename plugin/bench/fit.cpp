@@ -120,13 +120,35 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             set(id.c_str(), value);
         return !livePreview || waitForBenchmarkPlan(processor, wet, midi, true);
     };
+    // The split power section's net calls (SolveWork::rows), per piece: its number, the count of rows, the rows.
+    std::ofstream solveRows;
+    if (const char* path = std::getenv("LIVEWDF_SOLVE_ROWS"))
+        solveRows.open(path, std::ios::binary);
+    const auto recordRows = [&](long long piece) {
+        auto* power = solveRows.is_open() ? splitPowerEngine(processor) : nullptr;
+        if (!power)
+            return;
+        auto& work = power->solveWork;
+        if (piece >= 0) {
+            const float head[] = {float(piece), float(work.rows.size() / 43)};
+            solveRows.write(reinterpret_cast<const char*>(head), sizeof(head));
+            solveRows.write(reinterpret_cast<const char*>(work.rows.data()), std::ssize(work.rows) * std::streamsize(sizeof(float)));
+        }
+        work = {};
+        work.record = true;
+        work.rows.reserve(43 * static_cast<size_t>(resetEvery));
+    };
     const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
     while (source.read(reinterpret_cast<char*>(in.data()), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
         // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
-        if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty()) && !settle(position / resetEvery))
-            return 1;
+        if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty())) {
+            recordRows(position / resetEvery - 1);
+            if (!settle(position / resetEvery))
+                return 1;
+            recordRows(-1);
+        }
         position += frames;
         wet.setSize(2, frames, false, false, true);
         for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in.data(), frames);
@@ -165,6 +187,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(channel)), frames * sizeof(float));
     }
     dest.close();
+    if (resetEvery > 0)
+        recordRows((position - 1) / resetEvery);
     long long capped = processor.cappedSamples();
     for (const auto& [index, slotFile] : slots)
         capped += processor.slot(index).cappedSamples();

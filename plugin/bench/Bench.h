@@ -179,3 +179,4 @@ struct WavOptions {
 };
 
 int runWav(const juce::File& file, const WavOptions& options);
+wdf::Engine* splitPowerEngine(livewdf::LiveWDFPluginProcessor& processor);

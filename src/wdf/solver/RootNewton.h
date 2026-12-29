@@ -38,8 +38,30 @@ struct SolveWork {
         if (log.size() < log.capacity())
             log.push_back(kind << 24 | static_cast<uint32_t>(evals));
     }
-    void add(long long cost) noexcept {
+    std::vector<float> rows;  ///< per net call: sample, evaluations before it and in all, then F, dv, v - previous, root - v
+    const int* called = nullptr;
+    std::array<double, 10> from;
+    void call(const int* ports, long long evals, const double* F, const double* dv, const double* v, const double* prev) noexcept {
+        ++calls;
+        if (rows.size() + 43 > rows.capacity())
+            return;
+        called = ports;
+        rows.insert(rows.end(), {float(samples), float(evals), 0.f});
+        for (int p = 0; p < 10; ++p)
+            rows.push_back(float(F[ports[p]])), from[p] = v[ports[p]];
+        for (int p = 0; p < 10; ++p)
+            rows.push_back(float(dv[ports[p]]));
+        for (int p = 0; p < 10; ++p)
+            rows.push_back(float(from[p] - prev[ports[p]]));
+    }
+    void add(long long cost, const double* v) noexcept {
         mark(Sample, cost);
+        if (called) {
+            rows[rows.size() - 31] = float(cost);
+            for (int p = 0; p < 10; ++p)
+                rows.push_back(float(v[called[p]] - from[p]));
+            called = nullptr;
+        }
         ++samples;
         evals += cost;
         peak = std::max(peak, steps);
@@ -115,12 +137,11 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     const SolveNet* net = nullptr;
-    bool proposed = false;
+    /// The net's start from `v` in place, false when it declines.
     bool tryNet(double* v) noexcept {
-        ++work.calls;
-        proposed = std::exchange(net, nullptr)->start(v, vvPrev.data(), F.data(), dv.data());
-        work.used += proposed;
-        return proposed;
+        const auto* n = std::exchange(net, nullptr);
+        work.call(n->row, deviceEvals, F.data(), dv.data(), v, vvPrev.data());
+        return n->start(v, vvPrev.data(), F.data(), dv.data());
     }
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
@@ -478,8 +499,17 @@ public:
             if (!solved)
                 break;
 
-            if (ctx.net && it == SolveNet::after && ctx.tryNet(ctx.vv.data()))
-                return false; // Restart at the proposal through the normal grid limiters.
+            if (ctx.net && it == SolveNet::after && (ctx.vt = ctx.vv, ctx.tryNet(ctx.vt.data()))) {
+                ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
+                currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
+                residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+                if (const double norm = maxAbs(ctx.ft, ctx.K); norm < base) {
+                    ++ctx.work.used;
+                    ctx.vv.swap(ctx.vt), ctx.ii.swap(ctx.iv), ctx.J.swap(ctx.Jt), ctx.F.swap(ctx.ft);
+                    base = norm;
+                    continue;
+                }
+            }
 
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
@@ -711,7 +741,7 @@ public:
             }
             ctx.work.mark(SolveWork::Inner, ctx.deviceEvals);
             const auto found = PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals);
-            ctx.work.mark(SolveWork::InnerEnd + found, ctx.deviceEvals);
+            ctx.work.mark(SolveWork::InnerEnd + int(found), ctx.deviceEvals);
             if (found == PentodePairSolve::Miss)
                 return false;
             x.norm = 0.;
@@ -813,10 +843,15 @@ public:
                         ctx.dv[pP[c]] = dvP[c];
                     }
                     if (ctx.tryNet(ctx.vt.data())) {
-                        for (int r = 0; r < ctx.nRed; ++r)
-                            ctx.vv[ctx.redCol[r]] = ctx.vt[ctx.redCol[r]];
-                        ctx.newtonIters += steps + 1;
-                        return false; // Continue the ten-port start in the joint pass.
+                        for (int t = 0; t < n; ++t)
+                            trial->v[t] = ctx.vt[pT[t]];
+                        limitGrids(trial->v, [&](int t) { return cur->v[t]; });
+                        trial->warm = cur->warm;
+                        if (evaluate(*trial) && trial->norm < cur->norm) {
+                            ++ctx.work.used;
+                            std::swap(cur, trial);
+                            continue;
+                        }
                     }
                 }
                 // The pair moves by its sensitivity: over 10 mV on its ports too the landing crosses a knee.
@@ -915,12 +950,7 @@ public:
         if (started && !pair) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             const double stop = std::min(tol, ctx.modeTol);
-            if (!ctx.proposed)
-                solveRootsNewtonPass(ctx, keptSteps, stop, false, true);
-            if (ctx.proposed) {
-                solveRootsNewtonPass(ctx, keptSteps - SolveNet::after, stop, false, true);
-                ctx.lastConverged &= ctx.lastResidual < stop;
-            }
+            solveRootsNewtonPass(ctx, keptSteps, stop, false, true);
             ctx.acceptFirstStep = firstStep;
         }
         ctx.net = nullptr;
