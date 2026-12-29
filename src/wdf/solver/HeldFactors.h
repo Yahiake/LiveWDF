@@ -28,7 +28,15 @@ struct HeldFactors {
     std::vector<char> asked;      ///< the rows `answers` is right for
     std::vector<int> pivots;
     detail::TransferMap map;
+    int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
     long long factored = 0, kept = 0, unpivotable = 0;
+
+    HeldFactors() = default;
+    /// A copied engine factors anew, in room of its own: a vector's copy drops what it had reserved.
+    HeldFactors(const HeldFactors& other) : keep(other.keep), plain(other.plain), packed(other.packed) { reserve(other.ports, other.active, other.pentodes); }
+    HeldFactors(HeldFactors&&) = default;
+    HeldFactors& operator=(HeldFactors&&) = default;
+    HeldFactors& operator=(const HeldFactors& other) { return *this = HeldFactors(other); }
 
     void network(const std::vector<double>& z, const std::vector<int>& active, int K) {
         if (z.size() == Z.size() && !std::memcmp(z.data(), Z.data(), z.size() * sizeof(double)))
@@ -43,12 +51,13 @@ struct HeldFactors {
                 rows[static_cast<size_t>(r) * K + c] = z[static_cast<size_t>(r) * K + c];
         map.assign(rows, K);
     }
-    void reserve(int K, int active, size_t pentodes) {
-        const size_t ports = static_cast<size_t>(K);
-        Z.reserve(ports * ports), rows.reserve(ports * ports), J.reserve(3 * ports), limit.reserve(3 * ports);
-        lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(static_cast<size_t>(active)), columns.reserve(pentodes * ports);
-        answers.reserve(static_cast<size_t>(active) * active), asked.reserve(static_cast<size_t>(active));
-        map.reserve(K);
+    void reserve(int rootPorts, int rows_, int tubes) {
+        ports = rootPorts, active = rows_, pentodes = tubes;
+        const size_t K = static_cast<size_t>(ports), n = static_cast<size_t>(active);
+        Z.reserve(K * K), rows.reserve(K * K), J.reserve(3 * K), limit.reserve(3 * K);
+        lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(n), columns.reserve(static_cast<size_t>(pentodes) * K);
+        answers.reserve(n * n), asked.reserve(n);
+        map.reserve(ports);
     }
     /// Runs `f` with each device and its port count as a constant.
     static void each(const std::vector<RootDevice>& devices, auto&& f) noexcept {

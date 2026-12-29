@@ -42,7 +42,7 @@ struct SlotCosts {
                     c.roundFirst = lab.wideFirst;
                     // `rails` acts where there is an op-amp, a junction or a stack; tubes beside them keep the load line.
                     using Raw = wdf::solver::NewtonContext;
-                    const bool rails = lab.raw & Raw::Rails, held = rails && engine.railTrials();
+                    const bool rails = lab.raw & Raw::Rails, held = rails && engine.playsPieces();
                     c.raw = held ? lab.raw | Raw::NoLineSearch | Raw::NoStepLimit : lab.raw & ~(Raw::Rails | Raw::SharpRails);
                     const auto plays = [&](wdf::DeviceKind kind) { return std::ranges::any_of(engine.rootDevices(), [&](const auto& d) { return d.kind == kind; }); };
                     const bool triodes = plays(wdf::DeviceKind::Triode), pentodes = plays(wdf::DeviceKind::Pentode);
