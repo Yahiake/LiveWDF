@@ -592,8 +592,9 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
     }
     double error = 0.0;
-    constexpr int usualCorrections = 8;
-    const int extraCorrections = cap8.single() ? 0 : 4;
+    constexpr int usualCorrections = 8, extraCorrections = 4;
+    // The bounded pass shares its steps with this route and keeps three for itself.
+    const int most = cap8.single() ? std::max(0, cap8.remaining - 3) : usualCorrections + extraCorrections;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
         error = 0.0;
@@ -646,7 +647,10 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.slope[i] = slope;
         }
         if (error <= 1e-7) break;
-        if (iteration >= usualCorrections) {
+        if (cap8.single()) {
+            if (iteration >= most) return false;
+            --cap8.remaining;
+        } else if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
             if (iteration == usualCorrections) {
