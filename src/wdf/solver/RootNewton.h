@@ -590,25 +590,124 @@ public:
         tubesOnLoadLines(ctx, v, i);
     }
 
-    /// Moves every device's trial slopes `gentle` of the way to its secant over `moved`, the stretch the step just crossed.
-    static void secantSlopes(NewtonContext& ctx, const double* moved, double gentle) noexcept {
+    /// `sharp`: how far a step undoes the last one softens the whole circuit at once. The step is cut to land between the two and
+    /// every slope averaged over the stretch its device crossed, sharp again as the error falls (Jacobian smoothing, Chen, Qi and
+    /// Sun 1998). Both are measured on the devices' drives q = v + Zown i, where no slope exceeds 1 / Zown; in port volts a
+    /// conducting grid hides the stretch it crossed.
+    struct Sharpness {
+        static constexpr double kFade = .25;  ///< the share of the last step's gentleness that stays
+        static constexpr double kStuck = .3;  ///< a step that leaves less than this of the error is no cycle: nothing is measured
+        double gentle = 0.;
+
+        /// The factor the next step takes; `ahead` its move of the drives.
+        static double cut(const double* ahead, const double* moved, int n) noexcept {
+            double undone = 0., length = 0.;
+            for (int r = 0; r < n; ++r)
+                undone -= ahead[r] * moved[r], length += moved[r] * moved[r];
+            return undone > .7 * length ? 1. - .5 * std::min(undone / length, 1.) : 1.;
+        }
+        /// After a step that moved the drives by `now` (which replaces `moved`): whether to soften the slopes there.
+        bool update(const double* now, double* moved, int n, double error, double last) noexcept {
+            double back = 0., size = 0.;
+            for (int r = 0; r < n; ++r)
+                back -= now[r] * moved[r], size += moved[r] * moved[r], moved[r] = now[r];
+            const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0.;
+            gentle = std::max(reversed * std::min(1., error / last), kFade * gentle);
+            return gentle > 1e-3;
+        }
+        /// J (n x n at stride `w`), the slopes di/dv at the new ports, moved `gentle` of the way to the secant of di over dq.
+        /// `z` is the diagonal of Zown; a port without one (a screen) is no corner and keeps its slope.
+        void soften(double* J, int w, int n, const double* z, const double* di, const double* dq) const noexcept {
+            double length = 0., S[9], T[9];
+            for (int c = 0; c < n; ++c)
+                length += z[c] > 0. ? dq[c] * dq[c] : 0.;
+            if (!(length > 1e-6))
+                return;
+            // S = J (I + Z J)^-1, the slopes on the drives, and back.
+            const auto through = [&](double sign) {
+                for (int r = 0; r < n; ++r)
+                    for (int c = 0; c < n; ++c)
+                        T[r * n + c] = (r == c) + sign * z[r] * S[r * n + c];
+                return rightDivide(S, T, n);
+            };
+            for (int r = 0; r < n; ++r)
+                std::copy_n(J + r * w, n, S + r * n);
+            if (!through(1.))
+                return;
+            for (int r = 0; r < n; ++r) {
+                double off = di[r];
+                for (int c = 0; c < n; ++c)
+                    off -= S[r * n + c] * dq[c];
+                for (int c = 0; c < n; ++c)
+                    S[r * n + c] += z[c] > 0. ? gentle * off * dq[c] / length : 0.;
+            }
+            if (through(-1.))
+                for (int r = 0; r < n; ++r)
+                    std::copy_n(S + r * n, n, J + r * w);
+        }
+        /// S := S T^-1.
+        static bool rightDivide(double* S, double* T, int n) noexcept {
+            for (int k = 0; k < n; ++k) {
+                if (!(std::abs(T[k * n + k]) > 1e-9))
+                    return false;
+                const double p = 1. / T[k * n + k];
+                for (int r = 0; r < n; ++r)
+                    T[r * n + k] *= p, S[r * n + k] *= p;
+                for (int c = 0; c < n; ++c)
+                    if (const double f = T[k * n + c]; c != k)
+                        for (int r = 0; r < n; ++r)
+                            T[r * n + c] -= f * T[r * n + k], S[r * n + c] -= f * S[r * n + k];
+            }
+            return true;
+        }
+    };
+
+    /// The ports of `dev` its law reads, with the impedance its trial solves itself.
+    static int lawPorts(const NewtonContext& ctx, const RootDevice& dev, int* port, double* z) noexcept {
+        const int skip = dev.kind == DeviceKind::Triode ? 1 : dev.kind == DeviceKind::Pentode || dev.kind == DeviceKind::OpAmp ? -1 : 2;
+        int n = 0;
+        for (int k = 0; k < dev.numPorts; ++k)
+            if (k != skip) {
+                port[n] = dev.portBase + k;
+                z[n] = dev.kind == DeviceKind::Pentode && k == 2 ? 0. : ctx.Z[static_cast<size_t>(port[n]) * (ctx.K + 1)];
+                ++n;
+            }
+        return n;
+    }
+
+    /// Moves every device's trial slopes toward its secant over the step from (vv, ii) to (vt, iv).
+    static void secantSlopes(NewtonContext& ctx, const Sharpness& sharp) noexcept {
         for (const auto& dev : ctx.rootDevices) {
             if (dev.kind == DeviceKind::OpAmp && ctx.raw & NewtonContext::Rails)
                 continue;
-            // The third port of a triode's or a transistor's triple only repeats the other two.
-            const int o = dev.portBase, end = o + dev.numPorts;
-            const int copy = dev.kind == DeviceKind::Triode ? o + 1 : dev.kind == DeviceKind::Pentode || dev.kind == DeviceKind::OpAmp ? -1 : o + 2;
-            double length = 0.;
-            for (int c = o; c < end; ++c)
-                length += c == copy ? 0. : moved[c] * moved[c];
-            for (int r = o; length > 1e-12 && r < end; ++r) {
-                double* J = ctx.Jt.data() + static_cast<size_t>(r) * ctx.K;
-                double off = ctx.iv[r] - ctx.ii[r];
-                for (int c = o; c < end; ++c)
-                    off -= c == copy ? 0. : J[c] * moved[c];
-                for (int c = o; c < end; ++c)
-                    J[c] += c == copy ? 0. : gentle * off * moved[c] / length;
+            int port[3];
+            double z[3], di[3], dq[3], J[9];
+            const int n = lawPorts(ctx, dev, port, z);
+            for (int r = 0; r < n; ++r) {
+                di[r] = ctx.iv[port[r]] - ctx.ii[port[r]];
+                dq[r] = ctx.vt[port[r]] - ctx.vv[port[r]] + z[r] * di[r];
+                for (int c = 0; c < n; ++c)
+                    J[r * n + c] = ctx.Jt[static_cast<size_t>(port[r]) * ctx.K + port[c]];
             }
+            sharp.soften(J, n, n, z, di, dq);
+            for (int r = 0; r < n; ++r)
+                for (int c = 0; c < n; ++c)
+                    ctx.Jt[static_cast<size_t>(port[r]) * ctx.K + port[c]] = J[r * n + c];
+        }
+    }
+
+    /// The devices' drives move by `out` when their ports move by dv(r) and their currents by di(r); ports no law reads stay 0.
+    template<class Dv, class Di>
+    static void driveMove(const NewtonContext& ctx, double* out, Dv&& dv, Di&& di) noexcept {
+        std::fill_n(out, ctx.K, 0.);
+        for (const auto& dev : ctx.rootDevices) {
+            int port[3];
+            double z[3];
+            for (int n = lawPorts(ctx, dev, port, z), k = 0; k < n; ++k)
+                out[port[k]] = dv(port[k]) + z[k] * di(port[k], dev);
+            for (const auto& other : ctx.rootDevices)  // the plates on one output transformer answer together
+                if (dev.kind == DeviceKind::Pentode && other.kind == DeviceKind::Pentode && &other != &dev)
+                    out[port[0]] += ctx.Z[static_cast<size_t>(port[0]) * ctx.K + other.portBase] * di(other.portBase, other);
         }
     }
 
@@ -784,10 +883,10 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128], gentle = 0.;
+        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128];
+        Sharpness sharp;
+        bool crossed = false;  ///< `moved` holds a step
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
-        if (soften)
-            std::fill_n(moved, ctx.K, 0.);
         int swaps = 0;
         bool mixed = false;
         OpAmpPieces pieces, held;
@@ -893,15 +992,17 @@ public:
                 break;
             }
 
-            // DriveNewton's rule for every kind of device: a step back past the last start takes the middle.
-            if (soften && !last) {
-                double undone = 0., length = 0.;
-                for (int r = 0; r < ctx.K; ++r)
-                    undone -= ctx.dv[r] * moved[r], length += moved[r] * moved[r];
-                if (undone > .7 * length) {
-                    const double keep = 1. - .5 * std::min(undone / length, 1.);
-                    for (int r = 0; r < ctx.K; ++r)
-                        ctx.dv[r] *= keep;
+            if (soften && crossed && !last) {
+                double ahead[std::size(moved)];
+                driveMove(ctx, ahead, [&](int r) { return ctx.dv[r]; }, [&](int r, const RootDevice& dev) {
+                    double di = 0.;
+                    for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
+                        di += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
+                    return di;
+                });
+                if (const double keep = Sharpness::cut(ahead, moved, ctx.K); keep < 1.) {
+                    for (double& d : ctx.dv)
+                        d *= keep;
                     for (double& extra : ctx.gridExtra)
                         extra *= keep;
                 }
@@ -937,6 +1038,11 @@ public:
                     if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                 };
+                // Current only pulls a screen down from its supply; an averaged slope can throw it past either end.
+                if (soften)
+                    for (const auto& dev : ctx.rootDevices)
+                        if (const size_t sc = dev.portBase + 2; dev.kind == DeviceKind::Pentode)
+                            ctx.vt[sc] = std::clamp(ctx.vt[sc], 0., std::max(ctx.vOc[sc], 0.));
                 const bool again = std::exchange(mixed, false);
                 settle();
                 if (!pieces.on && !(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
@@ -1056,17 +1162,16 @@ public:
                 break;
             }
 
-            if (soften) {
-                double back = 0., size = 0.;
-                for (int r = 0; r < ctx.K; ++r) {
-                    const double d = ctx.vt[r] - ctx.vv[r];
-                    back -= d * moved[r], size += moved[r] * moved[r], moved[r] = d;
-                }
-                const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0.;
-                gentle = ftNorm < tol ? 0. : std::max(reversed * std::min(1., ftNorm / firstBase), .25 * gentle);
-                if (stepHasJ && gentle > 1e-3) {
+            if (soften && !(ftNorm > Sharpness::kStuck * firstBase))
+                crossed = false, sharp.gentle = 0.;
+            else if (soften && !(ftNorm < tol)) {
+                double now[std::size(moved)];
+                driveMove(ctx, now, [&](int r) { return ctx.vt[r] - ctx.vv[r]; }, [&](int r, const RootDevice&) { return ctx.iv[r] - ctx.ii[r]; });
+                if (!std::exchange(crossed, true))
+                    std::copy_n(now, ctx.K, moved);
+                else if (sharp.update(now, moved, ctx.K, ftNorm, firstBase) && stepHasJ) {
                     ++ctx.softened;
-                    secantSlopes(ctx, moved, gentle);
+                    secantSlopes(ctx, sharp);
                 }
             }
 
@@ -1214,7 +1319,9 @@ public:
         const ReefmanPentode* tubes[2] = {&ctx.pentodes[pair[0].compIndex].reefman, &ctx.pentodes[pair[1].compIndex].reefman};
 
         struct Iterate {
-            double v[nMax], i[nMax], J[nMax][nMax], F[nMax], vP[6], iP[6], JP[6][6]{}, norm;
+            double v[nMax], i[nMax], J[nMax][nMax], F[nMax], qP[6], vP[6], iP[6], JP[6][6]{}, norm;
+            double off[6], along[nMax];  ///< `sharp`: what the pair's response to the triodes' currents gains, off along^T
+            bool softened = false;
             bool open = false;  ///< the pair's own solve ran into its bound
             PentodePairSolve::Warm warm;
         } first, second, third;
@@ -1234,7 +1341,8 @@ public:
                 for (int c = 0; c < n; ++c)
                     x.J[r][c] = r / 2 == c / 2 ? ctx.Jt[at(pT[r], pT[c])] : 0.;
             }
-            double q[6];
+            x.softened = false;
+            double* q = x.qP;
             for (int c = 0; c < 6; ++c) {
                 q[c] = ctx.vOc[pP[c]];
                 for (int t = 0; t < n; ++t)
@@ -1267,6 +1375,9 @@ public:
                 for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
                     for (int t = 0; t < n; ++t)
                         V[c][t] += x.JP[c][e] * W[e * n + t];
+            for (int c = 0; c < 6 && x.softened; ++c)
+                for (int t = 0; t < n; ++t)
+                    V[c][t] += x.off[c] * x.along[t];
             for (int r = 0; r < n; ++r) {
                 double g[nMax];
                 for (int t = 0; t < n; ++t) {
@@ -1313,9 +1424,46 @@ public:
             ctx.note(2, 0, 0, cur->v, n);
             return false;
         }
-        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
-        bool reached = false, landed = true;
+        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode, soften = ctx.raw & NewtonContext::Sharpen;
+        bool reached = false, landed = true, crossed = false;
         int steps = 0;
+        Sharpness sharp;
+        double moved[nMax + 6];
+        // The drives' move, triodes then the pair, when the triode ports move by dv and their currents by di.
+        const auto driveMoves = [&](double* out, const double* dv, const double* di) {
+            for (int t = 0; t < n; ++t)
+                out[t] = dv[t] + Ztt[t][t] * di[t];
+            for (int c = 0; c < 6; ++c) {
+                out[n + c] = 0.;
+                for (int t = 0; t < n; ++t)
+                    out[n + c] -= Zpt[c][t] * di[t];
+            }
+        };
+        // `sharp` for x, reached from `from`: the triodes' slopes, and the pair's as one device on its own drive.
+        const auto secants = [&](Iterate& x, const Iterate& from) {
+            for (int t = 0; t < n; t += 2) {
+                const double z[2] = {Ztt[t][t], Ztt[t + 1][t + 1]}, di[2] = {x.i[t] - from.i[t], x.i[t + 1] - from.i[t + 1]};
+                sharp.soften(&x.J[t][t], nMax, 2, z, di, moved + t);
+            }
+            const double* dq = moved + n;
+            double y[6], length = 0.;
+            for (int c = 0; c < 6; ++c)
+                y[c] = dq[c], length += dq[c] * dq[c];
+            if (!(length > 1e-6) || !PentodePairSolve::sensitivity(Zpp, x.JP, y, 1))
+                return;
+            for (int c = 0; c < 6; ++c) {
+                x.off[c] = x.iP[c] - from.iP[c];
+                for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                    x.off[c] -= x.JP[c][e] * y[e];
+                x.off[c] *= sharp.gentle / length;
+            }
+            for (int t = 0; t < n; ++t) {
+                x.along[t] = 0.;
+                for (int c = 0; c < 6; ++c)
+                    x.along[t] += dq[c] * Zpt[c][t];
+            }
+            x.softened = true;
+        };
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
             // output stage multiplies it; one linear step from inside the mode's stop takes it out.
@@ -1370,6 +1518,15 @@ public:
                     break;
                 }
             }
+            if (soften && crossed) {
+                double ahead[nMax + 6], di[nMax];
+                for (int t = 0; t < n; ++t)
+                    di[t] = cur->J[t][t / 2 * 2] * dv[t / 2 * 2] + cur->J[t][t / 2 * 2 + 1] * dv[t / 2 * 2 + 1];
+                driveMoves(ahead, dv, di);
+                const double keep = Sharpness::cut(ahead, moved, n + 6);
+                for (int t = 0; t < n; ++t)
+                    dv[t] *= keep;
+            }
             double s = 1.;
             for (int h = 0; h < (ctx.raw & NewtonContext::NoLineSearch ? 1 : 4) && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
@@ -1399,6 +1556,20 @@ public:
                 }
                 if (trial->norm <= cur->norm || cur->open)
                     break;
+            }
+            if (soften && !(trial->norm > Sharpness::kStuck * cur->norm))
+                crossed = false, sharp.gentle = 0.;
+            else if (soften && !(trial->norm < tol)) {
+                double now[nMax + 6], dvs[nMax], di[nMax];
+                for (int t = 0; t < n; ++t)
+                    dvs[t] = trial->v[t] - cur->v[t], di[t] = trial->i[t] - cur->i[t];
+                driveMoves(now, dvs, di);
+                if (!std::exchange(crossed, true))
+                    std::copy_n(now, n + 6, moved);
+                else if (sharp.update(now, moved, n + 6, trial->norm, cur->norm)) {
+                    ++ctx.softened;
+                    secants(*trial, *cur);
+                }
             }
             cur = trial;
             if (cur->norm < best->norm)
