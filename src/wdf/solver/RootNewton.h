@@ -976,10 +976,12 @@ public:
             }
             if (!curValid)
                 evaluate();
-            if (!linear && base < ctx.bestFn) {
+            if ((!linear || it == 0) && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
+                if (linear)
+                    nearest = base, *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
             }
             // An iterate inside the loose Preview tolerance still carries an error that jumps from sample to
             // sample. Land it with the Newton step its own residual and Jacobian define instead.
