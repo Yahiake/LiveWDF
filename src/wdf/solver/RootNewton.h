@@ -492,7 +492,7 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{};
+        double base = 0.0, recent[2]{}, lastStep[64]{};
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -583,8 +583,25 @@ public:
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
-                if (ctx.raw & NewtonContext::LoadLine)
+                if (ctx.raw & NewtonContext::LoadLine) {
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
+                    // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
+                    // (Walker and Ni 2011), the midpoint of a pure two-cycle.
+                    double dot = 0., now = 0., was = 0.;
+                    for (int r = 0; r < ctx.K; ++r) {
+                        const double d = ctx.vt[r] - ctx.vv[r];
+                        dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
+                    }
+                    if (dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                        ++ctx.limitHits;
+                        const double keep = (was - dot) / (now - 2. * dot + was);
+                        for (int r = 0; r < ctx.K; ++r)
+                            ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] *= keep);
+                        devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
+                    }
+                    for (int r = 0; r < ctx.K; ++r)
+                        lastStep[r] = ctx.vt[r] - ctx.vv[r];
+                }
                 if (h == 0) {
                     currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
                     stepHasJ = true;
