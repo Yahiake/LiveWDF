@@ -405,10 +405,14 @@ public:
                 if (!(drive > 0.) || !(load > 0.))
                     continue;
                 // From above the root Newton descends monotonically on the convex law.
-                double x = std::min(drive, m.grid_vt * std::log1p(drive / (load * m.grid_is)));
+                const bool round = gSmoothLaws & SmoothPentodeGrid;
+                double x = round ? drive : std::min(drive, m.grid_vt * std::log1p(drive / (load * m.grid_is)));
                 for (int k = 0; k < 6; ++k) {
                     double ig, slope;
-                    m.evalGrid(x, ig, slope);
+                    if (round)
+                        ig = SmoothLaws::pentodeGrid(x).f, slope = SmoothLaws::pentodeGrid(x).d;
+                    else
+                        m.evalGrid(x, ig, slope);
                     const double step = (x + load * ig - drive) / (1. + load * slope);
                     x -= step;
                     if (std::abs(step) < 1e-9)
@@ -592,7 +596,7 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (dot < -.8 * std::sqrt(now * was) && now > .5 * was) {
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
                         for (int r = 0; r < ctx.K; ++r)
