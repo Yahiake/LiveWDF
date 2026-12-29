@@ -711,7 +711,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             keptV_[0] = NAN;  // its slopes were never taken
         } else if (single) {
             auto ctx = makeNewtonContext();
-            ctx.keepBestOn = false;
+            ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;

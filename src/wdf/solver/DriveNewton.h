@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace wdf::solver {
 
@@ -212,7 +213,7 @@ public:
         Net net(ctx);
         if (!gather(net))
             return false;
-        double i[nMax], moved[nMax]{}, error = 0., gentle = 0.;
+        double i[nMax], moved[nMax]{}, error = 0., gentle = 0., bestI[nMax], best = std::numeric_limits<double>::infinity();
         for (int t = 0; t < net.n; ++t) {
             Unit& u = net.unit[net.own[t]];
             double& q = u.q[t - u.base] = ctx.vv[net.port[t]];
@@ -273,6 +274,8 @@ public:
             const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0., left = it > 0 && error > 0. ? std::min(1., next / error) : 0.;
             gentle = ctx.raw & NewtonContext::Sharpen && next >= tol ? std::max(reversed * left, kFade * gentle) : 0.;
             error = next;
+            if (next < best)
+                best = next, std::copy_n(now, net.n, bestI);
             ctx.softened += gentle > 1e-3;
             for (int k = 0; gentle > 1e-3 && k < net.units; ++k) {
                 Unit& u = net.unit[k];
@@ -288,6 +291,9 @@ public:
                 }
             }
         }
+        // Cut: the last tangents stand only if they are sharp and start from the best iterate.
+        if (!solved && ctx.raw & NewtonContext::KeepBest && std::isfinite(best) && (gentle > 0. || error > best))
+            std::copy_n(bestI, net.n, i), error = best;
         std::fill_n(ctx.ii.data(), ctx.K, 0.);
         for (int t = 0; t < net.n; ++t)
             ctx.ii[net.port[t]] = i[t];
