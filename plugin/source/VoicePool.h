@@ -60,7 +60,6 @@ public:
     /// circuit, whose `voices` sources take the sums and whose nodes feed the voices' `shared` sources.
     /// `sharedLite`, where the sheet has one, is the shared part's own Lite.
     VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite = {});
-    ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
     /// The shared part plays its Lite too, from `playShared`.
