@@ -271,6 +271,8 @@ public:
         bool repin = false, damp = false, keepTangent = false, roundFirst = false;
         std::vector<double> portV;
         std::FILE* dump = nullptr;
+        std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
+        int problemsOver = 5;
         long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
         std::array<double, 48> trace{};
         std::vector<double> events;

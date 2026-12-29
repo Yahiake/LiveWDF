@@ -816,6 +816,31 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }
 
+void EngineStep::writeProblem() {
+    std::vector<double> out{double(cap8.samples), double(cap8.used()), double(cap8.linearMiss), double(K_), double(nRed_),
+                            double(rootDevices_.size()), modeTol_, double(landsPowerTubes())};
+    for (const auto& dev : rootDevices_) {
+        double card[8]{};
+        if (dev.kind == DeviceKind::Triode) {
+            const auto& m = comp_.of<TriodeDevice>()[dev.compIndex].model;
+            card[0] = m.p.kP2, card[1] = m.p.kPg, card[2] = m.p.kP, card[3] = m.gridConducts;
+        } else if (dev.kind == DeviceKind::Pentode) {
+            const auto& m = pentodes_[dev.compIndex].reefman;
+            const QuadricEmission* const laws[] = {&kQuadricEL34, &kQuadric6L6GC, &kQuadric6V6S, &kQuadricEL84};
+            card[0] = double(std::find(laws, laws + 4, m.quadric) - laws), card[1] = m.count, card[2] = m.grid_is, card[3] = m.grid_vt, card[4] = m.beta;
+        }
+        out.insert(out.end(), {double(dev.kind), double(dev.portBase), double(dev.numPorts), double(dev.activeRowBase), double(dev.numActiveRows)});
+        out.insert(out.end(), card, card + 8);
+    }
+    out.insert(out.end(), redCol_.begin(), redCol_.begin() + nRed_);
+    out.insert(out.end(), Z_.begin(), Z_.begin() + K_ * K_);
+    for (const auto* v : {&vOc_, &vvSafe_, &iiSafe_, &vv_, &ii_})
+        out.insert(out.end(), v->begin(), v->begin() + K_);
+    const double size = double(out.size());
+    std::fwrite(&size, sizeof(double), 1, cap8.problems);
+    std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
+}
+
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
     const auto tock = [&](double& phase) {
@@ -868,6 +893,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         std::fwrite(cap8.events.data(), sizeof(double), cap8.events.size(), cap8.dump);
         cap8.trace.fill(0.);
     }
+    if (cap8.problems && cap8.samples > 4800 && K_ && (cap8.used() > cap8.problemsOver || cap8.samples % 200 == 0))
+        writeProblem();
     cap8.events.clear();
     const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
