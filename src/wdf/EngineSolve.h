@@ -34,6 +34,7 @@ class EngineSolve : public EngineCore {
     friend class engine::DenseDc;
 public:
     /// Whether the load-line solve has an exact trial for every device here.
+    int reducedPorts() const noexcept { return nRed_; }
     bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
     bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
     void softenRails() {

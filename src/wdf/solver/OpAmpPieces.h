@@ -141,12 +141,20 @@ struct OpAmpPieces {
 
     /// `vt` holds the full Newton step `v + dv` from the laws `i`, `J` at `v`. Take the op-amps' next pieces there, then
     /// move each class-AB output and junction onto its law: at the current the step predicts for an output, and for a
-    /// junction where its law meets the load line of the linearised rest. `response(port, a, b, row, minus)` is the drop of
-    /// v[row] (less v[minus]) with `a` amperes more drawn at the port and `b` at the next.
-    template<class Ctx, class Devices, class Response>
+    /// junction where its law meets the load line of the linearised rest. The devices still to place follow each junction
+    /// moved: two in series placed apart would undo each other for ever. `draw(port, a, b)` draws `a` amperes more at the
+    /// port and `b` at the next; `drop(row)` is what that takes off v[row].
+    template<class Ctx, class Devices, class Draw, class Drop>
     void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
-               const double* J, double* vt, const Response& response) noexcept {
+               const double* J, double* vt, const Draw& draw, const Drop& drop) noexcept {
         choose(ctx, devices, vt, it);
+        const auto follow = [&](int first, double moved, double r) {
+            if (moved != 0.0 && r > 0.0)
+                devices([&](const RootDevice& other) {
+                    for (int p = std::max(first, other.portBase); other.kind != DeviceKind::OpAmp && p < other.portBase + other.numPorts; ++p)
+                        vt[p] += drop(p) * moved / r;
+                });
+        };
         const auto K = static_cast<size_t>(ctx.K);
         devices([&](const RootDevice& dev) {
             const int o = dev.portBase;
@@ -171,7 +179,7 @@ struct OpAmpPieces {
             } else if (dev.kind == DeviceKind::Bjt) {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0;
-                const auto junction = [&](const auto& d, double from, double to, auto&& r) {
+                const auto junction = [&](const auto& d, double from, double to, double a, double b, int minus, int first) {
                     if (std::abs(to - from) <= .2 * d.nvt)
                         return to;
                     double y, slope;
@@ -180,17 +188,20 @@ struct OpAmpPieces {
                     double bound = d.limit(from, to, limited);
                     if (limited && from < d.vcrit)
                         bound = d.vcrit;
-                    return meet(from, to - from, y, slope, r(), bound, [&](double amps) { return reach(d, amps); },
-                                [&](double x, double& i1, double& g1) { d.eval(x, i1, g1); });
+                    draw(o, a, b);
+                    const double r = drop(o + 1) - (minus < 0 ? 0.0 : drop(minus));
+                    const double x = meet(from, to - from, y, slope, r, bound, [&](double amps) { return reach(d, amps); },
+                                          [&](double at, double& i1, double& g1) { d.eval(at, i1, g1); });
+                    follow(first, s * (x - to), r);
+                    return x;
                 };
-                const double be = junction(m.diode, s * v[o + 1], s * vt[o + 1], [&] { return response(o, 1.0, 1.0 / m.Bf, o + 1, -1); });
-                const double bc = junction(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]),
-                                           [&] { return response(o, -1.0 - 1.0 / m.Br, 1.0 / m.Br, o + 1, o); });
+                const double be = junction(m.diode, s * v[o + 1], s * vt[o + 1], 1.0, 1.0 / m.Bf, -1, o);
                 vt[o + 1] = s * be;
+                const double bc = junction(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]), -1.0 - 1.0 / m.Br, 1.0 / m.Br, o, o + dev.numPorts);
                 vt[o] = s * (be - bc);
             } else if (dev.kind == DeviceKind::Diode) {
                 const auto& m = diode(ctx, dev);
-                if (m.perveance > 0.0 || std::abs(dv[o]) <= .2 * (m.stack ? m.stack->nvt : m.nvt))
+                if (m.perveance > 0.0)
                     return;
                 const RootDevice* twin = nullptr;
                 const auto z = [&](int r, int c) { return ctx.Z[static_cast<size_t>(r) * K + static_cast<size_t>(c)]; };
@@ -201,6 +212,8 @@ struct OpAmpPieces {
                         twin = &other;
                 });
                 if (twin && twin->portBase < o)
+                    vt[o] = -vt[twin->portBase];
+                if ((twin && twin->portBase < o) || std::abs(vt[o] - v[o]) <= .2 * (m.stack ? m.stack->nvt : m.nvt))
                     return;
                 const int q = twin ? twin->portBase : o;
                 const double slope = row[0] + (twin ? J[static_cast<size_t>(q) * K + q] : 0.0);
@@ -214,11 +227,12 @@ struct OpAmpPieces {
                         y -= y2, dy += dy2;
                     }
                 };
-                const double x = meet(v[o], dv[o], i[o] - (twin ? i[q] : 0.0), slope, response(o, 1.0, 0.0, o, -1), bound,
+                draw(o, 1.0, 0.0);
+                const double r = drop(o);
+                const double x = meet(v[o], vt[o] - v[o], i[o] - (twin ? i[q] : 0.0), slope, r, bound,
                                       [&](double amps) { return amps < 0.0 && twin ? -reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw);
+                follow(o + 1, x - vt[o], r);
                 vt[o] = x;
-                if (twin)
-                    vt[q] = -x;
             }
         });
     }

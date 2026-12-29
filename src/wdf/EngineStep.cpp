@@ -666,6 +666,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.evalCap = kNoCap;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
+            if (auto& f = cap8.factors; (f.keep > 0. || f.plain || f.packed) && !(cap8.raw & solver::NewtonContext::Rails)) {
+                f.network(ctx.Z, ctx.redCol, K_);
+                ctx.factors = &f;
+            }
             if (!ctx.keptStart)
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);

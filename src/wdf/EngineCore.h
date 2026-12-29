@@ -50,6 +50,7 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/HeldFactors.h"
 #include "wdf/solver/RescueNet.h"
 #include "wdf/solver/PentodePairSolve.h"
 #include "wdf/state/DenseDiagnostics.h"
@@ -281,6 +282,7 @@ public:
         std::array<double, 48> trace{};
         std::vector<double> events;
         solver::Rescue rescue;
+        solver::HeldFactors factors;
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
         std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins

@@ -30,6 +30,8 @@ struct RuntimeKernels {
     bool (*solve)(double*, double*, int);
     bool (*factorLU)(double*, int*, int);
     void (*solveLU)(const double*, const int*, double*, int);
+    bool (*factorPlain)(const double*, double*, int);
+    void (*solvePlain)(const double*, double*, int);
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
 };

@@ -52,7 +52,7 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
 }
 
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -148,6 +148,14 @@ bool factorLUData(double* matrix, int* pivots, int size) {
 
 void solveLUData(const double* matrix, const int* pivots, double* rhs, int size) {
     runtimeKernels().solveLU(matrix, pivots, rhs, size);
+}
+
+bool factorPlainData(const double* matrix, double* factors, int size) {
+    return runtimeKernels().factorPlain(matrix, factors, size);
+}
+
+void solvePlainData(const double* factors, double* rhs, int size) {
+    runtimeKernels().solvePlain(factors, rhs, size);
 }
 
 }  // namespace wdf::detail

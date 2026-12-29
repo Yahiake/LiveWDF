@@ -75,4 +75,10 @@ inline bool solveDroppingZeroCorrections(double* matrix, double* rhs, int size) 
 bool factorLUData(double* matrix, int* pivots, int size);
 void solveLUData(const double* matrix, const int* pivots, double* rhs, int size);
 
+// The same without a pivot search, for I + J Z of passive devices, whose pivots stay near or above one: false on a small one.
+// At most 64 rows; `factors` holds `plainFactorsSize(size)` numbers.
+constexpr int plainFactorsSize(int size) { return size * (2 * ((size + 3) & ~3) + 1); }
+bool factorPlainData(const double* matrix, double* factors, int size);
+void solvePlainData(const double* factors, double* rhs, int size);
+
 }  // namespace wdf::detail
