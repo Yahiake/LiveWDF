@@ -356,6 +356,15 @@
         <tr><th scope="row">Falls back to</th><td>The uncut block for any cut that fails the loop check.</td></tr>
       </table></div>
 
+      <h3 id="open-throws">Parts behind an open switch throw</h3>
+      <p>An open switch throw is a 1 GΩ resistor, so a clipper that is switched out, or a bypassed effects loop, used to stay in one Newton block with the stage it hangs from. Preview now finds the parts that only open throws join. Each solves on its own, and the side with the lower impedance reads the other one sample late, under the same loop check as the slow couplings above and only where the blocks get cheaper to solve. When the stages miss and rest, each part is solved whole instead of the entire circuit at once, starting from the extrapolated voltages. Two zeners in series still become one law only when their midpoint has no drawn 1 GΩ resistor.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Amps with switched diode clippers or a switched tube or FET effects loop.</td></tr>
+        <tr><th scope="row">Time</th><td>A preamp with two switched zener clippers in the plugin, typical time per sample on an efficiency core: 19.8 to 11.6 µs with the clippers out, 22.4 to 11.8 and 22.7 to 12.0 with one in; worst 1% of buffers 35 to 15, 44 to 15 and 43 to 16. A whole amp solved as one engine gains nothing, because it still takes the joint solve.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>−91 to −100 dB against Accurate on that preamp, where it was −148 to −155: about 20 µV, with single samples up to 0.2 mV on fast edges. Accurate is bit-identical.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The merged block when the loop check fails, then the joint solve.</td></tr>
+      </table></div>
+
       <h3>Push-pull power tube pairs</h3>
       <p>Near plate cutoff the two power tubes of a push-pull pair pull hard on each other. The joint solve, in every mode, tries the two loaded plates together as one step and checks the result against the full circuit. In Preview, when a pair's block nearly converges but the joint fallback would be much dearer (30 or more root ports), it gets a longer solve and repair sweeps first, gated by the circuit's cost, and a near miss is kept instead of paying for the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
@@ -405,6 +414,17 @@
         <tr><td>Twin Reverb power section</td><td class="num">1.26</td><td class="num">1.29</td></tr>
       </table></div>
       <p>Played Preview only; Accurate is unchanged. Against Accurate the IIC+ and Twin power halves move from −150 to −155 dB to −171 to −201 dB.</p>
+
+      <h3>Start the output pair from the slope too</h3>
+      <p>That exact pair solve runs its own few Newton steps. They used to start from the pair's last answer. Now they start where the slope at that answer says the plates and screens go next, and fall back to the last answer when that does not settle in ten steps.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, tube laws in the worst 64-sample buffer, normal level / +12 dB</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tr><td>Mark IIC+ power section, normal knobs</td><td class="num">1785 / 1778</td><td class="num">1621 / 1532</td></tr>
+        <tr><td>Mark IIC+ power section, all knobs up</td><td class="num">1841 / 2049</td><td class="num">1806 / 2040</td></tr>
+        <tr><td>Twin Reverb power section, normal knobs</td><td class="num">3276 / 2969</td><td class="num">3107 / 2870</td></tr>
+        <tr><td>Twin Reverb power section, all knobs up</td><td class="num">2719 / 2525</td><td class="num">2600 / 2340</td></tr>
+      </table></div>
+      <p>Played Preview only, on the same amps as above. A typical buffer needs 4 to 20 % fewer tube laws. Against the previous Preview they null at −184 dB or better.</p>
 
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
