@@ -600,7 +600,10 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting.
                 for (int r = 0; r < ctx.K; ++r)
-                    ctx.dv[r] = ctx.raw & NewtonContext::LoadLine ? ctx.dv[r] : ctx.vt[r] - ctx.vv[r];
+                    if (ctx.raw & NewtonContext::LoadLine)
+                        ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
+                    else
+                        ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (ctx.raw & NewtonContext::LoadLine)
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                 advanceCurrents(ctx);
