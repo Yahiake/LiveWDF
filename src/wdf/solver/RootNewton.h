@@ -94,7 +94,7 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
-    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64 };
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128 };
     int raw = 0;
     double* trace = nullptr;
     bool spent() const noexcept {
@@ -427,7 +427,7 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0;
+        double base = 0.0, recent[2]{};
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -528,7 +528,11 @@ public:
                 ftNorm = maxAbs(ctx.ft, ctx.K);
                 if (platePair && !(raw & NewtonContext::NoPlates) && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
-                if (ftNorm <= base || h + 1 == maxTrials || ctx.spent())
+                // Nonmonotone search (Grippo, Lampariello, Lucidi 1986): a step may rise above the last residual but has to
+                // stay clearly below the worst of the last three, which a two-cycle across a kink does not.
+                const bool enough = ctx.raw & NewtonContext::Nonmonotone
+                    ? ftNorm <= .8 * std::max({firstBase, recent[0], recent[1]}) : ftNorm <= base;
+                if (enough || h + 1 == maxTrials || ctx.spent())
                     break;
                 stepSize = clampAwareStep(ctx, stepSize);
             }
@@ -547,6 +551,7 @@ public:
                 break;
             }
 
+            recent[1] = std::exchange(recent[0], firstBase);
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);
@@ -753,7 +758,7 @@ public:
         };
         const auto limitGrids = [&](double* v, const auto& from) {
             for (const auto& gl : ctx.gridJunctionLimiters)
-                for (int t = 1; t < n; t += 2)
+                for (int t = ctx.raw & NewtonContext::NoJunctionLimit ? n : 1; t < n; t += 2)
                     if (gl.port == pT[t]) {
                         bool hit = false;
                         v[t] = gl.limitGrid(from(t), v[t], hit);

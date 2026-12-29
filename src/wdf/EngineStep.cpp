@@ -831,7 +831,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
         deviceEvals_ = evals;
         const double head[] = {double(cap8.samples), double(cap8.linearMiss), double(newtonIters_), lastResidual_,
-                               double(cap8.used()),
+                               double(cap8.used()), double(gridLimitHits_), double(limitHits_), double(lineTrials_),
                                double(K_), double(capState_.size()), double(indState_.size()), double(N_)};
         std::fwrite(head, sizeof(double), std::size(head), cap8.dump);
         std::fwrite(cap8.trace.data(), sizeof(double), cap8.trace.size(), cap8.dump);

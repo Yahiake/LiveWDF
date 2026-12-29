@@ -29,13 +29,14 @@ struct SlotCosts {
                     // L<steps> is one bypassing pass, K<steps> the stock route; both end on the last tangent. Flags: u no limiting,
                     // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
                     // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss,
-                    // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss.
+                    // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss, h a nonmonotone
+                    // line search.
                     // H and U take the limiter flags uncapped.
                     if (c.mode == 'L' || c.mode == 'K' || c.mode == 'H' || c.mode == 'U') {
                         const std::string_view flags(mode);
                         const auto has = [&](char flag) { return flags.find(flag) != flags.npos; };
                         c.tangentSteps = std::atoi(mode + 1);
-                        c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K') + 32 * has('a') + 64 * has('e');
+                        c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K') + 32 * has('a') + 64 * has('e') + 128 * has('h');
                         c.repin = has('r');
                         c.keepTangent = has('l');
                         c.damp = has('d');
