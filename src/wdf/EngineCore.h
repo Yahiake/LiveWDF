@@ -50,10 +50,9 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/RescueNet.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
-#include "wdf/OpAmpDump.h"
-#include "wdf/solver/OpAmpPieces.h"
 
 namespace wdf {
 
@@ -97,6 +96,7 @@ public:
     // ------------------------------------------------------------------ //
     int nodeCount() const { return N_; }
     int rootCount() const { return K_; }
+    const std::vector<RootDevice>& rootDevices() const { return rootDevices_; }
     int elementCount() const { return P_; }
     int sourceCount() const { return nsrc_; }
     int capCount() const { return nCaps_; }
@@ -258,8 +258,35 @@ public:
         return k < indState_.size() ? indState_[k] : 0.0;
     }
 
-    solver::OpAmpCensus opAmpCensus_;
-    OpAmpDump opAmpDump_;
+    struct {
+        char mode = 0;
+        int inner = 0, remaining = std::numeric_limits<int>::max();
+        bool linearMiss = false;
+        long long hits = 0, peak = 0, innerPeak = 0;
+        long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
+        std::array<long long, 6> tail{};
+        unsigned long long hitMask = 0;
+        long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
+        int tangentSteps = 0, raw = 0;
+        bool repin = false, damp = false, keepTangent = false, roundFirst = false;
+        std::vector<double> portV;
+        std::FILE* dump = nullptr;
+        std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
+        int problemsOver = 5;
+        long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
+        std::array<double, 48> trace{};
+        std::vector<double> events;
+        solver::Rescue rescue;
+        std::array<long long, 64> stepCount{};
+        std::vector<long long> evalCount = std::vector<long long>(4096);
+        std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
+        std::chrono::steady_clock::time_point began;
+        bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
+        int used() const {
+            return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
+        }
+        bool single() const { return mode == 'L' || mode == 'U'; }
+    } cap8;
 
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
@@ -519,8 +546,6 @@ protected:
         opAmps_.clear();
         for (const auto& oa : comp_.of<OpAmpDevice>()) {
             opAmps_.push_back(oa.model);
-            opAmps_.back().softRails |= solver::OpAmpTrial::flags().soft;
-            opAmps_.back().railKnee = solver::OpAmpTrial::flags().knee;
         }
         // Per-op-amp runtime state for the three-port VCVS law: the internal
         // dominant-pole source voltage, the backward-Euler pole coefficient

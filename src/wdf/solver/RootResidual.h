@@ -13,6 +13,7 @@
 #include "devices/Bjt.h"
 #include "devices/OpAmp.h"
 #include "wdf/solver/RootJacobian.h"
+#include "wdf/solver/SmoothLaws.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -72,7 +73,7 @@ public:
             case DeviceKind::Triode: {
                 const double vpk = vData[o];
                 const double vgint = vData[o + 2];
-                const unsigned char pin = triodeDomainPin[static_cast<size_t>(o)];
+                const unsigned char pin = smoothLaws() & (SmoothPlateZero | PublishedLaws) ? 0 : triodeDomainPin[static_cast<size_t>(o)];
                 TriodeModel::Currents cur;
                 if (pin == 1) {
                     const double gShort = 1.0 / (TriodeModel::kShort * Z[static_cast<size_t>(o) * K + o]);
@@ -83,7 +84,9 @@ public:
                 }
                 ++deviceEvals;
                 double dig = 0.0;
-                const double ig = comp.of<TriodeDevice>()[dev.compIndex].model.gridCurrent(vgint, dig);
+                double ig = comp.of<TriodeDevice>()[dev.compIndex].model.gridCurrent(vgint, dig);
+                if (smoothLaws())
+                    cur = pin ? cur : SmoothLaws::triode(comp.of<TriodeDevice>()[dev.compIndex].model, vgint, vpk, cur, ig, dig);
                 iData[o] = cur.ip;
                 iData[o + 1] = 0.0;
                 iData[o + 2] = ig;
@@ -135,12 +138,13 @@ public:
                 const double vsk = vData[base + 2];
                 const auto& pentode = pentodes[dev.compIndex];
                 ++deviceEvals;
-                if (!jData && pentode.modelKind == PentodeModelKind::Reefman && pentode.useReefman) {
+                const bool smooth = smoothLaws() && pentode.reefman.quadric && pentode.modelKind == PentodeModelKind::Reefman;
+                if (!jData && !smooth && pentode.modelKind == PentodeModelKind::Reefman && pentode.useReefman) {
                     pentode.reefman.evalCurrents(vgk, vsk, vpk,
                         iData[base + 1], iData[base + 2], iData[base]);
                     break;
                 }
-                const PentodeCurrents cur = pentode.eval(vgk, vsk, vpk);
+                const PentodeCurrents cur = smooth ? SmoothLaws::pentode(pentode.reefman, vgk, vsk, vpk) : pentode.eval(vgk, vsk, vpk);
                 iData[base] = cur.ip;
                 iData[base + 1] = cur.ig;
                 iData[base + 2] = cur.is;

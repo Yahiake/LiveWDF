@@ -1,4 +1,5 @@
 #include "Bench.h"
+#include "SolverLab.h"
 
 namespace livewdf {
 
@@ -16,6 +17,112 @@ struct SlotCosts {
     // After a preamp Lite the split power section is what solves and falls back, not the amp itself.
     static LiveWDFPluginProcessor& fallbackUnit(LiveWDFPluginProcessor& p, size_t u) {
         return u == static_cast<size_t>(chain::ampSlot) && p.loopSplit_ && p.preampLight_ ? *p.slots_[u] : p.slot(static_cast<int>(u));
+    }
+    static void cap8(LiveWDFPluginProcessor& p, juce::FileOutputStream* out = nullptr) {
+        for (auto* section : {&p, p.loopSplit_ ? p.slots_[chain::ampSlot].get() : nullptr})
+            if (section && section->leftEngine_) {
+                auto& engine = *section->leftEngine_;
+                auto& c = engine.cap8;
+                const auto& lab = SolverLab::get();
+                if (!out) {
+                    c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
+                    c.tangentSteps = lab.bound;
+                    c.inner = lab.inner;
+                    c.repin = lab.repin;
+                    c.keepTangent = lab.missStart;
+                    c.damp = lab.damp;
+                    c.roundFirst = lab.wideFirst;
+                    // `rails` takes the sections with op-amps and no tubes, the other flags the rest.
+                    using Raw = wdf::solver::NewtonContext;
+                    const bool rails = lab.raw & Raw::Rails, held = rails && engine.railTrials();
+                    c.raw = held ? (lab.raw & (Raw::Rails | Raw::SharpRails)) | Raw::NoLineSearch | Raw::NoStepLimit
+                                 : lab.raw & ~(Raw::Rails | Raw::SharpRails);
+                    c.stock = !held && (c.raw & Raw::LoadLine ? !engine.exactTrials() : rails);
+                    if (lab.softRails)
+                        engine.softenRails();
+                    if (c.stock)
+                        c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = false;
+                    wdf::solver::gSmoothLaws = lab.laws;
+                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
+                        c.dump = std::fopen(dump, "wb");
+                        c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
+                        c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
+                        c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
+                    }
+                    // LIVEWDF_RESCUE_LOG=<path> writes <path>.rows (off with a net) and <path>.cost.
+                    const bool net = !lab.net.empty(), power = section != &p;
+                    const char* log = std::getenv("LIVEWDF_RESCUE_LOG");
+                    if (net && !p.loopSplit_) {
+                        std::fprintf(stderr, "LIVEWDF_SOLVER: net needs the sections apart\n");
+                        std::exit(2);
+                    }
+                    if (power && (net || log)) {
+                        const bool bound = c.rescue.bind(engine.rootDevices(), engine.rootCount());
+                        if (net && !(bound && c.rescue.load(juce::File::getCurrentWorkingDirectory().getChildFile(lab.net).loadFileAsString().toStdString()))) {
+                            std::fprintf(stderr, "LIVEWDF_SOLVER: %s is no net for this power amp\n", lab.net.c_str());
+                            std::exit(2);
+                        }
+                        c.rescue.gate = lab.gate;
+                        static std::FILE* cost = log ? std::fopen((std::string(log) + ".cost").c_str(), "wb") : nullptr;
+                        static std::FILE* rows = log && !net ? std::fopen((std::string(log) + ".rows").c_str(), "wb") : nullptr;
+                        static int piece = 0;
+                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.piece = piece++;
+                    }
+                    if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
+                        c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
+                        c.problemsOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 5;
+                    }
+                } else {
+                    for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
+                                   engine.stateRejectCount(), engine.recoveryCount(), c.hits, section->standInLog()[0], section->standInLog()[1]})
+                        *out << "," << juce::String(v);
+                    for (auto v : c.tail)
+                        *out << "," << juce::String(v);
+                    *out << "," << juce::String(c.peak) << "," << juce::String(c.hitMask);
+                }
+            }
+    }
+    /// One line per run for a script: SOLVER {json}, `power` null when the sections solve together (`first` is then the whole amp).
+    static void summary(LiveWDFPluginProcessor& p) {
+        auto* power = p.loopSplit_ && p.slots_[chain::ampSlot] ? p.slots_[chain::ampSlot]->leftEngine_.get() : nullptr;
+        std::printf("SOLVER {\"flags\":\"%s\"", SolverLab::get().text.c_str());
+        for (const auto& [name, engine] : {std::pair{"first", p.leftEngine_.get()}, std::pair{"power", power}}) {
+            std::printf(",\"%s\":", name);
+            if (!engine) {
+                std::printf("null");
+                continue;
+            }
+            const auto& c = engine->cap8;
+            const auto at = [&](const std::vector<long long>& count, double q) {
+                long long left = static_cast<long long>(q * static_cast<double>(c.samples));
+                size_t i = 0;
+                while (i + 1 < count.size() && (left -= count[i]) >= 0)
+                    ++i;
+                return i;
+            };
+            size_t most = c.evalCount.size() - 1;
+            while (most && !c.evalCount[most])
+                --most;
+            std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld}",
+                        c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
+                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used);
+        }
+        std::printf("}\n");
+        if (!power)
+            return;
+        auto& c = power->cap8;
+        if (c.rescue.after < 0)
+            return;
+        float x[wdf::solver::Rescue::inputs], to[wdf::solver::Rescue::ports], sum = 0;
+        for (int k = 0; k < wdf::solver::Rescue::inputs; ++k)
+            x[k] = float(k % 7) - 3.f;
+        const auto start = std::chrono::steady_clock::now();
+        for (int n = 0; n < 1000000; ++n) {
+            x[n % wdf::solver::Rescue::inputs] = 1e-3f * sum;  // each call waits for the last one's answer
+            sum = std::clamp(c.rescue.infer(x, to) + to[n % wdf::solver::Rescue::ports], -10.f, 10.f);
+        }
+        std::printf("rescue net: %.1f ns a call (%g)\n", std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 1e6, double(sum));
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -84,6 +191,8 @@ struct SlotCosts {
 };
 
 }  // namespace livewdf
+
+void setCap8(livewdf::LiveWDFPluginProcessor& processor) { livewdf::SlotCosts::cap8(processor); }
 
 namespace {
 
@@ -193,12 +302,20 @@ int runWav(const juce::File& file, const WavOptions& options) {
     // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
     // block by block later; the output's first channel goes beside it as raw float32.
     std::unique_ptr<juce::FileOutputStream> series, output;
+    const bool cap8 = static_cast<bool>(SolverLab::get());
+    if (cap8) livewdf::SlotCosts::cap8(processor);
     if (options.seriesPath.isNotEmpty()) {
         juce::File(options.seriesPath).deleteFile();
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped";
+        if (cap8)
+            for (auto section : {"pre", "power"})
+                for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc", "hits", "standin", "cover",
+                                   "gt8", "gt12", "gt16", "gt24", "gt32", "gt48", "peak", "mask"})
+                    *series << "," << section << "_" << field;
+        *series << "\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -267,8 +384,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
                     << juce::String(solving.standInLog()[0]) << "," << juce::String(solving.standInLog()[1]);
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
-        if (series)
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
+        if (series) {
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks());
+            if (cap8) livewdf::SlotCosts::cap8(processor, series.get());
+            *series << "\n";
+        }
         if (output)
             output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
@@ -307,6 +427,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
                 aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
                 late - lateAborted - lateComputing, lateDescheduled, lateComputing);
+    if (cap8) livewdf::SlotCosts::summary(processor);
     if (!afterCutoff.empty()) {
         std::ranges::sort(afterCutoff);
         const auto at = [&](double q) { return afterCutoff[static_cast<size_t>(q * static_cast<double>(afterCutoff.size() - 1))]; };

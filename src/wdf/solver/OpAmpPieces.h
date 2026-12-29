@@ -2,106 +2,31 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <cmath>
 #include <limits>
 
 #include "wdf/DenseTopology.h"
 #include "devices/Devices.h"
 
-// Experiment, all off by default: LIVEWDF_OPAMP_TRIAL lists "full" (no line search in op-amp circuits), "pieces"
-// (each op-amp held on one affine piece of its clamp per Newton iterate), "sharpen" (from the first step that crosses a
-// clamp, a gentle corner that sharpens step by step to the hard one), "place" (pieces, and each trial puts every junction
-// and class-AB output on its own law where the rest of the circuit, linearised, meets it) and "cap<n>" (at most n steps a solve, a
-// miss commits its last tangent). LIVEWDF_OPAMP_CENSUS prints each engine's step counts when it goes.
 namespace wdf::solver {
-
-struct OpAmpTrial {
-    bool full = false, pieces = false, sharpen = false, place = false, census = false;
-    int cap = 0;
-    bool soft = false;   // "soft": the model's tanh rails; "knee<volts>": a C1 knee of that half-width instead
-    double knee = 0.0;
-    static const OpAmpTrial& flags() noexcept {
-        static const OpAmpTrial f = [] {
-            OpAmpTrial t;
-            t.census = std::getenv("LIVEWDF_OPAMP_CENSUS") != nullptr;
-            if (const char* e = std::getenv("LIVEWDF_OPAMP_TRIAL")) {
-                t.full = std::strstr(e, "full") || std::strstr(e, "place");
-                t.place = std::strstr(e, "place");
-                t.pieces = t.place || std::strstr(e, "pieces");
-                if (const char* k = std::strstr(e, "knee"))
-                    t.knee = std::atof(k + 4);
-                t.sharpen = std::strstr(e, "sharpen");
-                t.soft = t.knee > 0.0 || std::strstr(e, "soft");
-                if (const char* c = std::strstr(e, "cap"))
-                    t.cap = std::atoi(c + 3);
-            }
-            return t;
-        }();
-        return f;
-    }
-};
-
-/// The current sample's counts.
-struct OpAmpSample {
-    int block = 0, joint = 0, deepest = 0, halvings = 0, railHalvings = 0, cuts = 0, soft = 0, otherRail = 0, sourceSteps = 0;
-    int depth() const noexcept { return std::max(deepest, block + joint); }
-    void nextSolve() noexcept { deepest = depth(), block = joint = 0; }
-};
-inline thread_local OpAmpSample opAmpSample;
-
-struct OpAmpCensus {
-    std::array<long long, 129> depth{};
-    long long samples = 0, longOnes = 0, longRail = 0, longHalvings = 0, halvings = 0, otherRail = 0, otherRailSolved = 0,
-              sourceSteps = 0, cuts = 0, soft = 0, failed = 0, rejected = 0;
-    int K = 0, amps = 0, blocks = 0, latches = 0;
-    OpAmpCensus() = default;
-    OpAmpCensus(const OpAmpCensus&) {}
-    OpAmpCensus& operator=(const OpAmpCensus&) { return *this; }
-    void add(bool converged, bool stateRejected) noexcept {
-        const auto& s = opAmpSample;
-        ++samples, ++depth[static_cast<size_t>(std::min(s.depth(), 128))];
-        halvings += s.halvings, sourceSteps += s.sourceSteps > 0, cuts += s.cuts > 0, soft += s.soft > 0;
-        otherRail += s.otherRail > 0, otherRailSolved += s.otherRail > 0 && converged;
-        failed += !converged, rejected += stateRejected;
-        if (s.depth() > 8)
-            ++longOnes, longRail += s.railHalvings > 0, longHalvings += s.halvings;
-    }
-    ~OpAmpCensus() {
-        if (!OpAmpTrial::flags().census || samples < 48000 || !amps)
-            return;
-        long long over[3]{}, seen = 0;
-        int top = 0, p50 = -1, p99 = 0;
-        for (int d = 0; d < 129; ++d) {
-            const long long n = depth[static_cast<size_t>(d)];
-            over[0] += d > 8 ? n : 0, over[1] += d > 12 ? n : 0, over[2] += d > 16 ? n : 0;
-            top = n ? d : top, seen += n;
-            p50 = p50 < 0 && 2 * seen >= samples ? d : p50;
-            p99 = 100 * (seen - n) < 99 * samples ? d : p99;
-        }
-        std::fprintf(stderr, "CENSUS K=%d amps=%d blocks=%d latches=%d samples=%lld p50=%d p99=%d max=%d over8=%lld over12=%lld "
-            "over16=%lld railShare=%.3f halvPerLong=%.2f halvings=%lld otherRail=%lld otherRailSolved=%lld sourceSteps=%lld "
-            "cuts=%lld soft=%lld failed=%lld rejected=%lld\n", K, amps, blocks, latches, samples, p50, p99, top, over[0], over[1], over[2],
-            longOnes ? double(longRail) / double(longOnes) : 0., longOnes ? double(longHalvings) / double(longOnes) : 0.,
-            halvings, otherRail, otherRailSolved, sourceSteps, cuts, soft, failed, rejected);
-    }
-};
 
 /// Active set over the op-amps' clamps: each iterate solves the affine law of the held piece exactly, and an amp that
 /// left its piece moves to the next one, never past the linear piece in one step. From the ninth iterate one amp moves
 /// at a time, lowest index first (Murty's least-index rule, finite for P-matrices).
 struct OpAmpPieces {
-    std::array<signed char, 128> at{}, left{};
+    static constexpr size_t kAmps = 128;
+    std::array<signed char, kAmps> at, left, was;  // set by the first `choose`, so an unused solve pays nothing
+    std::array<double, kAmps> drawn;  ///< each amp's output current where its law was last taken with its slopes
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
     size_t stage = sharpness.size() - 1;
-    bool on = false, sharpen = OpAmpTrial::flags().sharpen, moved = false, pending = false;
+    bool on = false, sharpen = false, moved = false, pending = false;
 
     /// `devices(f)` calls f on each root device of the solve. `it` < 0 takes the pieces from the law.
     template<class Ctx, class Devices>
     void choose(const Ctx& ctx, const Devices& devices, const double* v, int it) noexcept {
         moved = pending = false;
+        was = at;
         devices([&](const RootDevice& dev) {
             if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails)
                 return;
@@ -113,6 +38,7 @@ struct OpAmpPieces {
             if (it < 0 || sharpen) {
                 moved |= p != want;
                 p = static_cast<signed char>(want);
+                left[dev.compIndex] = 0;
                 return;
             }
             if (want == p || std::abs(raw - (raw > .5 * (l.lo + l.hi) ? l.hi : l.lo)) < slack) {
@@ -142,9 +68,9 @@ struct OpAmpPieces {
         }
     }
 
-    /// Replace the op-amps' currents, and with `J` their Jacobian rows, by those of the held pieces.
+    /// Replace the op-amps' currents and Jacobian rows by those of the held pieces.
     template<class Ctx, class Devices>
-    void apply(const Ctx& ctx, const Devices& devices, const double* v, double* i, double* J) const noexcept {
+    void apply(const Ctx& ctx, const Devices& devices, const double* v, double* i, double* J) noexcept {
         devices([&](const RootDevice& dev) {
             if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails)
                 return;
@@ -156,20 +82,38 @@ struct OpAmpPieces {
             const double source = clamped(l, p, raw, slope);
             const double weight = oa.outputVoltageWeight();
             double g = 0.0;
-            i[o] = oa.outputCurrent(weight * v[o] - source, g);
-            if (oa.hasClassABOutput() && !OpAmpTrial::flags().place)
-                g = std::max(g, 1.0 / oa.outputImpedance);
+            drawn[dev.compIndex] = i[o] = oa.outputCurrent(weight * v[o] - source, g);
             const double embedded = oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
             if (embedded > 0.0)
                 i[o] -= embedded * v[o];
-            if (J) {
-                double* row = J + static_cast<size_t>(o) * ctx.K;
-                row[o] = weight * g - embedded;
-                row[o + 1] = -slope * l.gain * g;
-                row[o + 2] = -row[o + 1];
-            }
+            double* row = J + static_cast<size_t>(o) * ctx.K;
+            row[o] = weight * g - embedded;
+            row[o + 1] = -slope * l.gain * g;
+            row[o + 2] = -row[o + 1];
         });
     }
+
+    /// After `choose` moved a piece: the same tangents `i`, `J` at `v` with the new pieces, every other device untouched.
+    template<class Ctx, class Devices>
+    void swap(const Ctx& ctx, const Devices& devices, const double* v, double* i, double* J) const noexcept {
+        devices([&](const RootDevice& dev) {
+            const auto j = dev.compIndex;
+            if (dev.kind != DeviceKind::OpAmp || j >= at.size() || at[j] == was[j])
+                return;
+            const auto& oa = ctx.opAmps[j];
+            const auto l = law(ctx, dev);
+            const int o = dev.portBase;
+            double* row = J + static_cast<size_t>(o) * ctx.K;
+            const double embedded = oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
+            const double g = (row[o] + embedded) / oa.outputVoltageWeight(), raw = l.bias + l.gain * (v[o + 1] - v[o + 2]);
+            double slope;
+            i[o] += g * clamped(l, was[j], raw, slope);
+            i[o] -= g * clamped(l, at[j], raw, slope);
+            row[o + 1] = -slope * l.gain * g;
+            row[o + 2] = -row[o + 1];
+        });
+    }
+    static constexpr int kSwaps = 3;
 
     /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is, and junctions no
     /// higher than their current allows: a cut sample leaves them off their laws.
@@ -210,7 +154,7 @@ struct OpAmpPieces {
             const double* row = J + static_cast<size_t>(o) * K + o;
             if (dev.kind == DeviceKind::OpAmp && ctx.opAmps[dev.compIndex].hasClassABOutput()) {
                 const auto& oa = ctx.opAmps[dev.compIndex];
-                const double limit = oa.outputCurrentLimit, from = oa.physicalOutputCurrent(v[o], i[o]);
+                const double limit = oa.outputCurrentLimit, from = drawn[dev.compIndex];
                 const double src = source(ctx, dev, vt), error = vt[o] - src;
                 const double to = oa.physicalOutputCurrent(vt[o], i[o] + row[0] * dv[o] + row[1] * dv[o + 1] + row[2] * dv[o + 2]);
                 double g;
@@ -229,9 +173,16 @@ struct OpAmpPieces {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0;
                 const auto junction = [&](const auto& d, double from, double to, auto&& r) {
+                    if (std::abs(to - from) <= .2 * d.nvt)
+                        return to;
                     double y, slope;
                     d.eval(from, y, slope);
-                    return std::abs(to - from) <= .2 * d.nvt ? to : meet(from, to - from, y, slope, r(), [&](double x, double& i1, double& g1) { d.eval(x, i1, g1); });
+                    bool limited = false;
+                    double bound = d.limit(from, to, limited);
+                    if (limited && from < d.vcrit)
+                        bound = d.vcrit;
+                    return meet(from, to - from, y, slope, r(), bound, [&](double amps) { return reach(d, amps); },
+                                [&](double x, double& i1, double& g1) { d.eval(x, i1, g1); });
                 };
                 const double be = junction(m.diode, s * v[o + 1], s * vt[o + 1], [&] { return response(o, 1.0, 1.0 / m.Bf, o + 1, -1); });
                 const double bc = junction(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]),
@@ -254,6 +205,8 @@ struct OpAmpPieces {
                     return;
                 const int q = twin ? twin->portBase : o;
                 const double slope = row[0] + (twin ? J[static_cast<size_t>(q) * K + q] : 0.0);
+                bool limited = false;
+                const double bound = m.limit(v[o], vt[o], limited);
                 const auto pairLaw = [&](double x, double& y, double& dy) {
                     m.eval(x, y, dy);
                     if (twin) {
@@ -262,7 +215,8 @@ struct OpAmpPieces {
                         y -= y2, dy += dy2;
                     }
                 };
-                const double x = meet(v[o], dv[o], i[o] - (twin ? i[q] : 0.0), slope, response(o, 1.0, 0.0, o, -1), pairLaw);
+                const double x = meet(v[o], dv[o], i[o] - (twin ? i[q] : 0.0), slope, response(o, 1.0, 0.0, o, -1), bound,
+                                      [&](double amps) { return amps < 0.0 && twin ? -reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw);
                 vt[o] = x;
                 if (twin)
                     vt[q] = -x;
@@ -271,22 +225,33 @@ struct OpAmpPieces {
     }
 
 private:
+    /// The furthest voltage at which a junction can draw `amps`.
+    static double reach(const DiodeModel& m, double amps) noexcept {
+        if (m.stack || m.perveance > 0.0 || !(m.isat > 0.0))
+            return std::copysign(std::numeric_limits<double>::infinity(), amps);
+        if (amps >= 0.0)
+            return m.nvt * std::log1p(amps / m.isat) + m.rs * amps;
+        return m.bv > 0.0 ? m.breakdownV - reach(m.breakdownLaw ? *m.breakdownLaw : m, -amps) : -std::numeric_limits<double>::infinity();
+    }
     /// Where a junction's law meets the load line that the step `dv` from `from` leaves it: `r` is the drop per ampere
-    /// with every law on its tangent, this one's own `slope` still in it.
-    template<class Law>
-    static double meet(double from, double dv, double current, double slope, double r, const Law& law) noexcept {
-        if (!(r > 0.0))
-            return from + dv;
-        r /= std::max(1.0 - slope * r, 1e-12);
-        const double wave = from + dv + r * (current + slope * dv);
-        double lo = std::min(0.0, wave), hi = std::max(0.0, wave), x = std::clamp(from, lo, hi);
-        for (int n = 0; n < 40; ++n) {
+    /// with every law on its tangent, this one's own `slope` still in it. A line that does not fall has no point to
+    /// trust and takes `bound`, the classic limited step. Newton starts at the far end, which it never overshoots.
+    template<class Reach, class Law>
+    static double meet(double from, double dv, double current, double slope, double r, double bound, const Reach& far, const Law& law) noexcept {
+        const double rest = 1.0 - slope * r;
+        if (!(r > 0.0 && rest > 1e-9))
+            return bound;
+        r /= rest;
+        const double wave = from + dv + r * (current + slope * dv), end = far(wave / r);
+        double lo = wave > 0.0 ? 0.0 : std::max(wave, end), hi = wave > 0.0 ? std::min(wave, end) : 0.0;
+        double x = !std::isfinite(end) ? std::clamp(from, lo, hi) : wave > 0.0 ? hi : lo;
+        for (int n = 0; n < 16; ++n) {
             double y, dy;
             law(x, y, dy);
             const double f = x + r * y - wave;
             (f > 0.0 ? hi : lo) = x;
             double next = x - f / (1.0 + r * dy);
-            if (!(next > lo && next < hi))
+            if (!(next >= lo && next <= hi))
                 next = .5 * (lo + hi);
             const bool done = std::abs(next - x) < 1e-9;
             x = next;

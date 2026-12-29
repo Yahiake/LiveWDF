@@ -74,6 +74,7 @@ struct BlockSolveContext {
     bool profileOn = false;
 
     // Diagnostics & state counters
+    int& remaining;
     long long& newtonIters;
     long long& deviceEvals;
     long long& limitHits;
@@ -99,7 +100,7 @@ struct BlockSolveContext {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
     bool spent() const noexcept {
-        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+        return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
 };
 
@@ -288,45 +289,19 @@ public:
         int fullDescent = 0;
         double maxF = 0.0;
         double prevF = 0.0;
-        const auto& trial = OpAmpTrial::flags();
-        const bool full = trial.full && !ctx.opAmps.empty();
-        OpAmpPieces pieces;
-        pieces.on = !Reduced && hasOpAmp && (trial.pieces || trial.sharpen);
-        const bool placing = pieces.on && trial.place && n >= 3 && n <= 64;
-        const auto all = [&](auto&& f) {
-            for (int di : devices)
-                f(ctx.rootDevices[di]);
-        };
         bool luValid = false;
         int luReuseCount = 0;
         alignas(16) int piv[64];
-        const auto response = [&](int port, double a, double b, int row, int minus) {
-            for (int j = 0; j < n; ++j)
-                ctx.blockRhs[static_cast<size_t>(j)] = ports[static_cast<size_t>(j)] == port ? a : ports[static_cast<size_t>(j)] == port + 1 ? b : 0.0;
-            detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
-            double sum = 0.0;
-            for (int j = 0; j < n; ++j) {
-                const size_t c = static_cast<size_t>(ports[static_cast<size_t>(j)]), K = static_cast<size_t>(ctx.K);
-                sum += (ctx.Z[static_cast<size_t>(row) * K + c] - (minus < 0 ? 0.0 : ctx.Z[static_cast<size_t>(minus) * K + c])) *
-                       ctx.blockRhs[static_cast<size_t>(j)];
-            }
-            return sum;
-        };
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : trial.cap && !ctx.opAmps.empty() ? trial.cap / 2 : 24);
+            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
                     break;
             }
             ++ctx.newtonIters;
-            opAmpSample.block = std::max(opAmpSample.block, it + 1);
             if (!curValid) {
-                if (placing && it == 0) {
-                    pieces.choose(ctx, all, ctx.blockV.data(), -1);
-                    pieces.start(ctx, all, ctx.blockV.data(), ctx.ii.data());
-                }
                 for (int di : devices) {
                     RootResidual::currentsForDevice(
                         ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
@@ -334,16 +309,10 @@ public:
                         ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                         ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                 }
-                if (pieces.on) {
-                    pieces.choose(ctx, all, ctx.blockV.data(), it - 1);
-                    pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data());
-                }
                 if (ctx.prof)
                     tock(ctx.prof->device);
 
                 maxF = blockResidual<Reduced>(block, ctx, n);
-                if (pieces.pending)
-                    maxF = std::max(maxF, 1.0);
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 if (maxF < landTol) {
@@ -356,6 +325,7 @@ public:
                 break;
             curValid = false;
 
+            if (ctx.remaining-- <= 0) break;
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
@@ -400,8 +370,6 @@ public:
                             ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                     }
-                    if (pieces.on)
-                        pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data());
                     if (ctx.prof)
                         tock(ctx.prof->device);
                 }
@@ -510,7 +478,7 @@ public:
 
             for (int di : devices) {
                 const RootDevice& dev = ctx.rootDevices[di];
-                if (dev.kind == DeviceKind::Bjt && !placing) {
+                if (dev.kind == DeviceKind::Bjt) {
                     const int o = dev.portBase;
                     const auto& m = ctx.bjts[dev.compIndex];
                     double nextCe = 0.0, nextBe = 0.0;
@@ -536,8 +504,6 @@ public:
                         scale = lim / mag;
                 }
             }
-            if (full)
-                scale = 1.0;
             if (scale < 1.0) {
                 ++ctx.limitHits;
                 for (int di : devices) {
@@ -634,7 +600,7 @@ public:
                 const double baseF = maxF;
                 double stepSize = 1.0;
                 double ftNorm = 0.0;
-                const int maxLineTrials = full ? 1 : 4;
+                const int maxLineTrials = 4;
                 for (int h = 0; h < maxLineTrials; ++h) {
                     for (int di : devices) {
                         const RootDevice& dev = ctx.rootDevices[di];
@@ -644,9 +610,6 @@ public:
                         }
                     }
 
-                    if (placing)
-                        pieces.place(ctx, all, it, ctx.blockVOld.data(), ctx.blockDv.data(), ctx.blockI.data(),
-                                     ctx.blockJ.data(), ctx.blockV.data(), response);
                     // Limit junctions belonging to this block
                     for (const auto& gl : ctx.gridJunctionLimiters) {
                         bool inBlock = false;
@@ -668,8 +631,6 @@ public:
                     }
                     for (const auto& jl : ctx.junctionLimiters) {
                         bool inBlock = false;
-                        if (placing)
-                            break;
                         for (int di : devices) {
                             const auto& dev = ctx.rootDevices[di];
                             if (jl.port >= dev.portBase && jl.port < dev.portBase + dev.numPorts) {
@@ -700,15 +661,7 @@ public:
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), nullptr, ctx.deviceEvals);
                     }
 
-                    if (pieces.on) {
-                        if (!placing)
-                            pieces.choose(ctx, all, ctx.blockV.data(), it);
-                        pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), nullptr);
-                        luValid &= !pieces.moved && !pieces.pending;
-                    }
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
-                    if (pieces.pending)
-                        ftNorm = std::max(ftNorm, 1.0);
 
                     if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
@@ -719,7 +672,6 @@ public:
                         if (correction(true))
                             break;
                     }
-                    ++opAmpSample.halvings;
                     stepSize *= 0.5;
                 }
                 if (ctx.prof)
@@ -1239,8 +1191,8 @@ public:
         }
         // An embedded class-AB output has no scalar closed form, the block Newton takes its law.
         const RootDevice& first = ctx.rootDevices[static_cast<size_t>(block.devices[0])];
-        const bool embeddedClassAB = first.kind == DeviceKind::OpAmp && (ctx.opAmps[first.compIndex].softRails ||
-                                     (ctx.opAmps[first.compIndex].hasClassABOutput() && ctx.opAmps[first.compIndex].outputResistanceEmbedded));
+        const bool embeddedClassAB = first.kind == DeviceKind::OpAmp && ctx.opAmps[first.compIndex].hasClassABOutput() &&
+                                     ctx.opAmps[first.compIndex].outputResistanceEmbedded;
         if (isScalarBlock(block, ctx.rootDevices.data()) && !embeddedClassAB)
             return solveScalarBlock(view, b, s, relaxed, ctx);
         return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
