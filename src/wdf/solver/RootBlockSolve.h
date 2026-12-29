@@ -74,6 +74,7 @@ struct BlockSolveContext {
     bool profileOn = false;
 
     // Diagnostics & state counters
+    int& updates;
     long long& newtonIters;
     long long& deviceEvals;
     long long& limitHits;
@@ -324,6 +325,7 @@ public:
                 break;
             curValid = false;
 
+            ++ctx.updates;
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 

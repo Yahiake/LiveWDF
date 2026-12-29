@@ -500,6 +500,7 @@ bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
 
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
+    solveWork.steps = 0;
     modeTol_ = tol;
     if (!heldRails_.empty()) {
         heldSources_.assign(sourceValues, sourceValues + sourceCount);
@@ -749,6 +750,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const bool capped = deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
+    if (solveWork.record)
+        solveWork.add(deviceEvals_);
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;

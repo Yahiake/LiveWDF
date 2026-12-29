@@ -132,6 +132,7 @@ file(GLOB_RECURSE LIVEWDF_FACTORY_SCHEMATICS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/device-looks.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles/*.solvenet"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles-next/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/rigs/*.rig"
     "${CMAKE_CURRENT_SOURCE_DIR}/schematics/synths/*.rig")

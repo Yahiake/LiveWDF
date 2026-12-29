@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 
 #include "circuit/SignalFlow.h"
 #include "wdf/DenseSolve.h"
@@ -48,6 +49,17 @@ public:
             return;
         currentsInto(v, i, J);
     }
+
+    bool loadSolveNet(const std::string& shared, const std::string& tune) {
+        auto net = std::make_shared<solver::SolveNet>();
+        if (!circuit_.powerSectionAlone || !net->bind(rootDevices_) || !net->load(shared) || (!tune.empty() && !net->load(tune, true)))
+            return false;
+        solveNet_ = std::move(net);
+        return true;
+    }
+
+    solver::SolveWork solveWork;
+    bool hasSolveNet() const { return bool(solveNet_); }
 
     /// Allocation-free root currents: `i` and `J` must already be sized.
     void currentsInto(const std::vector<double>& v, std::vector<double>& i,
@@ -150,6 +162,7 @@ protected:
     int lagCount_ = 0;
     long long lagRevision_ = -1;
     double modeTol_ = 0.0;
+    std::shared_ptr<const solver::SolveNet> solveNet_;
     /// Preview: a lamp side with no coupling to the rest, replayed from one recorded period of its port currents.
     /// Where the watched cell shunts a node to ground ahead of tube inputs, it is folded into Z at a held value
     /// and its swing enters as the extra current it draws, read from the other ports one sample late.
@@ -176,7 +189,7 @@ protected:
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
-            newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
+            solveWork, newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
@@ -195,7 +208,7 @@ protected:
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             grpDiode_, junctionLimiters_, gridJunctionLimiters_,
             staticMode_, &prof_, profileOn_,
-            newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
+            solveWork.steps, newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
@@ -560,7 +573,7 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && keptV_ == vv_ ? 12 : 0);
+                                             kept && keptV_ == vv_ ? 12 : 0, solveNet_.get());
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;

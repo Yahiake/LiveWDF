@@ -2178,6 +2178,14 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         if (engines) {
             left = std::make_unique<wdf::Engine>(circuit, fs, attemptedGridCurrent_);
             right = std::make_unique<wdf::Engine>(rightCircuit, fs, attemptedGridCurrent_);
+            if (const char* on = std::getenv("LIVEWDF_SOLVE_NET"); circuit.powerSectionAlone && on && std::string_view(on) == "1") {
+                const auto folder = FactorySchematics::folder().getChildFile("power-profiles");
+                const auto shared = folder.getChildFile("shared.solvenet").loadFileAsString().toStdString();
+                const auto tune = doc.powerAmpProfile.empty() ? std::string{} :
+                    folder.getChildFile(doc.powerAmpProfile).withFileExtension("solvenet").loadFileAsString().toStdString();
+                for (auto* engine : {left.get(), right.get()})
+                    engine->loadSolveNet(shared, tune);
+            }
             outIdx = left->nodeIndex(doc.outputNet());
         } else if (const auto compiled = wdf::compile(wdf::foldDiodeStacks(circuit), {}); compiled.index.contains(doc.outputNet())) {
             outIdx = compiled.index.at(doc.outputNet()); // the node an engine would number, for the derived filters
