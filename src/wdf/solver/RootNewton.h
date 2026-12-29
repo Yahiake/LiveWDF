@@ -385,37 +385,48 @@ public:
         vg = grid - z(2, 0) * ip - z(2, 2) * ig;
     }
 
-    /// The same for every triode and pentode grid at `v`, the last iterate's `ii`, `J` and step `dv`; `i` takes their currents.
+    /// The same for every triode, pentode grid and coupled plate pair at `v`, the last iterate's `ii`, `J` and step `dv`;
+    /// `i` takes the devices' currents there, the other ports' tangent ones.
     static void devicesOnLoadLines(NewtonContext& ctx, double* v, double* i) noexcept {
-        const auto tangent = [&](int r, int c0) {
-            double i = ctx.ii[r];
-            for (int c = c0; c < c0 + 3; ++c)
-                i += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
-            return i;
-        };
+        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
+        std::copy_n(ctx.ii.data(), ctx.K, i);
+        for (const auto& dev : ctx.rootDevices)
+            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
+                    i[r] += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
-            if (dev.kind == DeviceKind::Triode) {
-                double ip = tangent(o, o), ig = tangent(o + 2, o);
-                triodeOnLoadLine(ctx, dev, v[o], v[o + 2], ip, ig);
-                i[o] = ip, i[o + 2] = ig;
-            } else if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman) {
+            if (dev.kind == DeviceKind::Triode)
+                triodeOnLoadLine(ctx, dev, v[o], v[o + 2], i[o], i[o + 2]);
+            else if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman) {
                 const int g = o + 1;
                 const auto& m = ctx.pentodes[dev.compIndex].reefman;
-                const double z = ctx.Z[static_cast<size_t>(g) * ctx.K + g] * m.count, drive = v[g] + z / m.count * tangent(g, o);
-                if (!(drive > 0.) || !(z > 0.))
+                const double load = z(g, g) * m.count, drive = v[g] + z(g, g) * i[g];
+                if (!(drive > 0.) || !(load > 0.))
                     continue;
                 // From above the root Newton descends monotonically on the convex law.
-                double x = std::min(drive, m.grid_vt * std::log1p(drive / (z * m.grid_is)));
+                double x = std::min(drive, m.grid_vt * std::log1p(drive / (load * m.grid_is)));
                 for (int k = 0; k < 6; ++k) {
                     double ig, slope;
                     m.evalGrid(x, ig, slope);
-                    const double step = (x + z * ig - drive) / (1. + z * slope);
+                    const double step = (x + load * ig - drive) / (1. + load * slope);
                     x -= step;
                     if (std::abs(step) < 1e-9)
                         break;
                 }
-                v[g] = x, i[g] = (drive - x) / z * m.count;
+                v[g] = x, i[g] = (drive - x) / z(g, g);
+            }
+        }
+        if (const RootDevice* pair = coupledPentodes(ctx)) {
+            const int l = pair[0].portBase, r = pair[1].portBase;
+            const double cold1[] = {-1., v[l + 1], v[l + 2]}, cold2[] = {-1., v[r + 1], v[r + 2]};
+            const double drive1 = v[l] + z(l, l) * i[l] + z(l, r) * i[r], drive2 = v[r] + z(r, l) * i[l] + z(r, r) * i[r];
+            DerkDPlate law1, law2;
+            double plate1, plate2;
+            if (law1.at(ctx.pentodes[pair[0].compIndex], cold1, 0.) && law2.at(ctx.pentodes[pair[1].compIndex], cold2, 0.) &&
+                solvePentodePlatePair(law1, law2, drive1, drive2, z(l, l), z(r, r), z(l, r), plate1, plate2)) {
+                v[l] = plate1, v[r] = plate2;
+                i[l] = law1.current(plate1), i[r] = law2.current(plate2);
             }
         }
     }
@@ -583,7 +594,7 @@ public:
                 }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = maxAbs(ctx.ft, ctx.K);
-                if (platePair && !(raw & NewtonContext::NoPlates) && (ftNorm >= base || h > 0))
+                if (platePair && !(raw & (NewtonContext::NoPlates | NewtonContext::LoadLine)) && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
                 // Nonmonotone search (Grippo, Lampariello, Lucidi 1986): a step may rise above the last residual but has to
                 // stay clearly below the worst of the last three, which a two-cycle across a kink does not.
@@ -605,11 +616,9 @@ public:
                     else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (ctx.raw & NewtonContext::LoadLine)
-                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
-                advanceCurrents(ctx);
-                for (const auto& dev : ctx.rootDevices)
-                    for (int c = 0; ctx.raw & NewtonContext::LoadLine && dev.kind == DeviceKind::Triode && c < 3; c += 2)
-                        ctx.ii[dev.portBase + c] = ctx.iv[dev.portBase + c];
+                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
+                else
+                    advanceCurrents(ctx);
                 projectCurrents(ctx);
                 ctx.remaining = -1;
                 base = ftNorm;
