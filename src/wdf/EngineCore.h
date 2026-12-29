@@ -274,7 +274,9 @@ public:
         long long driven = 0, softened = 0;  ///< samples the drive pass solved, samples `sharp` softened
         int tangentSteps = 0, raw = 0;
         bool repin = false, damp = false, keepTangent = false, roundFirst = false, predict = false;
-        std::vector<double> portV;
+        double runaway = 10.;
+        std::vector<double> portV, goV, goI;  ///< goV, goI: the iterate a cut sample left to continue from
+        bool goesOn = false;
         std::FILE* dump = nullptr;
         std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
         int problemsOver = 5;

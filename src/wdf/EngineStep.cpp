@@ -610,6 +610,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         recoverOperatingPoint();
+        cap8.goesOn = false;
         cap8.tangentSteps = steps;
         cap8.raw = raw;
         ++recoveries_;
@@ -710,10 +711,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
+        if (single && cap8.goesOn)
+            vv_ = vvPrev_ = cap8.goV, ii_ = cap8.goI;
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
         if (swept) {
             vvPrev_ = keptV_ = vv_;
+            cap8.goesOn = false;
             keptV_[0] = NAN;  // its slopes were never taken
         } else if (single) {
             auto ctx = makeNewtonContext();
@@ -732,6 +736,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
+            if (ctx.keepBestOn)
+                ctx.goOn[0] = &cap8.goV, ctx.goOn[1] = &cap8.goI, ctx.runaway = cap8.runaway;
             if (cap8.roundFirst)
                 solver::gRoundLaws = 47;
             const bool drive = cap8.raw & solver::NewtonContext::DriveSteps && !ctx.rescue && solver::DriveNewton::solve(ctx, steps, tol);
@@ -739,8 +745,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16), std::min(tol, modeTol_), vv_.data());
             cap8.eliminated += folds;
             if (!drive && !folds)
-                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, cap8.predict && !ctx.keptStart, start);
+                solver::RootNewton::solveRootsNewtonPass(ctx, steps + ctx.keepBestOn, tol, cap8.predict && !ctx.keptStart, start);
             cap8.driven += drive;
+            cap8.goesOn = ctx.keepBestOn && !drive && !lastConverged_ && std::isfinite(cap8.goV.empty() ? NAN : std::accumulate(cap8.goI.begin(), cap8.goI.end(), 0.));
             cap8.softened += ctx.softened > 0;
             // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
             solver::gRoundLaws = 0;
@@ -783,10 +790,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        // The best iterate keeps the voltages its laws were read at: the next sample starts there, and at the network's
-        // voltages a cut law can overflow.
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
+        else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better
+            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
+            if (solver::RootNewton::maxAbs(F_, K_) < lastResidual_)
+                vv_ = vvSafe_, ii_ = iiSafe_;
+        }
         vvPrev2_ = vvPrev_ = vv_;
         cap8.remaining = -1;
     }

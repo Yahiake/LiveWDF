@@ -14,7 +14,7 @@
 struct SolverLab {
     std::string text, net;
     bool onepass = false, repin = false, damp = false, missStart = false, predict = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false;
-    int chord = 0, bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
+    int chord = 0, bound = 0, runaway = 10, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
     static const SolverLab& get() {
@@ -50,7 +50,7 @@ private:
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
-            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0}, {"best", Raw::KeepBest, 0},
+            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0},
             {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0}, {"railsharp", Raw::Sharpen, 0}, {"curve", Raw::Sharpen, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
@@ -65,7 +65,7 @@ private:
             if (std::find(names.begin(), names.end(), name) != names.end())
                 refuse(name + " is given twice");
             names.push_back(name);
-            const bool valued = name == "chord" || name == "bound" || name == "inner" || name == "net" || name == "netgate";
+            const bool valued = name == "chord" || name == "bound" || name == "best" || name == "inner" || name == "net" || name == "netgate";
             if (!valued && word != name)
                 refuse(name + " takes no value");
             if (const auto bit = std::find_if(std::begin(bits), std::end(bits), [&](const auto& b) { return name == b.name; }); bit != std::end(bits))
@@ -74,6 +74,7 @@ private:
             else if (name == "fixedlu") lab.fixedLu = true;
             else if (name == "panels") lab.panels = true;
             else if (name == "bound") lab.bound = number(name, value);
+            else if (name == "best") lab.raw |= Raw::KeepBest, lab.runaway = word == name ? 10 : number(name, value);
             else if (name == "inner") lab.inner = number(name, value);
             else if (name == "onepass") lab.onepass = true;
             else if (name == "repin") lab.repin = true;

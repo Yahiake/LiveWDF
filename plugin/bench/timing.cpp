@@ -28,6 +28,7 @@ struct SlotCosts {
                     c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
                     c.tangentSteps = lab.bound;
                     c.inner = lab.inner;
+                    c.runaway = lab.runaway;
                     c.factors.keep = lab.chord ? .01 * lab.chord : -1., c.factors.plain = lab.fixedLu, c.factors.packed = lab.panels;
                     c.innerKeep = lab.innerKeep;
                     c.blocks.reserve(1 << 16);

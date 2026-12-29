@@ -104,6 +104,8 @@ struct NewtonContext {
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
     HeldFactors* factors = nullptr;
+    std::vector<double>* goOn[2]{};  ///< with `best`: where a cut leaves the on-law iterate the next sample continues from
+    double runaway = 10.;            ///< a cut keeps its last tangents unless the residual grew more than this in the sample
     bool keptStart = false;  ///< ii and J are the laws' at vv already
     int softened = 0;  ///< steps `sharp` softened
     double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
@@ -883,6 +885,8 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
+        bool cut = false;
+        double startBase = 0.;
         double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128];
         Sharpness sharp;
         bool crossed = false;  ///< `moved` holds a step
@@ -920,6 +924,8 @@ public:
             }
             if (!curValid)
                 evaluate();
+            if (it == 0)
+                startBase = base;
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
@@ -933,7 +939,17 @@ public:
                 break;
             }
 
-            if (ctx.remaining-- <= 0) break;
+            if (ctx.remaining-- <= 0) {
+                if (ctx.raw & NewtonContext::KeepBest && ctx.goOn[0]) {
+                    *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
+                    if (base <= ctx.runaway * startBase && newtonStep(ctx, [] {})) {
+                        cut = true;
+                        advanceCurrents(ctx);
+                        projectCurrents(ctx);
+                    }
+                }
+                break;
+            }
             const double firstBase = base;
             tPhase = tick();
             const bool solved = newtonStep(ctx, [&] {
@@ -1250,7 +1266,7 @@ public:
 
         bool kept_best = false;
         const double finalFn = base;
-        if (!reached && ctx.keepBestOn && (ctx.bestFn < finalFn || (ctx.raw & NewtonContext::KeepBest && std::isnan(finalFn)))) {
+        if (!reached && !cut && ctx.keepBestOn && (ctx.bestFn < finalFn || (ctx.raw & NewtonContext::KeepBest && std::isnan(finalFn)))) {
             ctx.vv = ctx.bestV;
             ctx.ii = ctx.bestI;
             kept_best = true;
@@ -1323,6 +1339,9 @@ public:
             bool open = false;  ///< the pair's own solve ran into its bound
             PentodePairSolve::Warm warm;
         } first, second, third;
+        const Iterate* go = nullptr;
+        Iterate goOn;
+        double startNorm = 0.;
         Iterate *cur = &first, *trial = &second, *best = cur;
         // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
         const auto evaluate = [&](Iterate& x, const PentodePairSolve::Warm& ahead) {
@@ -1418,8 +1437,9 @@ public:
             ctx.note(2, 0, 0, cur->v, n);
             return false;
         }
+        startNorm = cur->norm;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode, soften = ctx.raw & NewtonContext::Sharpen;
-        bool reached = false, landed = true, crossed = false;
+        bool reached = false, landed = true, crossed = false, ran = false;
         int steps = 0;
         Sharpness sharp;
         double moved[nMax + 6];
@@ -1448,10 +1468,14 @@ public:
                 break;
             if (ctx.remaining-- <= 0) {
                 reached = ctx.tangentEnd;
-                if (ctx.raw & NewtonContext::KeepBest)
-                    cur = best;
                 landed = false;
-                break;
+                if (!(ctx.raw & NewtonContext::KeepBest))
+                    break;
+                goOn = *cur, go = &goOn;
+                if (!(cur->norm <= ctx.runaway * startNorm)) {
+                    cur = best, ran = true;
+                    break;
+                }
             }
             ctx.note(1, steps, cur->norm, cur->v, n);
             double dv[nMax];
@@ -1461,7 +1485,7 @@ public:
                 break;
             const auto small = [](double d) { return std::abs(d) <= 1e-2; };
             const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
-            if (last || (landing && std::all_of(dv, dv + n, small))) {
+            if (last || go || (landing && std::all_of(dv, dv + n, small))) {
                 double dvP[6], jdv[nMax];
                 for (int u = 0; u < n; ++u) {
                     jdv[u] = 0.;
@@ -1474,7 +1498,7 @@ public:
                         dvP[c] -= W[c * n + u] * jdv[u];
                 }
                 // The pair moves by its sensitivity: over 10 mV on its ports too the landing crosses a knee.
-                if (last || std::all_of(dvP, dvP + 6, small)) {
+                if (last || go || std::all_of(dvP, dvP + 6, small)) {
                     for (int c = 0; c < 6; ++c) {
                         cur->vP[c] += dvP[c];
                         for (int e = 0; e < 6; ++e)
@@ -1613,7 +1637,14 @@ public:
                 for (int c = 0; c < 6; ++c)
                     ctx.vv[r] -= ctx.Z[at(r, pP[c])] * cur->iP[c];
             }
-        ctx.keptBest = false;
+        if (go && ctx.goOn[0]) {
+            *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
+            for (int t = 0; t < n; ++t)
+                (*ctx.goOn[0])[pT[t]] = go->v[t], (*ctx.goOn[1])[pT[t]] = go->i[t];
+            for (int c = 0; c < 6; ++c)
+                (*ctx.goOn[0])[pP[c]] = go->vP[c], (*ctx.goOn[1])[pP[c]] = go->iP[c];
+        }
+        ctx.keptBest = ran;
         ctx.lastResidual = cur->norm;
         ctx.lastConverged = landed;
         return true;
