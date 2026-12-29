@@ -470,7 +470,7 @@ public:
                     ctx.rN[dev.activeRowBase + k] = sum;
                 }
         } else {
-            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K);
+            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K), f.answers.resize(static_cast<size_t>(n) * n), f.asked.assign(static_cast<size_t>(n), 0);
             RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K, ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
             f.pivoted = !(f.plain && n <= 64 && detail::factorPlainData(ctx.Mr.data(), f.lu.data(), n));
             if (f.pivoted) {
@@ -498,11 +498,16 @@ public:
 
     /// Leaves in `rN` the currents that answer `a` amperes more drawn at `port` and `b` at the next, every law on its tangent.
     static void draw(NewtonContext& ctx, int port, double a, double b) noexcept {
+        const auto amps = [&](int j) { return ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0; };
         for (int j = 0; j < ctx.nRed; ++j)
-            ctx.rN[j] = ctx.redCol[j] == port ? a : ctx.redCol[j] == port + 1 ? b : 0.0;
-        if (ctx.factors)
-            ctx.factors->solve(ctx.rN.data(), ctx.nRed);
-        else
+            ctx.rN[j] = ctx.factors ? 0.0 : amps(j);
+        for (int j = 0; ctx.factors && j < ctx.nRed; ++j)
+            if (const double x = amps(j); x != 0.0) {
+                const double* unit = ctx.factors->answer(j, ctx.nRed);
+                for (int k = 0; k < ctx.nRed; ++k)
+                    ctx.rN[k] += x * unit[k];
+            }
+        if (!ctx.factors)
             detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
     }
     /// What the last `draw` takes off v[row].

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace wdf::solver {
@@ -23,6 +24,8 @@ struct HeldFactors {
     std::vector<double> J, limit;  ///< by device, its ports' block row by row
     std::vector<double> columns;  ///< the network's answer to a unit current at a pentode's grid, by component
     unsigned answered = 0;        ///< the components `columns` is right for
+    std::vector<double> answers;  ///< the reduced system's answer to a unit at each row
+    std::vector<char> asked;      ///< the rows `answers` is right for
     std::vector<int> pivots;
     detail::TransferMap map;
     long long factored = 0, kept = 0, unpivotable = 0;
@@ -44,6 +47,7 @@ struct HeldFactors {
         const size_t ports = static_cast<size_t>(K);
         Z.reserve(ports * ports), rows.reserve(ports * ports), J.reserve(3 * ports), limit.reserve(3 * ports);
         lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(static_cast<size_t>(active)), columns.reserve(pentodes * ports);
+        answers.reserve(static_cast<size_t>(active) * active), asked.reserve(static_cast<size_t>(active));
         map.reserve(K);
     }
     /// Runs `f` with each device and its port count as a constant.
@@ -85,6 +89,16 @@ struct HeldFactors {
                 std::copy_n(J.data() + at, static_cast<int>(N), slopes.data() + static_cast<size_t>(r) * K + dev.portBase);
         });
         return true;
+    }
+    /// The answer to a unit at `row`, kept as long as the factors.
+    const double* answer(int row, int n) noexcept {
+        double* to = answers.data() + static_cast<size_t>(row) * n;
+        if (!std::exchange(asked[static_cast<size_t>(row)], 1)) {
+            std::fill_n(to, n, 0.);
+            to[row] = 1.;
+            solve(to, n);
+        }
+        return to;
     }
     void solve(double* rhs, int n) const noexcept {
         if (pivoted)
