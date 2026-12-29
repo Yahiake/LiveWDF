@@ -1642,6 +1642,15 @@ public:
                 ctx.ii[port(c)] = iP[c];
     }
 
+    /// The plate domains `vv` and `ii` were solved in: read again from the drive, a cut state's could change under it.
+    static void heldDomains(NewtonContext& ctx) noexcept {
+        for (const auto& dev : ctx.rootDevices)
+            if (dev.kind == DeviceKind::Triode) {
+                const double v = ctx.vv[dev.portBase], i = ctx.ii[dev.portBase];
+                const_cast<unsigned char&>(ctx.triodeDomainPin[dev.portBase]) = i > 0. && std::abs(v) < 1e-3 ? 1 : i == 0. && v < 0. ? 2 : 0;
+            }
+    }
+
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {
         return RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
