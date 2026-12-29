@@ -47,7 +47,7 @@ public:
         cap8.stock = on && !rails && !exactTrials();
         if (!on || cap8.stock)
             return;
-        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | (rails ? Raw::Rails : 0);
+        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides | (rails ? Raw::Rails : 0);
         cap8.factors.keep = .03, cap8.factors.plain = cap8.factors.packed = true;
     }
     route::Mode mode() const noexcept { return mode_; }

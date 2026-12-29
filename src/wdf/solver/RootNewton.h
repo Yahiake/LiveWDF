@@ -912,9 +912,24 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
+        double base = 0.0;
         bool cut = false;
-        double startBase = 0.;
-        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128];
+        // At the bound: the linearised solution whose next residual was the smallest, never a step that made things worse.
+        // Only a last step that still halved the residual is followed by its own.
+        const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
+        double before = std::numeric_limits<double>::infinity();
+        const auto keepLinear = [&] {
+            *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
+            if (base < .5 * before && newtonStep(ctx, [] {}))
+                advanceCurrents(ctx);
+            else if (std::isfinite(ctx.bestFn))
+                ctx.ii = ctx.bestI;
+            else
+                return;
+            projectCurrents(ctx);
+            cut = true;
+        };
+        double recent[2]{}, lastStep[64], back[2][64], moved[128];
         Sharpness sharp;
         bool crossed = false;  ///< `moved` holds a step
         const bool mixes = ctx.raw & (NewtonContext::Mix | NewtonContext::MixThree) && ctx.K <= static_cast<int>(std::size(lastStep));
@@ -952,9 +967,7 @@ public:
             }
             if (!curValid)
                 evaluate();
-            if (it == 0)
-                startBase = base;
-            if (base < ctx.bestFn) {
+            if (!linear && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
@@ -968,14 +981,8 @@ public:
             }
 
             if (ctx.remaining-- <= 0) {
-                if (ctx.raw & NewtonContext::KeepBest && ctx.goOn[0]) {
-                    *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
-                    if (base <= ctx.runaway * startBase && newtonStep(ctx, [] {})) {
-                        cut = true;
-                        advanceCurrents(ctx);
-                        projectCurrents(ctx);
-                    }
-                }
+                if (linear)
+                    keepLinear();
                 break;
             }
             const double firstBase = base;
@@ -1213,7 +1220,7 @@ public:
                 driveMove(ctx, now, [&](int r) { return ctx.vt[r] - ctx.vv[r]; }, [&](int r, const RootDevice&) { return ctx.iv[r] - ctx.ii[r]; });
                 if (!std::exchange(crossed, true))
                     std::copy_n(now, ctx.K, moved);
-                else if (sharp.update(now, moved, ctx.K, ftNorm, firstBase) && stepHasJ) {
+                else if (sharp.update(now, moved, ctx.K, ftNorm, firstBase) && stepHasJ && ctx.remaining > 0) {  // a cut commits the sharp tangents
                     ++ctx.softened;
                     secantSlopes(ctx, sharp);
                 }
@@ -1222,6 +1229,16 @@ public:
             if (ctx.factors && ctx.factors->reused && ftNorm > .5 * firstBase)
                 ctx.factors->held = false;
             recent[1] = std::exchange(recent[0], firstBase);
+            if (linear && !(ftNorm < tol)) {
+                before = ctx.bestFn;
+                if (ftNorm < ctx.bestFn) {
+                    ctx.bestFn = ftNorm;
+                    ctx.bestI = ctx.ii;
+                    ctx.bestI.swap(ctx.ii);
+                    advanceCurrents(ctx);
+                    ctx.bestI.swap(ctx.ii);
+                }
+            }
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);
@@ -1238,7 +1255,7 @@ public:
             ctx.F.swap(ctx.ft);
             curValid = stepHasJ;
             base = ftNorm;
-            if (base < ctx.bestFn) {
+            if (!linear && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
@@ -1286,21 +1303,23 @@ public:
             curValid = true;
             base = maxAbs(ctx.F, ctx.K);
         }
-        if (base < ctx.bestFn) {
+        if (!linear && base < ctx.bestFn) {
             ctx.bestFn = base;
             ctx.bestV = ctx.vv;
             ctx.bestI = ctx.ii;
         }
+        if (linear && !reached && !cut && !(base < tol))
+            keepLinear();
 
         bool kept_best = false;
         const double finalFn = base;
-        if (!reached && !cut && ctx.keepBestOn && (ctx.bestFn < finalFn || (ctx.raw & NewtonContext::KeepBest && std::isnan(finalFn)))) {
+        if (!reached && !cut && !linear && ctx.keepBestOn && ctx.bestFn < finalFn) {
             ctx.vv = ctx.bestV;
             ctx.ii = ctx.bestI;
             kept_best = true;
         }
-        ctx.keptBest = kept_best;
-        ctx.lastResidual = kept_best ? ctx.bestFn : finalFn;
+        ctx.keptBest = kept_best || (linear && !reached && !cut && !(finalFn < tol));
+        ctx.lastResidual = kept_best || (linear && !reached && !(finalFn < tol)) ? ctx.bestFn : finalFn;
         ctx.lastConverged = reached || ((kept_best ? ctx.bestFn : finalFn) < tol);
         return usedExtraBacktracking;
     }
@@ -1630,7 +1649,7 @@ public:
                 driveMoves(now, dvs, di);
                 if (!std::exchange(crossed, true))
                     std::copy_n(now, n + 6, moved);
-                else if (sharp.update(now, moved, n + 6, trial->norm, cur->norm)) {
+                else if (sharp.update(now, moved, n + 6, trial->norm, cur->norm) && ctx.remaining > 0) {
                     ++ctx.softened;
                     secants(*trial, *cur);
                 }
