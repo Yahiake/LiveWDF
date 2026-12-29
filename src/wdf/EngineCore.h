@@ -44,6 +44,7 @@
 
 #include "circuit/Network.h"
 #include "circuit/RootLayout.h"
+#include "circuit/StiffBlend.h"
 #include "devices/Diode.h"
 #include "devices/PowerSupply.h"
 #include "spice/Net.h"
@@ -539,6 +540,7 @@ protected:
         buildRootDeviceTable();
 
         net_ = buildNetwork(circuit_, comp_, T_);
+        blendStiffElements(net_, circuit_, rootLayout_, T_);
         P_ = static_cast<int>(net_.eG.size());
     }
 
@@ -552,6 +554,7 @@ protected:
         }
         if (embedded) {
             net_ = buildNetwork(circuit_, comp_, T_, true);
+            blendStiffElements(net_, circuit_, rootLayout_, T_);
             P_ = static_cast<int>(net_.eG.size());
         }
         return embedded;

@@ -893,39 +893,40 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // Incident waves, then store the reactive states for the next sample.
     // Direct pre-compiled updates avoid acrossPort indirections and branch checks.
     double* LIVEWDF_RESTRICT capStateData = capState_.data();
+    const double* LIVEWDF_RESTRICT blend = net_.blend.data();
     for (const auto& u : capBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        capStateData[u.capIdx] = (1.0 + blend[u.portIdx]) * vPort - blend[u.portIdx] * capStateData[u.capIdx];
     }
     for (const auto& u : capToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        capStateData[u.capIdx] = (1.0 + blend[u.portIdx]) * vPort - blend[u.portIdx] * capStateData[u.capIdx];
     }
     for (const auto& u : capFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        capStateData[u.capIdx] = (1.0 + blend[u.portIdx]) * vPort - blend[u.portIdx] * capStateData[u.capIdx];
     }
     for (const auto& u : capZero_) {
         const double vPort = eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        capStateData[u.capIdx] = (1.0 + blend[u.portIdx]) * vPort - blend[u.portIdx] * capStateData[u.capIdx];
     }
 
     double* LIVEWDF_RESTRICT indStateData = indState_.data();
     for (const auto& u : indBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        indStateData[u.indIdx] = (1.0 + blend[u.portIdx]) * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        indStateData[u.indIdx] = (1.0 + blend[u.portIdx]) * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        indStateData[u.indIdx] = (1.0 + blend[u.portIdx]) * vPort + indStateData[u.indIdx];
     }
     for (const auto& u : indZero_) {
         const double vPort = eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        indStateData[u.indIdx] = (1.0 + blend[u.portIdx]) * vPort + indStateData[u.indIdx];
     }
     tock(prof_.post);
     if (!unsolved)

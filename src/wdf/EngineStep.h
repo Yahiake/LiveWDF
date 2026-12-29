@@ -149,7 +149,7 @@ public:
         }
         for (int k = 0; k < nInd; ++k) {
             const double L = comp_.ind[static_cast<size_t>(k)].second;
-            indState_[static_cast<size_t>(k)] = iDc[static_cast<size_t>(k)] * 2.0 * L / T_;
+            indState_[static_cast<size_t>(k)] = iDc[static_cast<size_t>(k)] * 2.0 * L / T_ * (0.5 + 0.5 * net_.blend[circuit_.res.size() + size_t(nCaps_ + k)]);
         }
         for (const auto& grp : net_.coupledGroups) {
             const size_t W = grp.indIndices.size();

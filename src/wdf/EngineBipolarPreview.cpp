@@ -256,12 +256,13 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
     for (int q = 0; q < P_; ++q) {
         if (net_.capOf[q] < 0 && net_.indOf[q] < 0) continue;
         const int r = stateIndex(q);
+        const double both = 1. + net_.blend[q];
         for (int c = 0; c < columns; ++c)
-            p.transition[r][c] = 2. * difference(net_.epA[q], net_.epB[q], c);
-        p.transition[r][input] += 2. * coefficient(net_.eoffAff[q], inputSource);
-        p.transition[r][constant] += 2. * net_.eoffAff[q].eval(dcValues_);
-        if (net_.capOf[q] >= 0) p.transition[r][constant] -= 2. * p.biasState[r];
-        p.transition[r][r] += net_.capOf[q] >= 0 ? -1. : 1.;
+            p.transition[r][c] = both * difference(net_.epA[q], net_.epB[q], c);
+        p.transition[r][input] += both * coefficient(net_.eoffAff[q], inputSource);
+        p.transition[r][constant] += both * net_.eoffAff[q].eval(dcValues_);
+        if (net_.capOf[q] >= 0) p.transition[r][constant] -= both * p.biasState[r];
+        p.transition[r][r] += net_.capOf[q] >= 0 ? -net_.blend[q] : 1.;
     }
     std::copy_n(nodes[outputNode], columns, p.transition[nx]);
     p.transition[nx][constant] -= p.biasOutput;

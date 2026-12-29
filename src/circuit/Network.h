@@ -113,6 +113,7 @@ struct Network {
     std::vector<int> epA, epB;
     std::vector<double> eG;
     std::vector<int> capOf, indOf;
+    std::vector<double> blend;  // 1 trapezoidal, 0 backward Euler: see StiffBlend.h
     std::vector<AffineOffset> eoffAff;
 
     // Root ports: the triode ports (plate, external grid, internal grid per

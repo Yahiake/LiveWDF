@@ -37,8 +37,8 @@ void EngineStep::openNodes(int column, std::vector<double>& nodes) const {
 void EngineStep::nextStates(int column, const double* nodes, double* next, int width) const {
     for (int p = 0; p < P_; ++p) {
         const int a = net_.epA[p], b = net_.epB[p], c = net_.capOf[p], l = net_.indOf[p];
-        const double wave = 2.0 * ((a >= 0 ? nodes[a] : 0.0) - (b >= 0 ? nodes[b] : 0.0) + affineColumn(net_.eoffAff[p], column));
-        if (c >= 0) next[size_t(c) * width + column] = wave - (column == 1 + c);
+        const double wave = (1.0 + net_.blend[p]) * ((a >= 0 ? nodes[a] : 0.0) - (b >= 0 ? nodes[b] : 0.0) + affineColumn(net_.eoffAff[p], column));
+        if (c >= 0) next[size_t(c) * width + column] = wave - net_.blend[p] * (column == 1 + c);
         if (l >= 0) next[size_t(nCaps_ + l) * width + column] = wave + (column == 1 + nCaps_ + l);
     }
 }
