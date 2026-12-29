@@ -26,6 +26,7 @@ struct Rescue {
     static constexpr int target[2][tubes] = {{0, 2, 5, 8}, {1, 3, 6, 9}};  ///< the drives it corrects: a plate pair's needs none
     enum Gate { Always, Head, Residual, Never };
     std::array<int, ports> row{};
+    std::vector<std::array<int, 2>> copies;  ///< a further power tube's port and the port it follows
     int after = -1, gate = Head;
     float least = 0.f;  ///< a first residual under this converges by itself
     // Every small piece runs on the four tubes at once, a lane each, the two kinds' weights side by side.
@@ -39,13 +40,25 @@ struct Rescue {
     bool took = false;
     std::vector<double> v, i, J, F, at, step;
 
-    /// The ten law ports of two triodes and two pentodes.
-    bool bind(const std::vector<RootDevice>& devices, int K) {
+    /// The ten law ports of two triodes and two pentodes. More tubes on a side of the transformer play its first one's answer.
+    bool bind(const std::vector<RootDevice>& devices, int K, const double* Z) {
+        std::array<const RootDevice*, tubes> read{};
+        size_t triodes = 0;
+        for (const auto& d : devices) {
+            const auto z = [&](const RootDevice& o) { return Z[size_t(d.portBase) * size_t(K) + size_t(o.portBase)]; };
+            const size_t slot = d.kind == DeviceKind::Triode ? triodes++ : d.kind != DeviceKind::Pentode ? tubes : !read[2] || z(*read[2]) > 0. ? 2 : 3;
+            if (slot >= size_t(tubes) || (d.kind == DeviceKind::Triode && slot > 1))
+                return false;
+            if (!read[slot])
+                read[slot] = &d;
+            else
+                for (int k = 0; k < activePortCount(d); ++k)
+                    copies.push_back({activePort(d, k), activePort(*read[slot], k)});
+        }
         size_t p = 0;
-        for (const auto& d : devices)
-            for (int k = 0; k < activePortCount(d); ++k, ++p)
-                if (p < row.size())
-                    row[p] = activePort(d, k);
+        for (const auto* d : read)
+            for (int k = 0; d && k < activePortCount(*d) && p < row.size(); ++k)
+                row[p++] = activePort(*d, k);
         v.resize(size_t(K)), i.resize(size_t(K)), F.resize(size_t(K)), at.resize(size_t(K)), step.resize(size_t(K)), J.resize(size_t(K) * size_t(K));
         return p == row.size();
     }
@@ -107,9 +120,19 @@ struct Rescue {
         }
     }
 
+    /// The port matrix between two law ports; a tube that follows another adds its column.
+    double coupling(const double* Z, int K, size_t a, size_t b) const noexcept {
+        const double* z = Z + size_t(row[a]) * size_t(K);
+        double sum = z[row[b]];
+        for (const auto& [copy, lead] : copies)
+            if (lead == row[b])
+                sum += z[copy];
+        return sum;
+    }
+
     /// Sets the middle piece for the port matrix, which only moves with a knob.
     void couple(const double* Z, int K) noexcept {
-        const auto z = [&](int a, int b) { return Z[size_t(row[size_t(a)]) * size_t(K) + size_t(row[size_t(b)])]; };
+        const auto z = [&](int a, int b) { return coupling(Z, K, size_t(a), size_t(b)); };
         bool same = true;
         for (int p = 0; p < ports; ++p)
             same &= std::exchange(diagonal[p], z(p, p)) == z(p, p);
@@ -174,8 +197,13 @@ struct Rescue {
         if (gate != Head)
             score(z, state);
         estimate(state, drive);
-        for (int k = 0; k < 2 * tubes; ++k)
-            v[size_t(row[size_t(target[k / tubes][k % tubes])])] += double(drive[k]);
+        for (int k = 0; k < 2 * tubes; ++k) {
+            const int port = row[size_t(target[k / tubes][k % tubes])];
+            v[size_t(port)] += double(drive[k]);
+            for (const auto& [copy, lead] : copies)
+                if (lead == port)
+                    v[size_t(copy)] += double(drive[k]);
+        }
         return true;
     }
 
@@ -205,7 +233,7 @@ struct Rescue {
             std::array<double, ports * ports> now;
             for (size_t a = 0; a < size_t(ports); ++a)
                 for (size_t b = 0; b < size_t(ports); ++b)
-                    now[a * ports + b] = Z[size_t(row[a]) * size_t(K) + size_t(row[b])];
+                    now[a * ports + b] = coupling(Z, K, a, b);
             if (now != log.last) {
                 log.last = now;
                 const double at[] = {double(log.piece), double(sample)};

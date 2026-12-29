@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace wdf::solver {
@@ -19,13 +20,23 @@ struct HeldFactors {
     bool plain = false;      ///< no pivot search, checked, with the pivoting factors as the way out
     bool packed = false;     ///< products with Z through the packed vector kernel
     bool held = false, reused = false, pivoted = false;
-    std::vector<double> Z, lu;
+    std::vector<double> Z, lu, rows;
     std::vector<double> J, limit;  ///< by device, its ports' block row by row
     std::vector<double> columns;  ///< the network's answer to a unit current at a pentode's grid, by component
     unsigned answered = 0;        ///< the components `columns` is right for
+    std::vector<double> answers;  ///< the reduced system's answer to a unit at each row
+    std::vector<char> asked;      ///< the rows `answers` is right for
     std::vector<int> pivots;
     detail::TransferMap map;
+    int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
     long long factored = 0, kept = 0, unpivotable = 0;
+
+    HeldFactors() = default;
+    /// A copied engine factors anew, in room of its own: a vector's copy drops what it had reserved.
+    HeldFactors(const HeldFactors& other) : keep(other.keep), plain(other.plain), packed(other.packed) { reserve(other.ports, other.active, other.pentodes); }
+    HeldFactors(HeldFactors&&) = default;
+    HeldFactors& operator=(HeldFactors&&) = default;
+    HeldFactors& operator=(const HeldFactors& other) { return *this = HeldFactors(other); }
 
     void network(const std::vector<double>& z, const std::vector<int>& active, int K) {
         if (z.size() == Z.size() && !std::memcmp(z.data(), Z.data(), z.size() * sizeof(double)))
@@ -34,11 +45,19 @@ struct HeldFactors {
         J.resize(3 * static_cast<size_t>(K)), limit.resize(J.size());
         if (!packed)
             return;
-        std::vector<double> rows(z.size());
+        rows.assign(z.size(), 0.);
         for (int c : active)
             for (int r = 0; r < K; ++r)
                 rows[static_cast<size_t>(r) * K + c] = z[static_cast<size_t>(r) * K + c];
-        map = detail::TransferMap(rows, K);
+        map.assign(rows, K);
+    }
+    void reserve(int rootPorts, int rows_, int tubes) {
+        ports = rootPorts, active = rows_, pentodes = tubes;
+        const size_t K = static_cast<size_t>(ports), n = static_cast<size_t>(active);
+        Z.reserve(K * K), rows.reserve(K * K), J.reserve(3 * K), limit.reserve(3 * K);
+        lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(n), columns.reserve(static_cast<size_t>(pentodes) * K);
+        answers.reserve(n * n), asked.reserve(n);
+        map.reserve(ports);
     }
     /// Runs `f` with each device and its port count as a constant.
     static void each(const std::vector<RootDevice>& devices, auto&& f) noexcept {
@@ -79,6 +98,16 @@ struct HeldFactors {
                 std::copy_n(J.data() + at, static_cast<int>(N), slopes.data() + static_cast<size_t>(r) * K + dev.portBase);
         });
         return true;
+    }
+    /// The answer to a unit at `row`, kept as long as the factors.
+    const double* answer(int row, int n) noexcept {
+        double* to = answers.data() + static_cast<size_t>(row) * n;
+        if (!std::exchange(asked[static_cast<size_t>(row)], 1)) {
+            std::fill_n(to, n, 0.);
+            to[row] = 1.;
+            solve(to, n);
+        }
+        return to;
     }
     void solve(double* rhs, int n) const noexcept {
         if (pivoted)

@@ -114,11 +114,17 @@ const RuntimeKernels& runtimeKernels() noexcept {
 #endif
 }
 
-TransferMap::TransferMap(const std::vector<double>& rows, int width) {
+void TransferMap::reserve(int width) {
+    const size_t blocks = size_t(width + transferPanelWidth - 1) / transferPanelWidth, cells = blocks * width;
+    panels.reserve(cells), columns.reserve(cells), values.reserve(cells * transferPanelWidth), out.reserve(blocks * transferPanelWidth);
+}
+
+void TransferMap::assign(const std::vector<double>& rows, int width) {
     // The kernel subtracts, so the panels hold the negated rows. It adds a panel's columns in one chain; short panels let
     // the next chains overlap it.
     constexpr int chain = 12, lanes = transferPanelWidth;
     const int count = int(rows.size()) / width;
+    panels.clear(), columns.clear(), values.clear();
     out.resize((count + lanes - 1) / lanes * lanes);
     for (int r = 0; r < count; r += lanes)
         for (int col = 0; col < width; ++col) {

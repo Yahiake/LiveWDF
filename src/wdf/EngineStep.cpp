@@ -604,12 +604,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
-    solver::PentodePairSolve::stats = cap8.mode ? &cap8.pair : nullptr;
+    solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
     // A cut sample is no stall: with `best` the reset waits for a tenth of a second of rejects in a row.
     if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
-        recoverOperatingPoint();
+        capped_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
+        cap8.goesOn = false;
         cap8.tangentSteps = steps;
         cap8.raw = raw;
         ++recoveries_;
@@ -701,19 +702,23 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
-    if (cap8.mode) {
+    if (cap8.counts) {
         if (cap8.samples % 64 == 0)
             cap8.block.ns = -threadNs();
         cap8.began = std::chrono::steady_clock::now();
     }
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
+    const bool routed = !folded && (single ? plays(route::junction) && tryLoadedJunctionRoot() : solveRootByRoute(maxIter, tol));
+    cap8.goesOn &= !routed;
     if (K_ > 0 && !routed) {
+        if (single && cap8.goesOn)
+            vv_ = vvPrev_ = cap8.goV, ii_ = cap8.goI;
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
         if (swept) {
             vvPrev_ = keptV_ = vv_;
+            cap8.goesOn = false;
             keptV_[0] = NAN;  // its slopes were never taken
         } else if (single) {
             auto ctx = makeNewtonContext();
@@ -732,15 +737,18 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
+            if (ctx.keepBestOn)
+                ctx.goOn[0] = &cap8.goV, ctx.goOn[1] = &cap8.goI, ctx.runaway = cap8.runaway;
             if (cap8.roundFirst)
                 solver::gRoundLaws = 47;
             const bool drive = cap8.raw & solver::NewtonContext::DriveSteps && !ctx.rescue && solver::DriveNewton::solve(ctx, steps, tol);
             const auto* pair = cap8.raw & solver::NewtonContext::Eliminate && ctx.keptStart ? solver::RootNewton::eliminablePair(ctx, solver::RootNewton::kPairOuterRows) : nullptr;
-            const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16), std::min(tol, modeTol_), vv_.data());
+            const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16) + ctx.keepBestOn, std::min(tol, modeTol_), vv_.data());
             cap8.eliminated += folds;
             if (!drive && !folds)
-                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, cap8.predict && !ctx.keptStart, start);
+                solver::RootNewton::solveRootsNewtonPass(ctx, steps + ctx.keepBestOn, tol, cap8.predict && !ctx.keptStart, start);
             cap8.driven += drive;
+            cap8.goesOn = ctx.keepBestOn && !drive && !lastConverged_ && std::isfinite(cap8.goV.empty() ? NAN : std::accumulate(cap8.goI.begin(), cap8.goI.end(), 0.));
             cap8.softened += ctx.softened > 0;
             // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
             solver::gRoundLaws = 0;
@@ -784,10 +792,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        // The best iterate keeps the voltages its laws were read at: the next sample starts there, and at the network's
-        // voltages a cut law can overflow.
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
+        else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better
+            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
+            if (solver::RootNewton::maxAbs(F_, K_) < lastResidual_)
+                vv_ = vvSafe_, ii_ = iiSafe_;
+        }
         vvPrev2_ = vvPrev_ = vv_;
         cap8.remaining = -1;
     }
@@ -846,7 +857,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
-    if (cap8.mode)
+    if (cap8.counts)
         ++cap8.nsCount[size_t(std::min<long long>((std::chrono::steady_clock::now() - cap8.began) / std::chrono::nanoseconds(50), 4095))];
     if (folded) {
         auto& L = lamp_;
@@ -920,7 +931,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
-    if (cap8.mode) {
+    if (cap8.counts) {
         cap8.hitMask = (cap8.hitMask << 1) | cap8.linearMiss;
         const int steps = cap8.used();
         cap8.peak = std::max<long long>(cap8.peak, steps);

@@ -262,6 +262,7 @@ public:
 
     struct {
         char mode = 0;
+        bool counts = false;  ///< the bench reads the counters
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max();
@@ -274,7 +275,9 @@ public:
         long long driven = 0, softened = 0;  ///< samples the drive pass solved, samples `sharp` softened
         int tangentSteps = 0, raw = 0;
         bool repin = false, damp = false, keepTangent = false, roundFirst = false, predict = false;
-        std::vector<double> portV;
+        double runaway = 10.;
+        std::vector<double> portV, goV, goI;  ///< goV, goI: the iterate a cut sample left to continue from
+        bool goesOn = false;
         std::FILE* dump = nullptr;
         std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
         int problemsOver = 5;
@@ -873,6 +876,9 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
+        cap8.goV.assign(K_, 0.0), cap8.goI.assign(K_, 0.0);
+        if (rootLayout_.nRed <= 256)
+            cap8.factors.reserve(K_, rootLayout_.nRed, nPent_);
         triodeDomainPin_.assign(K_, 0);
         gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
