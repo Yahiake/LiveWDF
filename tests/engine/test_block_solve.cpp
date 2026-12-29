@@ -803,7 +803,7 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
         engine->addLiveResistors({throwAt});
     }
     preview.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), false, 1.0, false);
-    preview.useRoutes(wdf::route::Mode::previewLive);
+    preview.useRoutes(wdf::route::Mode::previewLive, wdf::route::closed | wdf::route::lag);
     CHECK(preview.blocks() == 4);
     double worst = 0.0;
     for (int n = 0; n < 2000; ++n) {
