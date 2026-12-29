@@ -35,7 +35,7 @@ public:
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, the junction route's included, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
-        on = on && latches_.empty();  // a synth's timed switches split the sample their own way
+        on = on && (latches_.empty() || cap8.spanCap);
         if (labSolve_ || on == capped_)
             return;
         capped_ = on;
@@ -44,8 +44,8 @@ public:
         cap8.tangentSteps = on ? kSolveCap : 0;
         cap8.raw = !on ? 0 : Raw::KeepBest;
         cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
-        const bool rails = on && K_ && playsPieces();
-        cap8.stock = on && !rails && !exactTrials();
+        const bool rails = on && K_ && latches_.empty() && playsPieces();
+        cap8.stock = on && !rails && !(latches_.empty() && exactTrials());
         if (!on || cap8.stock)
             return;
         cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides | (rails ? Raw::Rails : 0);

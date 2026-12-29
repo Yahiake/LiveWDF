@@ -18,7 +18,17 @@ struct SlotCosts {
     static LiveWDFPluginProcessor& fallbackUnit(LiveWDFPluginProcessor& p, size_t u) {
         return u == static_cast<size_t>(chain::ampSlot) && p.loopSplit_ && p.preampLight_ ? *p.slots_[u] : p.slot(static_cast<int>(u));
     }
+    static std::vector<wdf::Engine*> synthEngines(LiveWDFPluginProcessor& p) {
+        std::vector<wdf::Engine*> engines{p.leftEngine_.get()};
+        for (size_t v = 0; p.voices_ && v < p.voices_->voices_.size(); ++v)
+            engines.push_back(p.voices_->voices_[v]->engine.get());
+        std::erase(engines, nullptr);
+        return engines;
+    }
     static void cap8(LiveWDFPluginProcessor& p, juce::FileOutputStream* out = nullptr) {
+        if (const char* spans = std::getenv("LIVEWDF_SPANS"); spans && !out)
+            for (auto* engine : synthEngines(p))
+                engine->cap8.spanCap = std::atoi(spans);
         for (auto* section : {&p, p.loopSplit_ ? p.slots_[chain::ampSlot].get() : nullptr})
             if (section && section->leftEngine_) {
                 auto& engine = *section->leftEngine_;
@@ -125,6 +135,10 @@ struct SlotCosts {
     /// One line per run for a script: SOLVER {json}, `power` null when the sections solve together (`first` is then the whole amp).
     static void summary(LiveWDFPluginProcessor& p, const std::vector<double>& callNs, const std::vector<double>& callEvals, double budgetNs) {
         auto* power = p.loopSplit_ && p.slots_[chain::ampSlot] ? p.slots_[chain::ampSlot]->leftEngine_.get() : nullptr;
+        for (auto* engine : synthEngines(p))
+            if (const auto& c = engine->cap8; engine->timedSwitches().first)
+                std::printf("SPLIT latches %zu exact %d ports %d spans_max %d span_steps_max %d rejects %lld\n", engine->timedSwitches().first, engine->timedSwitches().second,
+                            engine->reducedPorts(), c.mostSpans, c.mostSpanSteps, static_cast<long long>(engine->stateRejectCount()));
         std::printf("SOLVER {\"flags\":\"%s\"", SolverLab::get() ? SolverLab::get().text.c_str() : "default");
         for (const auto& [name, engine] : {std::pair{"first", p.leftEngine_.get()}, std::pair{"power", power}}) {
             std::printf(",\"%s\":", name);
