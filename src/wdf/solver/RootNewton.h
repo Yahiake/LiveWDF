@@ -1089,11 +1089,12 @@ public:
                     if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                 };
-                // Current only pulls a screen down from its supply; an averaged slope can throw it past either end.
+                // Its own current only pulls a screen down from its supply, which the other currents can raise; an averaged
+                // slope can throw it past either end.
                 if (soften)
                     for (const auto& dev : ctx.rootDevices)
                         if (const size_t sc = dev.portBase + 2; dev.kind == DeviceKind::Pentode)
-                            ctx.vt[sc] = std::clamp(ctx.vt[sc], 0., std::max(ctx.vOc[sc], 0.));
+                            ctx.vt[sc] = std::clamp(ctx.vt[sc], 0., std::max({ctx.vOc[sc], ctx.vv[sc] + ctx.Z[sc * (ctx.K + 1)] * ctx.ii[sc] - ctx.F[sc], 0.}));
                 const bool again = std::exchange(mixed, false);
                 settle();
                 if (!pieces.on && !(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
