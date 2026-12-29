@@ -411,38 +411,35 @@ private:
             if (left() && !st.seed && w->pairCase == BothOn && w->plate[0] > 0. && w->plate[1] > 0. &&
                 both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals, innerBound, &best, w == &ahead))
                 return BothOn;
-        if (left()) {
-            bool unsettled = false;
-            const auto strength = [&](int j) { return ahead.E[j] * split(*t[j], ahead.plate[j]).P; };
-            const int k = strength(0) >= strength(1) ? 0 : 1, o = 1 - k;
-            const auto alone = [&](int j, double E0, double vp0, double vs0) {
-                return tube(*t[j], E0, vp0, vg[j], vs0, Zp[3 * j][3 * j], Zp[3 * j + 2][3 * j + 2], itol, evals, unsettled);
-            };
-            // The other tube at k's currents: solved while steps are left, else with the emission it had.
-            const auto other = [&](double E0) {
-                const double vp = q[3 * o] - Zp[3 * o][3 * k] * s[k].E * s[k].s.P, vs = q[3 * o + 2] - Zp[3 * o + 2][3 * k + 2] * s[k].E * s[k].s.S;
-                s[o] = left() ? alone(o, E0, vp, vs) : One{vp, vs, std::max(E0, 0.), split(*t[o], vp), 0., 0.};
-            };
-            s[k] = alone(k, ahead.E[k], q[3 * k], q[3 * k + 2]);
-            const double vso = q[3 * o + 2] - Zp[3 * o + 2][3 * k + 2] * s[k].E * s[k].s.S;
-            if (!on(*t[o], vg[o], vso, evals)) {
-                const double vpo = q[3 * o] - Zp[3 * o][3 * k] * s[k].E * s[k].s.P;
-                s[o] = {vpo, vso, 0., split(*t[o], vpo), 0., 0.};
-                return OneOff;
+        bool unsettled = false;
+        const auto power = [&](int j) { return ahead.E[j] * split(*t[j], ahead.plate[j]).P; };
+        const int k = power(0) >= power(1) ? 0 : 1, o = 1 - k;
+        const auto alone = [&](int j, double E0, double vp0, double vs0) {
+            return tube(*t[j], E0, vp0, vg[j], vs0, Zp[3 * j][3 * j], Zp[3 * j + 2][3 * j + 2], itol, evals, unsettled);
+        };
+        // A plate below its cathode draws nothing and ties its tube to the other by the screen mutual alone.
+        const auto pull = [&](double E, double vp) { return vp <= 0. ? Zp[3 * k + 2][3 * o + 2] * std::max(E, 0.) * split(*t[o], vp).S : 0.; };
+        double E[2] = {ahead.E[0], ahead.E[1]}, shift = pull(E[o], ahead.plate[o]);
+        while (left()) {
+            unfinished = false;
+            s[k] = alone(k, E[k], q[3 * k], q[3 * k + 2] - shift);
+            s[o] = One{q[3 * o] - Zp[3 * o][3 * k] * s[k].E * s[k].s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * k + 2] * s[k].E * s[k].s.S, 0., {}, 0., 0.};
+            const bool off = !on(*t[o], vg[o], s[o].vs, evals), more = left();
+            if (!off && more)
+                s[o] = alone(o, E[o], s[o].vp, s[o].vs);
+            else {
+                s[o].E = off ? 0. : std::max(E[o], 0.), s[o].s = split(*t[o], s[o].vp);
+                unfinished |= !off;
             }
-            other(ahead.E[o]);
-            while (left() && s[o].vp <= 0.) {
-                const auto shift = [&] { return Zp[3 * k + 2][3 * o + 2] * s[o].E * s[o].s.S; };
-                const double from = shift();
-                unfinished = false;
-                s[k] = alone(k, s[k].E, q[3 * k], q[3 * k + 2] - from);
-                const bool ran = left();
-                other(s[o].E);
-                if (ran && !unfinished && s[o].vp <= 0. && std::abs(shift() - from) < itol)
-                    return PlateOff;
+            const double moved = pull(s[o].E, s[o].vp) - shift;
+            if (std::abs(moved) < itol && (off || s[o].vp <= 0.))
+                return off ? OneOff : PlateOff;
+            if (!off && s[o].vp > 0.) {
+                if (more && both(t, std::max(s[0].vp, 1e-3), std::max(s[1].vp, 1e-3), q, Zp, vg, itol, s, evals, innerBound, &best))
+                    return BothOn;
+                break;
             }
-            if (left() && both(t, std::max(s[0].vp, 1e-3), std::max(s[1].vp, 1e-3), q, Zp, vg, itol, s, evals, innerBound, &best))
-                return BothOn;
+            shift += moved, E[0] = s[0].E, E[1] = s[1].E;
         }
         unfinished = true;
         if (std::isfinite(best.left))
