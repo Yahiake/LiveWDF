@@ -189,6 +189,8 @@ private:
     struct BipolarPreview;
     std::shared_ptr<BipolarPreview> bipolarPreview_;
     int mixedAffineBlock() const noexcept;
+    /// This circuit's part values and positions into a copy of it; false when it is another circuit.
+    bool copyLiveValues(Circuit& to) const noexcept;
     bool canPrepareMixedAffineReduction(size_t inputSource) const noexcept;
     void compileMixedAffinePlans(std::span<const unsigned> masks);
     std::vector<std::pair<unsigned, int>> measureAffineSlopes(size_t inputSource, double peakVolts,

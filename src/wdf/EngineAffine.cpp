@@ -43,16 +43,8 @@ std::optional<Engine::MixedAffineSetup> Engine::captureMixedAffineSetup(size_t i
 }
 
 bool Engine::captureMixedAffineSetup(MixedAffineSetup& setup, size_t inputSource) const noexcept {
-    auto& circuit = setup.circuit_;
-    if (!canPrepareMixedAffineReduction(inputSource) || setup.transfer_.size() != Z_.size() || circuit.res.size() != circuit_.res.size()
-        || circuit.pots.size() != circuit_.pots.size() || circuit.varRes.size() != circuit_.varRes.size())
+    if (!canPrepareMixedAffineReduction(inputSource) || setup.transfer_.size() != Z_.size() || !copyLiveValues(setup.circuit_))
         return false;
-    for (size_t i = 0; i < circuit_.res.size(); ++i)
-        circuit.res[i].value = circuit_.res[i].value;
-    for (size_t i = 0; i < circuit_.pots.size(); ++i)
-        circuit.pots[i].position = circuit_.pots[i].position;
-    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
-        circuit.varRes[i].position = circuit_.varRes[i].position;
     setup.owner_ = this;
     setup.rate_ = fs_;
     setup.input_ = inputSource;

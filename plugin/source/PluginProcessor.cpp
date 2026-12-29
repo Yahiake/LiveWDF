@@ -1667,11 +1667,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         // Two ticks can run between two blocks after a stall of either thread, so a circuit counts as idle only after a while.
-        const bool between = audioRevision == noAudioSinceTick && std::chrono::steady_clock::now().time_since_epoch()
-            - std::chrono::steady_clock::duration(solvedAt_.load(std::memory_order_relaxed)) < std::chrono::milliseconds(250);
-        if (!between)
-            prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
-        if (!between && !settledTransferJob_.valid() && !settledTransferPublished_ &&
+        const bool heard = audioRevision != noAudioSinceTick, playing = heard || std::chrono::steady_clock::now().time_since_epoch()
+            - std::chrono::steady_clock::duration(playedAt_.load(std::memory_order_relaxed)) < std::chrono::milliseconds(250);
+        prepareSettledLiveTransfer(playing);
+        if ((heard || !playing) && !settledTransferJob_.valid() && !settledTransferPublished_ &&
             captureState_.load(std::memory_order_acquire) == CaptureState::idle &&
             audioRevision != adjustedAudioTransfer)
             prepareFastLiveAffine(audioRevision);
