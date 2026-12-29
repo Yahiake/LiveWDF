@@ -31,7 +31,8 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    /// Preview's solve: one Newton pass of at most eight steps, which keeps its last linearised solution at the cut.
+    static constexpr int kSolveCap = 12;
+    /// Preview's solve: one Newton pass of at most `kSolveCap` steps, the junction route's included, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
         on = on && latches_.empty();  // a synth's timed switches split the sample their own way
@@ -40,7 +41,7 @@ public:
         capped_ = on;
         cap8.goesOn = false;
         cap8.mode = on ? 'L' : 0;
-        cap8.tangentSteps = on ? 8 : 0;
+        cap8.tangentSteps = on ? kSolveCap : 0;
         cap8.raw = !on ? 0 : Raw::KeepBest;
         cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
         const bool rails = on && K_ && playsPieces();
