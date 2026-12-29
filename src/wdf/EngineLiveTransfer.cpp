@@ -517,6 +517,14 @@ void EngineStep::prepareSlowLag() {
     lagRevision_ = linearRebuilds();
 }
 
+/// The prepared transfer may bring other reactive conductances: a switch can change the blend (StiffBlend.h).
+static bool sameResistances(const Network& a, const Network& b) noexcept {
+    for (size_t j = 0; j < a.eG.size(); ++j)
+        if (a.capOf[j] < 0 && a.indOf[j] < 0 && a.eG[j] != b.eG[j])
+            return false;
+    return true;
+}
+
 bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept {
     const auto& prepared = setup.prepared_;
     return setup.owner_ == this && prepared && (hasAdjustedLiveTransfer() != setup.planOnly_) &&
@@ -532,7 +540,8 @@ bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const n
                       }) &&
            prepared->net_.epA == net_.epA &&
            prepared->net_.epB == net_.epB && prepared->net_.rp == net_.rp &&
-           prepared->net_.eG == net_.eG && prepared->net_.liveCols == net_.liveCols;
+           (setup.planOnly_ ? prepared->net_.eG == net_.eG : sameResistances(prepared->net_, net_)) &&
+           prepared->net_.liveCols == net_.liveCols;
 }
 
 bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
