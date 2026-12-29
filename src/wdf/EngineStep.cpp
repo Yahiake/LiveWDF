@@ -549,7 +549,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         cap8.remaining = cap8.limit - reserve;
         cap8.firstDi[0] = NAN;
     }
-    if (!single && !cap16 && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    if (!single && !cap16 && !cap8.limit && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
         ++recoveries_;

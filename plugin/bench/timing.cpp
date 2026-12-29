@@ -28,7 +28,7 @@ struct SlotCosts {
                     c.limit = std::string_view(mode) == "J16" ? 16 : std::string_view(mode) == "J8" ? 8 : 0;
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());
-                    if ((c.limit || c.mode == 'C' || c.mode == 'R' || c.mode == 'H') && !p.timedFallback_)
+                    if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)
                         section->forcedFallback_ = [](int) { return false; };
                 } else {
                     for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
