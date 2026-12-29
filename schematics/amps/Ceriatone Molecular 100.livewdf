@@ -1,6 +1,11 @@
 {
   "author": "LiveWDF",
   "category": "Amps / High gain",
+  "powerAmpProfile": "ceriatone-molecular-100.json",
+  "profileSections": [
+    {"id": "power", "type": "power-amp", "model": {"file": "ceriatone-molecular-100.json"}},
+    {"id": "preamp", "type": "preamp", "model": {"file": "ceriatone-molecular-100-preamp.json"}}
+  ],
   "components": [
     {
       "id": "IN1",

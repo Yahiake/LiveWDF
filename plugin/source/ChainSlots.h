@@ -169,7 +169,7 @@ inline constexpr Option amps[] = {
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
     {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
     {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
-    {"Ceriatone Molecular 100", 929, 435}, // the Laney's preamp and the 2203's power, not measured
+    {"Ceriatone Molecular 100", 7895, 407, 47}, // laptop E cores at nice 19, where the 2203 reads 448, 1281, 72
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
