@@ -65,8 +65,9 @@ struct SlotCosts {
                         c.rescue.gate = lab.gate;
                         static std::FILE* cost = log ? std::fopen((std::string(log) + ".cost").c_str(), "wb") : nullptr;
                         static std::FILE* rows = log && !net ? std::fopen((std::string(log) + ".rows").c_str(), "wb") : nullptr;
+                        static std::FILE* ports = log && !net ? std::fopen((std::string(log) + ".z").c_str(), "wb") : nullptr;
                         static int piece = 0;
-                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.piece = piece++;
+                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.Z = ports, c.rescue.log.piece = piece++;
                     }
                     if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
                         c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
@@ -114,15 +115,30 @@ struct SlotCosts {
         auto& c = power->cap8;
         if (c.rescue.after < 0)
             return;
-        float x[wdf::solver::Rescue::inputs], to[wdf::solver::Rescue::ports], sum = 0;
-        for (int k = 0; k < wdf::solver::Rescue::inputs; ++k)
-            x[k] = float(k % 7) - 3.f;
-        const auto start = std::chrono::steady_clock::now();
-        for (int n = 0; n < 1000000; ++n) {
-            x[n % wdf::solver::Rescue::inputs] = 1e-3f * sum;  // each call waits for the last one's answer
-            sum = std::clamp(c.rescue.infer(x, to) + to[n % wdf::solver::Rescue::ports], -10.f, 10.f);
-        }
-        std::printf("rescue net: %.1f ns a call (%g)\n", std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 1e6, double(sum));
+        const auto time = [&](auto&& call) {  // each call waits for the last one's answer; the fastest of 50 rounds, the machine is shared
+            using Net = wdf::solver::Rescue;
+            float x[Net::inputs], z[Net::inputs], sum = 0;
+            for (int k = 0; k < Net::inputs; ++k)
+                x[k] = float(k % 7) - 3.f;
+            double best = 1e9;
+            for (int round = 0; round < 50; ++round) {
+                const auto start = std::chrono::steady_clock::now();
+                for (int n = 0; n < 2000; ++n) {
+                    x[n % Net::inputs] = 1e-3f * sum;
+                    c.rescue.normalise(x, z);
+                    sum = std::clamp(call(z), -10.f, 10.f);
+                }
+                best = std::min(best, std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 2000);
+            }
+            return best + 1e-9 * double(sum);
+        };
+        std::printf("rescue net: chooser %.1f ns, both %.1f ns\n", time([&](const float* z) { wdf::solver::Rescue::State state; return c.rescue.score(z, state); }), time([&](const float* z) {
+            wdf::solver::Rescue::State state;
+            float to[2 * wdf::solver::Rescue::tubes];
+            const float saving = c.rescue.score(z, state);
+            c.rescue.estimate(state, to);
+            return saving + to[0] + to[7];
+        }));
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();

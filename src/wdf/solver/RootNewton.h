@@ -870,7 +870,7 @@ public:
                         tubeDrives(ctx, net->F.data(), net->i.data(), net->v.data());
                         if (net->log.cost)
                             net->stand(it != 0, ctx.vv.data(), ctx.F.data(), ctx.dv.data(), net->v.data());
-                        offered = it == net->after && base >= net->least && net->propose(ctx.vv.data(), ctx.F.data(), ctx.dv.data());
+                        offered = it == net->after && base >= net->least && net->propose(ctx.vv.data(), ctx.F.data(), ctx.dv.data(), ctx.Z.data(), ctx.K);
                         if (offered) {
                             std::fill_n(net->i.data(), ctx.K, 0.);
                             for (int r = 0; r < ctx.K; ++r)
