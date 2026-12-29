@@ -95,11 +95,13 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
-    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256 };
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
+    bool keptStart = false;  ///< ii and J are the laws' at vv already
+    double gridExtra[2]{};   ///< a pentode grid's current above its tangent, by component
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
         if (events) {
             events->insert(events->end(), {kind, a, b, double(n)});
@@ -343,6 +345,48 @@ public:
         return false;
     }
 
+    /// `dv` from the reduced currents in `rN`.
+    static void expand(NewtonContext& ctx) noexcept {
+        if (ctx.zPanels)
+            applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+        else
+            RootJacobian::expandStep(ctx.rN.data(), ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data(), ctx.F.data(),
+                ctx.Zred.empty() ? ctx.redCol.data() : nullptr, ctx.nRed, ctx.K, ctx.dv.data());
+    }
+
+    /// Moves `dv` to where a conducting pentode grid's exact law, not its tangent, meets the rest of the linearised network.
+    /// The network's answer to a unit current there is one more right-hand side; a tangent alone walks down the exponential
+    /// one thermal voltage a step.
+    static void gridOnNetwork(NewtonContext& ctx, const RootDevice& dev, const int* pivots) noexcept {
+        const int g = dev.portBase + 1, K = ctx.K, n = ctx.nRed;
+        const double slope = ctx.J[static_cast<size_t>(g) * K + g];
+        const double tangent = ctx.vv[g] + ctx.dv[g];
+        if (!(tangent > 0. || (slope * ctx.Z[static_cast<size_t>(g) * K + g] > .01 && std::abs(ctx.dv[g]) > 1e-3)))
+            return;
+        const int j = static_cast<int>(std::find(ctx.redCol.data(), ctx.redCol.data() + n, g) - ctx.redCol.data());
+        if (j == n)
+            return;
+        double unit[64]{};
+        unit[j] = 1.;
+        detail::solveLUData(ctx.Mr.data(), pivots, unit, n);
+        const auto answer = [&](int r) {
+            double v = 0.;
+            for (int c = 0; c < n; ++c)
+                v += (ctx.Zred.empty() ? ctx.Z[static_cast<size_t>(r) * K + ctx.redCol[c]] : ctx.Zred[static_cast<size_t>(r) * n + c]) * unit[c];
+            return v;
+        };
+        const double y = answer(g), rest = 1. - y * slope;
+        if (!(y > 0. && rest > 1e-12))
+            return;
+        const double base = ctx.ii[g] - slope * ctx.vv[g];
+        double ig, dig;
+        const double x = PentodePairSolve::grid(ctx.pentodes[dev.compIndex].reefman, (tangent + y * base) / rest, y / rest, ig, dig);
+        const double extra = ig - (base + slope * x);
+        for (int r = 0; r < K; ++r)
+            ctx.dv[r] -= answer(r) * extra;
+        ctx.gridExtra[dev.compIndex] = extra;
+    }
+
     /// The Newton step `dv` from `F` and `J` at `vv`; `assembled` runs between the reduced assembly and its solve.
     template<class Mark>
     static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
@@ -351,16 +395,24 @@ public:
         RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
+        std::fill_n(ctx.gridExtra, 2, 0.);
+        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= 2 && ctx.nRed <= 64) {
+            int pivots[64];
+            if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
+                return false;
+            detail::solveLUData(ctx.Mr.data(), pivots, ctx.rN.data(), ctx.nRed);
+            expand(ctx);
+            for (const auto& dev : ctx.rootDevices)
+                if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman)
+                    gridOnNetwork(ctx, dev, pivots);
+            return true;
+        }
         const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
         const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
                           : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
                                           : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-        if (solved) {
-            if (ctx.zPanels)
-                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
-            else
-                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
-        }
+        if (solved)
+            expand(ctx);
         return solved;
     }
 
@@ -394,6 +446,9 @@ public:
             for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                 for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
                     i[r] += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
+        for (const auto& dev : ctx.rootDevices)
+            if (dev.kind == DeviceKind::Pentode && dev.compIndex < 2)
+                i[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
     }
 
     /// What `tubesOnLoadLines` solves against at `v`, `i`: a tube port's voltage with its own currents taken out, a coupled
@@ -431,20 +486,9 @@ public:
             else if (dev.kind == DeviceKind::Pentode && ctx.pentodes[dev.compIndex].modelKind == PentodeModelKind::Reefman) {
                 const int g = o + 1;
                 const auto& m = ctx.pentodes[dev.compIndex].reefman;
-                const double load = z(g, g) * m.count, drive = v[g] + z(g, g) * i[g];
-                if (!(drive > 0.) || !(load > 0.))
-                    continue;
-                // From above the root Newton descends monotonically on the convex law.
-                double x = std::min(drive, m.grid_vt * std::log1p(drive / (load * m.grid_is)));
-                for (int k = 0; k < 6; ++k) {
-                    double ig, slope;
-                    m.evalGrid(x, ig, slope);
-                    const double step = (x + load * ig - drive) / (1. + load * slope);
-                    x -= step;
-                    if (std::abs(step) < 1e-9)
-                        break;
-                }
-                v[g] = x, i[g] = (drive - x) / z(g, g);
+                double dig;
+                if (z(g, g) > 0.)
+                    v[g] = PentodePairSolve::grid(m, v[g] + z(g, g) * i[g], z(g, g), i[g], dig);
             }
         }
         if (const RootDevice* pair = coupledPentodes(ctx)) {
@@ -466,6 +510,9 @@ public:
             for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                 for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
                     ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
+        for (const auto& dev : ctx.rootDevices)
+            if (dev.kind == DeviceKind::Pentode && dev.compIndex < 2)
+                ctx.ii[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
     }
 
     static void projectCurrents(NewtonContext& ctx) noexcept {
@@ -522,10 +569,13 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{};
+        double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0.;
+        int level = -1;
+        bool mixed = false;
+        const int stretch = ctx.tangentEnd ? std::max(1, ctx.remaining / 8) : 1;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
-            if (!curValid) {
+            const auto evaluate = [&] {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
@@ -533,7 +583,33 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 curValid = true;
+            };
+            // Path following in the corner width, one Newton step a level (Chen and Mangasarian 1996; Qi and Sun 1993),
+            // from the last sample's root once a sharp step has not cut the residual tenfold.
+            if (ctx.raw & NewtonContext::Sharpen && it == 1 && base > .1 * startBase && base >= tol) {
+                ++gRoundCounts.scheduled;
+                std::copy_n(ctx.vvPrev.data(), ctx.K, ctx.vv.data());
+                setRoundLevel(level = 0);
+                evaluate();
             }
+            while (level >= 0 && level < 5 && (base < tol || (it - 1) / stretch > level)) {
+                setRoundLevel(++level);
+                if (level == 5) {
+                    // The sharp plate floors are domains, read from the currents the last level left.
+                    std::fill(ctx.dv.begin(), ctx.dv.end(), 0.);
+                    devicesOnLoadLines(ctx, ctx.vv.data(), ctx.iv.data());
+                }
+                evaluate();
+            }
+            if (it == 0 && ctx.keptStart) {
+                residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+                base = maxAbs(ctx.F, ctx.K);
+                curValid = true;
+            }
+            if (!curValid)
+                evaluate();
+            if (it == 0)
+                startBase = base;
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
@@ -613,7 +689,7 @@ public:
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
-                if (ctx.raw & NewtonContext::LoadLine) {
+                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins)) {
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
                     // (Walker and Ni 2011), the midpoint of a pure two-cycle.
@@ -622,11 +698,13 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (!std::exchange(mixed, false) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                        mixed = true;  // never twice in a row: that shrinks onto a knee that is no root
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
                         for (int r = 0; r < ctx.K; ++r)
                             ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] *= keep);
+                        ctx.gridExtra[0] *= keep, ctx.gridExtra[1] *= keep;
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
                     if (auto* net = last || (it != 0 && it != 3) ? nullptr : ctx.rescue; net && ((it == net->after && base >= net->least) || net->log.cost)) {
@@ -644,7 +722,7 @@ public:
                                     net->v[r] = ctx.vt[r];
                             tubesOnLoadLines(ctx, net->v.data(), net->i.data());
                             if (net->gate != Rescue::Residual)
-                                ctx.vt.swap(net->v), ++net->used;
+                                ctx.vt.swap(net->v), ++net->used, net->took = true;
                         }
                     }
                     for (int r = 0; r < ctx.K; ++r)
@@ -666,7 +744,7 @@ public:
                     if (const double norm = maxAbs(net.F, ctx.K); norm < ftNorm) {
                         ctx.vt.swap(net.v), ctx.iv.swap(net.i), ctx.Jt.swap(net.J), ctx.ft.swap(net.F);
                         ftNorm = norm;
-                        ++net.used;
+                        ++net.used, net.took = true;
                         for (int r = 0; r < ctx.K; ++r)
                             lastStep[r] = ctx.vt[r] - ctx.vv[r];
                     }
@@ -688,11 +766,11 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting.
                 for (int r = 0; r < ctx.K; ++r)
-                    if (ctx.raw & NewtonContext::LoadLine)
+                    if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                     else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
-                if (ctx.raw & NewtonContext::LoadLine)
+                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
@@ -722,6 +800,8 @@ public:
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
             }
+            if (level >= 0 && level < 5)
+                continue;
 
             if (base < tol && !(poweredPreview && base >= ctx.modeTol)) {
                 reached = true;
@@ -756,6 +836,10 @@ public:
             }
         }
 
+        if (level >= 0) {
+            ++gRoundCounts.ended[level];
+            setRoundLevel(5);
+        }
         if (!curValid) {
             tPhase = tick();
             currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);

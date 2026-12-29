@@ -29,25 +29,28 @@ struct SlotCosts {
                     // L<steps> is one bypassing pass, K<steps> the stock route; both end on the last tangent. Flags: u no limiting,
                     // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
                     // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss,
-                    // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss, h a nonmonotone
+                    // a last evaluated iterate instead of the tangent, o the wide laws solved first and kept if the sharp ones miss,
+                    // O the laws sharpened step by step when the first sharp step does not converge, e the pentode pair solved exactly at the miss, h a nonmonotone
                     // line search, x every tube's trial taken from its closed form on the tangent's load line, in place of
-                    // every limiter.
+                    // every limiter, y conducting pentode grids solved against the whole linearised network, k the start from
+                    // the last root's own currents and Jacobian.
                     // H and U take the limiter flags uncapped.
                     if (c.mode == 'L' || c.mode == 'K' || c.mode == 'H' || c.mode == 'U') {
                         const std::string_view flags(mode);
                         const auto has = [&](char flag) { return flags.find(flag) != flags.npos; };
                         c.tangentSteps = std::atoi(mode + 1);
                         c.raw = has('u') ? 31 : has('s') + 2 * has('j') + 4 * has('n') + 8 * has('p') + 16 * (has('f') || c.mode == 'K') + 32 * has('a') + 64 * has('e') + 128 * has('h') ;
-                        c.raw |= has('x') ? 256 + 4 + 1 : 0;
+                        c.raw |= (has('x') ? 256 + 4 + 1 : 0) + 512 * has('O') + 1024 * has('y') + 2048 * has('k');
                         c.repin = has('r');
                         c.keepTangent = has('l');
                         c.damp = has('d');
+                        c.roundFirst = has('o');
                     }
-                    // Laws with blended joins, L and U only: g pentode grid, G triode grid, c cutoffs, v plate at zero, m all four;
+                    // Laws with blended joins, L and U only: g pentode grid, G triode grid, c cutoffs, v plate at zero, m all four, w all four wide;
                     // z the published Dempwolf-Zolzer and Koren laws.
                     const std::string_view laws(mode);
                     const auto law = [&](char flag) { return laws.find(flag) != laws.npos; };
-                    wdf::solver::gSmoothLaws = law('m') ? 15 : law('g') + 2 * law('G') + 4 * law('c') + 8 * law('v') + 16 * law('z');
+                    wdf::solver::gSmoothLaws = law('w') ? 47 : law('m') ? 15 : law('g') + 2 * law('G') + 4 * law('c') + 8 * law('v') + 16 * law('z');
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
                         c.dump = std::fopen(dump, "wb");
                         c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
@@ -74,6 +77,16 @@ struct SlotCosts {
                     if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)
                         section->forcedFallback_ = [](int) { return false; };
                 } else {
+                    if (c.samples == 480000) {
+                        const auto at = [&](double q) {
+                            long long left = static_cast<long long>(q * static_cast<double>(c.samples));
+                            size_t i = 0;
+                            while (i < c.perSample.size() && (left -= c.perSample[i]) >= 0)
+                                ++i;
+                            return static_cast<int>(i);
+                        };
+                        std::printf("evals per sample, %s: p50 %d p99 %d p99.9 %d max %d\n", section == &p ? "first" : "power", at(.5), at(.99), at(.999), at(1. - 1e-6));
+                    }
                     for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
                                    engine.stateRejectCount(), engine.recoveryCount(), c.hits, section->standInLog()[0], section->standInLog()[1]})
                         *out << "," << juce::String(v);

@@ -27,6 +27,7 @@ struct Rescue {
     alignas(32) float scale[inputs], mu[inputs], sd[inputs], w1[inputs][hidden], b1[hidden], w2[hidden][ports], b2[ports],
         out[ports], smu[hidden], ssd[hidden], s1[hidden][hidden], sb1[hidden], s2[hidden], sb2[1];
     long long ran = 0, used = 0;
+    bool took = false;
     std::vector<double> v, i, J, F;
 
     /// The ten law ports of two triodes and two pentodes.
@@ -129,9 +130,9 @@ struct Rescue {
         log.pending[which] = true;
     }
 
-    /// Every sample's outer steps and evaluations; rows of every solve over five steps and of one easy one in sixteen.
+    /// Every sample's outer steps, 256 more where the net's trial was taken, and evaluations; rows of every solve over five steps and of one easy one in sixteen.
     void record(long long sample, int steps, long long evals, bool converged, const double* root, const double* drive) {
-        const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps), std::uint16_t(evals)};
+        const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps + (std::exchange(took, false) ? 256 : 0)), std::uint16_t(evals)};
         std::fwrite(cost, sizeof(cost[0]), 4, log.cost);
         for (size_t w = 0; w < 2; ++w) {
             if (!std::exchange(log.pending[w], false) || !log.rows || (steps <= 5 && sample % 16))

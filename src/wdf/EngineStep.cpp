@@ -653,19 +653,35 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.keepBestOn = false;
             ctx.evalCap = kNoCap;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
-            solver::RootNewton::pinDomains(ctx, staticBlockView());
+            ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
+            if (!ctx.keptStart)
+                solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = (cap8.mode == 'B' ? cap8.run != 0 : cap8.keepTangent && !consecutiveStateRejects_) && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
+            if (cap8.roundFirst)
+                solver::gRoundLaws = 47;
             solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps,
                                                       tol, false, start);
+            // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
+            solver::gRoundLaws = 0;
+            if (cap8.roundFirst && lastConverged_) {
+                const auto round = std::pair(vv_, ii_);
+                solver::RootNewton::pinDomains(ctx, staticBlockView());
+                solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps, tol, false, true);
+                if (!lastConverged_) {
+                    std::tie(vv_, ii_) = round;
+                    ++cap8.helpers;
+                }
+            }
             for (int p = 0; cap8.repin && p < blockCount_ && cap8.remaining > 0 && solver::RootNewton::pinDomains(ctx, staticBlockView()); ++p)
                 solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
             if (cap8.rescue.log.cost) {
                 solver::RootNewton::tubeDrives(ctx, vv_.data(), ii_.data(), iv_.data());
                 cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data(), iv_.data());
             }
-            vvPrev_ = vv_;
+            vvPrev_ = keptV_ = vv_;
+            keptV_[0] = lastConverged_ ? keptV_[0] : NAN;
         } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
@@ -826,6 +842,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         cap8.evals += deviceEvals_;
         ++cap8.stepCount[size_t(std::clamp(cap8.used(), 0, 63))];
         ++cap8.evalCount[size_t(std::min<long long>(deviceEvals_, 4095))];
+        ++cap8.perSample[size_t(std::min<long long>(deviceEvals_, 4095))];
         cap8.over += solver::overEight;
         cap8.misses += !lastConverged_;
         cap8.run = lastConverged_ ? 0 : cap8.run + 1;
