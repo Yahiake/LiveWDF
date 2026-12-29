@@ -1464,7 +1464,7 @@ void LiveWDFPluginProcessor::clearSlot(int slot) {
 }
 
 bool LiveWDFPluginProcessor::shouldForceAccurate() const {
-    return isNonRealtime() && *parameters_.accurateExport > 0.5f;
+    return isNonRealtime() && *(host_ && slotIndex_ == chain::ampSlot ? host_ : this)->parameters_.accurateExport > 0.5f;
 }
 
 bool LiveWDFPluginProcessor::compiledPreviewRequested() const {
