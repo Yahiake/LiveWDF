@@ -1114,10 +1114,10 @@ private:
     std::array<double, 3> cutSums_{};
     std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
-    std::array<float, 2> headLast_{}, headOffset_{};
+    std::array<float, 2> headLast_{}, headOffset_{}, headMix_{}; // the same at a split amp's cut
     bool held_ = false, headHeld_ = false;
     void holdLast(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, bool& held) noexcept;
-    void easeHead(juce::AudioBuffer<float>& buffer) noexcept;
+    void ease(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, std::array<float, 2>& offsets, std::array<float, 2>& mixes) noexcept;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
