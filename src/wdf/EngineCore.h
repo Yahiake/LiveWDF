@@ -51,6 +51,7 @@
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/solver/RescueNet.h"
+#include "wdf/solver/PentodePairSolve.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -260,6 +261,8 @@ public:
 
     struct {
         char mode = 0;
+        bool innerKeep = false;
+        solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max();
         bool linearMiss = false;
         long long hits = 0, peak = 0, innerPeak = 0;

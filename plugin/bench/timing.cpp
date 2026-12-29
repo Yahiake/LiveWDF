@@ -28,6 +28,7 @@ struct SlotCosts {
                     c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
                     c.tangentSteps = lab.bound;
                     c.inner = lab.inner;
+                    c.innerKeep = lab.innerKeep;
                     c.repin = lab.repin;
                     c.keepTangent = lab.missStart;
                     c.damp = lab.damp;
@@ -101,13 +102,18 @@ struct SlotCosts {
                     ++i;
                 return i;
             };
+            double leftMiddle = 0.;
+            for (long long i = 0, seen = 0; 2 * seen < c.pair.kept; ++i)
+                seen += c.pair.left[size_t(i)], leftMiddle = std::ldexp(1., int(i) - 48);
             size_t most = c.evalCount.size() - 1;
             while (most && !c.evalCount[most])
                 --most;
             std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
-                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld}",
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld,"
+                        "\"pair_calls\":%lld,\"pair_call_max\":%d,\"pair_misses\":%lld,\"pair_open\":%lld,\"pair_left_p50\":%.2g,\"pair_left_max\":%.2g}",
                         c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
-                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened);
+                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened,
+                        c.pair.calls, c.pair.callMax, c.pair.misses, c.pair.kept, leftMiddle, c.pair.leftMax);
         }
         std::printf("}\n");
         if (!power)
