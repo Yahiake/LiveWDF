@@ -225,7 +225,7 @@ public:
             const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0., left = it > 0 && error > 0. ? std::min(1., next / error) : 0.;
             gentle = ctx.raw & NewtonContext::Sharpen && next >= tol ? std::max(reversed * left, kFade * gentle) : 0.;
             error = next;
-            ctx.limitHits += gentle > 1e-3;
+            ctx.softened += gentle > 1e-3;
             for (int k = 0; gentle > 1e-3 && k < net.units; ++k) {
                 Unit& u = net.unit[k];
                 double length = 0.;

@@ -98,9 +98,9 @@ struct SlotCosts {
             while (most && !c.evalCount[most])
                 --most;
             std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
-                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld}",
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld}",
                         c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
-                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used);
+                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened);
         }
         std::printf("}\n");
         if (!power)

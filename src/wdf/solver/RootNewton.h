@@ -101,6 +101,7 @@ struct NewtonContext {
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
     bool keptStart = false;  ///< ii and J are the laws' at vv already
+    int softened = 0;  ///< steps `sharp` softened
     double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
         if (events) {
@@ -480,6 +481,26 @@ public:
         tubesOnLoadLines(ctx, v, i);
     }
 
+    /// Moves every device's trial slopes `gentle` of the way to its secant over `moved`, the stretch the step just crossed.
+    static void secantSlopes(NewtonContext& ctx, const double* moved, double gentle) noexcept {
+        for (const auto& dev : ctx.rootDevices) {
+            // The third port of a triode's or a transistor's triple only repeats the other two.
+            const int o = dev.portBase, end = o + dev.numPorts;
+            const int copy = dev.kind == DeviceKind::Triode ? o + 1 : dev.kind == DeviceKind::Pentode || dev.kind == DeviceKind::OpAmp ? -1 : o + 2;
+            double length = 0.;
+            for (int c = o; c < end; ++c)
+                length += c == copy ? 0. : moved[c] * moved[c];
+            for (int r = o; length > 1e-12 && r < end; ++r) {
+                double* J = ctx.Jt.data() + static_cast<size_t>(r) * ctx.K;
+                double off = ctx.iv[r] - ctx.ii[r];
+                for (int c = o; c < end; ++c)
+                    off -= c == copy ? 0. : J[c] * moved[c];
+                for (int c = o; c < end; ++c)
+                    J[c] += c == copy ? 0. : gentle * off * moved[c] / length;
+            }
+        }
+    }
+
     /// The pentode whose plate shares `dev`'s output transformer, or null.
     static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         for (const auto& other : ctx.rootDevices)
@@ -654,7 +675,8 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{}, back[2][64]{};
+        double base = 0.0, recent[2]{}, lastStep[64]{}, back[2][64]{}, moved[64]{}, gentle = 0.;
+        const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= 64;
         bool mixed = false;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
@@ -731,6 +753,20 @@ public:
                     ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
                 reached = true;
                 break;
+            }
+
+            // DriveNewton's rule for every kind of device: a step back past the last start takes the middle.
+            if (soften && !last) {
+                double undone = 0., length = 0.;
+                for (int r = 0; r < ctx.K; ++r)
+                    undone -= ctx.dv[r] * moved[r], length += moved[r] * moved[r];
+                if (undone > .7 * length) {
+                    const double keep = 1. - .5 * std::min(undone / length, 1.);
+                    for (int r = 0; r < ctx.K; ++r)
+                        ctx.dv[r] *= keep;
+                    for (double& extra : ctx.gridExtra)
+                        extra *= keep;
+                }
             }
 
             double stepSize = 1.0;
@@ -856,6 +892,20 @@ public:
                 ctx.remaining = -1;
                 base = ftNorm;
                 break;
+            }
+
+            if (soften) {
+                double back = 0., size = 0.;
+                for (int r = 0; r < ctx.K; ++r) {
+                    const double d = ctx.vt[r] - ctx.vv[r];
+                    back -= d * moved[r], size += moved[r] * moved[r], moved[r] = d;
+                }
+                const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0.;
+                gentle = ftNorm < tol ? 0. : std::max(reversed * std::min(1., ftNorm / firstBase), .25 * gentle);
+                if (stepHasJ && gentle > 1e-3) {
+                    ++ctx.softened;
+                    secantSlopes(ctx, moved, gentle);
+                }
             }
 
             recent[1] = std::exchange(recent[0], firstBase);
