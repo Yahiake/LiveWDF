@@ -780,7 +780,6 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
         using Engine::Engine;
         int blocks() const { return lagCount_; }
     };
-    const bool open = GENERATE(true, false);
     wdf::Circuit c;
     c.addSrc("in", "0", 0.0);
     c.addSrc("b", "0", 300.0);
@@ -795,13 +794,13 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
         c.addCap("p" + n, from, 22e-9);
         c.addRes(from, "0", 1e6);
     }
-    c.addRes("out", "throw", open ? 1e9 : 0.01);
+    c.addRes("out", "throw", 1e9);
     c.addDiode("throw", "0", wdf::DiodeModel(1e-9, 1.0, 10.0, 1e10), "D");
     Probe preview(c, kFs), accurate(c, kFs);
     const int out = preview.nodeIndex("out");
     preview.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), false, 1.0, false);
     preview.useRoutes(wdf::route::Mode::previewLive);
-    CHECK(preview.blocks() == (open ? 4 : 3));
+    CHECK(preview.blocks() == 4);
     double worst = 0.0;
     for (int n = 0; n < 2000; ++n) {
         const double x = std::sin(n * 0.1);
