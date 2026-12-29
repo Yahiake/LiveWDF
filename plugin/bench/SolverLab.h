@@ -51,7 +51,7 @@ private:
             {"noplates", Raw::NoPlates, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
             {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0},
-            {"sharp", Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
+            {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
             {"publishedlaws", 0, wdf::solver::PublishedLaws}, {"wideknees", 0, 47}};
@@ -98,7 +98,7 @@ private:
         };
         if (has("stock") && names.size() > 1)
             refuse("stock stands alone");
-        needs({"gridw", "freestart", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
+        needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
                "publishedlaws", "repin", "missstart", "net"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
         needs({"mix", "net"}, "loadline");
@@ -108,7 +108,8 @@ private:
         excludes({"nosteplimit", "nogridlimit", "nolinesearch", "noplates", "nonmonotone"}, "loadline", "the load line already replaces it");
         excludes({"nonmonotone"}, "nolinesearch", "there is no search to relax");
         excludes({"sharp", "loadline", "gridw", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate"}, "wideknees", "wide knees replace it");
-        excludes({"widefirst"}, "sharp", "both set the knees");
+        excludes({"net"}, "sharp", "the net corrects another step");
+        excludes({"net"}, "drive", "the net corrects another step");
         excludes({"missstart"}, "freestart", "both set the start");
         excludes({"pairend"}, "lawend", "both set the last step");
         if (has("net") && lab.net.empty())

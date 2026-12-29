@@ -95,7 +95,7 @@ struct NewtonContext {
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
-               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768 };
+               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, DriveSteps = 65536 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -569,10 +569,8 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{}, startBase = 0.;
-        int level = -1;
+        double base = 0.0, recent[2]{}, lastStep[64]{};
         bool mixed = false;
-        const int stretch = ctx.tangentEnd ? std::max(1, ctx.remaining / 8) : 1;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             const auto evaluate = [&] {
@@ -584,23 +582,6 @@ public:
                     tock(ctx.prof->device);
                 curValid = true;
             };
-            // Path following in the corner width, one Newton step a level (Chen and Mangasarian 1996; Qi and Sun 1993),
-            // from the last sample's root once a sharp step has not cut the residual tenfold.
-            if (ctx.raw & NewtonContext::Sharpen && it == 1 && base > .1 * startBase && base >= tol) {
-                ++gRoundCounts.scheduled;
-                std::copy_n(ctx.vvPrev.data(), ctx.K, ctx.vv.data());
-                setRoundLevel(level = 0);
-                evaluate();
-            }
-            while (level >= 0 && level < 5 && (base < tol || (it - 1) / stretch > level)) {
-                setRoundLevel(++level);
-                if (level == 5) {
-                    // The sharp plate floors are domains, read from the currents the last level left.
-                    std::fill(ctx.dv.begin(), ctx.dv.end(), 0.);
-                    devicesOnLoadLines(ctx, ctx.vv.data(), ctx.iv.data());
-                }
-                evaluate();
-            }
             if (it == 0 && ctx.keptStart) {
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                 base = maxAbs(ctx.F, ctx.K);
@@ -608,8 +589,6 @@ public:
             }
             if (!curValid)
                 evaluate();
-            if (it == 0)
-                startBase = base;
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
@@ -799,8 +778,6 @@ public:
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
             }
-            if (level >= 0 && level < 5)
-                continue;
 
             if (base < tol && !(poweredPreview && base >= ctx.modeTol)) {
                 reached = true;
@@ -835,10 +812,6 @@ public:
             }
         }
 
-        if (level >= 0) {
-            ++gRoundCounts.ended[level];
-            setRoundLevel(5);
-        }
         if (!curValid) {
             tPhase = tick();
             currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
@@ -872,9 +845,9 @@ public:
     /// The pair `coupledPentodes` found, where solvePairPass can eliminate it: both laws quadric (Ip = E P(vp),
     /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
     /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
-    static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
+    static const RootDevice* eliminablePair(const NewtonContext& ctx, int outerRows = kPairOuterRows, bool gridsMeet = false) noexcept {
         const RootDevice* pair = gPairSolve.load(std::memory_order_relaxed) && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
-        if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
+        if (!pair || 2 * (static_cast<int>(ctx.rootDevices.size()) - 2) > outerRows)
             return nullptr;
         for (const auto& d : ctx.rootDevices)
             if (d.kind != DeviceKind::Pentode && !(d.kind == DeviceKind::Triode && d.numActiveRows == 2))
@@ -889,7 +862,7 @@ public:
         };
         for (int a = 0; a < 6; ++a)
             for (int b = 0; b < 6; ++b)
-                if ((a % 3 != b % 3 || (a % 3 == 1 && a != b)) && z(a, b) != 0.)
+                if ((a % 3 != b % 3 || (a % 3 == 1 && a != b && !gridsMeet)) && z(a, b) != 0.)
                     return nullptr;
         return z(2, 5) >= 0. && z(1, 1) > 0. && z(4, 4) > 0. ? pair : nullptr;
     }

@@ -655,7 +655,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
             if (cap8.roundFirst)
                 solver::gRoundLaws = 47;
-            solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, start);
+            if (!(cap8.raw & solver::NewtonContext::DriveSteps && !ctx.rescue && solver::DriveNewton::solve(ctx, steps, tol)))
+                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, start);
+            else
+                cap8.helpers += limitHits_ > 0;
             // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
             solver::gRoundLaws = 0;
             if (cap8.roundFirst && lastConverged_) {

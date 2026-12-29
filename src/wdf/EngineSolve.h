@@ -22,6 +22,7 @@
 #include "wdf/solver/RootResidual.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/DriveNewton.h"
 #include "wdf/solver/RootNewton.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
