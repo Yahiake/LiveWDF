@@ -175,7 +175,7 @@ public:
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {}, unsigned lite = 0,
-                                     unsigned twice = 0);
+                                     unsigned twice = 0, bool tableOnly = false);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -507,21 +507,16 @@ private:
     friend bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo);
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
-    friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
+    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive);
     friend bool checkModulationToLite(const juce::File& modulation);
-    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav, bool full);
     friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav);
     friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
-    friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkFullReady(const juce::File& device);
     friend bool checkSlotQuality(const juce::File& eq);
     friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
-    friend bool checkThrowCover(const juce::File& drive);
-    friend bool checkLateCause(const juce::File& drive);
     friend bool checkVoiceSwitches(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);

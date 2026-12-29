@@ -3793,13 +3793,14 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     const bool picked = changed && storeLiteFitted(currentDoc_, sections);
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
     const bool playing = playedSincePrepare_.load(std::memory_order_relaxed);
-    // On Full the throw's Lite is only picked; one asked for but not playing needs the reload that starts it.
-    if (picked && !reload && preampLight_ == liteRequested(liteSwitch_) && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
+    // One asked for but not playing needs the reload that starts it.
+    if (picked && !reload && preampLight_ && liteRequested(liteSwitch_) && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
         && currentDoc_.sectionSwitchedAsFitted(sections.front())
         && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
-        throwLitePending_ = preampLight_ ? next->second : std::string();
+        throwLitePending_ = next->second;
     else
-        reload = reload || (fittedThrow && (playing || litePlaying() || (!sections.empty() && sections.front().type == "modulation"))) || picked;
+        reload = reload || (fittedThrow && (playing || litePlaying() || (!sections.empty() && sections.front().type == "modulation")))
+            || (picked && (attemptedPowerAmpProfile_ || attemptedPreampLite_));
 
     // The engines are locked for the writes alone: a hold past a block silences it.
     auto lock = std::unique_lock(engineMutex_);
