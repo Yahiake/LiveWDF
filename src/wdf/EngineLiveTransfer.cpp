@@ -424,8 +424,8 @@ void EngineStep::prepareSlowLag() {
         std::fill_n(partOf.begin() + rootDevices_[g].portBase, rootDevices_[g].numPorts, part[g]);
     // Reordered around its late reads, a partition can join blocks that solve apart without them.
     const auto work = [](const std::vector<NewtonBlock>& blocks, int count) {
-        return std::accumulate(blocks.begin(), blocks.begin() + count, 0.0,
-                               [](double sum, const auto& b) { return sum + std::pow(b.ports.size(), 3); });
+        return std::transform_reduce(blocks.begin(), blocks.begin() + count, 0.0, std::plus{},
+                                     [](const auto& b) { return std::pow(b.ports.size(), 3); });
     };
     std::vector<uint8_t> readLate(K_);
     std::vector<double> late(size_t(K_) * K_), m(size_t(K_) * K_), t(K_);
