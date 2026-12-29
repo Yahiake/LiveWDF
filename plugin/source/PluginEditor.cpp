@@ -1212,7 +1212,7 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
         }
         if (block >= 0)
             return processor_.assignQuickRig(block, file);
-        processor_.loadAsync(processor_.rigPresetLoad(file), [safe = juce::Component::SafePointer(this), file](bool loaded) {
+        processor_.loadRig(file, [safe = juce::Component::SafePointer(this), file](bool loaded) {
             if (safe == nullptr)
                 return;
             safe->refreshCircuitView();

@@ -4822,6 +4822,49 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
     return same && std::abs(apart) < .1;
 }
 
+namespace livewdf {
+// A preset picked while another plays, its loader losing its core for 50 ms inside every lock it takes: no block may find one held.
+bool checkPresetLoadHeld(const juce::File& preset) {
+    LiveWDFPluginProcessor rig(false);
+    rig.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    rig.prepareToPlay(kSampleRate, 128);
+    if (!rig.rigPresetLoad(preset.getSiblingFile("Frusciante Clean.rig"))())
+        return false;
+    std::atomic<bool> run{true};
+    std::atomic<int> blocks{0};
+    std::thread audio([&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (auto next = std::chrono::steady_clock::now(); run; ++blocks, std::this_thread::sleep_until(next += std::chrono::microseconds(2667))) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(blocks * 128 + i)));
+            rig.processBlock(block, midi);
+        }
+    });
+    int ticked = 0, held = 0;
+    const auto play = [&](int count, auto until) {
+        for (const int end = blocks + count; blocks < end && !until(); juce::Thread::sleep(1)) {
+            if (blocks / 37 != std::exchange(ticked, blocks / 37))
+                rig.timerCallback();
+            if (rig.loading()) {
+                const auto lock = rig.lockEngines();
+                juce::Thread::sleep(50);
+            }
+        }
+        return rig.cpu_.thread[0].misses.load();
+    };
+    held -= play(400, [] { return false; });
+    bool picked = false, swapped = false;
+    rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
+    held += play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    run = false;
+    audio.join();
+    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d\n", picked, swapped, held);
+    return picked && swapped && held == 0;
+}
+} // namespace livewdf
+
 static bool checkSingleLegPot() {
     wdf::Circuit circuit;
     circuit.addSrc("in", "0", 1.0);
@@ -4850,6 +4893,7 @@ const BenchCommand commands[] = {
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},
     {"--check-live-preview-capture", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewCapture(f)); }},
     {"--check-factory-output-irs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkFactoryOutputIrState(f)); }},
+    {"--check-preset-load-held", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPresetLoadHeld(f)); }},
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},

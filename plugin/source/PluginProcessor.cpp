@@ -4676,10 +4676,10 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     }
     if (chain::rig && !host_) {
         juce::StringArray files;
-        for (const auto& rig : quickRigs_)
-            files.add(rig.file.getFullPathName());
+        for (int i = 0; i < kQuickRigs; ++i)
+            files.add(quickRigFile(i).getFullPathName());
         xml->setAttribute("quick_rigs", files.joinIntoString("\n"));
-        xml->setAttribute("quick_rig", activeRig_);
+        xml->setAttribute("quick_rig", activeRig_ == kPickedRig ? -1 : activeRig_);
     }
     for (const auto& cable : cables()) {
         auto* saved = xml->createNewChildElement("CABLE");
@@ -5076,6 +5076,19 @@ void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
     requestedRig_ = file == juce::File() ? activeRig_ : index;
 }
 
+bool LiveWDFPluginProcessor::heard() const {
+    return swap_.load(std::memory_order_acquire) != Swap::idle || std::chrono::steady_clock::now().time_since_epoch()
+        - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)) <= std::chrono::milliseconds(500);
+}
+
+void LiveWDFPluginProcessor::loadRig(const juce::File& file, std::function<void(bool)> done) {
+    if (!chain::rig || isNonRealtime() || !oversamplersPrepared_ || !heard())
+        return loadAsync(rigPresetLoad(file), std::move(done));
+    pickedDone_ = std::move(done);
+    quickRigs_[kPickedRig].built = juce::File(); // the same preset again starts from its own knobs
+    assignQuickRig(kPickedRig, file);
+}
+
 void LiveWDFPluginProcessor::copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player) {
     const auto &own = from.getParameters(), &theirs = to.getParameters();
     // Two rigs have the same layout, so a parameter keeps its index and what it sets; a slot is copied whole.
@@ -5213,12 +5226,21 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     }
     if (swap != Swap::idle || !oversamplersPrepared_)
         return;
+    if (activeRig_ == kPickedRig)
+        requestedRig_ = std::exchange(activeRig_, -1) == requestedRig_ ? -1 : requestedRig_;
+    if (requestedRig_ != kPickedRig)
+        quickRigs_[kPickedRig].file = juce::File();
     bool building = false;
     for (auto& rig : quickRigs_) {
         if (rig.building.valid() && rig.building.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             rig.processor = rig.building.get();
-            rig.processor->setNonRealtime(isNonRealtime());
-            rig.processor->runTimers(true);
+            if (rig.processor) {
+                rig.processor->setNonRealtime(isNonRealtime());
+                rig.processor->runTimers(true);
+            } else if (rig.built == rig.file) {
+                assignQuickRig(kPickedRig, {});
+                pickedLoaded(false);
+            }
         }
         building |= rig.building.valid();
     }
@@ -5239,9 +5261,10 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             built->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
             copyParameters(*this, *built, false, true);
             rig.built = rig.file;
-            rig.building = std::async(std::launch::async, stoppable([built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
+            rig.building = std::async(std::launch::async, stoppable([built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_, picked = &rig == &quickRigs_[kPickedRig]]() mutable {
                 built->prepareToPlay(rate, block);
-                built->rigPresetLoad(file)();
+                if (!built->rigPresetLoad(file)() && picked)
+                    built.reset();
                 return std::move(built);
             }));
             building = true;
@@ -5272,15 +5295,15 @@ void LiveWDFPluginProcessor::startQuickRig() {
         return hurry_.store(true, std::memory_order_relaxed);
     if (swap == Swap::committing && loading())
         return;
-    const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
-        - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-    if (swap == Swap::idle && sinceBlock > std::chrono::milliseconds(500)) {
+    if (swap == Swap::idle && !heard()) {
         if (!loading())
             loadAsync(rigPresetLoad(quickRigFile(requestedRig_)), [this, rig = requestedRig_](bool loaded) {
                 if (loaded)
                     activeRig_ = rig;
                 else if (requestedRig_ == rig)
                     requestedRig_ = activeRig_;
+                if (rig == kPickedRig)
+                    pickedLoaded(loaded);
             });
         return;
     }
@@ -5294,6 +5317,8 @@ void LiveWDFPluginProcessor::startQuickRig() {
     tailGain_ = 1.f;
     hurry_.store(false, std::memory_order_relaxed);
     swap_.store(Swap::toStandIn, std::memory_order_release);
+    if (activeRig_ == kPickedRig)
+        pickedLoaded(true);
 }
 
 juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
