@@ -1179,7 +1179,7 @@ public:
                                 if (std::find(net->row.begin(), net->row.end(), r) == net->row.end())
                                     net->v[r] = ctx.vt[r];
                             tubesOnLoadLines(ctx, net->v.data(), net->i.data());
-                            if (net->gate != Rescue::Residual)
+                            if (!net->compares())
                                 ctx.vt.swap(net->v), ++net->used, net->took = true;
                         }
                     }
@@ -1197,7 +1197,7 @@ public:
                     pieces.apply(ctx, all, ctx.vt.data(), ctx.iv.data(), ctx.Jt.data());
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = std::max(maxAbs(ctx.ft, ctx.K), pieces.pending ? 1.0 : 0.0);
-                if (offered && ctx.rescue->gate == Rescue::Residual) {
+                if (offered && ctx.rescue->compares()) {
                     auto& net = *ctx.rescue;
                     currentsInto(ctx, net.v, net.i, net.J);
                     residualInto(ctx, net.v, ctx.vOc, ctx.Z, net.i, net.F);
@@ -1617,6 +1617,18 @@ public:
                     dv[t] *= keep;
             }
             double s = 1.;
+            // The triodes at x.v and the pair started where they send it.
+            const auto place = [&](Iterate& x) {
+                x.warm = cur->warm;
+                for (int c = 0; c < 6; ++c) {
+                    to[c] = cur->vP[c];
+                    for (int u = 0; u < n; ++u)
+                        for (int t = u / 2 * 2; t < u / 2 * 2 + 2; ++t)
+                            to[c] -= W[c * n + u] * cur->J[u][t] * (x.v[t] - cur->v[t]);
+                }
+                return evaluate(x, tangent(to, cur->vP, cur->iP, [&](int r, int c) { return cur->JP[r][c]; }));
+            };
+            Iterate* offer = nullptr;
             for (int h = 0; h < (ctx.raw & NewtonContext::NoLineSearch ? 1 : 4) && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
                 for (int t = 0; t < n; ++t)
@@ -1656,28 +1668,29 @@ public:
                         if (net->log.cost)
                             net->stand(0, net->at.data(), net->F.data(), net->step.data(), net->v.data());
                         if (net->after == 0 && cur->norm >= net->least && net->propose(net->at.data(), net->F.data(), net->step.data(), ctx.Z.data(), K)) {
+                            Iterate& x = net->compares() ? third : *trial;
                             t = 0;
                             for (const auto& d : ctx.rootDevices)
                                 if (d.kind == DeviceKind::Triode) {
                                     double ip = 0., ig = 0.;
-                                    trial->v[t] = net->v[pT[t]], trial->v[t + 1] = net->v[pT[t + 1]];
-                                    triodeOnLoadLine(ctx, d, trial->v[t], trial->v[t + 1], ip, ig);
+                                    x.v[t] = net->v[pT[t]], x.v[t + 1] = net->v[pT[t + 1]];
+                                    triodeOnLoadLine(ctx, d, x.v[t], x.v[t + 1], ip, ig);
                                     t += 2;
                                 }
-                            ++net->used, net->took = true;
+                            if (net->compares())
+                                offer = &x;
+                            else
+                                ++net->used, net->took = true;
                         }
                     }
                 }
-                trial->warm = cur->warm;
-                for (int c = 0; c < 6; ++c) {
-                    to[c] = cur->vP[c];
-                    for (int u = 0; u < n; ++u)
-                        for (int t = u / 2 * 2; t < u / 2 * 2 + 2; ++t)
-                            to[c] -= W[c * n + u] * cur->J[u][t] * (trial->v[t] - cur->v[t]);
-                }
-                if (!evaluate(*trial, tangent(to, cur->vP, cur->iP, [&](int r, int c) { return cur->JP[r][c]; }))) {
+                if (!place(*trial)) {
                     ctx.note(2, steps, h, trial->v, n);
                     return false;
+                }
+                if (Iterate* const x = std::exchange(offer, nullptr); x && place(*x) && x->norm < trial->norm) {
+                    trial = x;
+                    ++ctx.rescue->used, ctx.rescue->took = true;
                 }
                 if (trial->norm <= cur->norm || cur->open)
                     break;
