@@ -249,10 +249,22 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         for (auto* sample = buffer.getWritePointer(ch); sample != buffer.getWritePointer(ch) + buffer.getNumSamples(); ++sample)
             if (!std::isfinite(*sample))
                 *sample = 0.0f;
-    if (chainBlock_->side) {
-        heardGeneration_ = engineGeneration_;
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-            lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, buffer.getNumSamples() - 1);
+    easeReload(buffer);
+}
+
+void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool toLite) noexcept {
+    const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
+    // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within the fallback's fade in.
+    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
+        for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - buffer.getSample(ch, 0);
+    const auto easeDecay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
+    for (int ch = 0; ch < std::min(numChannels, 2) && numSamples > 0; ++ch) {
+        float* out = buffer.getWritePointer(ch);
+        auto& offset = easeOffset_[static_cast<size_t>(ch)];
+        for (int i = 0; i < numSamples && offset != 0.f; ++i, offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f)
+            out[i] += offset;
+        lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
     }
 }
 
@@ -1114,7 +1126,8 @@ void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wan
         playLayers(*s.light, *s.lightRight, s.lightKnobs, lite, wantStereo);
     // A Lite heard while Full is tried keeps its own timing, so a dropped try plays exactly the Lite; it takes Full's
     // fallback delay once Full goes over.
-    const bool delayed = fallbackDelayed_.load(std::memory_order_relaxed) && sideState_.load(std::memory_order_relaxed) != 1;
+    const bool delayed = sideState_.load(std::memory_order_relaxed) != 1 && (fallbackDelayed_.load(std::memory_order_relaxed)
+        || (loopSplit_ && slots_[chain::ampSlot]->fallbackDelayed_.load(std::memory_order_relaxed)));
     for (int c = 0; delayed && !sideDelayed_ && c < lanes; ++c)
         sideTail_[static_cast<size_t>(c)].fill(lite.getSample(c, 0));
     sideDelayed_ = delayed;
@@ -2161,18 +2174,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 buffer.getWritePointer(ch, at)[i] += dry * (throwOld_[static_cast<size_t>(ch)][static_cast<size_t>(i)] - buffer.getSample(ch, at + i));
         }
     }
-    // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within the fallback's fade in.
-    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
-        for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
-            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - buffer.getSample(ch, 0);
-    const auto easeDecay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
-    for (int ch = 0; ch < std::min(numChannels, 2) && numSamples > 0; ++ch) {
-        float* out = buffer.getWritePointer(ch);
-        auto& offset = easeOffset_[static_cast<size_t>(ch)];
-        for (int i = 0; i < numSamples && offset != 0.f; ++i, offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f)
-            out[i] += offset;
-        lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
-    }
+    easeReload(buffer, toLite);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, loopEndAt_);
     processOutputEffects(buffer);
@@ -2321,7 +2323,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // A heavy circuit's full solver can run several times slower than real time,
     // so once it misses the deadline Preview treats the wait for its first plan like a rebuild; at once while a
     // switch plays something else in its place, as nothing of it would be heard.
-    const int side = sideState_.load(std::memory_order_relaxed);
+    const int side = (host_ && slotIndex_ == chain::ampSlot ? host_ : this)->sideState_.load(std::memory_order_relaxed);
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || side == 1 || side == 7 || handoverCopy_) && !liteOnly();
     const bool circuitBypassed = *parameters_.circuitBypass > 0.5f || !hasCircuit();
