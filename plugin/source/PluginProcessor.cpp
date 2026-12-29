@@ -821,7 +821,7 @@ LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain
     if (loopHas(order, false))
         return Split::loop;
     return both && chain::rig && !host_ && sectionsApart::on.load(std::memory_order_relaxed)
-        && compiledPreviewRequested() && (planFull || (!liteRequested(liteSwitches[1]) && preampLiteChoice() != 2)) ? Split::apart : Split::none;
+        && compiledPreviewRequested() && preampLiteChoice() != 2 && (planFull || !liteRequested(liteSwitches[1])) ? Split::apart : Split::none;
 }
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
