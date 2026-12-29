@@ -2118,12 +2118,12 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         const auto circuitFor = [&](const wdf::Unit& unit) {
             auto built = unitCircuit(doc, unit, fs, portPositions, &fixtureNames);
             modeTerms_ = modeTerms_ || built.hasClassABOutputs();
-            if (driven)
+            if (driven) {
                 for (auto& source : built.src)
                     source.carried = std::ranges::find(driven->rails, source.name) != driven->rails.end();
-            if (driven)
                 driven->loads = wdf::addInputLoad(built, doc.outputNet(), unitCircuit(driven->doc, unit, fs, portPositions, nullptr),
                                                   driven->doc.inputId(), driven->standIns, fs, attemptedGridCurrent_);
+            }
             return built;
         };
         c = circuitFor(playingUnits_[0]);

@@ -7,6 +7,7 @@
 #include <complex>
 #include <filesystem>
 #include <numeric>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@
 
 #include "format/AcSource.h"
 #include "format/Document.h"
+#include "format/InputLoad.h"
 #include "format/MainsSupply.h"
 #include "format/PortImpedance.h"
 #include "wdf/Engine.h"
@@ -466,6 +468,32 @@ TEST_CASE("Only a power section alone starts Preview Newton from the last root's
     REQUIRE(amp.makePowerAmpDocument(power, error));
     CHECK_FALSE(amp.toCircuit().powerSectionAlone);
     CHECK(power.toCircuit().powerSectionAlone);
+}
+
+TEST_CASE("A split preamp hands over what the whole amp has there", "[newton][preview]") {
+    wdf::LiveWDFDocument amp, preamp, power;
+    std::string error;
+    REQUIRE(amp.loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", error));
+    REQUIRE(amp.makePreampDocument(preamp, error, true));
+    REQUIRE(amp.makePowerAmpDocument(power, error, false, true));
+    const auto& coupling = *amp.handOff(*amp.preampTap(), 0).first;
+    auto split = preamp.toCircuit();
+    REQUIRE(wdf::addInputLoad(split, preamp.outputNet(), power.toCircuit(), power.inputId(), {coupling.id, amp.preampTap()->id}, kFs, true));
+    const auto volts = [&](const wdf::Circuit& circuit, const std::string& net) {
+        wdf::Engine engine(circuit, kFs);
+        const auto in = size_t(std::ranges::find(circuit.src, amp.inputId(), &wdf::Src::name) - circuit.src.begin());
+        auto sources = engine.dcValues();
+        std::vector<double> out;
+        for (int n = 0; n < 24000; ++n) {
+            sources[in] = .003 * std::sin(2. * kPi * n / 48.);
+            out.push_back(engine.step(sources)[size_t(engine.nodeIndex(net))]);
+        }
+        return std::ranges::max(out | std::views::drop(23952)) - std::ranges::min(out | std::views::drop(23952));
+    };
+    const auto& pins = coupling.pins;
+    const auto& tapNet = amp.preampTap()->pins.at("a");
+    const auto ahead = std::ranges::find_if(pins, [&](const auto& pin) { return pin.second != tapNet; })->second;
+    CHECK(volts(split, preamp.outputNet()) == Approx(volts(amp.toCircuit(), ahead)).epsilon(.001));
 }
 
 TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {
