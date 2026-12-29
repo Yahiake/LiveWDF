@@ -260,10 +260,10 @@ public:
 
     struct {
         char mode = 0;
-        int limit = 0, remaining = std::numeric_limits<int>::max();
-        std::vector<double> firstDi;
+        int inner = 0, remaining = std::numeric_limits<int>::max();
         bool linearMiss = false;
-        long long hits = 0, peak = 0;
+        long long hits = 0, peak = 0, innerPeak = 0;
+        long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
@@ -271,17 +271,21 @@ public:
         bool repin = false, damp = false, keepTangent = false, roundFirst = false;
         std::vector<double> portV;
         std::FILE* dump = nullptr;
+        std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
+        int problemsOver = 5;
         long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
         std::array<double, 48> trace{};
         std::vector<double> events;
         solver::Rescue rescue;
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
-        std::vector<long long> perSample = std::vector<long long>(4096);
+        std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
+        std::chrono::steady_clock::time_point began;
+        bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
         }
-        bool single() const { return mode == 'L' || mode == 'A' || mode == 'B' || mode == 'U'; }
+        bool single() const { return mode == 'L' || mode == 'U'; }
     } cap8;
 
     /// Diagnostics: how much work the last `step()` did.

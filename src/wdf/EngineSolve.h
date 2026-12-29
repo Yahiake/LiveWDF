@@ -32,6 +32,8 @@ namespace wdf {
 class EngineSolve : public EngineCore {
     friend class engine::DenseDc;
 public:
+    /// Whether the load-line solve has an exact trial for every device here.
+    bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
     /// Root currents and their Jacobian at root-port voltages `v`. Allocates, so
     /// it is for setup only; `currentsInto` is the audio-loop version.
     ///
@@ -561,8 +563,7 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && (cap8.tangentSteps || keptV_ == vv_) ? std::max(12, cap8.tangentSteps) : 0,
-                                             cap8.limit ? cap8.firstDi.data() : nullptr, keptV_ != vv_);
+                                             kept && (cap8.tangentSteps || keptV_ == vv_) ? std::max(12, cap8.tangentSteps) : 0, keptV_ != vv_);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = (lastConverged_ && !keptBest_) || cap8.keepTangent ? keptV_[0] : NAN;

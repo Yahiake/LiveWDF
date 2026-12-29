@@ -17,7 +17,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
-        cap8.evals += cap8.mode != 0;
+        ++cap8.swept;
         const int port = device.portBase;
         const double* zp = Z_.data() + static_cast<size_t>(port) * K_;
         const double* zg = zp + 2 * K_;
@@ -538,18 +538,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // anchor to the DC operating point after a sustained stall and solve
     // the current sample from there. This recovery runs only after
     // consecutive rejected samples, not on normal switch changes.
-    solver::overEight = false;
     const bool single = cap8.single();
-    const bool cap16 = cap8.mode == 'C';
-    cap8.remaining = cap16 ? 16 : std::numeric_limits<int>::max();
-    // A cold start has no saved tangent. Reserve the last update for it only on that path.
-    const bool reserve = cap8.limit && (!linearisedStart() || keptV_ != vv_);
+    cap8.remaining = std::numeric_limits<int>::max();
     cap8.linearMiss = false;
-    if (cap8.limit && K_) {
-        cap8.remaining = cap8.limit - reserve;
-        cap8.firstDi[0] = NAN;
-    }
-    if (((!single && !cap16 && !cap8.limit) || cap8.tangentSteps) && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    solver::PentodePairSolve::innerBound = cap8.inner;
+    solver::PentodePairSolve::innerSteps = 0;
+    if ((!single || cap8.tangentSteps) && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         recoverOperatingPoint();
@@ -644,6 +638,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
+    if (cap8.mode)
+        cap8.began = std::chrono::steady_clock::now();
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
@@ -656,19 +652,18 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (!ctx.keptStart)
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
-            const bool start = (cap8.mode == 'B' ? cap8.run != 0 : cap8.keepTangent && !consecutiveStateRejects_) && solver::RootNewton::linearisedStart(ctx);
+            const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
-            const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
+            const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
             if (cap8.roundFirst)
                 solver::gRoundLaws = 47;
-            solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps,
-                                                      tol, false, start);
+            solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, start);
             // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
             solver::gRoundLaws = 0;
             if (cap8.roundFirst && lastConverged_) {
                 const auto round = std::pair(vv_, ii_);
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
-                solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps, tol, false, true);
+                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, true);
                 if (!lastConverged_) {
                     std::tie(vv_, ii_) = round;
                     ++cap8.helpers;
@@ -708,7 +703,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (!single && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
+    const bool restarts = !single && !(cap8.raw & solver::NewtonContext::NoRestart);
+    if (restarts && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
@@ -718,7 +714,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (!single && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (restarts && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -760,27 +756,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
-    if (cap8.limit && (cap8.remaining < 0 || (cap8.remaining == 0 && !lastConverged_))) {
-        cap8.linearMiss = true;
-        lastConverged_ = false;
-        keptV_[0] = NAN;
-        auto ctx = makeNewtonContext();
-        ii_ = iiSafe_;
-        if (reserve) {
-            vv_ = vvSafe_;
-            solver::RootNewton::currentsInto(ctx, vv_, ii_, J_);
-            cap8.remaining = 1;
-            if (solver::RootNewton::linearisedStart(ctx))
-                std::copy_n(rN_.data(), nRed_, cap8.firstDi.data());
-            ++cap8.helpers;
-        }
-        // The reduced solve returns J dv. Reconstruct both ports and nodes from the same linear currents.
-        for (int j = 0; j < nRed_; ++j)
-            ii_[redCol_[j]] += cap8.firstDi[j];
-        solver::RootNewton::projectCurrents(ctx);
-        vvPrev2_ = vvSafe_;
-        vvPrev_ = vv_;
-    }
+    if (cap8.mode)
+        ++cap8.nsCount[size_t(std::min<long long>((std::chrono::steady_clock::now() - cap8.began) / std::chrono::nanoseconds(50), 4095))];
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);
@@ -816,6 +793,31 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }
 
+void EngineStep::writeProblem() {
+    std::vector<double> out{double(cap8.samples), double(cap8.used()), double(cap8.linearMiss), double(K_), double(nRed_),
+                            double(rootDevices_.size()), modeTol_, double(landsPowerTubes())};
+    for (const auto& dev : rootDevices_) {
+        double card[8]{};
+        if (dev.kind == DeviceKind::Triode) {
+            const auto& m = comp_.of<TriodeDevice>()[dev.compIndex].model;
+            card[0] = m.p.kP2, card[1] = m.p.kPg, card[2] = m.p.kP, card[3] = m.gridConducts;
+        } else if (dev.kind == DeviceKind::Pentode) {
+            const auto& m = pentodes_[dev.compIndex].reefman;
+            const QuadricEmission* const laws[] = {&kQuadricEL34, &kQuadric6L6GC, &kQuadric6V6S, &kQuadricEL84};
+            card[0] = double(std::find(laws, laws + 4, m.quadric) - laws), card[1] = m.count, card[2] = m.grid_is, card[3] = m.grid_vt, card[4] = m.beta;
+        }
+        out.insert(out.end(), {double(dev.kind), double(dev.portBase), double(dev.numPorts), double(dev.activeRowBase), double(dev.numActiveRows)});
+        out.insert(out.end(), card, card + 8);
+    }
+    out.insert(out.end(), redCol_.begin(), redCol_.begin() + nRed_);
+    out.insert(out.end(), Z_.begin(), Z_.begin() + K_ * K_);
+    for (const auto* v : {&vOc_, &vvSafe_, &iiSafe_, &vv_, &ii_})
+        out.insert(out.end(), v->begin(), v->begin() + K_);
+    const double size = double(out.size());
+    std::fwrite(&size, sizeof(double), 1, cap8.problems);
+    std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
+}
+
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
     const auto tock = [&](double& phase) {
@@ -824,26 +826,24 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
-    const bool hit = cap8.mode == 'C' && (cap8.remaining < 0 || !lastConverged_);
-    cap8.hits += cap8.linearMiss || (hit && cap8.remaining <= 0);
-    lastAborted_ = hit || deadline_ == deadline_.min() ||
+    cap8.hits += cap8.linearMiss;
+    lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     if (cap8.mode) {
-        cap8.hitMask = (cap8.hitMask << 1) | (hit || cap8.linearMiss);
-        if (!cap8.limit && cap8.mode != 'C') {
-            const int steps = cap8.used();
-            cap8.peak = std::max<long long>(cap8.peak, steps);
-            size_t i = 0;
-            for (int threshold : {8, 12, 16, 24, 32, 48})
-                cap8.tail[i++] += steps > threshold;
-        }
+        cap8.hitMask = (cap8.hitMask << 1) | cap8.linearMiss;
+        const int steps = cap8.used();
+        cap8.peak = std::max<long long>(cap8.peak, steps);
+        size_t i = 0;
+        for (int threshold : {8, 12, 16, 24, 32, 48})
+            cap8.tail[i++] += steps > threshold;
+        cap8.innerPeak = std::max(cap8.innerPeak, solver::PentodePairSolve::innerSteps);
         ++cap8.samples;
-        cap8.evals += deviceEvals_;
-        ++cap8.stepCount[size_t(std::clamp(cap8.used(), 0, 63))];
-        ++cap8.evalCount[size_t(std::min<long long>(deviceEvals_, 4095))];
-        ++cap8.perSample[size_t(std::min<long long>(deviceEvals_, 4095))];
-        cap8.over += solver::overEight;
+        const long long evals = deviceEvals_ + std::exchange(cap8.swept, 0);
+        cap8.evals += evals;
+        ++cap8.stepCount[size_t(std::clamp(steps, 0, 63))];
+        ++cap8.evalCount[size_t(std::min<long long>(evals, 4095))];
+        cap8.over += steps > 8;
         cap8.misses += !lastConverged_;
         cap8.run = lastConverged_ ? 0 : cap8.run + 1;
         cap8.longest = std::max(cap8.longest, cap8.run);
@@ -868,6 +868,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         std::fwrite(cap8.events.data(), sizeof(double), cap8.events.size(), cap8.dump);
         cap8.trace.fill(0.);
     }
+    if (cap8.problems && cap8.samples > 4800 && K_ && (cap8.used() > cap8.problemsOver || cap8.samples % 200 == 0))
+        writeProblem();
     cap8.events.clear();
     const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
