@@ -516,10 +516,11 @@ public:
         return sum;
     }
 
-    /// Whether the held-piece solve covers this circuit: op-amps, with no tube to guard.
-    static bool railTrials(const NewtonContext& ctx) noexcept {
+    /// Whether the held-piece solve covers this circuit: no tube to guard, or only triodes beside op-amps, which `loadline` places.
+    static bool railTrials(const NewtonContext& ctx, bool triodes) noexcept {
+        triodes &= !ctx.opAmps.empty() && ctx.K <= 64;
         return ctx.nRed <= static_cast<int>(std::size(pivots)) && ctx.opAmps.size() <= OpAmpPieces::kAmps && std::ranges::none_of(ctx.opAmps, &OpAmpModel::softRails) &&
-               std::ranges::none_of(ctx.rootDevices, [](const RootDevice& dev) { return dev.kind == DeviceKind::Triode || dev.kind == DeviceKind::Pentode; });
+               std::ranges::none_of(ctx.rootDevices, [=](const RootDevice& dev) { return (dev.kind == DeviceKind::Triode && !triodes) || dev.kind == DeviceKind::Pentode; });
     }
 
     /// The linearised start: one full Newton step from the last root, whose currents and Jacobian `ii` and `J` still
@@ -598,6 +599,8 @@ public:
     /// Moves every device's trial slopes `gentle` of the way to its secant over `moved`, the stretch the step just crossed.
     static void secantSlopes(NewtonContext& ctx, const double* moved, double gentle) noexcept {
         for (const auto& dev : ctx.rootDevices) {
+            if (dev.kind == DeviceKind::OpAmp && ctx.raw & NewtonContext::Rails)
+                continue;
             // The third port of a triode's or a transistor's triple only repeats the other two.
             const int o = dev.portBase, end = o + dev.numPorts;
             const int copy = dev.kind == DeviceKind::Triode ? o + 1 : dev.kind == DeviceKind::Pentode || dev.kind == DeviceKind::OpAmp ? -1 : o + 2;
@@ -664,6 +667,8 @@ public:
         const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(a) * ctx.K + b]; };
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
+            if (dev.kind != DeviceKind::Triode && ctx.raw & NewtonContext::Rails)
+                continue;
             if (dev.kind == DeviceKind::Triode)
                 triodeOnLoadLine(ctx, dev, v[o], v[o + 2], i[o], i[o + 2]);
             else if (dev.kind == DeviceKind::OpAmp)
@@ -786,8 +791,8 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[64], gentle = 0.;
-        const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= 64;
+        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128], gentle = 0.;
+        const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
         if (soften)
             std::fill_n(moved, ctx.K, 0.);
         int swaps = 0;
@@ -804,7 +809,7 @@ public:
             const auto evaluate = [&] {
                 tPhase = tick();
                 if (pieces.on) {
-                    pieces.choose(ctx, all, ctx.vv.data(), -1);
+                    pieces.choose(ctx, all, ctx.vv.data(), 0, true);
                     pieces.start(ctx, all, ctx.vv.data(), ctx.ii.data());
                 }
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
@@ -855,7 +860,7 @@ public:
             const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & NewtonContext::LawEnd);
             const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             // Josephy's Newton: settle the clamps against the tangents before any junction leaves them.
-            if (pieces.on && !pieces.sharpen && !last && swaps < OpAmpPieces::kSwaps) {
+            if (pieces.on && pieces.stage == OpAmpPieces::kSharp && !last && swaps < OpAmpPieces::kSwaps) {
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                 pieces.choose(ctx, all, ctx.vt.data(), it);

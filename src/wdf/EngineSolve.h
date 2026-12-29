@@ -36,7 +36,7 @@ public:
     /// Whether the load-line solve has an exact trial for every device here.
     int reducedPorts() const noexcept { return nRed_; }
     bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
-    bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
+    bool railTrials(bool triodes) { return solver::RootNewton::railTrials(makeNewtonContext(), triodes); }
     void softenRails() {
         for (auto& amp : opAmps_)
             amp.softRails = true;

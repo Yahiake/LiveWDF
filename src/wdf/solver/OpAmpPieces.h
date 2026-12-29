@@ -19,12 +19,13 @@ struct OpAmpPieces {
     std::array<double, kAmps> drawn, slope;  ///< each amp's output current and conductance where its law was last taken
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
-    size_t stage = sharpness.size() - 1;
-    bool on = false, sharpen = false, moved = false, pending = false;
+    static constexpr size_t kSharp = sharpness.size() - 1;
+    size_t stage = kSharp;
+    bool on = false, sharpen = false, moved = false, pending = false, crossed = false;
 
-    /// `devices(f)` calls f on each root device of the solve. `it` < 0 takes the pieces from the law.
+    /// `devices(f)` calls f on each root device of the solve. `free` takes the pieces from the law.
     template<class Ctx, class Devices>
-    void choose(const Ctx& ctx, const Devices& devices, const double* v, int it) noexcept {
+    void choose(const Ctx& ctx, const Devices& devices, const double* v, int it, bool free = false) noexcept {
         moved = pending = false;
         was = at;
         devices([&](const RootDevice& dev) {
@@ -35,8 +36,7 @@ struct OpAmpPieces {
             const double slack = 1e-9 * (1.0 + std::abs(raw));
             auto& p = at[dev.compIndex];
             const int want = raw > l.hi ? 1 : raw < l.lo ? -1 : 0;
-            if (it < 0 || sharpen) {
-                moved |= p != want;
+            if (free) {
                 p = static_cast<signed char>(want);
                 left[dev.compIndex] = 0;
                 return;
@@ -57,15 +57,7 @@ struct OpAmpPieces {
             moved = true;
             pending |= p != want;
         });
-        if (it < 0) {
-            moved = false;
-        } else if (sharpen) {
-            stage = stage + 1 < sharpness.size() ? stage + 1 : moved && !started ? 0 : stage;
-            moved |= started && !finished;
-            finished = started && stage + 1 == sharpness.size();
-            started |= stage == 0;
-            pending = stage + 1 < sharpness.size();
-        }
+        crossed |= moved;
     }
 
     /// Replace the op-amps' currents and Jacobian rows by those of the held pieces.
@@ -147,7 +139,12 @@ struct OpAmpPieces {
     template<class Ctx, class Devices, class Draw, class Drop>
     void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
                const double* J, double* vt, const Draw& draw, const Drop& drop) noexcept {
-        choose(ctx, devices, vt, it);
+        // The corners go round once, where the steps left can bring them back.
+        const bool rounded = stage < kSharp, begin = sharpen && crossed && !started && ctx.remaining > static_cast<int>(sharpness.size());
+        stage = begin ? 0 : rounded ? stage + 1 : stage;
+        started |= begin;
+        choose(ctx, devices, vt, it, rounded || begin);
+        pending |= stage < kSharp;
         const auto follow = [&](int first, double moved, double r) {
             if (moved != 0.0 && r > 0.0)
                 devices([&](const RootDevice& other) {
@@ -298,7 +295,7 @@ private:
     static double ceiling(double vcrit, double nvt, double is, double rs, double current) noexcept {
         return vcrit > 0.0 ? std::max(vcrit, nvt * std::log1p(std::abs(current) / is) + rs * std::abs(current)) : 1e300;
     }
-    bool started = false, finished = false;
+    bool started = false;
     struct Law { double bias, gain, lo, hi; };
     template<class Ctx>
     static Law law(const Ctx& ctx, const RootDevice& dev) noexcept {

@@ -13,7 +13,7 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false;
+    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, railSharp = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false;
     int chord = 0, bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -81,6 +81,7 @@ private:
             else if (name == "missstart") lab.missStart = true;
             else if (name == "innerkeep") lab.innerKeep = true;
             else if (name == "softrails") lab.softRails = true;
+            else if (name == "railsharp") lab.railSharp = true;
             else if (name == "widefirst") lab.wideFirst = true;
             else if (name == "stockpre") lab.stockPre = true;
             else if (name == "net") lab.net = value;
@@ -114,7 +115,7 @@ private:
         needs({"innerkeep"}, "inner");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
-        needs({"sharprails"}, "rails");
+        needs({"sharprails", "railsharp"}, "rails");
         excludes({"softrails"}, "rails", "the held pieces need the clamp's corners");
         excludes({"norestart", "nodomain"}, "onepass", "one pass has no restart or domain re-solve");
         if (has("inner") && has("onepass") && !has("elim"))
