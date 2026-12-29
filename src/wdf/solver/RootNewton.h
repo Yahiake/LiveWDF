@@ -15,6 +15,7 @@
 #include "wdf/solver/PentodePairSolve.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/RescueNet.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -97,6 +98,7 @@ struct NewtonContext {
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256 };
     int raw = 0;
     double* trace = nullptr;
+    Rescue* rescue = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
         if (events) {
@@ -566,7 +568,7 @@ public:
 
             double stepSize = 1.0;
             tPhase = tick();
-            bool stepHasJ = false;
+            bool stepHasJ = false, offered = false;
             double ftNorm = 0.0;
             // Near a hard op-amp rail the fourth trial can still worsen the
             // full residual. A few more backtracks avoid a discarded sample in
@@ -599,6 +601,12 @@ public:
                             ctx.vt[r] = ctx.vv[r] + (ctx.dv[r] *= keep);
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
+                    if (ctx.rescue && ctx.rescue->log.cost && (it == 0 || it == 3))
+                        ctx.rescue->stand(it != 0, ctx.vv.data(), ctx.F.data(), ctx.dv.data(), ctx.vt.data(), ctx.vvPrev.data());
+                    offered = ctx.rescue && it == ctx.rescue->after && base >= ctx.rescue->least && !last &&
+                        ctx.rescue->propose(ctx.vv.data(), ctx.F.data(), ctx.dv.data(), ctx.vt.data(), ctx.vvPrev.data(), ctx.K);
+                    if (offered && ctx.rescue->gate != Rescue::Residual)
+                        ctx.vt.swap(ctx.rescue->v), ++ctx.rescue->used;
                     for (int r = 0; r < ctx.K; ++r)
                         lastStep[r] = ctx.vt[r] - ctx.vv[r];
                 }
@@ -611,6 +619,18 @@ public:
                 }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = maxAbs(ctx.ft, ctx.K);
+                if (offered && ctx.rescue->gate == Rescue::Residual) {
+                    auto& net = *ctx.rescue;
+                    currentsInto(ctx, net.v, net.i, net.J);
+                    residualInto(ctx, net.v, ctx.vOc, ctx.Z, net.i, net.F);
+                    if (const double norm = maxAbs(net.F, ctx.K); norm < ftNorm) {
+                        ctx.vt.swap(net.v), ctx.iv.swap(net.i), ctx.Jt.swap(net.J), ctx.ft.swap(net.F);
+                        ftNorm = norm;
+                        ++net.used;
+                        for (int r = 0; r < ctx.K; ++r)
+                            lastStep[r] = ctx.vt[r] - ctx.vv[r];
+                    }
+                }
                 if (platePair && !(raw & (NewtonContext::NoPlates | NewtonContext::LoadLine)) && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
                 // Nonmonotone search (Grippo, Lampariello, Lucidi 1986): a step may rise above the last residual but has to

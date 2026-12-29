@@ -54,6 +54,21 @@ struct SlotCosts {
                         c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
                         c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
                     }
+                    // LIVEWDF_RESCUE_NET=<file>, LIVEWDF_RESCUE_GATE=always|head|residual|never; LIVEWDF_RESCUE_LOG=<path> writes
+                    // <path>.rows (off with a net) and <path>.cost.
+                    const char *net = std::getenv("LIVEWDF_RESCUE_NET"), *log = std::getenv("LIVEWDF_RESCUE_LOG");
+                    if (section != &p && (net || log) && c.rescue.bind(engine.rootDevices(), engine.rootCount())) {
+                        if (net && !c.rescue.load(juce::File(net).loadFileAsString().toStdString())) {
+                            std::fprintf(stderr, "not a rescue net: %s\n", net);
+                            std::exit(1);
+                        }
+                        if (const char* gate = std::getenv("LIVEWDF_RESCUE_GATE"))
+                            c.rescue.gate = *gate == 'a' ? 0 : *gate == 'h' ? 1 : *gate == 'r' ? 2 : 3;
+                        static std::FILE* cost = log ? std::fopen((std::string(log) + ".cost").c_str(), "wb") : nullptr;
+                        static std::FILE* rows = log && !net ? std::fopen((std::string(log) + ".rows").c_str(), "wb") : nullptr;
+                        static int piece = 0;
+                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.piece = piece++;
+                    }
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());
                     if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)
@@ -67,6 +82,31 @@ struct SlotCosts {
                     *out << "," << juce::String(c.peak) << "," << juce::String(c.hitMask);
                 }
             }
+    }
+    static void counts(LiveWDFPluginProcessor& p) {
+        auto* power = p.loopSplit_ ? p.slots_[chain::ampSlot]->leftEngine_.get() : nullptr;
+        if (!power)
+            return;
+        auto& c = power->cap8;
+        std::printf("power steps:");
+        for (auto n : c.stepCount)
+            std::printf(" %lld", n);
+        std::printf("\npower evals:");
+        for (size_t e = 0; e < c.evalCount.size(); ++e)
+            if (c.evalCount[e])
+                std::printf(" %zu:%lld", e, c.evalCount[e]);
+        std::printf("\nrescue: ran %lld used %lld\n", c.rescue.ran, c.rescue.used);
+        if (c.rescue.after < 0)
+            return;
+        float x[wdf::solver::Rescue::inputs], to[wdf::solver::Rescue::ports], sum = 0;
+        for (int k = 0; k < wdf::solver::Rescue::inputs; ++k)
+            x[k] = float(k % 7) - 3.f;
+        const auto start = std::chrono::steady_clock::now();
+        for (int n = 0; n < 1000000; ++n) {
+            x[n % wdf::solver::Rescue::inputs] = 1e-3f * sum;  // each call waits for the last one's answer
+            sum = std::clamp(c.rescue.infer(x, to) + to[n % wdf::solver::Rescue::ports], -10.f, 10.f);
+        }
+        std::printf("rescue net: %.1f ns a call (%g)\n", std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 1e6, double(sum));
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -135,6 +175,8 @@ struct SlotCosts {
 };
 
 }  // namespace livewdf
+
+void setCap8(livewdf::LiveWDFPluginProcessor& processor) { livewdf::SlotCosts::cap8(processor); }
 
 namespace {
 
@@ -369,6 +411,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
                 aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
                 late - lateAborted - lateComputing, lateDescheduled, lateComputing);
+    if (cap8) livewdf::SlotCosts::counts(processor);
     if (!afterCutoff.empty()) {
         std::ranges::sort(afterCutoff);
         const auto at = [&](double q) { return afterCutoff[static_cast<size_t>(q * static_cast<double>(afterCutoff.size() - 1))]; };

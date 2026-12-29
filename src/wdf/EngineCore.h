@@ -50,6 +50,7 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/RescueNet.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -95,6 +96,7 @@ public:
     // ------------------------------------------------------------------ //
     int nodeCount() const { return N_; }
     int rootCount() const { return K_; }
+    const std::vector<RootDevice>& rootDevices() const { return rootDevices_; }
     int elementCount() const { return P_; }
     int sourceCount() const { return nsrc_; }
     int capCount() const { return nCaps_; }
@@ -272,6 +274,9 @@ public:
         long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
         std::array<double, 48> trace{};
         std::vector<double> events;
+        solver::Rescue rescue;
+        std::array<long long, 64> stepCount{};
+        std::vector<long long> evalCount = std::vector<long long>(4096);
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
         }
