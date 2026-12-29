@@ -1,10 +1,13 @@
 #pragma once
 
 #include "wdf/DenseSolve.h"
+#include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <type_traits>
 #include <vector>
 
 namespace wdf::solver {
@@ -16,7 +19,8 @@ struct HeldFactors {
     bool plain = false;      ///< no pivot search, checked, with the pivoting factors as the way out
     bool packed = false;     ///< products with Z through the packed vector kernel
     bool held = false, reused = false, pivoted = false;
-    std::vector<double> Z, J, lu;
+    std::vector<double> Z, lu;
+    std::vector<double> J, limit;  ///< by device, its ports' block row by row
     std::vector<double> columns;  ///< the network's answer to a unit current at a pentode's grid, by component
     unsigned answered = 0;        ///< the components `columns` is right for
     std::vector<int> pivots;
@@ -24,9 +28,10 @@ struct HeldFactors {
     long long factored = 0, kept = 0, unpivotable = 0;
 
     void network(const std::vector<double>& z, const std::vector<int>& active, int K) {
-        if (z == Z)
+        if (z.size() == Z.size() && !std::memcmp(z.data(), Z.data(), z.size() * sizeof(double)))
             return;
         Z = z, held = false;
+        J.resize(3 * static_cast<size_t>(K)), limit.resize(J.size());
         if (!packed)
             return;
         std::vector<double> rows(z.size());
@@ -35,20 +40,45 @@ struct HeldFactors {
                 rows[static_cast<size_t>(r) * K + c] = z[static_cast<size_t>(r) * K + c];
         map = detail::TransferMap(rows, K);
     }
-    template<class Devices>
-    bool fits(const Devices& devices, std::vector<double>& slopes, int K) noexcept {
+    /// Runs `f` with each device and its port count as a constant.
+    static void each(const std::vector<RootDevice>& devices, auto&& f) noexcept {
+        for (const auto& dev : devices)
+            dev.numPorts == 1 ? f(dev, std::integral_constant<int, 1>{}) : dev.numPorts == 2 ? f(dev, std::integral_constant<int, 2>{}) : f(dev, std::integral_constant<int, 3>{});
+    }
+    /// The slopes the factors come from, and how far each may move: a share of itself, or of the unit its port's own load adds.
+    void remember(const std::vector<RootDevice>& devices, const std::vector<double>& slopes, int K) noexcept {
+        size_t at = 0;
+        each(devices, [&](const RootDevice& dev, auto N) {
+            for (int r = dev.portBase; r < dev.portBase + N; ++r)
+                for (int c = dev.portBase; c < dev.portBase + N; ++c, ++at) {
+                    J[at] = slopes[static_cast<size_t>(r) * K + c];
+                    limit[at] = keep * (std::abs(J[at]) + 1. / std::abs(Z[static_cast<size_t>(r) * K + r]));
+                }
+        });
+    }
+    /// Whether the factors still serve these slopes, which then become the factors' own.
+    bool fits(const std::vector<RootDevice>& devices, std::vector<double>& slopes, int K) noexcept {
         if (!held || keep < 0.)
             return false;
-        const auto each = [&](auto&& f) {
-            for (const auto& dev : devices)
-                for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
-                    for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
-                        if (!f(static_cast<size_t>(r) * K + c, Z[static_cast<size_t>(r) * K + r]))
-                            return false;
-            return true;
-        };
-        return each([&](size_t at, double z) { return std::abs(slopes[at] - J[at]) * z <= keep * (std::abs(J[at]) * z + 1.); }) &&
-               each([&](size_t at, double) { return slopes[at] = J[at], true; });
+        size_t at = 0;
+        bool moved = false;
+        each(devices, [&](const RootDevice& dev, auto N) {
+            for (int k = 0; k < dev.numActiveRows; ++k) {
+                const int r = activePort(dev, k) - dev.portBase;
+                const double* now = slopes.data() + static_cast<size_t>(dev.portBase + r) * K + dev.portBase;
+                for (int c = 0; c < N; ++c)
+                    moved |= !(std::abs(now[c] - J[at + r * N + c]) <= limit[at + r * N + c]);
+            }
+            at += N * N;
+        });
+        if (moved)
+            return false;
+        at = 0;
+        each(devices, [&](const RootDevice& dev, auto N) {
+            for (int r = dev.portBase; r < dev.portBase + N; ++r, at += N)
+                std::copy_n(J.data() + at, static_cast<int>(N), slopes.data() + static_cast<size_t>(r) * K + dev.portBase);
+        });
+        return true;
     }
     void solve(double* rhs, int n) const noexcept {
         if (pivoted)

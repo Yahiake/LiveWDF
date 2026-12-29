@@ -77,6 +77,50 @@ bool EngineStep::tryTriodePreview() noexcept {
     return true;
 }
 
+// The triodes folded into each other's load lines, one after the other in signal order (nonlinear block Gauss-Seidel), until
+// what the measured contraction leaves is under `stop`. False, with the last root untouched, where the coupling is too strong.
+bool EngineStep::sweepTriodes(double stop) noexcept {
+    if (static_cast<size_t>(nTri_) != rootDevices_.size())
+        return false;
+    std::copy(ii_.begin(), ii_.end(), iv_.begin());
+    double last = std::numeric_limits<double>::infinity();
+    for (int sweep = 1; sweep <= 8 && cap8.remaining-- > 0; ++sweep) {
+        double moved = 0.;
+        for (const auto& device : rootDevices_) {
+            const int port = device.portBase;
+            double openPlate = vOc_[port], openGrid = vOc_[port + 2];
+            const double *zp = Z_.data() + static_cast<size_t>(port) * K_, *zg = zp + 2 * K_;
+            for (int other = 0; other < K_; other += 3)
+                if (other != port) {
+                    openPlate -= zp[other] * iv_[other] + zp[other + 2] * iv_[other + 2];
+                    openGrid -= zg[other] * iv_[other] + zg[other + 2] * iv_[other + 2];
+                }
+            const double plate = iv_[port], grid = iv_[port + 2];
+            ++cap8.swept;
+            triodeDomainPin_[port] = solver::RootClosedForms::solveTriode(comp_.of<TriodeDevice>()[device.compIndex].model,
+                openPlate, openGrid, Z_.data(), port, K_, iv_[port], iv_[port + 2]);
+            const double dp = iv_[port] - plate, dg = iv_[port + 2] - grid;
+            moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
+        }
+        if (moved <= stop || (sweep > 1 && moved < last && moved * moved <= stop * (last - moved))) {
+            for (int row = 0; row < K_; ++row) {
+                const double* z = Z_.data() + static_cast<size_t>(row) * K_;
+                vv_[row] = vOc_[row];
+                for (int col = 0; col < K_; col += 3)
+                    vv_[row] -= z[col] * iv_[col] + z[col + 2] * iv_[col + 2];
+            }
+            ii_.swap(iv_);
+            lastConverged_ = true;
+            lastResidual_ = moved;
+            return true;
+        }
+        if (sweep > 1 && !(moved < .5 * last))
+            return false;
+        last = moved;
+    }
+    return false;
+}
+
 bool EngineStep::seedOtherRails() noexcept {
     const size_t k = static_cast<size_t>(K_);
     // This sample's drive against the last accepted currents: what a port sees before anything moves.
@@ -660,7 +704,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
-        if (single) {
+        const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
+        cap8.eliminated += swept;
+        if (swept) {
+            vvPrev_ = keptV_ = vv_;
+            keptV_[0] = NAN;  // its slopes were never taken
+        } else if (single) {
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = false;
             ctx.evalCap = kNoCap;
@@ -678,7 +727,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             if (cap8.roundFirst)
                 solver::gRoundLaws = 47;
             const bool drive = cap8.raw & solver::NewtonContext::DriveSteps && !ctx.rescue && solver::DriveNewton::solve(ctx, steps, tol);
-            if (!drive)
+            const auto* pair = cap8.raw & solver::NewtonContext::Eliminate && ctx.keptStart ? solver::RootNewton::eliminablePair(ctx, solver::RootNewton::kPairMostRows) : nullptr;
+            const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16), std::min(tol, modeTol_), vv_.data());
+            cap8.eliminated += folds;
+            if (!drive && !folds)
                 solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, start);
             cap8.driven += drive;
             cap8.softened += ctx.softened > 0;

@@ -46,7 +46,8 @@ struct TransferMap {
 
     TransferMap() = default;
     TransferMap(const std::vector<double>& rows, int width);
-    void apply(const std::vector<double>& x) noexcept;
+    void apply(const double* x) noexcept;
+    void apply(const std::vector<double>& x) noexcept { apply(x.data()); }
 };
 
 }  // namespace wdf::detail

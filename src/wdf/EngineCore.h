@@ -283,6 +283,7 @@ public:
         std::vector<double> events;
         solver::Rescue rescue;
         solver::HeldFactors factors;
+        long long eliminated = 0;  ///< samples solved with the triodes swept or the pentode pair folded out
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
         std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins

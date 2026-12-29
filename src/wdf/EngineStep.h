@@ -421,6 +421,7 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
+    bool sweepTriodes(double stop) noexcept;
     bool seedOtherRails() noexcept;
 
     // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located

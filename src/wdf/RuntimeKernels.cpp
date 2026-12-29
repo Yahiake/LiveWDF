@@ -133,9 +133,9 @@ TransferMap::TransferMap(const std::vector<double>& rows, int width) {
         }
 }
 
-void TransferMap::apply(const std::vector<double>& x) noexcept {
+void TransferMap::apply(const double* x) noexcept {
     std::ranges::fill(out, 0.0);
-    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x.data(), out.data());
+    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x, out.data());
 }
 
 bool solveData(double* matrix, double* rhs, int size) {

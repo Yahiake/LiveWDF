@@ -98,7 +98,7 @@ struct NewtonContext {
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
                Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536, Rails = 131072, SharpRails = 262144, DriveSteps = 524288, Descent = 1048576,
-               NoPlatePair = 2097152 };
+               NoPlatePair = 2097152, Eliminate = 4194304 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -390,7 +390,13 @@ public:
             double unit[64]{};
             unit[j] = 1.;
             solve(unit);
-            for (int r = 0; r < K; ++r) {
+            if (ctx.factors && ctx.factors->packed) {
+                std::fill_n(answer, K, 0.);
+                for (int c = 0; c < n; ++c)
+                    answer[ctx.redCol[c]] = unit[c];
+                ctx.factors->map.apply(answer);
+                std::copy_n(ctx.factors->map.out.data(), K, answer);
+            } else for (int r = 0; r < K; ++r) {
                 double v = 0.;
                 for (int c = 0; c < n; ++c)
                     v += (ctx.Zred.empty() ? ctx.Z[static_cast<size_t>(r) * K + ctx.redCol[c]] : ctx.Zred[static_cast<size_t>(r) * n + c]) * unit[c];
@@ -479,7 +485,8 @@ public:
                 if (!(f.held = detail::factorLUData(f.lu.data(), f.pivots.data(), n)))
                     return false;
             }
-            f.J = ctx.J, f.held = true, f.answered = 0;
+            f.remember(ctx.rootDevices, ctx.J, ctx.K);
+            f.held = true, f.answered = 0;
         }
         ++(f.reused ? f.kept : f.factored);
         assembled();
@@ -1140,14 +1147,14 @@ public:
         return usedExtraBacktracking;
     }
 
-    static constexpr int kPairOuterRows = 8;
+    static constexpr int kPairOuterRows = 8, kPairMostRows = 24;
 
     /// The pair `coupledPentodes` found, where solvePairPass can eliminate it: both laws quadric (Ip = E P(vp),
     /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
     /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
-    static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
+    static const RootDevice* eliminablePair(const NewtonContext& ctx, size_t rows = kPairOuterRows) noexcept {
         const RootDevice* pair = gPairSolve.load(std::memory_order_relaxed) && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
-        if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
+        if (!pair || 2 * (ctx.rootDevices.size() - 2) > rows)
             return nullptr;
         for (const auto& d : ctx.rootDevices)
             if (d.kind != DeviceKind::Pentode && !(d.kind == DeviceKind::Triode && d.numActiveRows == 2))
@@ -1175,7 +1182,7 @@ public:
     /// where vv is the linearised start. A pair miss or `maxIter` steps without the stop
     /// leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
-        constexpr int nMax = kPairOuterRows;
+        constexpr int nMax = kPairMostRows;
         constexpr double innerStop = 1e-4;  // the inner solves stop on a step that moves a port less, its square is left
         const int K = ctx.K;
         const auto at = [K](int r, int c) { return static_cast<size_t>(r) * K + c; };
@@ -1260,7 +1267,7 @@ public:
                 }
                 for (int t = 0; t < n; ++t) {
                     M[r * n + t] = r == t;
-                    for (int u = 0; u < n; ++u)
+                    for (int u = t / 2 * 2; u < t / 2 * 2 + 2; ++u)
                         M[r * n + t] += g[u] * x.J[u][t];
                 }
             }

@@ -50,7 +50,7 @@ private:
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
-            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0},
+            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0},
             {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
@@ -109,18 +109,24 @@ private:
                "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
         needs({"mix", "net", "descent", "stockpre", "noplatepair", "chord", "fixedlu", "panels"}, "loadline");
+        needs({"elim"}, "freestart");
+        needs({"elim"}, "loadline");
         needs({"innerkeep"}, "inner");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
         needs({"sharprails"}, "rails");
         excludes({"softrails"}, "rails", "the held pieces need the clamp's corners");
-        excludes({"inner", "norestart", "nodomain"}, "onepass", "one pass has no pair solve, restart or domain re-solve");
+        excludes({"norestart", "nodomain"}, "onepass", "one pass has no restart or domain re-solve");
+        if (has("inner") && has("onepass") && !has("elim"))
+            refuse("inner with onepass needs elim: one pass alone has no pair solve");
         excludes({"nosteplimit", "nogridlimit", "nolinesearch", "noplates", "nonmonotone"}, "loadline", "the load line already replaces it");
         excludes({"nonmonotone"}, "nolinesearch", "there is no search to relax");
         excludes({"sharp", "loadline", "gridw", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate"}, "wideknees", "wide knees replace it");
         excludes({"net"}, "sharp", "the net corrects another step");
         excludes({"net"}, "drive", "the net corrects another step");
         excludes({"descent"}, "drive", "drive has its own steps");
+        excludes({"elim"}, "drive", "drive has its own steps");
+        excludes({"elim"}, "sharp", "sharp has its own steps");
         excludes({"descent"}, "sharp", "sharp has its own steps");
         excludes({"missstart"}, "freestart", "both set the start");
         excludes({"pairend"}, "lawend", "both set the last step");
