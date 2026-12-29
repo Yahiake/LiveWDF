@@ -517,6 +517,8 @@ protected:
         opAmps_.clear();
         for (const auto& oa : comp_.of<OpAmpDevice>()) {
             opAmps_.push_back(oa.model);
+            opAmps_.back().softRails |= solver::OpAmpTrial::flags().soft;
+            opAmps_.back().railKnee = solver::OpAmpTrial::flags().knee;
         }
         // Per-op-amp runtime state for the three-port VCVS law: the internal
         // dominant-pole source voltage, the backward-Euler pole coefficient

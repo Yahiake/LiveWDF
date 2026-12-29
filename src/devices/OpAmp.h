@@ -173,6 +173,7 @@ struct OpAmpModel {
     ///   v < 0: -vRailNeg * tanh(-v / vRailNeg)
     /// providing continuous derivatives everywhere and natural analog warmth.
     bool softRails = false;
+    double railKnee = 0.0;  ///< soft rails: half-width in volts of a C1 knee at the hard rail; 0 is the tanh
     /// The swing keeps its margin to `supplyVolts` on the DC its vcc/vee pins
     /// see once the circuit is built; false when a part sets its rails.
     bool followsSupply = true;
@@ -512,6 +513,11 @@ struct OpAmpModel {
 
     /// Apply rail saturation (piecewise hard clamp or smooth asymmetric tanh).
     double applyRails(double v) const {
+        if (softRails && railKnee > 0.0) {
+            const double lo = railLow(), hi = railHigh(), w = railKnee;
+            const auto over = [w](double x) { return x <= -w ? 0.0 : x >= w ? x : (x + w) * (x + w) / (4.0 * w); };
+            return v - over(v - hi) + over(lo - v);
+        }
         if (softRails) {
             if (v > 0.0 && vRailPos < 1.0e9) {
                 return vRailPos * std::tanh(v / vRailPos);
@@ -525,6 +531,10 @@ struct OpAmpModel {
 
     /// Exact derivative of rail saturation with respect to input voltage v.
     double railDerivative(double v) const {
+        if (softRails && railKnee > 0.0) {
+            const auto slope = [this](double x) { return std::clamp((x + railKnee) / (2.0 * railKnee), 0.0, 1.0); };
+            return 1.0 - slope(v - railHigh()) - slope(railLow() - v);
+        }
         if (softRails) {
             if (v > 0.0 && vRailPos < 1.0e9) {
                 const double t = std::tanh(v / vRailPos);

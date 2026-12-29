@@ -17,6 +17,8 @@ namespace wdf::solver {
 struct OpAmpTrial {
     bool full = false, pieces = false, census = false;
     int cap = 0;
+    bool soft = false;   // "soft": the model's tanh rails; "knee<volts>": a C1 knee of that half-width instead
+    double knee = 0.0;
     static const OpAmpTrial& flags() noexcept {
         static const OpAmpTrial f = [] {
             OpAmpTrial t;
@@ -24,6 +26,9 @@ struct OpAmpTrial {
             if (const char* e = std::getenv("LIVEWDF_OPAMP_TRIAL")) {
                 t.full = std::strstr(e, "full");
                 t.pieces = std::strstr(e, "pieces");
+                if (const char* k = std::strstr(e, "knee"))
+                    t.knee = std::atof(k + 4);
+                t.soft = t.knee > 0.0 || std::strstr(e, "soft");
                 if (const char* c = std::strstr(e, "cap"))
                     t.cap = std::atoi(c + 3);
             }
@@ -117,9 +122,9 @@ struct OpAmpPieces {
     template<class Ctx, class Devices>
     void apply(const Ctx& ctx, const Devices& devices, const double* v, double* i, double* J) const noexcept {
         devices([&](const RootDevice& dev) {
-            const auto& oa = ctx.opAmps[dev.compIndex];
-            if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || oa.softRails)
+            if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails)
                 return;
+            const auto& oa = ctx.opAmps[dev.compIndex];
             const auto l = law(ctx, dev);
             const int o = dev.portBase, p = at[dev.compIndex];
             const double source = p > 0 ? l.hi : p < 0 ? l.lo : l.bias + l.gain * (v[o + 1] - v[o + 2]);
