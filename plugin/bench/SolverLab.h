@@ -13,7 +13,7 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false;
+    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false;
     int bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -50,7 +50,7 @@ private:
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
-            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0},
+            {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0},
             {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
@@ -78,6 +78,7 @@ private:
             else if (name == "missstart") lab.missStart = true;
             else if (name == "softrails") lab.softRails = true;
             else if (name == "widefirst") lab.wideFirst = true;
+            else if (name == "stockpre") lab.stockPre = true;
             else if (name == "net") lab.net = value;
             else if (name == "netgate") {
                 const std::string gates[] = {"always", "head", "residual", "never"};
@@ -103,7 +104,7 @@ private:
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
                "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
-        needs({"mix", "net"}, "loadline");
+        needs({"mix", "net", "descent", "stockpre"}, "loadline");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
         needs({"sharprails"}, "rails");
@@ -114,6 +115,8 @@ private:
         excludes({"sharp", "loadline", "gridw", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate"}, "wideknees", "wide knees replace it");
         excludes({"net"}, "sharp", "the net corrects another step");
         excludes({"net"}, "drive", "the net corrects another step");
+        excludes({"descent"}, "drive", "drive has its own steps");
+        excludes({"descent"}, "sharp", "sharp has its own steps");
         excludes({"missstart"}, "freestart", "both set the start");
         excludes({"pairend"}, "lawend", "both set the last step");
         if (has("net") && lab.net.empty())

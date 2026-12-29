@@ -32,12 +32,14 @@ struct SlotCosts {
                     c.keepTangent = lab.missStart;
                     c.damp = lab.damp;
                     c.roundFirst = lab.wideFirst;
-                    // `rails` takes the sections with op-amps and no tubes, the other flags the rest.
+                    // `rails` takes the sections without tubes, the other flags the rest.
                     using Raw = wdf::solver::NewtonContext;
                     const bool rails = lab.raw & Raw::Rails, held = rails && engine.railTrials();
                     c.raw = held ? (lab.raw & (Raw::Rails | Raw::SharpRails)) | Raw::NoLineSearch | Raw::NoStepLimit
                                  : lab.raw & ~(Raw::Rails | Raw::SharpRails);
-                    c.stock = !held && (c.raw & Raw::LoadLine ? !engine.exactTrials() : rails);
+                    const auto plays = [&](wdf::DeviceKind kind) { return std::ranges::any_of(engine.rootDevices(), [&](const auto& d) { return d.kind == kind; }); };
+                    c.stock = !held && ((c.raw & Raw::LoadLine ? !engine.exactTrials() : rails) ||
+                                        (lab.stockPre && plays(wdf::DeviceKind::Triode) && !plays(wdf::DeviceKind::Pentode)));
                     if (lab.softRails)
                         engine.softenRails();
                     if (c.stock)
