@@ -1230,18 +1230,17 @@ public:
                 tock(ctx.prof->linesearch);
 
             if (last && !(ftNorm < tol)) {
-                // Held pieces commit the placed laws, whose tangent can end volts off; else the last tangent at the actual
-                // trial displacement, including any limiting.
-                const bool lines = !pieces.on && ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins);
-                for (int r = 0; !pieces.on && r < ctx.K; ++r)
+                // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces keep the
+                // tangent of the whole step: committed at their placed laws, a feedback loop is cut again and again.
+                const bool lines = ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins) &&
+                                   (!pieces.on || std::ranges::any_of(ctx.rootDevices, [](const RootDevice& dev) { return dev.kind == DeviceKind::Triode || dev.kind == DeviceKind::Pentode; }));
+                for (int r = 0; r < ctx.K; ++r)
                     if (lines)
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
-                    else
+                    else if (!pieces.on)
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (lines)
-                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
-                if (lines || pieces.on)
-                    ctx.ii.swap(ctx.iv);
+                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);
