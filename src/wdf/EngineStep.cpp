@@ -84,7 +84,9 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
         return false;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     double last = std::numeric_limits<double>::infinity();
-    for (int sweep = 1; sweep <= 8 && cap8.remaining-- > 0; ++sweep) {
+    constexpr int kSweeps = 4;
+    for (int sweep = 1; sweep <= kSweeps && cap8.remaining > 0; ++sweep) {
+        --cap8.remaining;
         double moved = 0.;
         for (const auto& device : rootDevices_) {
             const int port = device.portBase;
@@ -114,7 +116,11 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             lastResidual_ = moved;
             return true;
         }
-        if (sweep > 1 && !(moved < .5 * last))
+        // At this contraction the last sweep has to be under the stop, or the one pass takes over now.
+        double ahead = moved;
+        for (int next = sweep; next < kSweeps; ++next)
+            ahead *= moved / last;
+        if (sweep > 1 && !(moved < last && ahead * moved <= stop * (last - moved)))
             return false;
         last = moved;
     }
@@ -600,7 +606,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.mode ? &cap8.pair : nullptr;
-    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    // A cut sample is no stall: with `best` the reset waits for a tenth of a second of rejects in a row.
+    if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         recoverOperatingPoint();

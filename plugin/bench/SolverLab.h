@@ -51,7 +51,7 @@ private:
             {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
             {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0}, {"elim", Raw::Eliminate, 0}, {"best", Raw::KeepBest, 0},
-            {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0}, {"railsharp", Raw::Sharpen, 0},
+            {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0}, {"railsharp", Raw::Sharpen, 0}, {"curve", Raw::Sharpen, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
@@ -108,7 +108,7 @@ private:
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
                "publishedlaws", "repin", "missstart", "net", "rails", "best"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
-        needs({"mix", "net", "descent", "stockpre", "noplatepair", "chord", "fixedlu", "panels"}, "loadline");
+        needs({"mix", "net", "descent", "stockpre", "noplatepair", "chord", "fixedlu", "panels", "curve"}, "loadline");
         needs({"elim"}, "freestart");
         needs({"elim"}, "loadline");
         needs({"innerkeep"}, "inner");
@@ -128,6 +128,7 @@ private:
         excludes({"elim"}, "drive", "drive has its own steps");
         excludes({"elim"}, "sharp", "sharp has its own steps");
         excludes({"descent"}, "sharp", "sharp has its own steps");
+        excludes({"mix", "descent", "net", "drive", "sharp"}, "curve", "both set the step");
         excludes({"missstart"}, "freestart", "both set the start");
         excludes({"pairend"}, "lawend", "both set the last step");
         if (has("net") && lab.net.empty())
