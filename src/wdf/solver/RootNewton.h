@@ -840,7 +840,7 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
+                                        std::vector<double>& vvPrev2, int keptSteps = 0, double* firstDi = nullptr) noexcept {
         pinDomains(ctx, view);
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
@@ -848,6 +848,8 @@ public:
         // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
         // An eliminable pentode pair takes solvePairPass instead, which lands with the pair's own sensitivity.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
+        if (started && firstDi)
+            std::copy_n(ctx.rN.data(), ctx.nRed, firstDi);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
         pair = pair && solvePairPass(ctx, pair, keptSteps, std::min(tol, ctx.modeTol), vvPrev.data()) ? pair : nullptr;
         if (started && !pair) {

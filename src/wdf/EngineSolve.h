@@ -560,7 +560,7 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && keptV_ == vv_ ? 12 : 0);
+                                             kept && keptV_ == vv_ ? 12 : 0, cap8.limit ? cap8.firstDi.data() : nullptr);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;

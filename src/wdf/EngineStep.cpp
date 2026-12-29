@@ -542,6 +542,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool single = cap8.single();
     const bool cap16 = cap8.mode == 'C';
     cap8.remaining = cap16 ? 16 : std::numeric_limits<int>::max();
+    // A cold start has no saved tangent. Reserve the last update for it only on that path.
+    const bool reserve = cap8.limit && (!linearisedStart() || keptV_ != vv_);
+    cap8.linearMiss = false;
+    if (cap8.limit && K_) {
+        cap8.remaining = cap8.limit - reserve;
+        cap8.firstDi[0] = NAN;
+    }
     if (!single && !cap16 && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
@@ -714,6 +721,29 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
+    if (cap8.limit && (cap8.remaining < 0 || (cap8.remaining == 0 && !lastConverged_))) {
+        cap8.linearMiss = true;
+        lastConverged_ = false;
+        keptV_[0] = NAN;
+        auto ctx = makeNewtonContext();
+        ii_ = iiSafe_;
+        if (reserve) {
+            vv_ = vvSafe_;
+            solver::RootNewton::currentsInto(ctx, vv_, ii_, J_);
+            cap8.remaining = 1;
+            if (solver::RootNewton::linearisedStart(ctx))
+                std::copy_n(rN_.data(), nRed_, cap8.firstDi.data());
+            ++cap8.helpers;
+        }
+        // The reduced solve returns J dv. Reconstruct both ports and nodes from the same linear currents.
+        for (int j = 0; j < nRed_; ++j)
+            ii_[redCol_[j]] += cap8.firstDi[j];
+        solver::RootNewton::residualInto(ctx, vOc_, vOc_, Z_, ii_, F_);
+        for (int r = 0; r < K_; ++r)
+            vv_[r] = vOc_[r] - F_[r];
+        vvPrev2_ = vvSafe_;
+        vvPrev_ = vv_;
+    }
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);
@@ -758,12 +788,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
     const bool hit = cap8.mode == 'C' && (cap8.remaining < 0 || !lastConverged_);
-    cap8.hits += hit && cap8.remaining <= 0;
+    cap8.hits += cap8.linearMiss || (hit && cap8.remaining <= 0);
     lastAborted_ = hit || deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     if (cap8.mode) {
-        cap8.hitMask = (cap8.hitMask << 1) | hit;
+        cap8.hitMask = (cap8.hitMask << 1) | (hit || cap8.linearMiss);
         if (cap8.mode == 'H') {
             const int steps = std::numeric_limits<int>::max() - cap8.remaining;
             cap8.peak = std::max<long long>(cap8.peak, steps);
@@ -785,7 +815,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
-    const bool unsolved = !cap8.single() && !lastAborted_ && !capped && !stateAcceptable();
+    const bool unsolved = !cap8.linearMiss && !cap8.single() && !lastAborted_ && !capped && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {

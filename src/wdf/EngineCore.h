@@ -258,7 +258,9 @@ public:
 
     struct {
         char mode = 0;
-        int remaining = std::numeric_limits<int>::max();
+        int limit = 0, remaining = std::numeric_limits<int>::max();
+        std::vector<double> firstDi;
+        bool linearMiss = false;
         long long hits = 0, peak = 0;
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
