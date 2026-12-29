@@ -1,7 +1,8 @@
 #pragma once
 
-// A net's trial for the tube solve, offered once per sample at outer step `after`: from the ten law ports' residual,
-// Newton step, trial and voltages it places a trial of its own, and a second output says whether that one saves work.
+// A net's trial for the tube solve, offered once per sample at outer step `after`. A small chooser reads the ten law ports'
+// residual, Newton step, load lines and voltages and says whether the estimate would save work; only then does the larger
+// estimate run and place the load lines.
 
 #include "wdf/DenseTopology.h"
 
@@ -19,13 +20,13 @@
 namespace wdf::solver {
 
 struct Rescue {
-    static constexpr int ports = 10, inputs = 4 * ports, hidden = 8;
+    static constexpr int ports = 10, inputs = 4 * ports, chooser = 8, wide = 32;
     enum Gate { Always, Head, Residual, Never };
     std::array<int, ports> row{};
     int after = -1, gate = Head;
     float least = 0.f;  ///< a first residual under this converges by itself
-    alignas(32) float scale[inputs], mu[inputs], sd[inputs], w1[inputs][hidden], b1[hidden], w2[hidden][ports], b2[ports],
-        out[ports], smu[hidden], ssd[hidden], s1[hidden][hidden], sb1[hidden], s2[hidden], sb2[1];
+    alignas(32) float scale[inputs], mu[inputs], sd[inputs], c1[inputs][chooser], cb1[chooser], c2[chooser][chooser], cb2[chooser],
+        c3[chooser][1], cb3[1], e1[inputs][wide], eb1[wide], e2[wide][wide], eb2[wide], e3[wide][ports], eb3[ports], out[ports];
     long long ran = 0, used = 0;
     bool took = false;
     std::vector<double> v, i, J, F;
@@ -53,12 +54,12 @@ struct Rescue {
                         return false;
             return true;
         };
+        const auto layer = [&]<size_t I, size_t O>(const char* name, float (&w)[I][O]) { return read(name, w[0], I, O, O); };
         int at = 0;
         if (!(in >> key >> at >> least) || key != "rescuenet" || !read("scale", scale, inputs) || !read("mu", mu, inputs) ||
-            !read("sd", sd, inputs) || !read("w1", w1[0], inputs, hidden, hidden) || !read("b1", b1, hidden) ||
-            !read("w2", w2[0], hidden, ports, ports) || !read("b2", b2, ports) || !read("out", out, ports) ||
-            !read("smu", smu, hidden) || !read("ssd", ssd, hidden) || !read("s1", s1[0], hidden, hidden, hidden) ||
-            !read("sb1", sb1, hidden) || !read("s2", s2, hidden) || !read("sb2", sb2, 1))
+            !read("sd", sd, inputs) || !layer("c1", c1) || !read("cb1", cb1, chooser) || !layer("c2", c2) || !read("cb2", cb2, chooser) ||
+            !layer("c3", c3) || !read("cb3", cb3, 1) || !layer("e1", e1) || !read("eb1", eb1, wide) || !layer("e2", e2) ||
+            !read("eb2", eb2, wide) || !layer("e3", e3) || !read("eb3", eb3, ports) || !read("out", out, ports))
             return false;
         after = at;
         return true;
@@ -74,42 +75,54 @@ struct Rescue {
         std::copy_n(sum, O, y);
     }
 
-    /// `to`: the net's correction to the drives `RootNewton::tubeDrives` takes from the plain trial. `x`: residual, Newton step,
-    /// those drives minus v, v. Returns the head's score, a saving when positive. Inputs and corrections run through Mitchell's
-    /// piecewise linear log2 and its inverse.
-    float infer(const float* x, float* to) const noexcept {
-        alignas(32) float z[inputs], h[hidden], y[ports], g[hidden];
+    template<size_t O>
+    static void leak(float (&h)[O]) noexcept {
+        for (float& a : h)
+            a = std::max(a, .1f * a);
+    }
+
+    /// `x`: residual, Newton step, the plain trial's `RootNewton::tubeDrives` minus v, v; `z`: Mitchell's piecewise linear log2 of
+    /// each, standardised.
+    void normalise(const float* x, float* z) const noexcept {
         for (int k = 0; k < inputs; ++k) {
             const float u = x[k] * scale[k];
             const float m = static_cast<float>(std::bit_cast<std::int32_t>(1.f + std::abs(u)) - 0x3f800000) * 0x1p-23f;
             z[k] = (std::copysign(m, u) - mu[k]) * sd[k];
         }
-        dense(z, w1, b1, h);
-        for (float& a : h)
-            a = std::max(a, .1f * a);
-        dense(h, w2, b2, y);
+    }
+
+    /// Positive where the estimate should save work.
+    float score(const float* z) const noexcept {
+        alignas(32) float a[chooser], b[chooser];
+        float saving;
+        dense(z, c1, cb1, a), leak(a);
+        dense(a, c2, cb2, b), leak(b);
+        dense(b, c3, cb3, &saving);
+        return saving;
+    }
+
+    /// The correction to those drives.
+    void estimate(const float* z, float* to) const noexcept {
+        alignas(32) float a[wide], b[wide], y[ports];
+        dense(z, e1, eb1, a), leak(a);
+        dense(a, e2, eb2, b), leak(b);
+        dense(b, e3, eb3, y);
         for (int p = 0; p < ports; ++p)
             to[p] = out[p] * std::copysign(std::bit_cast<float>(static_cast<std::int32_t>(std::min(std::abs(y[p]), 20.f) * 0x1p23f) + 0x3f800000) - 1.f, y[p]);
-        for (int k = 0; k < hidden; ++k)
-            h[k] = (h[k] - smu[k]) * ssd[k];
-        dense(h, s1, sb1, g);
-        float saving = sb2[0];
-        for (int k = 0; k < hidden; ++k)
-            saving += std::max(g[k], 0.f) * s2[k];
-        return saving;
     }
 
     /// Corrects the drives in `v`, false when the head expects no saving from it.
     bool propose(const double* at, const double* residual, const double* newton) noexcept {
-        alignas(32) float x[inputs], to[ports];
+        alignas(32) float x[inputs], z[inputs], to[ports];
         for (size_t p = 0; p < row.size(); ++p) {
             const int r = row[p];
             x[p] = float(residual[r]), x[ports + p] = float(newton[r]), x[2 * ports + p] = float(v[size_t(r)] - at[r]), x[3 * ports + p] = float(at[r]);
         }
         ++ran;
-        const float saving = infer(x, to);
-        if (gate == Never || (gate == Head && !(saving > 0.f)))
+        normalise(x, z);
+        if (gate == Never || (gate == Head && !(score(z) > 0.f)))
             return false;
+        estimate(z, to);
         for (size_t p = 0; p < row.size(); ++p)
             v[size_t(row[p])] += double(to[p]);
         return true;

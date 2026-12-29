@@ -108,15 +108,28 @@ struct SlotCosts {
         auto& c = power->cap8;
         if (c.rescue.after < 0)
             return;
-        float x[wdf::solver::Rescue::inputs], to[wdf::solver::Rescue::ports], sum = 0;
-        for (int k = 0; k < wdf::solver::Rescue::inputs; ++k)
-            x[k] = float(k % 7) - 3.f;
-        const auto start = std::chrono::steady_clock::now();
-        for (int n = 0; n < 1000000; ++n) {
-            x[n % wdf::solver::Rescue::inputs] = 1e-3f * sum;  // each call waits for the last one's answer
-            sum = std::clamp(c.rescue.infer(x, to) + to[n % wdf::solver::Rescue::ports], -10.f, 10.f);
-        }
-        std::printf("rescue net: %.1f ns a call (%g)\n", std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 1e6, double(sum));
+        const auto time = [&](auto&& call) {  // each call waits for the last one's answer; the fastest of 50 rounds, the machine is shared
+            using Net = wdf::solver::Rescue;
+            float x[Net::inputs], z[Net::inputs], sum = 0;
+            for (int k = 0; k < Net::inputs; ++k)
+                x[k] = float(k % 7) - 3.f;
+            double best = 1e9;
+            for (int round = 0; round < 50; ++round) {
+                const auto start = std::chrono::steady_clock::now();
+                for (int n = 0; n < 2000; ++n) {
+                    x[n % Net::inputs] = 1e-3f * sum;
+                    c.rescue.normalise(x, z);
+                    sum = std::clamp(call(z), -10.f, 10.f);
+                }
+                best = std::min(best, std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / 2000);
+            }
+            return best + 1e-9 * double(sum);
+        };
+        std::printf("rescue net: chooser %.1f ns, estimate %.1f ns\n", time([&](const float* z) { return c.rescue.score(z); }), time([&](const float* z) {
+            float to[wdf::solver::Rescue::ports];
+            c.rescue.estimate(z, to);
+            return to[0] + to[9];
+        }));
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
