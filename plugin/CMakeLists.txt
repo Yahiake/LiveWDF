@@ -331,60 +331,21 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_replan COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-lite-replan "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_auto_full COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
-        --check-auto-full "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
-    add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
-        --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf")
-    add_test(NAME livewdf_lite_chain_cut_chorus COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
-        --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Clone MN3007.livewdf")
-    set_tests_properties(livewdf_lite_chain_cut livewdf_lite_chain_cut_chorus PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
+        --check-auto-full "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-lite-rate)
-    add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_device_fallback_accurate COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --accurate)
     add_test(NAME livewdf_card_oversampling COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/API 312 Preamp VP312 Rev A.livewdf" --check-card-oversampling
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_lite_latency COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-lite-latency
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_bbd_standin_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_bbd_standin_stereo_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --stereo)
-    add_test(NAME livewdf_modulation_standin_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_preamp_before_power_lite_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Mark IIC+.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --power-lite)
-    add_test(NAME livewdf_power_after_preamp_lite_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Mark IIC+.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --preamp-lite)
-    add_test(NAME livewdf_standby_switch COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Mark IIC+.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_unsplit_amp_fallback COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_held_lite_stage COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-held-lite-stage
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     set_tests_properties(livewdf_held_lite_stage PROPERTIES SKIP_RETURN_CODE 77)
-    add_test(NAME livewdf_held_full_stage COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-held-full-stage
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    set_tests_properties(livewdf_held_full_stage PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME livewdf_no_helpers COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-no-helpers
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
@@ -400,9 +361,6 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_preview_after_inactive_knob COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530.livewdf" --live-preview --no-power-profile --set pot_1 0
         --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_lite_no_adapt COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-lite-no-adapt
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_factory_rigs_load COMMAND LiveWDF_PluginBench
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
@@ -454,10 +412,6 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/API 550A Proportional-Q Circuit Model.livewdf" --check-slot-switch-move "Low Gain" 5 2)
     add_test(NAME livewdf_amp_place_switch_move COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2 amp)
-    add_test(NAME livewdf_throw_cover COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-throw-cover)
-    add_test(NAME livewdf_late_cause COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-late-cause)
     foreach(synth "Roland Juno-60" "Roland Juno-106")
         add_test(NAME "livewdf_voice_switches ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-switches)
@@ -510,13 +464,7 @@ if(LIVEWDF_BUILD_TESTS)
         --check-recalled-reference "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf")
     add_test(NAME livewdf_modulation_to_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-modulation-to-lite)
-    set_tests_properties(livewdf_modulation_to_lite PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
-    add_test(NAME livewdf_late_compressor COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-late-device)
-    add_test(NAME livewdf_late_drive COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Marshall Bluesbreaker Mk I.livewdf" --check-late-device)
-    add_test(NAME livewdf_late_compressor_passes COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CS-3 Compression Sustainer (August 1986).livewdf" --check-late-device passes)
+    set_tests_properties(livewdf_modulation_to_lite PROPERTIES ENVIRONMENT LIVEWDF_PLAN_SCREEN=first)
     add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
     add_test(NAME livewdf_compressor_curve COMMAND LiveWDF_PluginBench
@@ -616,23 +564,6 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_bench_wav_switch_set COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/multi_throw_switch.livewdf" --accurate --set switch_0 2
         --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    # An unpaced all-Lite render with the bound and its deadlines on cuts nothing and matches the bound-off render.
-    foreach(bound off on)
-        set(expect)
-        if(bound STREQUAL "on")
-            set(expect --expect "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-off.csv.f32")
-        endif()
-        add_test(NAME livewdf_unpaced_uncut_${bound} COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
-            --slot 1 "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --live-preview --slot-costs
-            --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --series "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-${bound}.csv" ${expect})
-        set_tests_properties(livewdf_unpaced_uncut_${bound} PROPERTIES ENVIRONMENT LIVEWDF_BLOCK_BOUND=${bound} FAIL_REGULAR_EXPRESSION "cut [1-9]")
-    endforeach()
-    set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
-    set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
-    add_test(NAME livewdf_write_state_no_deadline COMMAND LiveWDF_PluginBench --write-state "${CMAKE_CURRENT_BINARY_DIR}/write-state"
-        eq Lite "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/BBE 482i Sonic Maximizer Channel B.livewdf"
-        amp Auto "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf")
-    set_tests_properties(livewdf_write_state_no_deadline PROPERTIES ENVIRONMENT "LIVEWDF_NO_HELPERS=1;LIVEWDF_BLOCK_DEADLINE=0.05")
     add_test(NAME livewdf_audit COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf" --audit)
     # Each test installs the factory schematics in its own documents folder, never the user's, and none races another.

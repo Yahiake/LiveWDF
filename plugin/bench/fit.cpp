@@ -23,8 +23,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::vector<std::pair<std::string, float>>& settings,
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
-                      int blockSize, const std::function<bool(long long)>& forcedFallback, bool forceAbort,
-                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced, const wdf::Unit& unit) {
+                      int blockSize, bool likeApp, bool paced, const wdf::Unit& unit) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -32,7 +31,6 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
 
     livewdf::LiveWDFPluginProcessor processor;
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
-    processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
     processor.setUnits(unit, unit);
     prepareCalibrationProcessor(processor, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
@@ -104,10 +102,6 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     auto generation = livewdf::LikeApp::generation(processor);
     const auto tickFrames = static_cast<long long>(calibrationRate / 10);
     const auto began = std::chrono::steady_clock::now();
-    if (forcedFallback)
-        processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
-    if (forceAbort)
-        processor.forcedAbort_ = std::exchange(processor.forcedFallback_, [](int) { return false; });
     const auto settle = [&](long long piece) {
         // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
         if (cabinet.isNotEmpty() || !slots.empty())
@@ -169,11 +163,6 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     for (const auto& [index, slotFile] : slots)
         capped += processor.slot(index).cappedSamples();
     std::fprintf(stderr, "work cap: %lld samples\n", capped);
-    if (forcedFallback) {
-        const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
-        std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",
-                     processor.profileFallbacks(), aborts, rejects, recoveries, helperCuts, liteChain);
-    }
     if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
         std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
@@ -317,9 +306,6 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
     std::vector<std::string> knobIds;
     std::vector<std::vector<double>> knobRows;
     int blockSize = 128;
-    std::function<bool(long long)> forcedFallback;
-    bool forceAbort = false;
-    std::optional<livewdf::LiteAdapt::Layers> adapt;
     bool likeApp = false, paced = false;
     wdf::Unit unit;
     bool calibrate = false;
@@ -346,23 +332,8 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
         else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
         else if (flag == "--block" && i + 1 < argc) blockSize = std::stoi(argv[++i]);
         else if (flag == "--rate" && i + 1 < argc) calibrationRate = std::stod(argv[++i]);
-        else if (flag == "--force-fallback" && i + 1 < argc) {
-            long long period = 0, offset = 0;
-            std::sscanf(argv[++i], "%lld,%lld", &period, &offset);
-            forcedFallback = [period, offset](long long at) { return period > 0 && at >= offset && (at - offset) % period == 0; };
-        }
-        else if (flag == "--as-abort") forceAbort = true;
-        else if (flag == "--no-adapt") adapt = livewdf::LiteAdapt::Layers::none;
         else if (flag == "--like-app") likeApp = true;
         else if (flag == "--paced") paced = true;
-        else if (flag == "--adapt-all") adapt = livewdf::LiteAdapt::Layers::all;
-        else if (flag == "--force-fallback-at" && i + 1 < argc) {
-            std::set<long long> at;
-            std::ifstream list(argv[++i]);
-            for (long long n; list >> n;)
-                at.insert(n);
-            forcedFallback = [at](long long n) { return at.contains(n); };
-        }
         else if (flag == "--knob-schedule" && i + 1 < argc) {
             juce::StringArray lines;
             juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]).readLines(lines);
@@ -405,7 +376,7 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
     return renderCalibration(file, argv[3], argv[4], livePreview,
                              preampOnly, powerAmpOnly, chainInput, chainOutput,
                              powerAmpProfile, cabinet, reverb, channel, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
-                             blockSize, forcedFallback, forceAbort, adapt, likeApp, paced, unit);
+                             blockSize, likeApp, paced, unit);
 }
 
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
@@ -603,7 +574,7 @@ int unitTune(const juce::File& file, int argc, char** argv) {
         if (const int index = lite.knobIndex(knob.name); index >= 0)
             lite.setKnob(index, static_cast<float>(knob.defaultValue));
     auto tuner = std::make_unique<livewdf::LiteAdapt>();
-    tuner->load(&lite, livewdf::LiteAdapt::Layers::all);
+    tuner->load(lite);
     for (const auto& knob : train.knobs)
         if (const int index = lite.knobIndex(knob.name); index >= 0)
             tuner->setKnob(index, static_cast<float>(knob.defaultValue));
