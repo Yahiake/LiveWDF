@@ -471,13 +471,6 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                           static_cast<size_t>(helperThreads()), stagesOf(starts));
     for (int k = 0; k < count; ++k)
         lastStart = starts[static_cast<size_t>(k)] ? k : lastStart;
-    // The order places a stage's thread plays: from after the stage before it up to the stage's own.
-    const auto unitsOf = [&](int k) {
-        unsigned mask = 0;
-        for (int i = k == 0 ? 0 : after(k - 1); i <= stages[static_cast<size_t>(k)]; ++i)
-            mask |= order_[static_cast<size_t>(i)] < chain::cabUnit ? 1u << order_[static_cast<size_t>(i)] : 0u;
-        return mask;
-    };
     if (groups < 2)
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();

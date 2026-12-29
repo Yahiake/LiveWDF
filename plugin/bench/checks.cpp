@@ -1963,14 +1963,18 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     LiveWDFPluginProcessor trying, lite;
     juce::AudioBuffer<float> block(2, 128), alone(2, 128);
     juce::MidiBuffer midi;
-    for (auto [processor, choice] : {std::pair(&trying, 2.f), {&lite, 3.f}}) {
+    const auto choose = [](LiveWDFPluginProcessor& processor, float choice) {
+        for (const auto* id : {"lite_block", "lite_block_preamp"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(choice));
+    };
+    for (auto* processor : {&trying, &lite}) {
         selectMode(*processor, BenchMode::CompiledPreview);
         processor->prepareToPlay(kSampleRate, 128);
-        for (const auto* id : {"lite_block", "lite_block_preamp"})
-            processor->getAPVTS().getParameter(id)->setValueNotifyingHost(processor->getAPVTS().getParameter(id)->convertTo0to1(choice));
+        choose(*processor, 3.f);
         if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
             return false;
     }
+    choose(trying, 2.f); // only now, or a fast machine takes Full during the load
     int warming = 0, late = 0;
     double error = 0., signal = 0.;
     for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
