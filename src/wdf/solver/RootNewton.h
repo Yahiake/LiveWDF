@@ -108,11 +108,12 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     const SolveNet* net = nullptr;
+    bool proposed = false;
     bool tryNet(double* v) noexcept {
         ++work.calls;
-        const bool use = std::exchange(net, nullptr)->start(v, vvPrev.data(), F.data(), dv.data());
-        work.used += use;
-        return use;
+        proposed = std::exchange(net, nullptr)->start(v, vvPrev.data(), F.data(), dv.data());
+        work.used += proposed;
+        return proposed;
     }
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
@@ -467,10 +468,8 @@ public:
             if (!solved)
                 break;
 
-            if (ctx.net && it == SolveNet::after && ctx.tryNet(ctx.vv.data())) {
-                curValid = false;
-                continue;
-            }
+            if (ctx.net && it == SolveNet::after && ctx.tryNet(ctx.vv.data()))
+                return false; // Restart at the proposal through the normal grid limiters.
 
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
@@ -899,7 +898,13 @@ public:
         pair = pair && solvePairPass(ctx, pair, keptSteps, std::min(tol, ctx.modeTol), vvPrev.data()) ? pair : nullptr;
         if (started && !pair) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
-            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
+            const double stop = std::min(tol, ctx.modeTol);
+            if (!ctx.proposed)
+                solveRootsNewtonPass(ctx, keptSteps, stop, false, true);
+            if (ctx.proposed) {
+                solveRootsNewtonPass(ctx, keptSteps - SolveNet::after, stop, false, true);
+                ctx.lastConverged &= ctx.lastResidual < stop;
+            }
             ctx.acceptFirstStep = firstStep;
         }
         ctx.net = nullptr;
