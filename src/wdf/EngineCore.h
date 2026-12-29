@@ -52,6 +52,7 @@
 #include "wdf/compile/DcStarts.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
+#include "wdf/OpAmpDump.h"
 #include "wdf/solver/OpAmpPieces.h"
 
 namespace wdf {
@@ -258,6 +259,7 @@ public:
     }
 
     solver::OpAmpCensus opAmpCensus_;
+    OpAmpDump opAmpDump_;
 
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }

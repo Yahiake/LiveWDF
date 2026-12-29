@@ -515,6 +515,41 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     solver::opAmpSample = {};
     struct Count {
         EngineStep& e;
+        std::vector<double> start, state;
+        void dump(int depth) {
+            auto& d = e.opAmpDump_;
+            ++d.samples;
+            if (d.samples < 4800 || d.written >= 20000 || (depth <= 8 && d.samples % 997))
+                return;
+            if (!d.file) {
+                static std::atomic<int> count{0};
+                d.file = std::fopen((std::string(OpAmpDump::path()) + "." + std::to_string(count++)).c_str(), "w");
+                std::fprintf(d.file, "K %d\nZ", e.K_);
+                d.row(e.Z_);
+                std::fprintf(d.file, "\n");
+                for (const auto& dev : e.rootDevices_) {
+                    const auto i = dev.compIndex;
+                    std::fprintf(d.file, "D %d %d %d", static_cast<int>(dev.kind), dev.portBase, dev.numPorts);
+                    if (dev.kind == DeviceKind::OpAmp)
+                        d.row({double(i), e.opAmps_[i].openLoopGain, e.opAmps_[i].outputImpedance, e.opAmps_[i].railLow(), e.opAmps_[i].railHigh(),
+                               e.opAmpAlpha_[i], e.opAmpMaxDv_[i], e.opAmps_[i].outputVoltageWeight(), double(e.opAmps_[i].hasClassABOutput())});
+                    else if (dev.kind == DeviceKind::Diode) {
+                        const auto& m = e.comp_.of<DiodeDevice>()[i].model;
+                        d.row({double(i), m.isat, m.nvt, m.rs, m.rp, m.bv, m.vcrit, double(bool(m.stack))});
+                    } else if (dev.kind == DeviceKind::Bjt) {
+                        const auto& m = e.solveBjts()[i];
+                        d.row({double(i), m.Is, m.Bf, m.Br, m.nfVt, m.nrVt, m.Vaf, m.Var, m.Ise, m.Ne * m.Vt, m.Ikf, double(m.pnp)});
+                    } else if (dev.kind == DeviceKind::ControlledRes)
+                        d.row({double(i), e.ctrlResValues_[i]});
+                    std::fprintf(d.file, "\n");
+                }
+            }
+            ++d.written;
+            std::fprintf(d.file, "S %lld %d %d", d.samples, depth, e.lastConverged_);
+            for (const auto* v : {&e.vOc_, &start, &state, &e.vv_, &e.ii_})
+                d.row(*v);
+            std::fprintf(d.file, "\n");
+        }
         ~Count() {
             if (e.settling_ || !solver::OpAmpTrial::flags().census)
                 return;
@@ -522,8 +557,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             c.K = e.K_, c.amps = static_cast<int>(e.opAmps_.size()), c.blocks = e.blockCount_;
             c.latches = static_cast<int>(e.latches_.size());
             c.add(e.lastConverged_, e.lastStateRejected_);
+            if (OpAmpDump::path() && c.amps && !e.opAmpAlpha_.empty())
+                dump(solver::opAmpSample.depth());
         }
-    } count{*this};
+    } count{*this, OpAmpDump::path() ? vv_ : std::vector<double>{}, OpAmpDump::path() ? opAmpVp_ : std::vector<double>{}};
     const int stepCap = opAmps_.empty() ? 0 : solver::OpAmpTrial::flags().cap;
     newtonIters_ = 0;
     deviceEvals_ = 0;
