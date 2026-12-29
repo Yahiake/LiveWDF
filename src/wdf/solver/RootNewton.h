@@ -722,6 +722,12 @@ public:
         }
     }
 
+    /// Whether another port's current can raise the screen at `port`: an ultralinear tap.
+    static bool liftedScreen(const NewtonContext& ctx, size_t port) noexcept {
+        const double* z = ctx.Z.data() + port * static_cast<size_t>(ctx.K);
+        return std::any_of(z, z + ctx.K, [&](double other) { return other < -1e-6 * z[port]; });
+    }
+
     /// The pentode whose plate shares `dev`'s output transformer, or null.
     static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         for (const auto& other : ctx.rootDevices)
@@ -914,18 +920,19 @@ public:
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
         bool cut = false;
-        // At the bound: the linearised solution whose next residual was the smallest, never a step that made things worse.
-        // Only a last step that still halved the residual is followed by its own.
+        // At the bound: of the solutions of the network met on the way, the one nearest to a point on every device's law. The
+        // next sample continues from the point with the smallest residual.
         const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
-        double before = std::numeric_limits<double>::infinity();
+        double nearest = std::numeric_limits<double>::infinity();
         const auto keepLinear = [&] {
-            *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
-            if (base < .5 * before && newtonStep(ctx, [] {}))
+            if (newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
                 advanceCurrents(ctx);
             else if (std::isfinite(ctx.bestFn))
                 ctx.ii = ctx.bestI;
             else
                 return;
+            if (!std::isfinite(nearest))
+                (*ctx.goOn[1])[0] = NAN;  // nothing to go on from
             projectCurrents(ctx);
             cut = true;
         };
@@ -1089,11 +1096,12 @@ public:
                     if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                 };
-                // Current only pulls a screen down from its supply; an averaged slope can throw it past either end.
+                // Current only pulls a screen down from its supply, unless a transformer tap lifts it; an averaged slope can throw
+                // it past either end.
                 if (soften)
                     for (const auto& dev : ctx.rootDevices)
                         if (const size_t sc = dev.portBase + 2; dev.kind == DeviceKind::Pentode)
-                            ctx.vt[sc] = std::clamp(ctx.vt[sc], 0., std::max(ctx.vOc[sc], 0.));
+                            ctx.vt[sc] = std::max(liftedScreen(ctx, sc) ? ctx.vt[sc] : std::min(ctx.vt[sc], ctx.vOc[sc]), 0.);
                 const bool again = std::exchange(mixed, false);
                 settle();
                 if (!pieces.on && !(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
@@ -1230,14 +1238,19 @@ public:
                 ctx.factors->held = false;
             recent[1] = std::exchange(recent[0], firstBase);
             if (linear && !(ftNorm < tol)) {
-                before = ctx.bestFn;
-                if (ftNorm < ctx.bestFn) {
-                    ctx.bestFn = ftNorm;
+                if (ftNorm < nearest)
+                    nearest = ftNorm, *ctx.goOn[0] = ctx.vt, *ctx.goOn[1] = ctx.iv;
+                double off = 0.;  // the linearised solution from the point the laws moved it to; `ftNorm` is theirs from the network
+                for (int r = 0; r < ctx.K; ++r)
+                    off = std::max(off, std::abs(ctx.vv[r] + ctx.dv[r] - ctx.vt[r]));
+                if (std::isfinite(off) && off <= ftNorm && off < ctx.bestFn) {
+                    ctx.bestFn = off;
                     ctx.bestI = ctx.ii;
                     ctx.bestI.swap(ctx.ii);
                     advanceCurrents(ctx);
                     ctx.bestI.swap(ctx.ii);
-                }
+                } else if (ftNorm < ctx.bestFn)
+                    ctx.bestFn = ftNorm, ctx.bestI = ctx.iv;
             }
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
