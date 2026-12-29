@@ -362,10 +362,24 @@ public:
         return true;
     }
 
+    static void advanceCurrents(NewtonContext& ctx) noexcept {
+        for (const auto& dev : ctx.rootDevices)
+            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                    ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
+    }
+
+    static void projectCurrents(NewtonContext& ctx) noexcept {
+        residualInto(ctx, ctx.vOc, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+        for (int r = 0; r < ctx.K; ++r)
+            ctx.vv[r] = ctx.vOc[r] - ctx.F[r];
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true) noexcept {
+                                           bool allowExtraBacktracking = true, bool tangent = false,
+                                           bool unlimited = false) noexcept {
         if (ctx.remaining < 0) return false;
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
@@ -393,17 +407,19 @@ public:
             }
         }
 
-        for (const auto& gl : ctx.gridJunctionLimiters) {
-            const int r = gl.port;
-            bool limited = false;
-            ctx.vv[static_cast<size_t>(r)] =
-                gl.limitGrid(ctx.vvPrev[static_cast<size_t>(r)],
-                             ctx.vv[static_cast<size_t>(r)], limited);
+        if (!unlimited) {
+            for (const auto& gl : ctx.gridJunctionLimiters) {
+                const int r = gl.port;
+                bool limited = false;
+                ctx.vv[static_cast<size_t>(r)] =
+                    gl.limitGrid(ctx.vvPrev[static_cast<size_t>(r)],
+                                 ctx.vv[static_cast<size_t>(r)], limited);
+            }
         }
         if (ctx.prof)
             tock(ctx.prof->predict);
 
-        const RootDevice* platePair = coupledPentodes(ctx);
+        const RootDevice* platePair = unlimited ? nullptr : coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
@@ -444,14 +460,17 @@ public:
             });
             if (ctx.prof)
                 tock(ctx.prof->lu);
-            if (!solved)
+            if (!solved) {
+                if (tangent)
+                    projectCurrents(ctx);
                 break;
+            }
 
             double scale = 1.0;
             const double* LIVEWDF_RESTRICT dvData = ctx.dv.data();
             const double* LIVEWDF_RESTRICT sUp = ctx.stepUp.data();
             const double* LIVEWDF_RESTRICT sDown = ctx.stepDown.data();
-            for (int r = 0; r < ctx.K; ++r) {
+            for (int r = 0; !unlimited && r < ctx.K; ++r) {
                 const double d = dvData[r];
                 const double lim = (d >= 0.0) ? sUp[r] : sDown[r];
                 const double mag = std::abs(d);
@@ -465,10 +484,7 @@ public:
             }
             // A landing step over 10 mV crosses a tube's knee, where the linear currents land volts off: iterate instead.
             if (landing && std::ranges::all_of(ctx.dv, [](double d) { return std::abs(d) <= 1e-2; })) {
-                for (const auto& dev : ctx.rootDevices)
-                    for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
-                        for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
-                            ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
+                advanceCurrents(ctx);
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
                 reached = true;
@@ -483,15 +499,17 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
+            const int maxTrials = unlimited ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + stepSize * ctx.dv[static_cast<size_t>(r)];
 
-                ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
-                ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
+                if (!unlimited) {
+                    ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
+                    ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
+                }
                 if (h == 0) {
                     currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
                     stepHasJ = true;
@@ -510,6 +528,16 @@ public:
             usedExtraBacktracking |= h >= 4;
             if (ctx.prof)
                 tock(ctx.prof->linesearch);
+
+            if (tangent && it + 1 == maxIter && !(ftNorm < tol)) {
+                // Commit the last tangent at the actual trial displacement, including any limiting.
+                for (int r = 0; r < ctx.K; ++r)
+                    ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
+                advanceCurrents(ctx);
+                projectCurrents(ctx);
+                base = ftNorm;
+                break;
+            }
 
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
@@ -559,7 +587,7 @@ public:
                 reached = curValid && base < roundingFloor(ctx);
                 // A full step that still cut the residual tenfold is converging: near a kilovolt its last digits
                 // sit under this step test.
-                if (reached || !(base < 0.1 * firstBase))
+                if (reached || (!tangent && !(base < 0.1 * firstBase)))
                     break;
             }
         }

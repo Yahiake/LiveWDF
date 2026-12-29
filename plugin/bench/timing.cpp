@@ -26,6 +26,11 @@ struct SlotCosts {
                     const char* mode = std::getenv("LIVEWDF_CAP8");
                     c.mode = std::string_view(mode) == "16" ? 'C' : *mode;
                     c.limit = std::string_view(mode) == "J16" ? 16 : std::string_view(mode) == "J8" ? 8 : 0;
+                    if (c.mode == 'L') {
+                        const std::string_view variant(mode);
+                        c.tangentSteps = variant.starts_with("L16") ? 16 : 8;
+                        c.unlimited = variant.ends_with("u");
+                    }
                     if (c.limit)
                         c.firstDi.resize(engine.rootCount());
                     if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)

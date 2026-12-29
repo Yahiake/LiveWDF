@@ -265,7 +265,9 @@ public:
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
-        bool single() const { return mode == 'A' || mode == 'B' || mode == 'U'; }
+        int tangentSteps = 0;
+        bool unlimited = false;
+        bool single() const { return tangentSteps || mode == 'A' || mode == 'B' || mode == 'U'; }
     } cap8;
 
     /// Diagnostics: how much work the last `step()` did.

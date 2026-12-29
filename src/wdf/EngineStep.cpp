@@ -650,7 +650,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = cap8.mode == 'B' && cap8.run && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
-            solver::RootNewton::solveRootsNewtonPass(ctx, cap8.mode == 'U' ? maxIter : 8 - start, tol, false, start);
+            const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
+            solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps,
+                                                      tol, false, start, true, cap8.tangentSteps, cap8.unlimited);
+            cap8.linearMiss = cap8.tangentSteps && !lastConverged_;
             vvPrev_ = vv_;
         } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
@@ -738,9 +741,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         // The reduced solve returns J dv. Reconstruct both ports and nodes from the same linear currents.
         for (int j = 0; j < nRed_; ++j)
             ii_[redCol_[j]] += cap8.firstDi[j];
-        solver::RootNewton::residualInto(ctx, vOc_, vOc_, Z_, ii_, F_);
-        for (int r = 0; r < K_; ++r)
-            vv_[r] = vOc_[r] - F_[r];
+        solver::RootNewton::projectCurrents(ctx);
         vvPrev2_ = vvSafe_;
         vvPrev_ = vv_;
     }
@@ -954,40 +955,46 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     stepHeldRails();
     // Incident waves, then store the reactive states for the next sample.
     // Direct pre-compiled updates avoid acrossPort indirections and branch checks.
+    const auto commitWave = [&](double& history, double wave) {
+        if (!cap8.tangentSteps || std::isfinite(wave))
+            history = wave;
+        else
+            ++cap8.helpers;
+    };
     double* LIVEWDF_RESTRICT capStateData = capState_.data();
     for (const auto& u : capBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
     }
     for (const auto& u : capToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
     }
     for (const auto& u : capFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
     }
     for (const auto& u : capZero_) {
         const double vPort = eoffData[u.portIdx];
-        capStateData[u.capIdx] = 2.0 * vPort - capStateData[u.capIdx];
+        commitWave(capStateData[u.capIdx], 2.0 * vPort - capStateData[u.capIdx]);
     }
 
     double* LIVEWDF_RESTRICT indStateData = indState_.data();
     for (const auto& u : indBoth_) {
         const double vPort = (nodeData[u.epA] - nodeData[u.epB]) + eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
     }
     for (const auto& u : indToGnd_) {
         const double vPort = nodeData[u.ep] + eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
     }
     for (const auto& u : indFromGnd_) {
         const double vPort = eoffData[u.portIdx] - nodeData[u.ep];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
     }
     for (const auto& u : indZero_) {
         const double vPort = eoffData[u.portIdx];
-        indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
+        commitWave(indStateData[u.indIdx], 2.0 * vPort + indStateData[u.indIdx]);
     }
     tock(prof_.post);
     if (!unsolved)
