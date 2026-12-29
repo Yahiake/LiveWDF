@@ -1299,10 +1299,9 @@ void LiveWDFPluginEditor::showSettings() {
             liteFallbackBtn.setToggleState(liteFallback::on.load(), juce::dontSendNotification);
             liteFallbackBtn.setTooltip("A Lite runs beside each Full device and plays the rest of a late block, at 16 samples more latency.");
             liteFallbackBtn.onClick = [this] { liteFallback::save(liteFallbackBtn.getToggleState()); };
-            pairSolveBtn.setToggleState(pairSolve::on(), juce::dontSendNotification);
-            pairSolveBtn.setTooltip("Preview solves a push-pull output pair with separate grids exactly: closer to Accurate, hard blocks cheaper, "
-                                    "typical blocks a little dearer.");
-            pairSolveBtn.onClick = [this] { pairSolve::save(pairSolveBtn.getToggleState()); };
+            tubeSolveBtn.setToggleState(tubeSolve::on(), juce::dontSendNotification);
+            tubeSolveBtn.setTooltip("Preview solves each sample's tubes in at most eight steps, each tube exactly on its own curve. Off: the solve before it.");
+            tubeSolveBtn.onClick = [this] { tubeSolve::save(tubeSolveBtn.getToggleState()); };
             apartBtn.setToggleState(sectionsApart::on.load(), juce::dontSendNotification);
             apartBtn.setTooltip("In Preview, run both Full sections separately to save CPU. Accurate keeps the whole circuit.");
             apartBtn.onClick = [this] { sectionsApart::save(apartBtn.getToggleState()); };
@@ -1324,7 +1323,7 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &apartBtn, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &tubeSolveBtn, &apartBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
@@ -1361,7 +1360,7 @@ void LiveWDFPluginEditor::showSettings() {
                 linkDevice.setBounds(next());
             noiseHum.setBounds(next());
             liteFallbackBtn.setBounds(next());
-            pairSolveBtn.setBounds(next());
+            tubeSolveBtn.setBounds(next());
             apartBtn.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
@@ -1385,7 +1384,7 @@ void LiveWDFPluginEditor::showSettings() {
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
         juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"},
-            pairSolveBtn{"Exact output tube solve (experimental)"}, apartBtn{"Solve preamp and power amp apart"};
+            tubeSolveBtn{"Exact tube solve (experimental)"}, apartBtn{"Solve preamp and power amp apart"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;

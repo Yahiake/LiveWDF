@@ -327,24 +327,34 @@ public:
         return false;
     }
 
+    static void assemble(NewtonContext& ctx) noexcept {
+        const bool full = ctx.Zred.empty();
+        RootJacobian::reducedAssemble(full ? ctx.Z.data() : ctx.Zred.data(), ctx.J.data(), ctx.F.data(),
+            full ? ctx.redCol.data() : nullptr, ctx.nRed, ctx.K, ctx.rootDevices.data(), ctx.rootDevices.size(),
+            ctx.Mr.data(), ctx.rN.data());
+    }
+
+    /// `out` = -v - Z x for the reduced currents x.
+    static void expand(const NewtonContext& ctx, const double* x, const double* v, double* out) noexcept {
+        const bool full = ctx.Zred.empty();
+        if (ctx.zPanels)
+            applyPanels<false>(ctx, x, v, out);
+        else
+            RootJacobian::expandStep(x, full ? ctx.Z.data() : ctx.Zred.data(), v, full ? ctx.redCol.data() : nullptr,
+                ctx.nRed, ctx.K, out);
+    }
+
     /// The Newton step `dv` from `F` and `J` at `vv`; `assembled` runs between the reduced assembly and its solve.
     template<class Mark>
     static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
-        const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
-        const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
-        RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
-            ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+        assemble(ctx);
         assembled();
         const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
         const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
                           : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
                                           : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-        if (solved) {
-            if (ctx.zPanels)
-                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
-            else
-                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
-        }
+        if (solved)
+            expand(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
         return solved;
     }
 
@@ -592,7 +602,7 @@ public:
     /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
     /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
     static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
-        const RootDevice* pair = gPairSolve.load(std::memory_order_relaxed) && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
+        const RootDevice* pair = gPairSolve && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
         if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
             return nullptr;
         for (const auto& d : ctx.rootDevices)

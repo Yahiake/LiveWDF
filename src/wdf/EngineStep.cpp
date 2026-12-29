@@ -629,7 +629,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    const bool tubes = K_ > 0 && !folded && latches_.empty() && !explicitRootsActive_ && solveTubes(tol);
+    const bool routed = tubes || (!folded && solveRootByRoute(maxIter, tol));
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
@@ -658,7 +659,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (K_ > 0 && !lastConverged_ && !folded && !tubes && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];

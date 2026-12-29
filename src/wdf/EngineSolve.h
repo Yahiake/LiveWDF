@@ -23,6 +23,7 @@
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
 #include "wdf/solver/RootNewton.h"
+#include "wdf/solver/TubeSolve.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
 #include "wdf/solver/RootLinearPlan.h"
@@ -553,6 +554,20 @@ protected:
     bool buildRootOrder(bool allowSignalFlowPruning = true) {
         auto ctx = makeRootGroupsContext();
         return solver::RootGroups::buildRootOrder(ctx, allowSignalFlowPruning);
+    }
+
+    /// Played Preview's root of tubes in bounded work (solver::TubeSolve). False: the root holds something else.
+    bool solveTubes(double tol) {
+        if (!policy_.linearisedStart)
+            return false;
+        auto ctx = makeNewtonContext();
+        if (!solver::TubeSolve::eligible(ctx))
+            return false;
+        solver::TubeSolve::solve(ctx, keptV_ == vv_, tol, staticBlockView());
+        vvPrev2_ = vvPrev_;
+        vvPrev_ = keptV_ = vv_;
+        keptV_[0] = lastConverged_ ? keptV_[0] : NAN;
+        return true;
     }
 
     /// Multiport Newton for the device currents.

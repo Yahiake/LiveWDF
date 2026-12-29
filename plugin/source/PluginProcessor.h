@@ -84,8 +84,8 @@ void load();
 void save(bool enabled);
 }
 
-/// Experimental: Preview solves a push-pull output pair exactly (wdf::solver::gPairSolve). An app setting, on by default.
-namespace pairSolve {
+/// Experimental: Preview solves its tubes in bounded work (wdf::solver::gTubeSolve). An app setting, on by default.
+namespace tubeSolve {
 bool on();
 void load();
 void save(bool enabled);

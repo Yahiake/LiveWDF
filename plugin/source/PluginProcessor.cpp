@@ -12,7 +12,7 @@
 #include "format/Calibrate.h"
 #include "format/MainsSupply.h"
 #include "wdf/compile/DcStarts.h"
-#include "wdf/solver/PentodePairSolve.h"
+#include "wdf/solver/TubeSolve.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -259,19 +259,19 @@ void save(bool enabled) {
 }
 }  // namespace sectionsApart
 
-namespace pairSolve {
-bool on() { return wdf::solver::gPairSolve.load(std::memory_order_relaxed); }
+namespace tubeSolve {
+bool on() { return wdf::solver::gTubeSolve.load(std::memory_order_relaxed); }
 
 void load() {
     static std::once_flag once;
-    std::call_once(once, [] { wdf::solver::setPairSolve(!settingFile("pair-solve-off").existsAsFile()); });
+    std::call_once(once, [] { wdf::solver::setTubeSolve(!settingFile("tube-solve-off").existsAsFile()); });
 }
 
 void save(bool enabled) {
-    wdf::solver::setPairSolve(enabled);
-    saveSetting("pair-solve-off", enabled);
+    wdf::solver::setTubeSolve(enabled);
+    saveSetting("tube-solve-off", enabled);
 }
-}  // namespace pairSolve
+}  // namespace tubeSolve
 
 // ==============================================================================
 // Parameter Layout
@@ -423,7 +423,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     for (int i = 0; i < kMaxPotKnobs; ++i)
         knobValues_[static_cast<size_t>(i)] = knobParameters().getRawParameterValue(potParameterId(i));
     liteFallback::load();
-    pairSolve::load();
+    tubeSolve::load();
     sectionsApart::load();
     if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
         livewdf::StandaloneInput::follow(*standalone);

@@ -3,7 +3,6 @@
 #include "wdf/solver/PentodePlatePair.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -11,13 +10,9 @@
 
 namespace wdf::solver {
 
-/// Preview's linearised start solves an eligible pentode pair by elimination (RootNewton::solvePairPass): the setting
-/// "Exact output tube solve", on by default. LIVEWDF_PAIR_SOLVE=0|1 overrides it, for benches and tests.
-inline std::atomic<bool> gPairSolve{[] { const char* on = std::getenv("LIVEWDF_PAIR_SOLVE"); return !on || *on != '0'; }()};
-inline void setPairSolve(bool on) {
-    if (!std::getenv("LIVEWDF_PAIR_SOLVE"))
-        gPairSolve.store(on, std::memory_order_relaxed);
-}
+/// Preview's linearised start solves an eligible pentode pair by elimination (RootNewton::solvePairPass).
+/// LIVEWDF_PAIR_SOLVE=0 turns it off, for benches and tests.
+inline const bool gPairSolve = [] { const char* on = std::getenv("LIVEWDF_PAIR_SOLVE"); return !on || *on != '0'; }();
 
 // A push-pull pentode pair solved exactly at a drive q on its six ports (plate, grid, screen of each tube, the rest of
 // the circuit held): v = q - Zp i. Every quadric law is Ip = E P(vp), Is = E S(vp) with emission E(vg, vs). For a given
@@ -184,6 +179,24 @@ public:
         return true;
     }
 
+    /// A pentode's grid behind `zgg` at drive `qg`: its voltage, current and slope.
+    static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
+        // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
+        // w e^w = (a / Vt) e^(c / Vt), two of Fritsch's steps for w: exact to 1e-15 from this start.
+        const double is = t.grid_is * t.count, a = zgg * is, vt = t.grid_vt, c = qg + a;
+        ig = -is, dig = 0.;
+        if (c < -37. * vt)
+            return c;
+        const double z = c / vt + std::log(a / vt);
+        double w = z > 1. ? z - std::log(z) + std::log(z) / z : std::exp(z) / (1. + std::exp(z));
+        for (int it = 0; it < 2 && w > 0.; ++it) {
+            const double r = z - w - std::log(w), w1 = w + 1., u = w1 * (w1 + 2. * r / 3.);
+            w *= 1. + r / w1 * (u - .5 * r) / (u - r);
+        }
+        ig = vt * w / zgg - is, dig = (ig + is) / vt;
+        return c - vt * w;
+    }
+
 private:
     struct Split {
         double P = 0., S = 0., dP = 0., dS = 0.;
@@ -221,25 +234,6 @@ private:
             if (vg + q.av[j] * vs - q.knot[j] > 0.)
                 return true;
         return false;
-    }
-
-    static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
-        // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
-        // w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
-        const double is = t.grid_is * t.count, a = zgg * is, vt = t.grid_vt, c = qg + a;
-        ig = -is, dig = 0.;
-        if (c < -37. * vt)
-            return c;
-        const double z = c / vt + std::log(a / vt);
-        double w = z > 1. ? z - std::log(z) + std::log(z) / z : std::exp(z) / (1. + std::exp(z));
-        for (int it = 0; it < 8 && w > 0.; ++it) {
-            const double r = z - w - std::log(w), w1 = w + 1., u = w1 * (w1 + 2. * r / 3.);
-            w *= 1. + r / w1 * (u - .5 * r) / (u - r);
-            if (std::abs(r) < 1e-14)
-                break;
-        }
-        ig = vt * w / zgg - is, dig = (ig + is) / vt;
-        return c - vt * w;
     }
 
     static One tube(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp, double zss,
