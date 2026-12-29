@@ -75,9 +75,9 @@ bool TremoloLite::load(const wdf::LiveWDFDocument& doc, const wdf::ProfileSectio
     }
     at_ = grid_ ? engine_->nodeIndex(netOf(doc, spec_.gain.substr(0, colon), spec_.gain.substr(colon + 1)))
                 : engine_->controlledResistorIndexByName(spec_.gain);
-    // The oscillator's plate carries no signal in Full either, so it times the cycles and Full's oscillator.
+    // The oscillator's plate carries no signal in Full either, so it times the cycles.
     const auto oscillator = std::ranges::find(cut.components, "triode", &wdf::SchematicComponent::type);
-    if (at_ < 0 || oscillator == cut.components.end() || (plate_ = engine_->nodeIndex(plateNet_ = netOf(doc, oscillator->id, "plate"))) < 0)
+    if (at_ < 0 || oscillator == cut.components.end() || (plate_ = engine_->nodeIndex(netOf(doc, oscillator->id, "plate"))) < 0)
         return false;
     if (!grid_) {
         const auto pot = std::ranges::find_if(doc.components, [&, shunted = netOf(doc, spec_.gain, "a")](const auto& part) {
@@ -137,10 +137,6 @@ bool TremoloLite::covers(const wdf::ProfileSection::Tremolo& tremolo, const wdf:
     return (gate != part.properties.end() && gate->second == tremolo.sw) || std::ranges::find(tremolo.parts, part.id) != tremolo.parts.end();
 }
 
-void TremoloLite::bindFull(const wdf::Engine& full) {
-    full_ = full.nodeIndex(plateNet_);
-}
-
 void TremoloLite::record() {
     // The first records the document's positions, which a load gives the knobs after this.
     std::vector<std::pair<int, double>> moves;
@@ -188,7 +184,7 @@ void TremoloLite::record() {
     }
     cycle();
     cycle();
-    cycles_[static_cast<size_t>(back_)] = {std::move(trace), mid_, lo_};
+    cycles_[static_cast<size_t>(back_)] = std::move(trace);
     back_ = middle_.exchange(back_ | fresh) & ~fresh;
 }
 
@@ -201,25 +197,13 @@ double TremoloLite::gain(double element) const noexcept {
     return (outside_ + 1. / (top + bottom)) / (outside_ + 1. / (top + bottom * element / (bottom + element)));
 }
 
-void TremoloLite::follow(int sample, const std::vector<double>& nodes) noexcept {
-    if (full_ < 0)
-        return;
-    const auto& cycle = cycles_[static_cast<size_t>(front_)];
-    const double v = nodes[static_cast<size_t>(full_)];
-    rose_ = low_ && v >= cycle.mid ? sample : rose_;
-    low_ = (low_ && v < cycle.mid) || v < (cycle.lo + cycle.mid) / 2.;
-}
-
 void TremoloLite::process(float* const* channels, int numChannels, int frames) noexcept {
     if (middle_.load(std::memory_order_relaxed) & fresh)
         front_ = middle_.exchange(front_) & ~fresh;
-    const auto& cycle = cycles_[static_cast<size_t>(front_)].trace;
+    const auto& cycle = cycles_[static_cast<size_t>(front_)];
     if (cycle.empty())
         return;
     const double length = static_cast<double>(cycle.size());
-    // A recorded cycle ends where the plate rose through its middle, so the sample after Full's rise starts it.
-    if (const int rose = std::exchange(rose_, -1); rose >= 0)
-        phase_ = 1. - std::fmod((rose + 1.) / length, 1.);
     for (int i = 0; i < frames; ++i) {
         phase_ = std::fmod(phase_, 1.);
         const double at = phase_ * length;

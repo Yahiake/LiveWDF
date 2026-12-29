@@ -70,7 +70,7 @@ public:
                 g.setFont(editor::Fonts::monoSemiBold(size * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
-            // Red for a late callback, a Lite fallback or a device dropout; a helper's dot is the audio thread taking its stage back, in time.
+            // Red for a late callback or a device dropout; a helper's dot is the audio thread taking its stage back, in time.
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(i == 0 ? 0xFFE77870 : 0xFFE3B85E));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
@@ -156,7 +156,7 @@ private:
                 s.hold = peak;
                 s.holdAt = now;
             }
-            if (const int misses = t.misses.load() + (i == 0 ? meter_.cuts.load() : 0); misses != s.seenMisses) {
+            if (const int misses = t.misses.load(); misses != s.seenMisses) {
                 s.missTimes.insert(s.missTimes.end(), static_cast<size_t>(misses - s.seenMisses), now);
                 s.seenMisses = misses;
                 s.missAt = now;

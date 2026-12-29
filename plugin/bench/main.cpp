@@ -15,7 +15,6 @@ const WavFlag wavFlags[] = {
     {"--accurate", 0, [](WavOptions& o, char**) { o.mode = BenchMode::Accurate; }},
     {"--live-preview", 0, [](WavOptions& o, char**) { o.mode = BenchMode::CompiledPreview; }},
     {"--no-power-profile", 0, [](WavOptions& o, char**) { o.powerProfile = false; }},
-    {"--no-fallback", 0, [](WavOptions& o, char**) { o.timedFallback = false; }},
     {"--right-channel", 0, [](WavOptions& o, char**) { o.rightChannel = true; }},
     {"--paced", 0, [](WavOptions& o, char**) { o.paced = true; }},
     {"--like-app", 0, [](WavOptions& o, char**) { o.likeApp = true; }},
@@ -30,9 +29,6 @@ const WavFlag wavFlags[] = {
          o.notes.addEvent(juce::MidiMessage::noteOn(1, std::stoi(v[1]), static_cast<juce::uint8>(std::stoi(v[2]))), std::stoi(v[0])); }},
     {"--note-off-at", 2, [](WavOptions& o, char** v) { o.notes.addEvent(juce::MidiMessage::noteOff(1, std::stoi(v[1])), std::stoi(v[0])); }},
     {"--bend-at", 2, [](WavOptions& o, char** v) { o.notes.addEvent(juce::MidiMessage::pitchWheel(1, std::stoi(v[1])), std::stoi(v[0])); }},
-    {"--lite-fallback-off", 0, [](WavOptions&, char**) { livewdf::liteFallback::on = false; }},
-    {"--force-fallback", 1, [](WavOptions& o, char** v) { o.forceFallbackEvery = std::stoi(v[0]); }},
-    {"--force-fallback-at", 1, [](WavOptions& o, char** v) { o.forceFallbackAt.insert(std::stoi(v[0])); }},
 };
 
 std::optional<WavOptions> parseWav(int argc, char** argv) {
@@ -60,9 +56,9 @@ const BenchCommand* findCommand(bool circuit, int argc, char** argv) {
 
 int usage() {
     std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --live-preview] "
-                "[--no-power-profile] [--no-fallback] [--lite-fallback-off] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]... "
-                "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--bend-at <sample> <0..16383>]... [--force-fallback <period>] [--series <csv> [--expect <f32>] [--right-channel]]\n"
-                "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
+                "[--no-power-profile] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]... "
+                "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--bend-at <sample> <0..16383>]... [--series <csv> [--expect <f32>] [--right-channel]]\n"
+                "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--unit <serial or unit json>] [--calibrate] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --prepare-lite | --prepare-pool <out> [--threads <n>] [--starts <n>] [--pieces <n>] [--signal <wav>] [--section <id>]\n"
                 "       LiveWDF_PluginBench [<circuit.livewdf>] <mode> [<args>...], modes:");
@@ -79,9 +75,7 @@ int main(int argc, char** argv) {
     SolverLab::get();  // refuses a bad LIVEWDF_SOLVER before anything runs
     juce::ScopedJuceInitialiser_GUI init;
     livewdf::CpuMeter::keepLog = false;
-    // The checks run with the Lite fallback and the exact output tube solve on, whatever this machine's app settings say.
-    livewdf::liteFallback::load();
-    livewdf::liteFallback::on = true;
+    // The checks run with the exact output tube solve on, whatever this machine's app settings say.
     livewdf::pairSolve::load();
     wdf::solver::setPairSolve(true);
     if (const auto* command = findCommand(false, argc, argv))

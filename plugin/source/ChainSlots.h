@@ -29,7 +29,7 @@ inline constexpr bool synth = LIVEWDF_SYNTH;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
-/// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
+/// p80. liteUs is what another device with a
 /// Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
 struct Option {
     std::string_view name;
@@ -169,6 +169,7 @@ inline constexpr Option amps[] = {
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
     {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
     {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
+    {"Ceriatone Molecular 100", 2868, 662, 43}, // laptop E cores at nice 19, where the 2203 reads 420, 1265, 84
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif

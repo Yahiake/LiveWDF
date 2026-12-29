@@ -1249,7 +1249,7 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, the standalone's audio settings, Noise and hum, the Lite fallback, the exact output tube solve, every block's
+    // Recalibrate CPU, the standalone's audio settings, Noise and hum, the exact output tube solve, every block's
     // Lite switch, the host's export choices, the app's USB audio settings, the standalone synth's computer keyboard, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
@@ -1296,9 +1296,6 @@ void LiveWDFPluginEditor::showSettings() {
             }
             noiseHumAttachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), "noise_hum", noiseHum);
             noiseHum.setTooltip("Mains hum of amps with a drawn supply, in Accurate. Off: the supply still sags, without ripple.");
-            liteFallbackBtn.setToggleState(liteFallback::on.load(), juce::dontSendNotification);
-            liteFallbackBtn.setTooltip("A Lite runs beside each Full device and plays the rest of a late block, at 16 samples more latency.");
-            liteFallbackBtn.onClick = [this] { liteFallback::save(liteFallbackBtn.getToggleState()); };
             pairSolveBtn.setToggleState(pairSolve::on(), juce::dontSendNotification);
             pairSolveBtn.setTooltip("Preview solves a push-pull output pair with separate grids exactly: closer to Accurate, hard blocks cheaper, "
                                     "typical blocks a little dearer.");
@@ -1324,11 +1321,11 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &apartBtn, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &pairSolveBtn, &apartBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 7 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
+            const int rows = 6 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1360,7 +1357,6 @@ void LiveWDFPluginEditor::showSettings() {
             if (linkDevice.isVisible())
                 linkDevice.setBounds(next());
             noiseHum.setBounds(next());
-            liteFallbackBtn.setBounds(next());
             pairSolveBtn.setBounds(next());
             apartBtn.setBounds(next());
             liteTitle.setBounds(next());
@@ -1384,7 +1380,7 @@ void LiveWDFPluginEditor::showSettings() {
             }
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
-        juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"},
+        juce::ToggleButton noiseHum{"Noise and hum"},
             pairSolveBtn{"Exact output tube solve (experimental)"}, apartBtn{"Solve preamp and power amp apart"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
@@ -2190,9 +2186,9 @@ void LiveWDFPluginEditor::timerCallback() {
             resized();
         }
     }
-    // Late or cut blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
+    // Late blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
     const auto now = juce::Time::getMillisecondCounter();
-    int late = processor_.cpuMeter().cuts.load(std::memory_order_relaxed);
+    int late = 0;
     for (const auto& thread : processor_.cpuMeter().thread)
         late += thread.misses.load(std::memory_order_relaxed);
     lateHistory_.emplace_back(now, late);
