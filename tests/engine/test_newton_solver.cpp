@@ -476,9 +476,8 @@ TEST_CASE("A split preamp hands over what the whole amp has there", "[newton][pr
     REQUIRE(amp.loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", error));
     REQUIRE(amp.makePreampDocument(preamp, error, true));
     REQUIRE(amp.makePowerAmpDocument(power, error, false, true));
-    const auto& coupling = *amp.handOff(*amp.preampTap(), 0).first;
     auto split = preamp.toCircuit();
-    REQUIRE(wdf::addInputLoad(split, preamp.outputNet(), power.toCircuit(), power.inputId(), {coupling.id, amp.preampTap()->id}, kFs, true));
+    REQUIRE(wdf::addInputLoad(split, preamp.outputNet(), power.toCircuit(), power.inputId(), {amp.preampTap()->id}, kFs, true));
     const auto volts = [&](const wdf::Circuit& circuit, const std::string& net) {
         wdf::Engine engine(circuit, kFs);
         const auto in = size_t(std::ranges::find(circuit.src, amp.inputId(), &wdf::Src::name) - circuit.src.begin());
@@ -490,10 +489,7 @@ TEST_CASE("A split preamp hands over what the whole amp has there", "[newton][pr
         }
         return std::ranges::max(out | std::views::drop(23952)) - std::ranges::min(out | std::views::drop(23952));
     };
-    const auto& pins = coupling.pins;
-    const auto& tapNet = amp.preampTap()->pins.at("a");
-    const auto ahead = std::ranges::find_if(pins, [&](const auto& pin) { return pin.second != tapNet; })->second;
-    CHECK(volts(split, preamp.outputNet()) == Approx(volts(amp.toCircuit(), ahead)).epsilon(.001));
+    CHECK(volts(split, preamp.outputNet()) == Approx(volts(amp.toCircuit(), amp.preampTap()->pins.at("a"))).epsilon(.001));
 }
 
 TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {
