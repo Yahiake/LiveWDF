@@ -52,7 +52,7 @@ public:
     }
 };
 
-/// Loads `tap` in `c` with the power amp `power` driven at `input`, in place of the resistors `standIns`. False, leaving
+/// Loads `tap` in `c` with the power amp `power` driven at `input`, in place of the parts `standIns`. False, leaving
 /// `c` alone, for a power amp with parts whose slope at rest is not all they do (op-amps, light-dependent and clocked parts).
 inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& power, const std::string& input, const std::vector<std::string>& standIns,
                          double fs, bool gridCurrent) {
@@ -60,6 +60,8 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
     if (source == power.src.end() || !power.opamp.empty() || !power.ctrlRes.empty() || !power.bucketBrigades.empty() || !power.rmsDetectors.empty())
         return false;
     const auto ground = source->b;
+    const auto standsIn = [&](const auto& x) { return std::ranges::find(standIns, x.name) != standIns.end(); };
+    std::erase_if(c.res, standsIn), std::erase_if(c.cap, standsIn);
     std::map<std::string, std::string> joined;
     const auto root = [&](std::string n) {
         while (joined.contains(n))
@@ -70,10 +72,6 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
         if (&s != &*source)
             if (auto a = root(s.a), b = root(s.b); a != b)
                 a == ground || (a == source->a && b != ground) ? joined[b] = a : joined[a] = b;
-    // The hand-off's DC block (makePowerAmpDocument) stands for the preamp's own coupling capacitor.
-    for (const auto& x : power.cap)
-        if (x.value >= 1e-3 && (x.a == source->a || x.b == source->a))
-            joined[x.a == source->a ? x.b : x.a] = source->a;
     const auto node = [&](const std::string& n) {
         const auto r = root(n);
         return r == ground ? r : r == source->a ? tap : "$load " + r;
@@ -177,7 +175,6 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
     for (auto r : power.varRes)
         if (kept(r.name))
             c.varRes.push_back((r.a = node(r.a), r.b = node(r.b), r));
-    std::erase_if(c.res, [&](const auto& r) { return std::ranges::find(standIns, r.name) != standIns.end(); });
     const auto append = [](auto& to, auto& from) { to.insert(to.end(), from.begin(), from.end()); };
     append(c.res, load.res), append(c.cap, load.cap), append(c.ind, load.ind), append(c.vcvs, load.vcvs);
     append(c.tri, load.tri), append(c.src, load.src);

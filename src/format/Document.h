@@ -760,10 +760,13 @@ struct LiveWDFDocument {
     /// What `followFactory` takes from a saved copy, with the terminals a sheet cannot be read without, and the pots marked
     /// `added` since the sheet first shipped, whose missing mark tells a copy saved before them.
     LiveWDFDocument chosenOnFactory() const;
-    bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
+    /// `aheadOfCoupling` cuts before the capacitor into the power section, which then has it at its drawn value: for two
+    /// sections played together, where the power section's bias moves with the supply.
+    bool makePreampDocument(LiveWDFDocument& preamp, std::string& error, bool aheadOfCoupling = false) const;
+    std::pair<const SchematicComponent*, int> handOff(const SchematicComponent& tap, int tapPin) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
     /// split at its loop hands over the preamp's volts and plays at the whole amp's level.
-    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel = true) const;
+    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel = true, bool aheadOfCoupling = false) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,

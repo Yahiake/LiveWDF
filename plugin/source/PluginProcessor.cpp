@@ -2666,10 +2666,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
-    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot && !(feeds_ & powerAmpInFeed))))
+    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot && !(feeds_ & powerAmpInFeed)),
+                                                                          host_ && host_->attemptedSplit_ == Split::apart))
         return false;
     const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
-        && doc.makePreampDocument(sectionDoc, lastError_);
+        && doc.makePreampDocument(sectionDoc, lastError_, loopSplit && attemptedSplit_ == Split::apart);
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq" && !preampLight;
@@ -2803,8 +2804,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::optional<DrivenPower> driven;
     std::vector<size_t> railSources;
     if (loopSplit && attemptedSplit_ == Split::apart && !preampLight) {
-        if (!doc.makePowerAmpDocument(driven.emplace().doc, lastError_, false))
+        if (!doc.makePowerAmpDocument(driven.emplace().doc, lastError_, false, true))
             return false;
+        const auto* coupling = doc.handOff(*doc.preampTap(), 0).first;
+        if (coupling->type == "cap")
+            driven->standIns.push_back(coupling->id);
         const auto& held = slots_[chain::ampSlot]->settledControlCircuit_.src;
         for (const auto& part : doc.components) {
             if (part.type == "res" && part.properties.contains("preampOnly"))

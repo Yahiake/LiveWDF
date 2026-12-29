@@ -784,7 +784,26 @@ bool LiveWDFDocument::hasAcPowerSupply() const {
     });
 }
 
-bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& error) const {
+/// The part the preamp's volts cross on their way into the power section, and its pin on the tap.
+std::pair<const SchematicComponent*, int> LiveWDFDocument::handOff(const SchematicComponent& tap, int tapPin) const {
+    const auto* handoff = &tap;
+    if (tap.type != "cap" && tap.properties.contains("preampOnly")) {
+        // Without the preamp-only load the power stage sets the tap's DC, so hand
+        // off through the coupling capacitor that feeds it instead of clamping it.
+        const auto& net = tap.pins.at(tap.properties.at("preampTap"));
+        const auto coupling = std::ranges::find_if(components, [&](const auto& part) {
+            return part.type == "cap" && !isPowerAmpPart(part) && part.pins.size() == 2 &&
+                   std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; });
+        });
+        if (coupling != components.end()) {
+            handoff = &*coupling;
+            tapPin = handoff->pins.at(livewdf::editor::findPart("cap")->pins[0]) == net ? 0 : 1;
+        }
+    }
+    return {handoff, tapPin};
+}
+
+bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& error, bool aheadOfCoupling) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {
         error = "The circuit has no preamp output";
@@ -801,7 +820,11 @@ bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& e
         error = "The preamp output pin is unavailable";
         return false;
     }
-    const auto position = livewdf::editor::pinAt(*tap, static_cast<int>(pin - pins.begin()));
+    auto [from, at] = std::pair(tap, static_cast<int>(pin - pins.begin()));
+    if (aheadOfCoupling)
+        if (const auto [handoff, tapPin] = handOff(*tap, at); handoff->type == "cap")
+            from = handoff, at = 1 - tapPin;
+    const auto position = livewdf::editor::pinAt(*from, at);
     auto drawing = *this;
     auto& out = drawing.components[terminal("out") - components.data()];
     const auto output = livewdf::editor::pinAt(out, 0);
@@ -941,7 +964,7 @@ LiveWDFDocument LiveWDFDocument::linkedStereo() const {
     return linked;
 }
 
-bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel) const {
+bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel, bool aheadOfCoupling) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {
         error = "The circuit has no preamp output";
@@ -958,21 +981,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
         error = "The preamp output pin is unavailable";
         return false;
     }
-    auto tapPin = static_cast<int>(pin - pins.begin());
-    const auto* handoff = tap;
-    if (tap->type != "cap" && tap->properties.contains("preampOnly")) {
-        // Without the preamp-only load the power stage sets the tap's DC, so hand
-        // off through the coupling capacitor that feeds it instead of clamping it.
-        const auto& net = tap->pins.at(*pin);
-        const auto coupling = std::ranges::find_if(components, [&](const auto& part) {
-            return part.type == "cap" && !isPowerAmpPart(part) && part.pins.size() == 2 &&
-                   std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; });
-        });
-        if (coupling != components.end()) {
-            handoff = &*coupling;
-            tapPin = handoff->pins.at(livewdf::editor::findPart("cap")->pins[0]) == net ? 0 : 1;
-        }
-    }
+    const auto [handoff, tapPin] = handOff(*tap, static_cast<int>(pin - pins.begin()));
     const auto inputPin = handoff->type == "cap" ? 1 - tapPin : tapPin;
     const auto position = livewdf::editor::pinAt(*handoff, inputPin);
     auto drawing = *this;
@@ -990,7 +999,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
                                       std::pair{"powerAmpPreviewTrim", "previewTrim"}})
         if (const auto value = out.values.find(own); positionLevel && value != out.values.end())
             out.values[shared] = value->second;
-    if (handoff->type == "cap") {
+    if (handoff->type == "cap" && !aheadOfCoupling) {
         // The preamp hand-off has already crossed this coupling capacitor. Keep
         // a transparent DC block so the input source does not clamp the PI bias.
         auto& coupling = drawing.components[handoff - components.data()];
