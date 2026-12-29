@@ -285,6 +285,8 @@ public:
         std::vector<long long> evalCount = std::vector<long long>(4096);
         std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
         std::chrono::steady_clock::time_point began;
+        struct Block { double evals, steps, ns; } block{};  ///< this run of 64 samples, its time on the solving thread's CPU clock
+        std::vector<Block> blocks;  ///< the finished ones, as many as the bench reserved
         bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
