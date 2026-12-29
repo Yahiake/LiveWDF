@@ -1,7 +1,9 @@
 #pragma once
 
-// A net's trial for the tube solve, offered once per sample at outer step `after`: from the ten law ports' residual,
-// Newton step, trial and voltages it places a trial of its own, and a second output says whether that one saves work.
+// A net's trial for the tube solve, offered once per sample at outer step `after`. One small piece per tube kind reads each
+// tube's residual, Newton step, load line and voltages; one middle piece mixes the tubes through the circuit's port matrix; a
+// chooser reads the middle and says whether the estimate would save work; only then does a second small piece per tube place
+// the load lines.
 
 #include "wdf/DenseTopology.h"
 
@@ -19,13 +21,20 @@
 namespace wdf::solver {
 
 struct Rescue {
-    static constexpr int ports = 10, inputs = 4 * ports, hidden = 8;
+    static constexpr int ports = 10, tubes = 4, each = 12, feats = 3, slice = 3, inputs = each * tubes, in = feats * tubes, mid = slice * tubes;
+    static constexpr int first[tubes + 1] = {0, 2, 4, 7, 10};         ///< two triodes (plate, grid), two pentodes (plate, grid, screen)
+    static constexpr int target[2][tubes] = {{0, 2, 5, 8}, {1, 3, 6, 9}};  ///< the drives it corrects: a plate pair's needs none
     enum Gate { Always, Head, Residual, Never };
     std::array<int, ports> row{};
     int after = -1, gate = Head;
     float least = 0.f;  ///< a first residual under this converges by itself
-    alignas(32) float scale[inputs], mu[inputs], sd[inputs], w1[inputs][hidden], b1[hidden], w2[hidden][ports], b2[ports],
-        out[ports], smu[hidden], ssd[hidden], s1[hidden][hidden], sb1[hidden], s2[hidden], sb2[1];
+    // Every small piece runs on the four tubes at once, a lane each, the two kinds' weights side by side.
+    alignas(32) float scale[inputs], mu[inputs], sd[inputs], wi[each * feats][tubes], bi[feats][tubes], wo[(slice + feats) * 2][tubes], bo[2][tubes], out[2 * tubes];
+    alignas(32) float m0[in][mid], mb0[mid], m[in][mid], mb[mid], c[mid][1], cb[1];  ///< the middle piece as trained and at this circuit's `Z`, the chooser
+    // How much each entry of a tube pair's normalised port matrix moves that pair's block of `m`, by kinds (onto, from), itself or another.
+    float tts[4][feats * slice], tto[4][feats * slice], tp[6][feats * slice], pt[6][feats * slice], pps[9][feats * slice], ppo[9][feats * slice],
+        tz[2][slice], pz[3][slice];
+    double diagonal[ports]{};
     long long ran = 0, used = 0;
     bool took = false;
     std::vector<double> v, i, J, F;
@@ -44,21 +53,17 @@ struct Rescue {
     bool load(const std::string& text) {
         std::istringstream in(text);
         std::string key;
-        const auto read = [&](const char* name, float* to, size_t n, size_t stride = 1, size_t rows = 1) {
+        const auto read = [&](const char* name, auto& array) {
             if (!(in >> key) || key != name)
                 return false;
-            for (size_t r = 0; r < rows; ++r)
-                for (size_t c = 0; c < n; ++c)
-                    if (!(in >> to[c * stride + r]))
-                        return false;
-            return true;
+            float* w = reinterpret_cast<float*>(&array);
+            return std::all_of(w, w + sizeof(array) / sizeof(float), [&](float& a) { return bool(in >> a); });
         };
         int at = 0;
-        if (!(in >> key >> at >> least) || key != "rescuenet" || !read("scale", scale, inputs) || !read("mu", mu, inputs) ||
-            !read("sd", sd, inputs) || !read("w1", w1[0], inputs, hidden, hidden) || !read("b1", b1, hidden) ||
-            !read("w2", w2[0], hidden, ports, ports) || !read("b2", b2, ports) || !read("out", out, ports) ||
-            !read("smu", smu, hidden) || !read("ssd", ssd, hidden) || !read("s1", s1[0], hidden, hidden, hidden) ||
-            !read("sb1", sb1, hidden) || !read("s2", s2, hidden) || !read("sb2", sb2, 1))
+        if (!(in >> key >> at >> least) || key != "tubenet" || !read("scale", scale) || !read("mu", mu) || !read("sd", sd) || !read("wi", wi) ||
+            !read("bi", bi) || !read("wo", wo) || !read("bo", bo) || !read("out", out) || !read("m", m0) || !read("mb", mb0) || !read("c", c) ||
+            !read("cb", cb) || !read("tts", tts) || !read("tto", tto) || !read("tp", tp) || !read("pt", pt) || !read("pps", pps) ||
+            !read("ppo", ppo) || !read("tz", tz) || !read("pz", pz))
             return false;
         after = at;
         return true;
@@ -66,59 +71,119 @@ struct Rescue {
 
     template<size_t I, size_t O>
     static void dense(const float* x, const float (&w)[I][O], const float (&b)[O], float* y) noexcept {
-        std::copy_n(b, O, y);
+        alignas(32) float sum[O];  // its own array: `y` may alias the weights, which stops the vectoriser
+        std::copy_n(b, O, sum);
         for (size_t a = 0; a < I; ++a)
             for (size_t c = 0; c < O; ++c)
-                y[c] += x[a] * w[a][c];
+                sum[c] += x[a] * w[a][c];
+        std::copy_n(sum, O, y);
     }
 
-    /// `to`: the net's correction to the drives `RootNewton::tubeDrives` takes from the plain trial. `x`: residual, Newton step,
-    /// those drives minus v, v. Returns the head's score, a saving when positive. Inputs and corrections run through Mitchell's
-    /// piecewise linear log2 and its inverse.
-    float infer(const float* x, float* to) const noexcept {
-        alignas(32) float z[inputs], h[hidden], y[ports], g[hidden];
+    template<size_t I, size_t O>
+    static void lanes(const float* x, const float (&w)[I][tubes], const float (&b)[O][tubes], float* y) noexcept {
+        for (size_t o = 0; o < O; ++o) {
+            alignas(16) float sum[tubes];
+            std::copy_n(b[o], tubes, sum);
+            for (size_t a = 0; a < I / O; ++a)
+                for (size_t t = 0; t < tubes; ++t)
+                    sum[t] += x[a * tubes + t] * w[a * O + o][t];
+            std::copy_n(sum, tubes, y + o * tubes);
+        }
+    }
+
+    template<size_t O>
+    static void leak(float (&h)[O]) noexcept {
+        for (float& a : h)
+            a = std::max(a, .1f * a);
+    }
+
+    /// `x`: residual, Newton step, the plain trial's `RootNewton::tubeDrives` minus v, v; `z`: Mitchell's piecewise linear log2 of
+    /// each, standardised.
+    void normalise(const float* x, float* z) const noexcept {
         for (int k = 0; k < inputs; ++k) {
             const float u = x[k] * scale[k];
             const float m = static_cast<float>(std::bit_cast<std::int32_t>(1.f + std::abs(u)) - 0x3f800000) * 0x1p-23f;
             z[k] = (std::copysign(m, u) - mu[k]) * sd[k];
         }
-        dense(z, w1, b1, h);
-        for (float& a : h)
-            a = std::max(a, .1f * a);
-        dense(h, w2, b2, y);
+    }
+
+    /// Sets the middle piece for the port matrix, which only moves with a knob.
+    void couple(const double* Z, int K) noexcept {
+        const auto z = [&](int a, int b) { return Z[size_t(row[size_t(a)]) * size_t(K) + size_t(row[size_t(b)])]; };
+        bool same = true;
         for (int p = 0; p < ports; ++p)
-            to[p] = out[p] * std::copysign(std::bit_cast<float>(static_cast<std::int32_t>(std::min(std::abs(y[p]), 20.f) * 0x1p23f) + 0x3f800000) - 1.f, y[p]);
-        for (int k = 0; k < hidden; ++k)
-            h[k] = (h[k] - smu[k]) * ssd[k];
-        dense(h, s1, sb1, g);
-        float saving = sb2[0];
-        for (int k = 0; k < hidden; ++k)
-            saving += std::max(g[k], 0.f) * s2[k];
+            same &= std::exchange(diagonal[p], z(p, p)) == z(p, p);
+        if (same)
+            return;
+        std::copy_n(m0[0], size_t(in * mid), m[0]);
+        std::copy_n(mb0, mid, mb);
+        for (int t = 0; t < tubes; ++t) {
+            for (int a = first[t]; a < first[t + 1]; ++a)
+                for (int k = 0; k < slice; ++k)
+                    mb[k * tubes + t] += float(std::log10(diagonal[a]) - 4.) * (t < 2 ? tz : pz)[a - first[t]][k];
+            for (int s = 0; s < tubes; ++s) {
+                const float(*w)[feats * slice] = t < 2 ? s < 2 ? s == t ? tts : tto : tp : s < 2 ? pt : s == t ? pps : ppo;
+                int e = 0;
+                for (int a = first[t]; a < first[t + 1]; ++a)
+                    for (int b = first[s]; b < first[s + 1]; ++b, ++e) {
+                        const float share = float(z(a, b) / std::sqrt(diagonal[a] * diagonal[b])), bent = std::copysign(std::sqrt(std::abs(share)), share);
+                        for (int f = 0; f < feats; ++f)
+                            for (int k = 0; k < slice; ++k)
+                                m[f * tubes + s][k * tubes + t] += bent * w[e][f * slice + k];
+                    }
+            }
+        }
+    }
+
+    struct State {
+        alignas(32) float mixed[mid], tube[in];
+    };
+
+    /// Positive where the estimate should save work.
+    float score(const float* z, State& s) const noexcept {
+        lanes(z, wi, bi, s.tube), leak(s.tube);
+        dense(s.tube, m, mb, s.mixed), leak(s.mixed);
+        float saving;
+        dense(s.mixed, c, cb, &saving);
         return saving;
     }
 
+    /// The correction to the `target` drives.
+    void estimate(const State& s, float (&drive)[2 * tubes]) const noexcept {
+        lanes(s.mixed, wo, bo, drive);
+        for (size_t k = 0; k < std::size(drive); ++k)
+            drive[k] = out[k] * std::copysign(std::bit_cast<float>(static_cast<std::int32_t>(std::min(std::abs(drive[k]), 20.f) * 0x1p23f) + 0x3f800000) - 1.f, drive[k]);
+    }
+
     /// Corrects the drives in `v`, false when the head expects no saving from it.
-    bool propose(const double* at, const double* residual, const double* newton) noexcept {
-        alignas(32) float x[inputs], to[ports];
-        for (size_t p = 0; p < row.size(); ++p) {
-            const int r = row[p];
-            x[p] = float(residual[r]), x[ports + p] = float(newton[r]), x[2 * ports + p] = float(v[size_t(r)] - at[r]), x[3 * ports + p] = float(at[r]);
-        }
+    bool propose(const double* at, const double* residual, const double* newton, const double* Z, int K) noexcept {
+        alignas(32) float x[inputs]{}, z[inputs], drive[2 * tubes];
+        State state;
+        for (int t = 0; t < tubes; ++t)
+            for (int p = first[t], n = t; p < first[t + 1]; ++p, n += tubes) {
+                const int r = row[size_t(p)];
+                x[n] = float(residual[r]), x[n + 12] = float(newton[r]), x[n + 24] = float(v[size_t(r)] - at[r]), x[n + 36] = float(at[r]);
+            }
         ++ran;
-        const float saving = infer(x, to);
-        if (gate == Never || (gate == Head && !(saving > 0.f)))
+        couple(Z, K);
+        normalise(x, z);
+        if (gate == Never || (gate == Head && !(score(z, state) > 0.f)))
             return false;
-        for (size_t p = 0; p < row.size(); ++p)
-            v[size_t(row[p])] += double(to[p]);
+        if (gate != Head)
+            score(z, state);
+        estimate(state, drive);
+        for (int k = 0; k < 2 * tubes; ++k)
+            v[size_t(row[size_t(target[k / tubes][k % tubes])])] += double(drive[k]);
         return true;
     }
 
     /// Training rows: the ten ports at the first and the fourth outer step of a solve, and its root with the root's drives.
     struct Log {
-        std::FILE *rows = nullptr, *cost = nullptr;
+        std::FILE *rows = nullptr, *cost = nullptr, *Z = nullptr;
         int piece = 0;
         bool pending[2]{};
         std::array<std::array<float, 64>, 2> at;
+        std::array<double, ports * ports> last;
     } log;
 
     void stand(int which, const double* at, const double* residual, const double* newton, const double* drive) noexcept {
@@ -131,9 +196,20 @@ struct Rescue {
     }
 
     /// Every sample's outer steps, 256 more where the net's trial was taken, and evaluations; rows of every solve over five steps and of one easy one in sixteen.
-    void record(long long sample, int steps, long long evals, bool converged, const double* root, const double* drive) {
+    void record(long long sample, int steps, long long evals, bool converged, const double* root, const double* drive, const double* Z, int K) {
         const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps + (std::exchange(took, false) ? 256 : 0)), std::uint16_t(evals)};
         std::fwrite(cost, sizeof(cost[0]), 4, log.cost);
+        if (log.Z) {  // piece, sample and the port matrix from there on, at every change
+            std::array<double, ports * ports> now;
+            for (size_t a = 0; a < size_t(ports); ++a)
+                for (size_t b = 0; b < size_t(ports); ++b)
+                    now[a * ports + b] = Z[size_t(row[a]) * size_t(K) + size_t(row[b])];
+            if (now != log.last) {
+                log.last = now;
+                const double at[] = {double(log.piece), double(sample)};
+                std::fwrite(at, sizeof(double), 2, log.Z), std::fwrite(now.data(), sizeof(double), now.size(), log.Z);
+            }
+        }
         for (size_t w = 0; w < 2; ++w) {
             if (!std::exchange(log.pending[w], false) || !log.rows || (steps <= 5 && sample % 16))
                 continue;

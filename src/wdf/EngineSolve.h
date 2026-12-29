@@ -35,6 +35,11 @@ class EngineSolve : public EngineCore {
 public:
     /// Whether the load-line solve has an exact trial for every device here.
     bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
+    bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
+    void softenRails() {
+        for (auto& amp : opAmps_)
+            amp.softRails = true;
+    }
     /// Root currents and their Jacobian at root-port voltages `v`. Allocates, so
     /// it is for setup only; `currentsInto` is the audio-loop version.
     ///

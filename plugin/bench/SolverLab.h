@@ -13,7 +13,7 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false;
+    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false;
     int bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -51,6 +51,7 @@ private:
             {"noplates", Raw::NoPlates, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
             {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0},
+            {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0},
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
@@ -75,6 +76,7 @@ private:
             else if (name == "repin") lab.repin = true;
             else if (name == "damp") lab.damp = true;
             else if (name == "missstart") lab.missStart = true;
+            else if (name == "softrails") lab.softRails = true;
             else if (name == "widefirst") lab.wideFirst = true;
             else if (name == "net") lab.net = value;
             else if (name == "netgate") {
@@ -99,11 +101,13 @@ private:
         if (has("stock") && names.size() > 1)
             refuse("stock stands alone");
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
-               "publishedlaws", "repin", "missstart", "net"}, "onepass");
+               "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
         needs({"mix", "net"}, "loadline");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
+        needs({"sharprails"}, "rails");
+        excludes({"softrails"}, "rails", "the held pieces need the clamp's corners");
         excludes({"inner", "norestart", "nodomain"}, "onepass", "one pass has no pair solve, restart or domain re-solve");
         excludes({"nosteplimit", "nogridlimit", "nolinesearch", "noplates", "nonmonotone"}, "loadline", "the load line already replaces it");
         excludes({"nonmonotone"}, "nolinesearch", "there is no search to relax");
