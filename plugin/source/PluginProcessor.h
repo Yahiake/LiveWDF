@@ -78,6 +78,12 @@ void load();
 void save(bool enabled);
 }
 
+namespace sectionsApart {
+inline std::atomic<bool> on{true};
+void load();
+void save(bool enabled);
+}
+
 /// Experimental: Preview solves a push-pull output pair exactly (wdf::solver::gPairSolve). An app setting, on by default.
 namespace pairSolve {
 bool on();
@@ -689,6 +695,8 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    enum class Split { none, loop, apart };
+    Split requestedSplit(const chain::Order& order, bool both, bool planFull = false) const;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
@@ -714,7 +722,8 @@ private:
     int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    Split attemptedSplit_ = Split::none;
+    bool apart_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -936,6 +945,7 @@ private:
         return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
+    bool sideActive() noexcept;
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
     bool warming() const {
@@ -943,6 +953,7 @@ private:
                                        : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
     }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
+    void easeReload(juce::AudioBuffer<float>& buffer, bool toLite = false) noexcept;
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
@@ -1095,7 +1106,7 @@ private:
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
     std::array<double, 3> cutSums_{};
-    std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, lastHeard_{};
+    std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
@@ -1307,6 +1318,7 @@ private:
         std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
         int samples = 0, channels = 0, heardBy = -1;
         bool split = false;
+        float* const* side = nullptr;
         float inputGain = 1.f;
         std::chrono::steady_clock::time_point cutoff;
         juce::AudioBuffer<float> storage;

@@ -1303,6 +1303,9 @@ void LiveWDFPluginEditor::showSettings() {
             pairSolveBtn.setTooltip("Preview solves a push-pull output pair with separate grids exactly: closer to Accurate, hard blocks cheaper, "
                                     "typical blocks a little dearer.");
             pairSolveBtn.onClick = [this] { pairSolve::save(pairSolveBtn.getToggleState()); };
+            apartBtn.setToggleState(sectionsApart::on.load(), juce::dontSendNotification);
+            apartBtn.setTooltip("In Preview, run both Full sections separately to save CPU. Accurate keeps the whole circuit.");
+            apartBtn.onClick = [this] { sectionsApart::save(apartBtn.getToggleState()); };
             recalibrate.onClick = [] { Calibration::start(true); };
             audio.onClick = [] { livewdf::StandaloneInput::showSettings(*juce::StandalonePluginHolder::getInstance()); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1321,11 +1324,11 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &apartBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 6 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
+            const int rows = 7 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1359,6 +1362,7 @@ void LiveWDFPluginEditor::showSettings() {
             noiseHum.setBounds(next());
             liteFallbackBtn.setBounds(next());
             pairSolveBtn.setBounds(next());
+            apartBtn.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
             area.removeFromBottom(Ui::gap);
@@ -1381,7 +1385,7 @@ void LiveWDFPluginEditor::showSettings() {
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
         juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"},
-            pairSolveBtn{"Exact output tube solve (experimental)"};
+            pairSolveBtn{"Exact output tube solve (experimental)"}, apartBtn{"Solve preamp and power amp apart"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;
