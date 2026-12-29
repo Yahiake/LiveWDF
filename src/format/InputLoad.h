@@ -62,15 +62,23 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
         if (&s != &*source)
             if (auto a = root(s.a), b = root(s.b); a != b)
                 a == ground || (a == source->a && b != ground) ? joined[b] = a : joined[a] = b;
+    // The hand-off's DC block (makePowerAmpDocument) stands for the preamp's own coupling capacitor.
+    for (const auto& x : power.cap)
+        if (x.value >= 1e-3 && (x.a == source->a || x.b == source->a))
+            joined[x.a == source->a ? x.b : x.a] = source->a;
     const auto node = [&](const std::string& n) {
         const auto r = root(n);
         return r == ground ? r : r == source->a ? tap : "$load " + r;
     };
 
+    // The power cut also keeps the preamp parts its supply runs through.
+    const auto shared = [](const auto& own, const std::string& name) {
+        return !name.empty() && std::ranges::any_of(own, [&](const auto& x) { return x.name == name; });
+    };
     Circuit load;
-    for (auto r : power.res) load.res.push_back((r.a = node(r.a), r.b = node(r.b), r));
-    for (const auto& x : power.cap) load.addCap(node(x.a), node(x.b), x.value, "$load " + x.name);
-    for (const auto& l : power.ind) load.addInd(node(l.a), node(l.b), l.value, "$load " + l.name);
+    for (auto r : power.res) if (!shared(c.res, r.name)) load.res.push_back((r.a = node(r.a), r.b = node(r.b), r));
+    for (const auto& x : power.cap) if (!shared(c.cap, x.name)) load.addCap(node(x.a), node(x.b), x.value, "$load " + x.name);
+    for (const auto& l : power.ind) if (!shared(c.ind, l.name)) load.addInd(node(l.a), node(l.b), l.value, "$load " + l.name);
     for (const auto& e : power.vcvs) load.addVCVS(node(e.outA), node(e.outB), node(e.inA), node(e.inB), e.gain, e.ro, "$load " + e.name);
     for (const auto& row : RestingEngine(power, fs, gridCurrent).slopes(ground)) {
         const auto a = node(row[0].a), b = node(row[0].b);

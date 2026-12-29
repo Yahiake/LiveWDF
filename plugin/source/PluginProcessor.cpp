@@ -2801,8 +2801,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (loopSplit && attemptedSplit_ == Split::apart && !preampLight) {
         if (!doc.makePowerAmpDocument(driven.emplace().doc, lastError_, false))
             return false;
-        // A tap drawn on a part of the preamp is in both cuts, and stays with the preamp.
-        std::erase_if(driven->doc.components, [&](const auto& part) { return part.type != "cap" && part.id == doc.preampTap()->id; });
         for (const auto& part : doc.components)
             if (part.type == "res" && part.properties.contains("preampOnly"))
                 driven->standIns.push_back(part.id);
