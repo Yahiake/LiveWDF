@@ -540,7 +540,6 @@ protected:
         buildRootDeviceTable();
 
         net_ = buildNetwork(circuit_, comp_, T_);
-        blendStiffElements(net_, circuit_, rootLayout_, T_);
         P_ = static_cast<int>(net_.eG.size());
     }
 
@@ -554,8 +553,7 @@ protected:
         }
         if (embedded) {
             net_ = buildNetwork(circuit_, comp_, T_, true);
-            blendStiffElements(net_, circuit_, rootLayout_, T_);
-            P_ = static_cast<int>(net_.eG.size());
+                P_ = static_cast<int>(net_.eG.size());
         }
         return embedded;
     }
@@ -974,6 +972,21 @@ protected:
     double acrossPort(size_t j, const std::vector<double>& vec) const {
         return (net_.epA[j] >= 0 ? vec[static_cast<size_t>(net_.epA[j])] : 0.0) -
                (net_.epB[j] >= 0 ? vec[static_cast<size_t>(net_.epB[j])] : 0.0);
+    }
+    /// Keeps each reactive element's voltage and current over a change of its blend from `was`.
+    void carryWaves(const std::vector<double>& was) noexcept {
+        if (node_.empty() || was.size() != net_.blend.size())
+            return;
+        for (size_t j = 0; j < was.size(); ++j) {
+            const double a = was[j], b = net_.blend[j], g = (1.0 + a) / (1.0 + b);
+            if (a == b)
+                continue;
+            const double v = acrossPort(j, node_) + eoff_[j];
+            if (const int c = net_.capOf[j]; c >= 0)
+                capState_[size_t(c)] = v + (a > 0.0 ? b / a * g * (capState_[size_t(c)] - v) : 0.0);
+            else if (const int l = net_.indOf[j]; l >= 0)
+                indState_[size_t(l)] = b * v + (indState_[size_t(l)] - a * v) / g;
+        }
     }
     static double acrossVec(const std::array<int, 2>& p, const std::vector<double>& v) {
         return (p[0] >= 0 ? v[static_cast<size_t>(p[0])] : 0.0) -

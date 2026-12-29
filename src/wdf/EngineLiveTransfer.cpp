@@ -590,7 +590,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     // capacitor/inductor waves, device histories and sample scratch stay put.
     const auto transfer = [](Engine& e) {
         return std::tie(
-            e.net_.elems, e.Xe_, e.Xr_, e.Z_, e.Xis_,
+            e.net_.elems, e.net_.eG, e.net_.blend, e.net_.mutualPairs, e.net_.coupledGroups, e.Xe_, e.Xr_, e.Z_, e.Xis_,
             e.linY_, e.linRhs_, e.linXe_, e.linXr_, e.networkFactors_,
             e.xeRowOffsets_, e.xeCols_, e.xeVals_, e.xeRows1_, e.xeRows2_, e.xeRowsN_,
             e.xrRowOffsets_, e.xrCols_, e.xrVals_, e.xrRows1_, e.xrRows2_, e.xrRowsN_,
@@ -603,6 +603,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto live = transfer(*this);
     auto prepared = transfer(*setup.prepared_);
     live.swap(prepared);
+    carryWaves(preparedEngine.net_.blend);
     ++linearRebuilds_;
     circuitPlanRevision_ = preparedEngine.circuitPlanPrepared() ? linearRebuilds() : -1;
     installPreview();

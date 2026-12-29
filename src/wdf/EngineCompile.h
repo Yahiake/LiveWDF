@@ -263,6 +263,9 @@ protected:
 
     /// The one place `Xe_`/`Xr_`/`Z_` are produced.
     bool rebuildLinear() {
+        const auto blendWas = net_.blend;
+        blendStiffElements(net_, circuit_, comp_, rootLayout_, T_);
+        carryWaves(blendWas);
         auto tCtx = makeTransferContext();
         if (!engine::DenseTransfer::rebuildLinear(tCtx))
             return false;
