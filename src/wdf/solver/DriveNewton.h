@@ -7,9 +7,10 @@
 
 namespace wdf::solver {
 
-/// Newton on the tubes' drives q = vOc - Zoff i, where every device answers i = R(q) in closed form on its own load line, so the error left in a step is the network's alone. A corner two devices push each other across makes the sharp
-/// slopes flip for ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land
-/// between the two, and every slope is averaged over the stretch its device just crossed, sharp again as the error falls. The residual is always the
+/// Newton on the devices' drives q = vOc - Zoff i, where every device answers i = R(q) in closed form on its own load line, so
+/// the error left in a step is the network's alone. A corner two devices push each other across makes the sharp slopes flip for
+/// ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land between the two, and
+/// every slope is averaged over the stretch its device just crossed, sharp again as the error falls. The residual is always the
 /// real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running out of steps leaves the last
 /// linearised currents, never a rounded law's.
 class DriveNewton {
