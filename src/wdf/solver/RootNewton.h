@@ -1186,7 +1186,7 @@ public:
                 driveMove(ctx, now, [&](int r) { return ctx.vt[r] - ctx.vv[r]; }, [&](int r, const RootDevice&) { return ctx.iv[r] - ctx.ii[r]; });
                 if (!std::exchange(crossed, true))
                     std::copy_n(now, ctx.K, moved);
-                else if (sharp.update(now, moved, ctx.K, ftNorm, firstBase) && stepHasJ) {
+                else if (sharp.update(now, moved, ctx.K, ftNorm, firstBase) && stepHasJ && ctx.remaining > 0) {  // a cut commits the sharp tangents
                     ++ctx.softened;
                     secantSlopes(ctx, sharp);
                 }
@@ -1603,7 +1603,7 @@ public:
                 driveMoves(now, dvs, di);
                 if (!std::exchange(crossed, true))
                     std::copy_n(now, n + 6, moved);
-                else if (sharp.update(now, moved, n + 6, trial->norm, cur->norm)) {
+                else if (sharp.update(now, moved, n + 6, trial->norm, cur->norm) && ctx.remaining > 0) {
                     ++ctx.softened;
                     secants(*trial, *cur);
                 }
