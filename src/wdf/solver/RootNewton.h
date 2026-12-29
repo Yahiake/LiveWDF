@@ -394,7 +394,7 @@ public:
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
         std::fill_n(ctx.gridExtra, 2, 0.);
-        if (ctx.raw & NewtonContext::NetworkGrids && !(gSmoothLaws & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= 2 && ctx.nRed <= 64) {
+        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= 2 && ctx.nRed <= 64) {
             int pivots[64];
             if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
                 return false;
@@ -658,7 +658,7 @@ public:
                     ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                     ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
                 }
-                if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins)) {
+                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins)) {
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
                     // (Walker and Ni 2011), the midpoint of a pure two-cycle.
@@ -667,7 +667,7 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (dot < -.8 * std::sqrt(now * was) && now > .5 * was) {
+                    if (dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
                         for (int r = 0; r < ctx.K; ++r)
@@ -704,11 +704,11 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting.
                 for (int r = 0; r < ctx.K; ++r)
-                    if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins))
+                    if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                     else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
-                if (ctx.raw & NewtonContext::LoadLine && !(gSmoothLaws & WideJoins))
+                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
