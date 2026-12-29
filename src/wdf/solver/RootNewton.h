@@ -96,7 +96,7 @@ struct NewtonContext {
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
-               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536, Rails = 131072, SharpRails = 262144, DriveSteps = 524288 };
+               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768, MixThree = 65536, Rails = 131072, SharpRails = 262144, DriveSteps = 524288, Descent = 1048576 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -401,7 +401,10 @@ public:
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
         std::ranges::fill(ctx.gridExtra, 0.);
-        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64) {
+        // The kept factors cost more than the plain solve, so only a step from near a grid's conduction asks for them.
+        const bool grids = ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64 &&
+            std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return dev.kind == DeviceKind::Pentode && ctx.vv[dev.portBase + 1] > -1.; });
+        if (grids) {
             int pivots[64];
             if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
                 return false;
@@ -444,7 +447,7 @@ public:
 
     /// Whether the held-piece solve covers this circuit: op-amps, with no tube to guard.
     static bool railTrials(const NewtonContext& ctx) noexcept {
-        return ctx.nRed <= static_cast<int>(std::size(pivots)) && !ctx.opAmps.empty() && ctx.opAmps.size() <= OpAmpPieces::kAmps && std::ranges::none_of(ctx.opAmps, &OpAmpModel::softRails) &&
+        return ctx.nRed <= static_cast<int>(std::size(pivots)) && ctx.opAmps.size() <= OpAmpPieces::kAmps && std::ranges::none_of(ctx.opAmps, &OpAmpModel::softRails) &&
                std::ranges::none_of(ctx.rootDevices, [](const RootDevice& dev) { return dev.kind == DeviceKind::Triode || dev.kind == DeviceKind::Pentode; });
     }
 
@@ -832,7 +835,9 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = raw & NewtonContext::NoLineSearch ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
+            // Directly coupled stages can switch each other round a cycle of any length: past the second step the residual has to fall.
+            const bool descend = ctx.raw & NewtonContext::Descent && it >= 2;
+            const int maxTrials = descend ? 8 : raw & NewtonContext::NoLineSearch ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -855,7 +860,7 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (ctx.raw & NewtonContext::Mix && !(std::exchange(mixed, false) && ctx.raw & NewtonContext::NoRemix) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (ctx.raw & NewtonContext::Mix && !descend && !(std::exchange(mixed, false) && ctx.raw & NewtonContext::NoRemix) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
                         mixed = true;  // never twice in a row: that shrinks onto a knee that is no root
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
@@ -866,7 +871,7 @@ public:
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                     }
                     // A step back to the third last iterate is a cycle of three: go on from its centre.
-                    if (ctx.raw & NewtonContext::MixThree && it >= 2 && !mixed) {
+                    if (ctx.raw & NewtonContext::MixThree && !descend && it >= 2 && !mixed) {
                         double miss = 0., step = 0.;
                         for (int r = 0; r < ctx.K; ++r)
                             miss += (ctx.vt[r] - back[1][r]) * (ctx.vt[r] - back[1][r]), step += (ctx.vt[r] - ctx.vv[r]) * (ctx.vt[r] - ctx.vv[r]);
@@ -931,7 +936,13 @@ public:
                     ? ftNorm <= .8 * std::max({firstBase, recent[0], recent[1]}) : ftNorm <= base;
                 if (enough || h + 1 == maxTrials || ctx.spent())
                     break;
-                stepSize = clampAwareStep(ctx, stepSize);
+                if (descend) {
+                    for (double& d : ctx.dv)
+                        d *= .5;
+                    for (double& extra : ctx.gridExtra)
+                        extra *= .5;
+                } else
+                    stepSize = clampAwareStep(ctx, stepSize);
             }
             usedExtraBacktracking |= h >= 4;
             if (ctx.prof)

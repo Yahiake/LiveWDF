@@ -28,16 +28,19 @@ struct SlotCosts {
                     c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
                     c.tangentSteps = lab.bound;
                     c.inner = lab.inner;
+                    c.blocks.reserve(1 << 16);
                     c.repin = lab.repin;
                     c.keepTangent = lab.missStart;
                     c.damp = lab.damp;
                     c.roundFirst = lab.wideFirst;
-                    // `rails` takes the sections with op-amps and no tubes, the other flags the rest.
+                    // `rails` takes the sections without tubes, the other flags the rest.
                     using Raw = wdf::solver::NewtonContext;
                     const bool rails = lab.raw & Raw::Rails, held = rails && engine.railTrials();
                     c.raw = held ? (lab.raw & (Raw::Rails | Raw::SharpRails)) | Raw::NoLineSearch | Raw::NoStepLimit
                                  : lab.raw & ~(Raw::Rails | Raw::SharpRails);
-                    c.stock = !held && (c.raw & Raw::LoadLine ? !engine.exactTrials() : rails);
+                    const auto plays = [&](wdf::DeviceKind kind) { return std::ranges::any_of(engine.rootDevices(), [&](const auto& d) { return d.kind == kind; }); };
+                    c.stock = !held && ((c.raw & Raw::LoadLine ? !engine.exactTrials() : rails) ||
+                                        (lab.stockPre && plays(wdf::DeviceKind::Triode) && !plays(wdf::DeviceKind::Pentode)));
                     if (lab.softRails)
                         engine.softenRails();
                     if (c.stock)
@@ -83,8 +86,28 @@ struct SlotCosts {
                 }
             }
     }
+    static long long evals(LiveWDFPluginProcessor& p) {
+        auto* power = p.loopSplit_ && p.slots_[chain::ampSlot] ? p.slots_[chain::ampSlot]->leftEngine_.get() : nullptr;
+        return (p.leftEngine_ ? p.leftEngine_->cap8.evals : 0) + (power ? power->cap8.evals : 0);
+    }
+    /// The tail of a block's work, where dropouts live; one interrupted block does not decide the mean of the worst eight.
+    static void tail(std::vector<double> x, const char* name, bool worst) {
+        std::ranges::sort(x);
+        const auto at = [&](double q) { return x.empty() ? 0. : x[std::min(x.size() - 1, size_t(q * double(x.size())))]; };
+        std::printf(",\"%s_p50\":%.0f,\"%s_p99\":%.0f,\"%s_p999\":%.0f,\"%s_max\":%.0f", name, at(.5), name, at(.99), name, at(.999), name, at(1.));
+        if (const size_t n = std::min<size_t>(8, x.size()); worst)
+            std::printf(",\"%s_worst8\":%.0f", name, n ? std::accumulate(x.end() - std::ptrdiff_t(n), x.end(), 0.) / double(n) : 0.);
+    }
+    /// Blocks above LIVEWDF_BLOCK_OVER evaluations, by default twice the median block.
+    static void over(std::vector<double> evals) {
+        std::ranges::sort(evals);
+        const char* set = std::getenv("LIVEWDF_BLOCK_OVER");
+        const double limit = set ? std::atof(set) : evals.empty() ? 0. : 2. * evals[evals.size() / 2];
+        std::printf(",\"blocks\":%zu,\"blocks_over\":%lld,\"over_at\":%.0f", evals.size(),
+                    static_cast<long long>(std::ranges::count_if(evals, [&](double e) { return e > limit; })), limit);
+    }
     /// One line per run for a script: SOLVER {json}, `power` null when the sections solve together (`first` is then the whole amp).
-    static void summary(LiveWDFPluginProcessor& p) {
+    static void summary(LiveWDFPluginProcessor& p, const std::vector<double>& callNs, const std::vector<double>& callEvals, double budgetNs) {
         auto* power = p.loopSplit_ && p.slots_[chain::ampSlot] ? p.slots_[chain::ampSlot]->leftEngine_.get() : nullptr;
         std::printf("SOLVER {\"flags\":\"%s\"", SolverLab::get().text.c_str());
         for (const auto& [name, engine] : {std::pair{"first", p.leftEngine_.get()}, std::pair{"power", power}}) {
@@ -105,11 +128,19 @@ struct SlotCosts {
             while (most && !c.evalCount[most])
                 --most;
             std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
-                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld}",
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld,\"steps_p999\":%zu",
                         c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
-                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened);
+                        c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened, at({c.stepCount.begin(), c.stepCount.end()}, .999));
+            std::vector<double> evals, steps, ns;
+            for (const auto& block : c.blocks)
+                evals.push_back(block.evals), steps.push_back(block.steps), ns.push_back(block.ns);
+            std::printf(",\"ns_per_eval\":%.1f", c.evals ? std::accumulate(ns.begin(), ns.end(), 0.) / double(c.evals) : 0.);
+            over(evals), tail(evals, "block_evals", false), tail(steps, "block_steps", false), tail(ns, "block_ns", true);
+            std::printf("}");
         }
-        std::printf("}\n");
+        std::printf(",\"call\":{\"budget_ns\":%.0f", budgetNs);
+        over(callEvals), tail(callEvals, "block_evals", false), tail(callNs, "block_ns", true);
+        std::printf("}}\n");
         if (!power)
             return;
         auto& c = power->cap8;
@@ -334,7 +365,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
         *series << "\n";
     }
     DeadlineMisses missed;
-    std::vector<double> wall, cpu;
+    std::vector<double> wall, cpu, callNs, callEvals;
+    long long evalsBefore = 0;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
               lateComputing = 0, lateDescheduled = 0;
     std::vector<double> afterCutoff;
@@ -408,6 +440,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (output)
             output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
+        if (cap8) {
+            const long long evals = livewdf::SlotCosts::evals(processor);
+            callNs.push_back(cost.cpuNs), callEvals.push_back(double(evals - std::exchange(evalsBefore, evals)));
+        }
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
         allocBlocks += cost.allocs != 0;
@@ -443,7 +479,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
                 aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
                 late - lateAborted - lateComputing, lateDescheduled, lateComputing);
-    if (cap8) livewdf::SlotCosts::summary(processor);
+    if (cap8) livewdf::SlotCosts::summary(processor, callNs, callEvals, budgetNs);
     if (!afterCutoff.empty()) {
         std::ranges::sort(afterCutoff);
         const auto at = [&](double q) { return afterCutoff[static_cast<size_t>(q * static_cast<double>(afterCutoff.size() - 1))]; };

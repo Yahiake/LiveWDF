@@ -499,6 +499,17 @@ bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
     return plays(route::triode) && tryTriodePreview();
 }
 
+/// The lab's clock: a loaded machine's other work does not count. A system call, so once a block.
+static double threadNs() noexcept {
+#ifdef __linux__
+    timespec t{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return 1e9 * double(t.tv_sec) + double(t.tv_nsec);
+#else
+    return 0.;
+#endif
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
     modeTol_ = tol;
@@ -638,8 +649,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
-    if (cap8.mode)
+    if (cap8.mode) {
+        if (cap8.samples % 64 == 0)
+            cap8.block.ns = -threadNs();
         cap8.began = std::chrono::steady_clock::now();
+    }
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !single && !folded && solveRootByRoute(maxIter, tol);
@@ -843,6 +857,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             cap8.tail[i++] += steps > threshold;
         cap8.innerPeak = std::max(cap8.innerPeak, solver::PentodePairSolve::innerSteps);
         ++cap8.samples;
+        cap8.block.evals += double(deviceEvals_ + cap8.swept), cap8.block.steps += steps;
+        if (cap8.samples % 64 == 0) {
+            cap8.block.ns += threadNs();
+            if (cap8.blocks.size() < cap8.blocks.capacity())
+                cap8.blocks.push_back(cap8.block);
+            cap8.block = {};
+        }
         const long long evals = deviceEvals_ + std::exchange(cap8.swept, 0);
         cap8.evals += evals;
         ++cap8.stepCount[size_t(std::clamp(steps, 0, 63))];
