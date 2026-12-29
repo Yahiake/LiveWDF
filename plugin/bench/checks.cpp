@@ -273,6 +273,9 @@ bool checkLivePreviewCapture(const juce::File& file) {
         processor.settledTransferJob_ = {};
         if (processor.observedAffineKey_) return false;
     }
+    // Auto can start the split power amp's Preview on the shared worker during the first tick.
+    if (auto* power = processor.slots_[chain::ampSlot].get(); power && power->settledTransferJob_.valid())
+        power->settledTransferJob_.wait();
     // An active stream captures settings at the next audio block. Even if the
     // mutex happens to be free at this instant, the timer must leave it alone.
     processor.audioTransferRevision_.store(processor.leftEngine_->linearRebuilds());
