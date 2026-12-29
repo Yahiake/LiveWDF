@@ -103,6 +103,8 @@ public:
     /// touching the live engine and installed with a short buffer swap.
     class MixedAffineSetup {
     public:
+        MixedAffineSetup(const Engine& engine, const Circuit& circuit)
+            : circuit_(circuit), transfer_(static_cast<size_t>(engine.rootCount() * engine.rootCount())) {}
         void build(std::optional<std::span<const unsigned>> cachedMasks = {});
         std::vector<unsigned> slopeMasks() const;
         double sampleRate() const noexcept { return rate_; }
@@ -122,6 +124,8 @@ public:
     };
 
     std::optional<MixedAffineSetup> captureMixedAffineSetup(size_t inputSource) const;
+    /// Into storage made beforehand, so the audio thread can take it.
+    bool captureMixedAffineSetup(MixedAffineSetup& setup, size_t inputSource) const noexcept;
     bool installMixedAffineSetup(MixedAffineSetup& setup);
 
     long long mixedAffineRevision() const noexcept { return mixedAffineRevision_; }

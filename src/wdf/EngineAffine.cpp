@@ -38,17 +38,28 @@ bool Engine::canPrepareMixedAffineReduction(size_t inputSource) const noexcept {
 }
 
 std::optional<Engine::MixedAffineSetup> Engine::captureMixedAffineSetup(size_t inputSource) const {
-    if (!canPrepareMixedAffineReduction(inputSource))
-        return std::nullopt;
-    MixedAffineSetup setup;
+    MixedAffineSetup setup(*this, circuit_);
+    return captureMixedAffineSetup(setup, inputSource) ? std::optional(std::move(setup)) : std::nullopt;
+}
+
+bool Engine::captureMixedAffineSetup(MixedAffineSetup& setup, size_t inputSource) const noexcept {
+    auto& circuit = setup.circuit_;
+    if (!canPrepareMixedAffineReduction(inputSource) || setup.transfer_.size() != Z_.size() || circuit.res.size() != circuit_.res.size()
+        || circuit.pots.size() != circuit_.pots.size() || circuit.varRes.size() != circuit_.varRes.size())
+        return false;
+    for (size_t i = 0; i < circuit_.res.size(); ++i)
+        circuit.res[i].value = circuit_.res[i].value;
+    for (size_t i = 0; i < circuit_.pots.size(); ++i)
+        circuit.pots[i].position = circuit_.pots[i].position;
+    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
+        circuit.varRes[i].position = circuit_.varRes[i].position;
     setup.owner_ = this;
-    setup.circuit_ = circuit_;
     setup.rate_ = fs_;
     setup.input_ = inputSource;
     setup.gridCurrent_ = gridCurrent_;
     setup.revision_ = linearRebuilds();
-    setup.transfer_ = Z_;
-    return setup;
+    std::copy(Z_.begin(), Z_.end(), setup.transfer_.begin());
+    return true;
 }
 
 void Engine::MixedAffineSetup::build(std::optional<std::span<const unsigned>> cachedMasks) {

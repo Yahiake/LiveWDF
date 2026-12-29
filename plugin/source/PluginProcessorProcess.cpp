@@ -233,7 +233,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
     if (!tailLock.owns_lock()) {
         lockMissed();
-        return buffer.clear();
+        return holdLast(buffer);
     }
     if (loopSplit_)
         slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
@@ -255,6 +255,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
 void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool toLite) noexcept {
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within the fallback's fade in.
+    toLite |= std::exchange(held_, false);
     if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
             easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - (1.f - easeMix_[static_cast<size_t>(ch)]) * buffer.getSample(ch, 0);
@@ -270,6 +271,15 @@ void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool t
         }
         lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
     }
+}
+
+// The control side has the circuit: its last sample heard dies away, and the block that has it back eases on from there.
+void LiveWDFPluginProcessor::holdLast(juce::AudioBuffer<float>& buffer) noexcept {
+    const auto decay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
+    for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2); ++ch)
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            buffer.setSample(ch, i, lastHeard_[static_cast<size_t>(ch)] *= decay);
+    held_ = true;
 }
 
 void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept {
@@ -2388,7 +2398,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     playedOutputScale_.store(outputScale, std::memory_order_relaxed);
     if (!canProcess) {
-        if (!lock.owns_lock() && !circuitBypassed)
+        const bool missed = !lock.owns_lock() && !circuitBypassed;
+        if (missed)
             lockMissed();
         // A voltage-chain return may have a large dry conversion (e.g. a mic preamp).
         // During a rebuild only pass the dry contribution the player actually requested.
@@ -2405,7 +2416,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             heardGeneration_ = engineGeneration_;
             for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2) && numSamples > 0; ++ch)
                 lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
-        } else
+        } else if (missed && ampPart != AmpPart::head)
+            holdLast(buffer);
+        else
             buffer.applyGain(fallbackGain);
         if (!host_ && ampPart == AmpPart::head)
             return false;
@@ -2460,6 +2473,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
+    serveAffine();
     // Automation in short pieces moves a knob many times within one fade, and only the value at its end is heard.
     if (const int steps = static_cast<int>(std::lround(numSamples * eqRate_ / sampleRate_)); isNonRealtime()
         && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))))

@@ -739,6 +739,39 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
+// A split amp's power section the control side holds for a block is counted and leaves no step at either edge.
+bool checkHeldPowerSection(const juce::File& amp) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    sectionsApart::on = true;
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+    processor.prepareToPlay(kSampleRate, 64);
+    juce::AudioBuffer<float> block(2, 64);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true) || !processor.apart_)
+        return false;
+    constexpr int blocks = 400, held = 300;
+    float last = 0.f, normal = 0.f, atHold = 0.f;
+    for (int b = 0; b < blocks; ++b) {
+        for (int i = 0; i < 64; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .1f * std::sin(static_cast<float>(juce::MathConstants<double>::twoPi * 110. / kSampleRate * (b * 64 + i))));
+        std::unique_lock<std::mutex> control;
+        if (b == held)
+            control = std::unique_lock(processor.slot(chain::ampSlot).engineMutex_);
+        processor.processBlock(block, midi);
+        for (int i = 0; i < 64; ++i) {
+            const float step = std::abs(block.getSample(0, i) - std::exchange(last, block.getSample(0, i)));
+            float& largest = b == held || b == held + 1 ? atHold : normal;
+            largest = b >= held / 2 ? std::max(largest, step) : 0.f;
+        }
+    }
+    std::printf("largest step %g, around the held block %g, skipped %d\n", normal, atHold, processor.cpuMeter().locked.load());
+    return normal > 0.f && atHold <= 1.5f * normal && processor.cpuMeter().locked > 0;
+}
+
 // Six held notes and a seventh that takes over the oldest voice: the take-over keeps that voice's level, so no step
 // at the hand-over is larger than the chord's own steps, and after all keys are up every voice releases to silence.
 bool checkVoiceSteal(const juce::File& instrument) {
@@ -4918,6 +4951,7 @@ const BenchCommand commands[] = {
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
+    {"--check-held-power-section", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldPowerSection(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-kit-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKitLite(f)); }},

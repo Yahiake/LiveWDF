@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <utility>
 
 namespace livewdf {
 
@@ -46,9 +47,9 @@ struct CpuMeter {
         double gapNs, ranNs, cycleNs, pastCutoffNs;
         long long capped;
         int cutUnit;
-        bool armed;
+        bool armed, locked;
         const char* cause() const noexcept {
-            return ranNs <= cycleNs ? "started late" : cutUnit >= 0 ? "ran long after falling back" : capped > 0 ? "work cap" : "ran long, no fallback";
+            return locked ? "skipped a circuit the control side held" : ranNs <= cycleNs ? "started late" : cutUnit >= 0 ? "ran long after falling back" : capped > 0 ? "work cap" : "ran long, no fallback";
         }
     };
     std::array<Late, 64> late{};
@@ -59,6 +60,8 @@ struct CpuMeter {
     std::atomic<bool> armed{false};
     std::atomic<int> cutUnit{-1};
     std::atomic<long long> capped{0};
+    std::atomic<int> locked{0}; // so far: blocks, or chunks of one, a circuit was skipped in for the control side's lock
+    int lockedBefore = 0;
     std::atomic<std::chrono::steady_clock::time_point> cutoffAt{};
     std::chrono::steady_clock::time_point entered{};
     bool ranLong = true; // the callback before, or it never reached the meter
@@ -73,8 +76,10 @@ struct CpuMeter {
         lastLagNs = std::min(0., .9 * lastLagNs) + lagNs;
         ranLong = ranNs > cycleNs;
         const unsigned at = lateWritten.load(std::memory_order_relaxed);
-        if (std::max(0., lastLagNs) + ranNs > cycleNs && at - lateRead.load(std::memory_order_acquire) < late.size()) {
-            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, cutUnit, armed};
+        const int lockedNow = locked.load(std::memory_order_relaxed);
+        const bool skipped = std::exchange(lockedBefore, lockedNow) != lockedNow;
+        if ((skipped || std::max(0., lastLagNs) + ranNs > cycleNs) && at - lateRead.load(std::memory_order_acquire) < late.size()) {
+            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, cutUnit, armed, skipped};
             lateWritten.store(at + 1, std::memory_order_release);
         }
         entered = start;

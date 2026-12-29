@@ -1007,6 +1007,11 @@ private:
     };
     std::optional<AffineKey> observedAffineKey_, requestedAffineKey_;
     std::optional<AffineResult> readyAffine_;
+    // Plans for the engines to install, or storage they fill for a job. Between asked and served it is the engines' side's.
+    std::optional<AffineResult> affineTrade_;
+    bool affineInstalls_ = false, affineCaptured_ = false;
+    std::atomic<bool> affineAsked_{false};
+    void serveAffine() noexcept;
     std::atomic_flag ownAffineWorkerBusy_;
     std::atomic_flag& affineWorker() noexcept;
     std::future<AffineResult> affineJob_;
@@ -1108,6 +1113,8 @@ private:
     std::array<double, 3> cutSums_{};
     std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
+    bool held_ = false;
+    void holdLast(juce::AudioBuffer<float>& buffer) noexcept;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
@@ -1298,7 +1305,11 @@ private:
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
-    void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
+    void lockMissed() noexcept {
+        auto& meter = (host_ ? host_ : this)->cpu_;
+        meter.miss(0);
+        meter.locked.fetch_add(1, std::memory_order_relaxed);
+    }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
