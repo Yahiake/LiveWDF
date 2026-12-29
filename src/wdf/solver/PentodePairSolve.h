@@ -62,7 +62,6 @@ public:
             if (Zp[1][4] == 0. || (turn > 0 && moved < itol) || (unsettled = turn == 8))
                 break;
         }
-        const bool on0 = on(*t[0], vg[0], q[2], evals), on1 = on(*t[1], vg[1], q[5], evals);
         One s[2];
         for (int k = 0; k < 2; ++k)
             s[k] = {q[3 * k], q[3 * k + 2], 0., split(*t[k], q[3 * k]), 0., 0.};
@@ -72,7 +71,13 @@ public:
         const auto alone = [&](int k, double E0, double vp0, double vs0) {
             return tube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals, unsettled);
         };
-        Case c = Off;
+        const auto bothFrom = [&](const Warm& w, bool eager) {
+            return w.pairCase == BothOn && w.plate[0] > 0. && w.plate[1] > 0. &&
+                   both(t, w.plate[0], w.plate[1], q, Zp, vg, itol, s, evals, eager);
+        };
+        // A both-on root answers the on-tests: they run only where the estimate does not walk straight to one.
+        Case c = bothFrom(ahead, true) ? BothOn : Off;
+        const bool on0 = c == Off && on(*t[0], vg[0], q[2], evals), on1 = c == Off && on(*t[1], vg[1], q[5], evals);
         if (on0 != on1) {
             // A non-negative screen mutual only lowers the partner's screen: it stays off.
             const int k = on0 ? 0 : 1, o = 1 - k;
@@ -83,8 +88,7 @@ public:
         } else if (on0) {
             c = Miss;
             for (const Warm* w : {&ahead, static_cast<const Warm*>(&st)})
-                if (c == Miss && w->pairCase == BothOn && w->plate[0] > 0. && w->plate[1] > 0. &&
-                    both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals))
+                if (c == Miss && bothFrom(*w, false))
                     c = BothOn;
             if (c == Miss) {
                 // Seeds: each tube alone, the stronger one's current moves the other's drive.
@@ -299,8 +303,9 @@ private:
     }
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
+    /// `eager` gives up at a negative emission or a damped step.
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals) noexcept {
+                     double itol, One (&o)[2], long long& evals, bool eager = false) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -316,7 +321,7 @@ private:
             return o[0].s.P > 0. && o[1].s.P > 0.;
         };
         bool ok = false;
-        for (int it = 0; it < 10 && at(); ++it) {
+        for (int it = 0; it < 10 && at() && !(eager && (o[0].E < 0. || o[1].E < 0.)); ++it) {
             for (int k = 0; k < 2; ++k)
                 f[k] = emission(*t[k], vg[k], o[k].vs, o[k].eg, o[k].es, evals);
             double dE[2][2], dIs[2][2], Jm[2][2];
@@ -338,6 +343,8 @@ private:
             double s = 1.;
             while ((x[0] - s * d0 <= 0. || x[1] - s * d1 <= 0.) && s > 1e-3)
                 s *= .5;
+            if (eager && s < 1.)
+                return false;
             x[0] = std::max(x[0] - s * d0, 1e-9), x[1] = std::max(x[1] - s * d1, 1e-9);
             if (s == 1. && std::max(std::abs(d0), std::abs(d1)) < itol) {
                 ok = true;
