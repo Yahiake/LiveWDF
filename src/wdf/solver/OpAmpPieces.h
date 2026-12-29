@@ -22,7 +22,7 @@ struct OpAmpPieces {
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
     static constexpr size_t kSharp = sharpness.size() - 1;
     size_t stage = kSharp;
-    bool on = false, sharpen = false, moved = false, pending = false, crossed = false;
+    bool on = false, sharpen = false, moved = false, pending = false, crossed = false, reordered = false;
 
     /// `devices(f)` calls f on each root device of the solve. `free` takes the pieces from the law.
     template<class Ctx, class Devices>
@@ -139,7 +139,8 @@ struct OpAmpPieces {
     /// port and `b` at the next; `drop(row)` is what that takes off v[row].
     template<class Ctx, class Devices, class Draw, class Drop>
     void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
-               const double* J, double* vt, const Draw& draw, const Drop& drop) noexcept {
+               const double* J, double* vt, const Draw& draw, const Drop& drop, bool inOrder = false) noexcept {
+        reordered = false;
         // The corners go round once, where the steps left can bring them back.
         const bool rounded = stage < kSharp, begin = sharpen && crossed && !started && ctx.remaining > static_cast<int>(sharpness.size());
         stage = begin ? 0 : rounded ? stage + 1 : stage;
@@ -226,9 +227,9 @@ struct OpAmpPieces {
                     vt[o] = src + std::copysign(std::max(std::abs(error), 1.0001 * top), to);
                 }
             } else if (dev.kind == DeviceKind::Bjt) {
-                // The transistor with the furthest to go comes first: in a loop, one that hardly moves must not push it.
-                const RootDevice* furthest = nullptr;
-                double most = .2;
+                // In a loop the transistor with the furthest to go comes first, down a chain the signal's order is better.
+                const RootDevice *furthest = nullptr, *next = nullptr;
+                double most = .02;
                 devices([&](const RootDevice& other) {
                     if (other.kind != DeviceKind::Bjt || placed[other.portBase])
                         return;
@@ -236,11 +237,14 @@ struct OpAmpPieces {
                     const auto& m = ctx.bjts[other.compIndex];
                     const double s = m.pnp ? -1.0 : 1.0, from = s * (v[q + 1] - v[q]), to = s * (vt[q + 1] - vt[q]);
                     const double span = std::max(std::abs(vt[q + 1] - v[q + 1]) / m.nfVt, std::max(from, to) > 0.0 ? std::abs(to - from) / m.nrVt : 0.0);
+                    if (span > .02 && !next)
+                        next = &other;
                     if (span > most)
                         furthest = &other, most = span;
                 });
+                reordered |= furthest != next;
                 if (furthest)
-                    transistor(*furthest);
+                    transistor(inOrder ? *next : *furthest);
             } else if (dev.kind == DeviceKind::Diode) {
                 const auto& m = diode(ctx, dev);
                 if (m.perveance > 0.0)

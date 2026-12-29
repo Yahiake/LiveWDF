@@ -722,12 +722,6 @@ public:
         }
     }
 
-    /// Whether another port's current can raise the screen at `port`: an ultralinear tap.
-    static bool liftedScreen(const NewtonContext& ctx, size_t port) noexcept {
-        const double* z = ctx.Z.data() + port * static_cast<size_t>(ctx.K);
-        return std::any_of(z, z + ctx.K, [&](double other) { return other < -1e-6 * z[port]; });
-    }
-
     /// The pentode whose plate shares `dev`'s output transformer, or null.
     static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         for (const auto& other : ctx.rootDevices)
@@ -1090,18 +1084,41 @@ public:
                             pieces = held;
                         else if (raw & (NewtonContext::Mix | NewtonContext::Descent))
                             held = pieces;
-                        pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
-                                     [&](int port, double a, double b) { draw(ctx, port, a, b); }, [&](int row) { return drop(ctx, row); });
+                        const auto place = [&](bool inOrder) {
+                            pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
+                                         [&](int port, double a, double b) { draw(ctx, port, a, b); }, [&](int row) { return drop(ctx, row); }, inOrder);
+                        };
+                        const auto miss = [&] {
+                            currentsOnlyInto(ctx, ctx.vt, ctx.iv);
+                            pieces.apply(ctx, all, ctx.vt.data(), ctx.iv.data(), ctx.Jt.data());
+                            residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+                            return maxAbs(ctx.ft, ctx.K);
+                        };
+                        const OpAmpPieces before = pieces;
+                        double full[128], best[128];
+                        if (ctx.K <= 128)
+                            std::copy_n(ctx.vt.data(), ctx.K, full);
+                        place(false);
+                        if (pieces.reordered && ctx.K <= 128) {
+                            const OpAmpPieces after = pieces;
+                            const double furthestFirst = miss();
+                            std::copy_n(ctx.vt.data(), ctx.K, best);
+                            std::copy_n(full, ctx.K, ctx.vt.data());
+                            pieces = before;
+                            place(true);
+                            if (!(miss() < furthestFirst))
+                                pieces = after, std::copy_n(best, ctx.K, ctx.vt.data());
+                        }
                     }
                     if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
                 };
-                // Current only pulls a screen down from its supply, unless a transformer tap lifts it; an averaged slope can throw
-                // it past either end.
+                // Its own current only pulls a screen down from its supply, which the other currents can raise; an averaged
+                // slope can throw it past either end.
                 if (soften)
                     for (const auto& dev : ctx.rootDevices)
                         if (const size_t sc = dev.portBase + 2; dev.kind == DeviceKind::Pentode)
-                            ctx.vt[sc] = std::max(liftedScreen(ctx, sc) ? ctx.vt[sc] : std::min(ctx.vt[sc], ctx.vOc[sc]), 0.);
+                            ctx.vt[sc] = std::clamp(ctx.vt[sc], 0., std::max({ctx.vOc[sc], ctx.vv[sc] + ctx.Z[sc * (ctx.K + 1)] * ctx.ii[sc] - ctx.F[sc], 0.}));
                 const bool again = std::exchange(mixed, false);
                 settle();
                 if (!pieces.on && !(raw & (NewtonContext::NoJunctionLimit | NewtonContext::LoadLine))) {
@@ -1205,14 +1222,18 @@ public:
                 tock(ctx.prof->linesearch);
 
             if (last && !(ftNorm < tol)) {
-                // Commit the last tangent at the actual trial displacement, including any limiting.
-                for (int r = 0; r < ctx.K; ++r)
-                    if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
+                // Held pieces commit the placed laws, whose tangent can end volts off; else the last tangent at the actual
+                // trial displacement, including any limiting.
+                const bool lines = !pieces.on && ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins);
+                for (int r = 0; !pieces.on && r < ctx.K; ++r)
+                    if (lines)
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
-                    else if (!pieces.on)
+                    else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
-                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
-                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
+                if (lines)
+                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
+                if (lines || pieces.on)
+                    ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);
