@@ -10,6 +10,7 @@
 
 #include "format/AcSource.h"
 #include "format/Calibrate.h"
+#include "format/InputLoad.h"
 #include "format/MainsSupply.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/solver/PentodePairSolve.h"
@@ -2104,7 +2105,7 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                                                std::vector<AcSource>& acSourcesOut,
                                                wdf::Circuit& settledControlCircuit,
                                                std::optional<bool>& previewPentodePairs,
-                                               std::optional<wdf::Circuit>* settledRightCircuit, bool engines) {
+                                               std::optional<wdf::Circuit>* settledRightCircuit, bool engines, DrivenPower* driven) {
     // **A document can be rejected before there is an engine.** `toCircuit`
     // throws for a rail wired to ground, for example, and that is a drawing
     // error the user can fix -- not a reason to take the plugin down. The
@@ -2117,6 +2118,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         const auto circuitFor = [&](const wdf::Unit& unit) {
             auto built = unitCircuit(doc, unit, fs, portPositions, &fixtureNames);
             modeTerms_ = modeTerms_ || built.hasClassABOutputs();
+            if (driven)
+                driven->loads = wdf::addInputLoad(built, doc.outputNet(), unitCircuit(driven->doc, unit, fs, portPositions, nullptr),
+                                                  driven->doc.inputId(), driven->standIns, fs, attemptedGridCurrent_);
             return built;
         };
         c = circuitFor(playingUnits_[0]);
@@ -2793,8 +2797,18 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sharedDoc.keepHeardParts(std::move(read));
         }
     }
+    std::optional<DrivenPower> driven;
+    if (loopSplit && attemptedSplit_ == Split::apart && !preampLight) {
+        if (!doc.makePowerAmpDocument(driven.emplace().doc, lastError_, false))
+            return false;
+        // A tap drawn on a part of the preamp is in both cuts, and stays with the preamp.
+        std::erase_if(driven->doc.components, [&](const auto& part) { return part.type != "cap" && part.id == doc.preampTap()->id; });
+        for (const auto& part : doc.components)
+            if (part.type == "res" && part.properties.contains("preampOnly"))
+                driven->standIns.push_back(part.id);
+    }
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
-                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
+                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone, driven ? &*driven : nullptr);
 
     const bool warpCorrected = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
     // The controls by their place in the circuit; without engines, as an engine numbers its folded one.
@@ -3324,7 +3338,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (part.type == "scope" && part.properties.contains("jack") && leftEngine_)
                 sendNode_ = leftEngine_->nodeIndex(playbackDoc.probeNetFor(part.id));
         sendDc_ = std::numeric_limits<double>::quiet_NaN();
-        engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
+        // The preamp Lite was fitted behind the stand-in resistor; under the power section's own load it plays at the tap's level.
+        tapLoaded_ = driven && driven->loads;
+        engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts() * (tapLoaded_ ? standbyTapGain_ : 1.);
         const auto* out = playbackDoc.terminal("out");
         makeupOffered_ = out && out->values.contains("offerLevelMatch") && out->values.at("offerLevelMatch") > 0.5;
         outputFullScaleVolts_.store(section == AmpSection::both && (profileActive || loopSplit) ? doc.outputFullScaleVolts()

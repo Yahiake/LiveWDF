@@ -723,7 +723,7 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     Split attemptedSplit_ = Split::none;
-    bool apart_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool apart_ = false, tapLoaded_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -1501,6 +1501,12 @@ private:
     static void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets, const std::vector<int>& states);
     wdf::Circuit unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs, const std::array<double, numPorts>& portPositions,
                              std::array<std::string, numPorts>* fixtureNames) const;
+    /// The power section a split preamp drives, and the preamp-only resistors that stood in for it.
+    struct DrivenPower {
+        wdf::LiveWDFDocument doc;
+        std::vector<std::string> standIns;
+        bool loads = false;
+    };
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
@@ -1511,7 +1517,7 @@ private:
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
                             std::optional<bool>& previewPentodePairs,
-                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true, DrivenPower* driven = nullptr);
 
     std::optional<KnobWatch> eqFollow_; // last, as its thread reads the rest
 

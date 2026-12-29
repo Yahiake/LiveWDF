@@ -219,7 +219,7 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
-        } else if (apart_) {
+        } else if (apart_ && !tapLoaded_) {
             // The preamp's stand-in load differs from the load at the full circuit's tap.
             buffer.applyGain(static_cast<float>(standbyTapGain_));
         }
