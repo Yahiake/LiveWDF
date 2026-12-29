@@ -257,13 +257,17 @@ void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool t
     // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within the fallback's fade in.
     if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
-            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - buffer.getSample(ch, 0);
+            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - (1.f - easeMix_[static_cast<size_t>(ch)]) * buffer.getSample(ch, 0);
     const auto easeDecay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
     for (int ch = 0; ch < std::min(numChannels, 2) && numSamples > 0; ++ch) {
         float* out = buffer.getWritePointer(ch);
         auto& offset = easeOffset_[static_cast<size_t>(ch)];
-        for (int i = 0; i < numSamples && offset != 0.f; ++i, offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f)
-            out[i] += offset;
+        auto& mix = easeMix_[static_cast<size_t>(ch)];
+        for (int i = 0; i < numSamples && (offset != 0.f || mix != 0.f); ++i) {
+            out[i] = (1.f - mix) * out[i] + offset;
+            offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f;
+            mix = mix > 1e-9f ? mix * easeDecay : 0.f;
+        }
         lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
     }
 }
