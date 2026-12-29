@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <limits>
 
@@ -145,14 +146,65 @@ struct OpAmpPieces {
         started |= begin;
         choose(ctx, devices, vt, it, rounded || begin);
         pending |= stage < kSharp;
+        std::bitset<1024> placed;
         const auto follow = [&](int first, double moved, double r) {
             if (moved != 0.0 && r > 0.0)
                 devices([&](const RootDevice& other) {
-                    for (int p = std::max(first, other.portBase); other.kind != DeviceKind::OpAmp && p < other.portBase + other.numPorts; ++p)
+                    if (other.kind == DeviceKind::Bjt && placed[other.portBase])
+                        return;
+                    for (int p = other.kind == DeviceKind::Bjt ? other.portBase : std::max(first, other.portBase); other.kind != DeviceKind::OpAmp && p < other.portBase + other.numPorts; ++p)
                         vt[p] += drop(p) * moved / r;
                 });
         };
         const auto K = static_cast<size_t>(ctx.K);
+        // Both junctions of a transistor at once: one at a time they trade the shared current back and forth.
+        const auto transistor = [&](const RootDevice& dev) {
+            const int o = dev.portBase;
+            const auto& m = ctx.bjts[dev.compIndex];
+            const double s = m.pnp ? -1.0 : 1.0, *row = J + static_cast<size_t>(o) * K + o, *next = row + K;
+            placed.set(o);
+            const auto limited = [&](double x0, double x1, double& y0, double& y1) {
+                bool hit = false;
+                const double be = m.diode.limit(s * x1, s * y1, hit), bc = m.diodeBc.limit(s * (x1 - x0), s * (y1 - y0), hit);
+                y0 = s * (be - bc), y1 = s * be;
+            };
+            const double d0 = vt[o] - v[o], d1 = vt[o + 1] - v[o + 1];
+            const double i0 = i[o] + row[0] * d0 + row[1] * d1, i1 = i[o + 1] + next[0] * d0 + next[1] * d1;
+            draw(o, 1.0, 0.0);
+            const double h00 = drop(o), h10 = drop(o + 1);
+            draw(o, 0.0, 1.0);
+            const double h01 = drop(o), h11 = drop(o + 1);
+            const double a00 = 1.0 - h00 * row[0] - h01 * next[0], a01 = -h00 * row[1] - h01 * next[1];
+            const double a10 = -h10 * row[0] - h11 * next[0], a11 = 1.0 - h10 * row[1] - h11 * next[1];
+            const double det = a00 * a11 - a01 * a10;
+            if (!(det > 1e-12)) {
+                limited(v[o], v[o + 1], vt[o], vt[o + 1]);
+                return;
+            }
+            const double r00 = (a11 * h00 - a01 * h10) / det, r01 = (a11 * h01 - a01 * h11) / det;
+            const double r10 = (a00 * h10 - a10 * h00) / det, r11 = (a00 * h11 - a10 * h01) / det;
+            const double w0 = vt[o] + r00 * i0 + r01 * i1, w1 = vt[o + 1] + r10 * i0 + r11 * i1;
+            double x0 = v[o], x1 = v[o + 1];
+            for (int n = 0; n < 16; ++n) {
+                const auto y = m.evaluateValidatedTerminals(x0, x1);
+                const double f0 = x0 + r00 * y.iC + r01 * y.iB - w0, f1 = x1 + r10 * y.iC + r11 * y.iB - w1;
+                const double g00 = 1.0 + r00 * y.diC_dVce + r01 * y.diB_dVce, g01 = r00 * y.diC_dVbe + r01 * y.diB_dVbe;
+                const double g10 = r10 * y.diC_dVce + r11 * y.diB_dVce, g11 = 1.0 + r10 * y.diC_dVbe + r11 * y.diB_dVbe;
+                const double under = g00 * g11 - g01 * g10;
+                double y0 = x0 - (g11 * f0 - g01 * f1) / under, y1 = x1 - (g00 * f1 - g10 * f0) / under;
+                limited(x0, x1, y0, y1);
+                if (!std::isfinite(y0) || !std::isfinite(y1))
+                    break;
+                const bool done = std::max(std::abs(y0 - x0), std::abs(y1 - x1)) < 1e-9;
+                x0 = y0, x1 = y1;
+                if (done)
+                    break;
+            }
+            const auto y = m.evaluateValidatedTerminals(x0, x1);
+            draw(o, y.iC - i0 - row[0] * (x0 - vt[o]) - row[1] * (x1 - vt[o + 1]), y.iB - i1 - next[0] * (x0 - vt[o]) - next[1] * (x1 - vt[o + 1]));
+            follow(o + dev.numPorts, -1.0, 1.0);
+            vt[o] = x0, vt[o + 1] = x1;
+        };
         devices([&](const RootDevice& dev) {
             const int o = dev.portBase;
             const double* row = J + static_cast<size_t>(o) * K + o;
@@ -174,52 +226,21 @@ struct OpAmpPieces {
                     vt[o] = src + std::copysign(std::max(std::abs(error), 1.0001 * top), to);
                 }
             } else if (dev.kind == DeviceKind::Bjt) {
-                // Both junctions at once: one at a time they trade the shared current back and forth.
-                const auto& m = ctx.bjts[dev.compIndex];
-                const double s = m.pnp ? -1.0 : 1.0, *next = row + K;
-                const auto limited = [&](double x0, double x1, double& y0, double& y1) {
-                    bool hit = false;
-                    const double be = m.diode.limit(s * x1, s * y1, hit), bc = m.diodeBc.limit(s * (x1 - x0), s * (y1 - y0), hit);
-                    y0 = s * (be - bc), y1 = s * be;
-                };
-                const double d0 = vt[o] - v[o], d1 = vt[o + 1] - v[o + 1];
-                if (std::abs(d1) <= .2 * m.nfVt && std::abs(d1 - d0) <= .2 * m.nrVt)
-                    return;
-                const double i0 = i[o] + row[0] * d0 + row[1] * d1, i1 = i[o + 1] + next[0] * d0 + next[1] * d1;
-                draw(o, 1.0, 0.0);
-                const double h00 = drop(o), h10 = drop(o + 1);
-                draw(o, 0.0, 1.0);
-                const double h01 = drop(o), h11 = drop(o + 1);
-                const double a00 = 1.0 - h00 * row[0] - h01 * next[0], a01 = -h00 * row[1] - h01 * next[1];
-                const double a10 = -h10 * row[0] - h11 * next[0], a11 = 1.0 - h10 * row[1] - h11 * next[1];
-                const double det = a00 * a11 - a01 * a10;
-                if (!(det > 1e-12)) {
-                    limited(v[o], v[o + 1], vt[o], vt[o + 1]);
-                    return;
-                }
-                const double r00 = (a11 * h00 - a01 * h10) / det, r01 = (a11 * h01 - a01 * h11) / det;
-                const double r10 = (a00 * h10 - a10 * h00) / det, r11 = (a00 * h11 - a10 * h01) / det;
-                const double w0 = vt[o] + r00 * i0 + r01 * i1, w1 = vt[o + 1] + r10 * i0 + r11 * i1;
-                double x0 = v[o], x1 = v[o + 1];
-                for (int n = 0; n < 16; ++n) {
-                    const auto y = m.evaluateValidatedTerminals(x0, x1);
-                    const double f0 = x0 + r00 * y.iC + r01 * y.iB - w0, f1 = x1 + r10 * y.iC + r11 * y.iB - w1;
-                    const double g00 = 1.0 + r00 * y.diC_dVce + r01 * y.diB_dVce, g01 = r00 * y.diC_dVbe + r01 * y.diB_dVbe;
-                    const double g10 = r10 * y.diC_dVce + r11 * y.diB_dVce, g11 = 1.0 + r10 * y.diC_dVbe + r11 * y.diB_dVbe;
-                    const double under = g00 * g11 - g01 * g10;
-                    double y0 = x0 - (g11 * f0 - g01 * f1) / under, y1 = x1 - (g00 * f1 - g10 * f0) / under;
-                    limited(x0, x1, y0, y1);
-                    if (!std::isfinite(y0) || !std::isfinite(y1))
-                        break;
-                    const bool done = std::max(std::abs(y0 - x0), std::abs(y1 - x1)) < 1e-9;
-                    x0 = y0, x1 = y1;
-                    if (done)
-                        break;
-                }
-                const auto y = m.evaluateValidatedTerminals(x0, x1);
-                draw(o, y.iC - i0 - row[0] * (x0 - vt[o]) - row[1] * (x1 - vt[o + 1]), y.iB - i1 - next[0] * (x0 - vt[o]) - next[1] * (x1 - vt[o + 1]));
-                follow(o + dev.numPorts, -1.0, 1.0);
-                vt[o] = x0, vt[o + 1] = x1;
+                // The transistor with the furthest to go comes first: in a loop, one that hardly moves must not push it.
+                const RootDevice* furthest = nullptr;
+                double most = .2;
+                devices([&](const RootDevice& other) {
+                    if (other.kind != DeviceKind::Bjt || placed[other.portBase])
+                        return;
+                    const int q = other.portBase;
+                    const auto& m = ctx.bjts[other.compIndex];
+                    const double s = m.pnp ? -1.0 : 1.0, from = s * (v[q + 1] - v[q]), to = s * (vt[q + 1] - vt[q]);
+                    const double span = std::max(std::abs(vt[q + 1] - v[q + 1]) / m.nfVt, std::max(from, to) > 0.0 ? std::abs(to - from) / m.nrVt : 0.0);
+                    if (span > most)
+                        furthest = &other, most = span;
+                });
+                if (furthest)
+                    transistor(*furthest);
             } else if (dev.kind == DeviceKind::Diode) {
                 const auto& m = diode(ctx, dev);
                 if (m.perveance > 0.0)
