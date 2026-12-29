@@ -271,6 +271,9 @@ public:
         std::FILE* dump = nullptr;
         long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
         std::array<double, 48> trace{};
+        int used() const {
+            return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
+        }
         bool single() const { return mode == 'L' || mode == 'A' || mode == 'B' || mode == 'U'; }
     } cap8;
 

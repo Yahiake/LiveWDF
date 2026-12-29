@@ -30,7 +30,8 @@ struct SlotCosts {
                     // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
                     // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss,
                     // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss.
-                    if (c.mode == 'L' || c.mode == 'K') {
+                    // H and U take the limiter flags uncapped.
+                    if (c.mode == 'L' || c.mode == 'K' || c.mode == 'H' || c.mode == 'U') {
                         const std::string_view flags(mode);
                         const auto has = [&](char flag) { return flags.find(flag) != flags.npos; };
                         c.tangentSteps = std::atoi(mode + 1);

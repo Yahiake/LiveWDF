@@ -810,8 +810,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     if (cap8.mode) {
         cap8.hitMask = (cap8.hitMask << 1) | (hit || cap8.linearMiss);
-        if (cap8.mode == 'H' || cap8.mode == 'U') {
-            const int steps = std::numeric_limits<int>::max() - cap8.remaining;
+        if (!cap8.limit && cap8.mode != 'C') {
+            const int steps = cap8.used();
             cap8.peak = std::max<long long>(cap8.peak, steps);
             size_t i = 0;
             for (int threshold : {8, 12, 16, 24, 32, 48})
@@ -825,13 +825,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         cap8.longest = std::max(cap8.longest, cap8.run);
     }
     if (cap8.dump && cap8.samples > cap8.dumpFrom && cap8.samples <= cap8.dumpEnd &&
-        (std::numeric_limits<int>::max() - cap8.remaining > cap8.dumpOver || cap8.samples % 100 == 0 || !cap8.dumpOver)) {
+        (cap8.used() > cap8.dumpOver || cap8.samples % 100 == 0 || !cap8.dumpOver)) {
         auto ctx = makeNewtonContext();
         const auto evals = deviceEvals_;
         solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
         deviceEvals_ = evals;
         const double head[] = {double(cap8.samples), double(cap8.linearMiss), double(newtonIters_), lastResidual_,
-                               double(cap8.mode == 'H' || cap8.mode == 'U' ? std::numeric_limits<int>::max() - cap8.remaining : 0),
+                               double(cap8.used()),
                                double(K_), double(capState_.size()), double(indState_.size()), double(N_)};
         std::fwrite(head, sizeof(double), std::size(head), cap8.dump);
         std::fwrite(cap8.trace.data(), sizeof(double), cap8.trace.size(), cap8.dump);

@@ -819,7 +819,7 @@ public:
                 }
             }
             double s = 1.;
-            for (int h = 0; h < 4 && !(h > 0 && ctx.spent()); ++h, s *= .5) {
+            for (int h = 0; h < (ctx.raw & NewtonContext::NoLineSearch ? 1 : 4) && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
                 for (int t = 0; t < n; ++t)
                     trial->v[t] = cur->v[t] + s * dv[t];
