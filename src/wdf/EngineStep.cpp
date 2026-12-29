@@ -656,8 +656,21 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const bool start = (cap8.mode == 'B' ? cap8.run != 0 : cap8.keepTangent && !consecutiveStateRejects_) && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
+            if (cap8.roundFirst)
+                solver::gSmoothLaws = 47;
             solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps,
                                                       tol, false, start);
+            // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
+            solver::gSmoothLaws = cap8.roundFirst ? 0 : solver::gSmoothLaws;
+            if (cap8.roundFirst && lastConverged_) {
+                const auto round = std::pair(vv_, ii_);
+                solver::RootNewton::pinDomains(ctx, staticBlockView());
+                solver::RootNewton::solveRootsNewtonPass(ctx, cap8.tangentSteps ? cap8.tangentSteps : steps, tol, false, true);
+                if (!lastConverged_) {
+                    std::tie(vv_, ii_) = round;
+                    ++cap8.helpers;
+                }
+            }
             for (int p = 0; cap8.repin && p < blockCount_ && cap8.remaining > 0 && solver::RootNewton::pinDomains(ctx, staticBlockView()); ++p)
                 solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
             vvPrev_ = vv_;

@@ -29,7 +29,7 @@ struct SlotCosts {
                     // L<steps> is one bypassing pass, K<steps> the stock route; both end on the last tangent. Flags: u no limiting,
                     // or its parts s step limit, j junction limiters, n line search, p plate projection; f full last step,
                     // r domain re-check, l linearised start from a missed sample's tangent, d damped storage after a miss,
-                    // a last evaluated iterate instead of the tangent, e the pentode pair solved exactly at the miss, h a nonmonotone
+                    // a last evaluated iterate instead of the tangent, o the wide laws solved first and kept if the sharp ones miss, e the pentode pair solved exactly at the miss, h a nonmonotone
                     // line search, x every tube's trial taken from its closed form on the tangent's load line, in place of
                     // every limiter.
                     // H and U take the limiter flags uncapped.
@@ -42,12 +42,13 @@ struct SlotCosts {
                         c.repin = has('r');
                         c.keepTangent = has('l');
                         c.damp = has('d');
+                        c.roundFirst = has('o');
                     }
-                    // Laws with blended joins, L and U only: g pentode grid, G triode grid, c cutoffs, v plate at zero, m all four;
+                    // Laws with blended joins, L and U only: g pentode grid, G triode grid, c cutoffs, v plate at zero, m all four, w all four wide;
                     // z the published Dempwolf-Zolzer and Koren laws.
                     const std::string_view laws(mode);
                     const auto law = [&](char flag) { return laws.find(flag) != laws.npos; };
-                    wdf::solver::gSmoothLaws = law('m') ? 15 : law('g') + 2 * law('G') + 4 * law('c') + 8 * law('v') + 16 * law('z');
+                    wdf::solver::gSmoothLaws = law('w') ? 47 : law('m') ? 15 : law('g') + 2 * law('G') + 4 * law('c') + 8 * law('v') + 16 * law('z');
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
                         c.dump = std::fopen(dump, "wb");
                         c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));

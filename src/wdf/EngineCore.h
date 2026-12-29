@@ -266,7 +266,7 @@ public:
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
         int tangentSteps = 0, raw = 0;
-        bool repin = false, damp = false, keepTangent = false;
+        bool repin = false, damp = false, keepTangent = false, roundFirst = false;
         std::vector<double> portV;
         std::FILE* dump = nullptr;
         long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
