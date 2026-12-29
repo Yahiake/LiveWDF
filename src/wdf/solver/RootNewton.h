@@ -1385,6 +1385,42 @@ public:
                             triodeOnLoadLine(ctx, d, trial->v[t], trial->v[t + 1], ip, ig);
                             t += 2;
                         }
+                    if (auto* net = ctx.rescue; net && steps == 0 && h == 0 && ((net->after == 0 && cur->norm >= net->least) || net->log.cost)) {
+                        const auto put = [&](int port, double v, double f, double d, double i) {
+                            net->at[port] = v, net->F[port] = f, net->step[port] = d, net->v[port] = v + d, net->i[port] = i;
+                        };
+                        for (int u = 0; u < n; ++u) {
+                            const int o = u / 2 * 2;
+                            put(pT[u], cur->v[u], cur->F[u], dv[u], cur->i[u] + cur->J[u][o] * dv[o] + cur->J[u][o + 1] * dv[o + 1]);
+                        }
+                        for (int c = 0; c < 6; ++c) {
+                            double i = cur->iP[c];
+                            const auto moves = [&](int e) {
+                                double m = 0.;
+                                for (int u = 0; u < n; ++u)
+                                    m -= W[e * n + u] * (cur->J[u][u / 2 * 2] * dv[u / 2 * 2] + cur->J[u][u / 2 * 2 + 1] * dv[u / 2 * 2 + 1]);
+                                return m;
+                            };
+                            for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                                i += cur->JP[c][e] * moves(e);
+                            put(pP[c], cur->vP[c], 0., moves(c), i);
+                        }
+                        std::copy(net->v.begin(), net->v.end(), net->J.begin());
+                        tubeDrives(ctx, net->J.data(), net->i.data(), net->v.data());
+                        if (net->log.cost)
+                            net->stand(0, net->at.data(), net->F.data(), net->step.data(), net->v.data());
+                        if (net->after == 0 && cur->norm >= net->least && net->propose(net->at.data(), net->F.data(), net->step.data(), ctx.Z.data(), K)) {
+                            t = 0;
+                            for (const auto& d : ctx.rootDevices)
+                                if (d.kind == DeviceKind::Triode) {
+                                    double ip = 0., ig = 0.;
+                                    trial->v[t] = net->v[pT[t]], trial->v[t + 1] = net->v[pT[t + 1]];
+                                    triodeOnLoadLine(ctx, d, trial->v[t], trial->v[t + 1], ip, ig);
+                                    t += 2;
+                                }
+                            ++net->used, net->took = true;
+                        }
+                    }
                 }
                 trial->warm = cur->warm;
                 for (int c = 0; c < 6; ++c) {

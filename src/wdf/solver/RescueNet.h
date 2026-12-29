@@ -37,7 +37,7 @@ struct Rescue {
     double diagonal[ports]{};
     long long ran = 0, used = 0;
     bool took = false;
-    std::vector<double> v, i, J, F;
+    std::vector<double> v, i, J, F, at, step;
 
     /// The ten law ports of two triodes and two pentodes.
     bool bind(const std::vector<RootDevice>& devices, int K) {
@@ -46,7 +46,7 @@ struct Rescue {
             for (int k = 0; k < activePortCount(d); ++k, ++p)
                 if (p < row.size())
                     row[p] = activePort(d, k);
-        v.resize(size_t(K)), i.resize(size_t(K)), F.resize(size_t(K)), J.resize(size_t(K) * size_t(K));
+        v.resize(size_t(K)), i.resize(size_t(K)), F.resize(size_t(K)), at.resize(size_t(K)), step.resize(size_t(K)), J.resize(size_t(K) * size_t(K));
         return p == row.size();
     }
 
