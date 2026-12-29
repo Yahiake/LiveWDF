@@ -1041,6 +1041,7 @@ private:
     // callback publishes the revision and handles pending captures itself.
     static constexpr long long noAudioSinceTick = -2, adjustedAudioTransfer = -1;
     std::atomic<long long> audioTransferRevision_{noAudioSinceTick};
+    std::atomic<std::chrono::steady_clock::rep> solvedAt_{0};
     enum class CaptureState { idle, requested, needsStorage, done };
     std::atomic<CaptureState> captureState_{CaptureState::idle};
     struct TransferCapture {
