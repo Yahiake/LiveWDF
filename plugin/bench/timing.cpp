@@ -28,6 +28,7 @@ struct SlotCosts {
                     c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
                     c.tangentSteps = lab.bound;
                     c.inner = lab.inner;
+                    c.innerKeep = lab.innerKeep;
                     c.blocks.reserve(1 << 16);
                     c.repin = lab.repin;
                     c.keepTangent = lab.missStart;
@@ -124,6 +125,9 @@ struct SlotCosts {
                     ++i;
                 return i;
             };
+            double leftMiddle = 0.;
+            for (long long i = 0, seen = 0; 2 * seen < c.pair.kept; ++i)
+                seen += c.pair.left[size_t(i)], leftMiddle = std::ldexp(1., int(i) - 48);
             size_t most = c.evalCount.size() - 1;
             while (most && !c.evalCount[most])
                 --most;
@@ -136,7 +140,8 @@ struct SlotCosts {
                 evals.push_back(block.evals), steps.push_back(block.steps), ns.push_back(block.ns);
             std::printf(",\"ns_per_eval\":%.1f", c.evals ? std::accumulate(ns.begin(), ns.end(), 0.) / double(c.evals) : 0.);
             over(evals), tail(evals, "block_evals", false), tail(steps, "block_steps", false), tail(ns, "block_ns", true);
-            std::printf("}");
+            std::printf(",\"pair_calls\":%lld,\"pair_call_max\":%d,\"pair_misses\":%lld,\"pair_open\":%lld,\"pair_left_p50\":%.2g,\"pair_left_max\":%.2g}",
+                        c.pair.calls, c.pair.callMax, c.pair.misses, c.pair.kept, leftMiddle, c.pair.leftMax);
         }
         std::printf(",\"call\":{\"budget_ns\":%.0f", budgetNs);
         over(callEvals), tail(callEvals, "block_evals", false), tail(callNs, "block_ns", true);

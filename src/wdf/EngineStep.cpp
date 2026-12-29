@@ -554,6 +554,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     cap8.linearMiss = false;
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
+    solver::PentodePairSolve::keepBest = cap8.innerKeep;
+    solver::PentodePairSolve::stats = cap8.mode ? &cap8.pair : nullptr;
     if ((!single || cap8.tangentSteps) && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);

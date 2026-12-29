@@ -13,7 +13,7 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false;
+    bool onepass = false, repin = false, damp = false, missStart = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false;
     int bound = 0, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -48,7 +48,7 @@ private:
         lab.text = env;
         static const struct { const char* name; int raw, laws; } bits[] = {
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
-            {"noplates", Raw::NoPlates, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
+            {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
             {"gridw", Raw::NetworkGrids, 0}, {"freestart", Raw::KeptStart, 0}, {"mix", Raw::Mix, 0}, {"nomix2", Raw::NoRemix, 0}, {"mix3", Raw::MixThree, 0}, {"descent", Raw::Descent, 0},
             {"rails", Raw::Rails, 0}, {"sharprails", Raw::SharpRails, 0},
@@ -76,6 +76,7 @@ private:
             else if (name == "repin") lab.repin = true;
             else if (name == "damp") lab.damp = true;
             else if (name == "missstart") lab.missStart = true;
+            else if (name == "innerkeep") lab.innerKeep = true;
             else if (name == "softrails") lab.softRails = true;
             else if (name == "widefirst") lab.wideFirst = true;
             else if (name == "stockpre") lab.stockPre = true;
@@ -104,7 +105,8 @@ private:
         needs({"gridw", "freestart", "drive", "sharp", "widefirst", "wideknees", "roundpentodegrid", "roundtriodegrid", "roundcutoff", "roundplate",
                "publishedlaws", "repin", "missstart", "net", "rails"}, "onepass");
         needs({"damp", "fulllast", "lawend", "pairend", "missstart"}, "bound");
-        needs({"mix", "net", "descent", "stockpre"}, "loadline");
+        needs({"mix", "net", "descent", "stockpre", "noplatepair"}, "loadline");
+        needs({"innerkeep"}, "inner");
         needs({"nomix2", "mix3"}, "mix");
         needs({"netgate"}, "net");
         needs({"sharprails"}, "rails");
