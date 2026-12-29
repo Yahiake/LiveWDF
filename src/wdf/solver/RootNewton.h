@@ -401,7 +401,10 @@ public:
             ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
         assembled();
         std::ranges::fill(ctx.gridExtra, 0.);
-        if (ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && !ctx.pentodes.empty() && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64) {
+        // The kept factors cost more than the plain solve, so only a step from near a grid's conduction asks for them.
+        const bool grids = ctx.raw & NewtonContext::NetworkGrids && !(smoothLaws() & WideJoins) && ctx.pentodes.size() <= std::size(ctx.gridExtra) && ctx.nRed <= 64 &&
+            std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return dev.kind == DeviceKind::Pentode && ctx.vv[dev.portBase + 1] > -1.; });
+        if (grids) {
             int pivots[64];
             if (!detail::factorLUData(ctx.Mr.data(), pivots, ctx.nRed))
                 return false;
