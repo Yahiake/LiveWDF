@@ -85,8 +85,7 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     double last = std::numeric_limits<double>::infinity();
     constexpr int kSweeps = 4;
-    for (int sweep = 1; sweep <= kSweeps && cap8.remaining > 0; ++sweep) {
-        --cap8.remaining;
+    for (int sweep = 1; sweep <= kSweeps; ++sweep) {
         double moved = 0.;
         for (const auto& device : rootDevices_) {
             const int port = device.portBase;
@@ -738,7 +737,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const bool folds = pair && solver::RootNewton::solvePairPass(ctx, pair, std::min(steps, 16), std::min(tol, modeTol_), vv_.data());
             cap8.eliminated += folds;
             if (!drive && !folds)
-                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, false, start);
+                solver::RootNewton::solveRootsNewtonPass(ctx, steps, tol, cap8.predict && !ctx.keptStart, start);
             cap8.driven += drive;
             cap8.softened += ctx.softened > 0;
             // Continuation on the corner width, as smoothing Newton methods do (Chen and Mangasarian 1996, Qi and Sun 1993).
@@ -758,6 +757,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solver::RootNewton::tubeDrives(ctx, vv_.data(), ii_.data(), iv_.data());
                 cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data(), iv_.data(), ctx.Z.data(), K_);
             }
+            if (cap8.predict)
+                vvPrev2_ = vvPrev_;
             vvPrev_ = keptV_ = vv_;
             keptV_[0] = lastConverged_ ? keptV_[0] : NAN;
         } else if (folded || !latches_.empty())
