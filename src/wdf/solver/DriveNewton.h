@@ -9,8 +9,8 @@ namespace wdf::solver {
 
 /// Newton on the tubes' drives q = vOc - Zoff i, where every triode and the output pair answer i = R(q) exactly on their own
 /// load lines, so the error left in a step is the network's alone. A corner two tubes push each other across makes the sharp
-/// slopes flip for ever; one number per step, `gentle`, then averages every slope over the stretch its tube just crossed
-/// (secant), from fully gentle when a step only undid the last to fully sharp as the error falls. The residual is always the
+/// slopes flip for ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land
+/// between the two, and every slope is averaged over the stretch its tube just crossed, sharp again as the error falls. The residual is always the
 /// real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running out of steps leaves the last
 /// linearised currents, never a rounded tube's.
 class DriveNewton {
@@ -183,12 +183,18 @@ public:
             ++ctx.newtonIters, --ctx.remaining;
             if (!linearSolve(net, i))
                 break;
-            // Inside the loose stop one linear step takes the rest out.
-            if ((solved = lands && it > 0 && error < tol))
-                break;
-            double q[nMax], step = 1.;
-            for (int t = 0; t < net.n; ++t)
+            double q[nMax], step = 1., far = 0., undone = 0., length = 0.;
+            for (int t = 0; t < net.n; ++t) {
                 q[t] = net.drive(i, t);
+                const double d = q[t] - net.unit[net.own[t]].q[t - net.unit[net.own[t]].base];
+                far = std::max(far, std::abs(d)), undone -= d * moved[t], length += moved[t] * moved[t];
+            }
+            // Inside the loose stop one linear step takes the rest out, unless it crosses a knee.
+            if ((solved = lands && it > 0 && error < tol && far <= 1e-2))
+                break;
+            // A step back past the last start leaves the root between the two: take the middle.
+            if (ctx.raw & NewtonContext::Sharpen && undone > .7 * length)
+                step -= .5 * std::min(undone / length, 1.);
             Unit was[nMax / 2];
             std::copy_n(net.unit, net.units, was);
             for (int tries = 0; tries < 4; ++tries, step *= .5) {
@@ -217,7 +223,7 @@ public:
             if (!std::isfinite(next))
                 break;
             const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0., left = it > 0 && error > 0. ? std::min(1., next / error) : 0.;
-            gentle = ctx.raw & NewtonContext::Sharpen ? std::max(reversed * left, kFade * gentle) : 0.;
+            gentle = ctx.raw & NewtonContext::Sharpen && next >= tol ? std::max(reversed * left, kFade * gentle) : 0.;
             error = next;
             if ((solved = error < (lands ? ctx.modeTol : tol))) {
                 std::copy_n(now, net.n, i);
