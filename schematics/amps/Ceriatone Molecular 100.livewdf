@@ -754,54 +754,6 @@
       }
     },
     {
-      "id": "R-leak ERA B",
-      "type": "res",
-      "properties": {
-        "tol": "0"
-      },
-      "values": {
-        "value": 1000000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 196,
-        "y": 54
-      }
-    },
-    {
-      "id": "R-leak ERA M",
-      "type": "res",
-      "properties": {
-        "tol": "0"
-      },
-      "values": {
-        "value": 1000000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 216,
-        "y": 54
-      }
-    },
-    {
-      "id": "ERA ground lead",
-      "type": "res",
-      "properties": {
-        "tol": "0"
-      },
-      "values": {
-        "value": 1.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 206,
-        "y": 66
-      }
-    },
-    {
       "id": "C13",
       "type": "cap",
       "properties": {},
@@ -1024,22 +976,6 @@
         "rotation": 0,
         "x": 300,
         "y": 50
-      }
-    },
-    {
-      "id": "DF1 ground lead",
-      "type": "res",
-      "properties": {
-        "tol": "0"
-      },
-      "values": {
-        "value": 1.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 306,
-        "y": 62
       }
     },
     {
@@ -2959,42 +2895,6 @@
       }
     },
     {
-      "id": "GND29",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 196,
-        "y": 60
-      }
-    },
-    {
-      "id": "GND30",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 216,
-        "y": 60
-      }
-    },
-    {
-      "id": "GND31",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 206,
-        "y": 72
-      }
-    },
-    {
       "id": "GND32",
       "type": "gnd",
       "properties": {},
@@ -3003,18 +2903,6 @@
         "flipped": false,
         "rotation": 0,
         "x": 246,
-        "y": 68
-      }
-    },
-    {
-      "id": "GND33",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 306,
         "y": 68
       }
     },
@@ -3977,30 +3865,14 @@
       }
     },
     {
-      "id": "NET ERA_G 106",
-      "type": "net_label",
-      "properties": {
-        "name": "MOL ERA_G"
-      },
+      "id": "GND ERA_G 106",
+      "type": "gnd",
+      "properties": {},
       "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 90,
+        "rotation": 0,
         "x": 202,
-        "y": 60
-      }
-    },
-    {
-      "id": "NET ERA_G 107",
-      "type": "net_label",
-      "properties": {
-        "name": "MOL ERA_G"
-      },
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 206,
         "y": 60
       }
     },
@@ -4369,30 +4241,14 @@
       }
     },
     {
-      "id": "NET DF1_K 134",
-      "type": "net_label",
-      "properties": {
-        "name": "MOL DF1_K"
-      },
+      "id": "GND DF1_K 134",
+      "type": "gnd",
+      "properties": {},
       "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 90,
+        "rotation": 0,
         "x": 300,
-        "y": 56
-      }
-    },
-    {
-      "id": "NET DF1_K 135",
-      "type": "net_label",
-      "properties": {
-        "name": "MOL DF1_K"
-      },
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 306,
         "y": 56
       }
     },
@@ -6057,59 +5913,11 @@
     {
       "points": [
         {
-          "x": 196,
-          "y": 56
-        },
-        {
-          "x": 196,
-          "y": 58
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 216,
-          "y": 56
-        },
-        {
-          "x": 216,
-          "y": 58
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 206,
-          "y": 68
-        },
-        {
-          "x": 206,
-          "y": 70
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 246,
           "y": 64
         },
         {
           "x": 246,
-          "y": 66
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 306,
-          "y": 64
-        },
-        {
-          "x": 306,
           "y": 66
         }
       ]
@@ -7246,18 +7054,6 @@
       "points": [
         {
           "x": 202,
-          "y": 52
-        },
-        {
-          "x": 196,
-          "y": 52
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 202,
           "y": 44
         },
         {
@@ -7299,30 +7095,6 @@
         {
           "x": 202,
           "y": 58
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 206,
-          "y": 64
-        },
-        {
-          "x": 206,
-          "y": 62
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 210,
-          "y": 52
-        },
-        {
-          "x": 216,
-          "y": 52
         }
       ]
     },
@@ -7755,18 +7527,6 @@
         {
           "x": 300,
           "y": 54
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 306,
-          "y": 60
-        },
-        {
-          "x": 306,
-          "y": 58
         }
       ]
     },
