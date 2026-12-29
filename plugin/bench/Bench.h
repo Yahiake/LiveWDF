@@ -179,4 +179,4 @@ struct WavOptions {
 };
 
 int runWav(const juce::File& file, const WavOptions& options);
-void setCap8(livewdf::LiveWDFPluginProcessor& processor);  ///< LIVEWDF_CAP8 on the engines the processor has now
+void setCap8(livewdf::LiveWDFPluginProcessor& processor);  ///< LIVEWDF_SOLVER on the engines the processor has now

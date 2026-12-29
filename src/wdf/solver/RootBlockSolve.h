@@ -326,7 +326,6 @@ public:
             curValid = false;
 
             if (ctx.remaining-- <= 0) break;
-            if (it == 8) overEight = true;
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 

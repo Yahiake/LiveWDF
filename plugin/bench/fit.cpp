@@ -1,4 +1,5 @@
 #include "Bench.h"
+#include "SolverLab.h"
 
 namespace {
 
@@ -120,7 +121,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             set(id.c_str(), value);
         if (livePreview && !waitForBenchmarkPlan(processor, wet, midi, true))
             return false;
-        if (std::getenv("LIVEWDF_CAP8"))
+        if (SolverLab::get())
             setCap8(processor);
         return true;
     };

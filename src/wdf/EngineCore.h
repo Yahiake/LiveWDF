@@ -260,10 +260,9 @@ public:
 
     struct {
         char mode = 0;
-        int limit = 0, remaining = std::numeric_limits<int>::max();
-        std::vector<double> firstDi;
+        int inner = 0, remaining = std::numeric_limits<int>::max();
         bool linearMiss = false;
-        long long hits = 0, peak = 0;
+        long long hits = 0, peak = 0, innerPeak = 0;
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
@@ -279,11 +278,10 @@ public:
         solver::Rescue rescue;
         std::array<long long, 64> stepCount{};
         std::vector<long long> evalCount = std::vector<long long>(4096);
-        std::vector<long long> perSample = std::vector<long long>(4096);
         int used() const {
             return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
         }
-        bool single() const { return mode == 'L' || mode == 'A' || mode == 'B' || mode == 'U'; }
+        bool single() const { return mode == 'L' || mode == 'U'; }
     } cap8;
 
     /// Diagnostics: how much work the last `step()` did.

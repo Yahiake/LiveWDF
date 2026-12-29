@@ -27,7 +27,6 @@
 
 namespace wdf::solver {
 
-inline thread_local bool overEight;
 
 struct NewtonContext {
     // Buffers and topology references
@@ -95,7 +94,8 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
-    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048 };
+    enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256, Sharpen = 512, NetworkGrids = 1024, KeptStart = 2048,
+               Mix = 4096, NoRemix = 8192, NoRestart = 16384, NoDomainResolve = 32768 };
     int raw = 0;
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
@@ -624,7 +624,6 @@ public:
             }
 
             if (ctx.remaining-- <= 0) break;
-            if (it == 8) overEight = true;
             const double firstBase = base;
             tPhase = tick();
             const bool solved = newtonStep(ctx, [&] {
@@ -698,7 +697,7 @@ public:
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (!std::exchange(mixed, false) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (ctx.raw & NewtonContext::Mix && !(std::exchange(mixed, false) && ctx.raw & NewtonContext::NoRemix) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
                         mixed = true;  // never twice in a row: that shrinks onto a knee that is no root
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
@@ -927,6 +926,7 @@ public:
 
         struct Iterate {
             double v[nMax], i[nMax], J[nMax][nMax], F[nMax], vP[6], iP[6], JP[6][6]{}, norm;
+            bool open = false;  ///< the pair's own solve ran into its bound
             PentodePairSolve::Warm warm;
         } first, second;
         Iterate *cur = &first, *trial = &second;
@@ -954,6 +954,7 @@ public:
             if (PentodePairSolve::eliminate(tubes, q, Zpp, ahead, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
                     PentodePairSolve::Miss)
                 return false;
+            x.open = PentodePairSolve::unfinished;
             x.norm = 0.;
             for (int r = 0; r < n; ++r) {
                 double f = x.v[r] - ctx.vOc[pT[r]];
@@ -1029,15 +1030,14 @@ public:
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
             // output stage multiplies it; one linear step from inside the mode's stop takes it out.
-            const bool landing = poweredPreview && cur->norm < tol;
-            if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
+            const bool closed = cur->norm < tol && !cur->open, landing = poweredPreview && closed;
+            if ((reached = closed && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             if (ctx.remaining-- <= 0) {
                 reached = ctx.tangentEnd;
                 landed = false;
                 break;
             }
-            if (steps == 8) overEight = true;
             ctx.note(1, steps, cur->norm, cur->v, n);
             double dv[nMax];
             for (int r = 0; r < n; ++r)
@@ -1106,7 +1106,7 @@ public:
                     ctx.note(2, steps, h, trial->v, n);
                     return false;
                 }
-                if (trial->norm <= cur->norm)
+                if (trial->norm <= cur->norm || cur->open)
                     break;
             }
             std::swap(cur, trial);
@@ -1176,7 +1176,7 @@ public:
     /// `view.count` more times.
     static inline void resolveTriodeDomains(NewtonContext& ctx, int maxIter, double tol,
                                             const BlockView& view, const RootDevice* pair = nullptr) noexcept {
-        for (int pass = 0; pass < view.count && !ctx.spent() &&
+        for (int pass = 0; !(ctx.raw & NewtonContext::NoDomainResolve) && pass < view.count && !ctx.spent() &&
                            pinDomains(ctx, view);
              ++pass) {
             ctx.note(4, pass, 0);
@@ -1188,7 +1188,7 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2, int keptSteps = 0, double* firstDi = nullptr,
+                                        std::vector<double>& vvPrev2, int keptSteps = 0,
                                         bool fresh = false) noexcept {
         pinDomains(ctx, view);
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
@@ -1197,8 +1197,6 @@ public:
         // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
         // An eliminable pentode pair takes solvePairPass instead, which lands with the pair's own sensitivity.
         const bool started = keptSteps > 0 && ((ctx.tangentEnd && fresh) || linearisedStart(ctx));
-        if (started && firstDi)
-            std::copy_n(ctx.rN.data(), ctx.nRed, firstDi);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
         if (started && ctx.raw & NewtonContext::LoadLine && !(ctx.tangentEnd && fresh))
             devicesOnLoadLines(ctx, ctx.vv.data(), ctx.iv.data());
@@ -1208,10 +1206,11 @@ public:
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
             ctx.acceptFirstStep = firstStep;
         }
-        const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
+        const bool once = ctx.raw & NewtonContext::NoRestart;
+        const bool usedExtra = (!started || (!ctx.lastConverged && !once)) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
-        if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
+        if (!once && !ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view, pair);
         vvPrev2 = vvPrev;
