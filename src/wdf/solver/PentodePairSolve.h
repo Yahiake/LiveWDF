@@ -44,8 +44,9 @@ public:
         return w;
     }
 
-    /// Ports v, currents i and the laws' Jacobian J at the pair's root. `evals` counts emission evaluations and on-tests.
-    static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], Warm& st, double itol, double* v,
+    /// Ports v, currents i and the laws' Jacobian J at the pair's root, from the estimate `ahead`, else from the last root `st`.
+    /// `evals` counts emission evaluations and on-tests.
+    static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], const Warm& ahead, Warm& st, double itol, double* v,
                           double* i, double (&J)[6][6], long long& evals) noexcept {
         double vg[2], ig[2], dig[2];
         for (int k = 0; k < 2; ++k)
@@ -65,13 +66,16 @@ public:
         if (on0 != on1) {
             // A non-negative screen mutual only lowers the partner's screen: it stays off.
             const int k = on0 ? 0 : 1, o = 1 - k;
-            s[k] = alone(k, st.E[k], q[3 * k], q[3 * k + 2]);
+            s[k] = alone(k, ahead.E[k], q[3 * k], q[3 * k + 2]);
             s[o] = drive(o, s[k], k);
             s[o].s = split(*t[o], s[o].vp);
             c = OneOff;
         } else if (on0) {
-            c = st.pairCase == BothOn && st.plate[0] > 0. && st.plate[1] > 0. &&
-                both(t, st.plate[0], st.plate[1], q, Zp, vg, itol, s, evals) ? BothOn : Miss;
+            c = Miss;
+            for (const Warm* w : {&ahead, static_cast<const Warm*>(&st)})
+                if (c == Miss && w->pairCase == BothOn && w->plate[0] > 0. && w->plate[1] > 0. &&
+                    both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals, 10))
+                    c = BothOn;
             if (c == Miss) {
                 // Seeds: each tube alone, the stronger one's current moves the other's drive.
                 One r[2] = {alone(0, st.E[0], q[0], q[2]), alone(1, st.E[1], q[3], q[5])};
@@ -278,7 +282,7 @@ private:
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals) noexcept {
+                     double itol, One (&o)[2], long long& evals, int maxSteps = 40) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -294,7 +298,7 @@ private:
             return o[0].s.P > 0. && o[1].s.P > 0.;
         };
         bool ok = false;
-        for (int it = 0; it < 40 && at(); ++it) {
+        for (int it = 0; it < maxSteps && at(); ++it) {
             for (int k = 0; k < 2; ++k)
                 f[k] = emission(*t[k], vg[k], o[k].vs, o[k].eg, o[k].es, evals);
             double dE[2][2], dIs[2][2], Jm[2][2];

@@ -696,7 +696,7 @@ private:
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     enum class Split { none, loop, apart };
-    Split requestedSplit(const chain::Order& order, bool both) const;
+    Split requestedSplit(const chain::Order& order, bool both, bool planFull = false) const;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
@@ -895,7 +895,8 @@ private:
     int standbyLiteHold_ = 0;
     float standbyLitePhase_ = 0.f;
     std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
-    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
+    std::vector<size_t> standbyContacts_;
+    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_, standbyResistorValues_;
     // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
     struct RailFollow {
         size_t source;
@@ -944,6 +945,7 @@ private:
         return always || (!isNonRealtime() && liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
+    bool sideActive() noexcept;
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
     bool warming() const {
@@ -951,6 +953,7 @@ private:
                                        : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
     }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
+    void easeReload(juce::AudioBuffer<float>& buffer, bool toLite = false) noexcept;
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
@@ -1103,7 +1106,7 @@ private:
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
     std::array<double, 3> cutSums_{};
-    std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, lastHeard_{};
+    std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
@@ -1315,6 +1318,7 @@ private:
         std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
         int samples = 0, channels = 0, heardBy = -1;
         bool split = false;
+        float* const* side = nullptr;
         float inputGain = 1.f;
         std::chrono::steady_clock::time_point cutoff;
         juce::AudioBuffer<float> storage;
