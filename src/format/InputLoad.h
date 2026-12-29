@@ -10,8 +10,6 @@
 #include "wdf/Engine.h"
 
 #include <climits>
-#include <cstdio>
-#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -99,7 +97,8 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
         }
     }
 
-    // The tube the tap drives draws grid current once its grid passes its cathode: the port that clips a hard-driven preamp.
+    // The tube the tap drives draws grid current once its grid passes its cathode, which clips a hard-driven preamp. A
+    // cathode shared with the other tubes of a pair follows the grid only its share of the way.
     std::map<std::string, int> hops{{tap, 0}};
     for (std::vector<std::string> ring{tap}; !ring.empty();) {
         std::vector<std::string> next;
@@ -115,19 +114,14 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
     int nearest = INT_MAX;
     for (const auto& t : power.tri)
         nearest = std::min(nearest, away(t));
-    const char* mode = std::getenv("LIVEWDF_KNEE");
-    if (mode && *mode)
-        for (auto t : power.tri)
-            if (nearest < INT_MAX && away(t) == nearest) {
-                const double offset = resting.volts(t.k) - resting.volts(t.g);
-                const std::string knee = "$load knee " + std::to_string(load.tri.size());
-                std::string base = node(t.k);
-                double at = offset;
-                if (std::atof(mode) > 0.) base = ground, at = offset * std::atof(mode);
-                load.addSrc(knee, base, at, 0., {}, knee);
-                std::fprintf(stderr, "knee %s offset %.3f at %.3f hops %d\n", t.g.c_str(), offset, at, nearest);
-                load.addTri(node(t.g), knee, knee, node(t.gi), t.model);
-            }
+    for (auto t : power.tri)
+        if (nearest < INT_MAX && away(t) == nearest) {
+            const double bias = resting.volts(t.k) - resting.volts(t.g);
+            const auto others = std::ranges::count_if(power.tri, [&](const auto& u) { return u.k == t.k && u.g != t.g; });
+            const auto cathode = "$load cathode " + std::to_string(load.tri.size());
+            load.addSrc(cathode, others ? ground : node(t.k), bias * double(1 + others), 0., {}, cathode);
+            load.addTri(node(t.g), cathode, cathode, node(t.gi), t.model);
+        }
 
     // Only what the tap reaches loads it; the supply, all ground now, falls away.
     std::set<std::string> reached{tap};
