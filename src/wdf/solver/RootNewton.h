@@ -32,7 +32,14 @@ struct SolveWork {
     int steps = 0, peak = 0;
     long long samples = 0, evals = 0, calls = 0, used = 0, pairs = 0, pairCalls = 0;
     std::array<long long, 4> tail{};
+    enum Mark : uint32_t { Sample, Start, Joint, JointStep, Trial, Pair, PairStep, Inner, InnerEnd };
+    std::vector<uint32_t> log;  ///< mark << 24 | the sample's evaluations so far
+    void mark(uint32_t kind, long long evals) noexcept {
+        if (log.size() < log.capacity())
+            log.push_back(kind << 24 | static_cast<uint32_t>(evals));
+    }
     void add(long long cost) noexcept {
+        mark(Sample, cost);
         ++samples;
         evals += cost;
         peak = std::max(peak, steps);
@@ -378,6 +385,7 @@ public:
     static inline bool linearisedStart(NewtonContext& ctx) noexcept {
         residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
         ++ctx.work.steps;
+        ctx.work.mark(SolveWork::Start, ctx.deviceEvals);
         if (!newtonStep(ctx, [] {}))
             return false;
         for (int r = 0; r < ctx.K; ++r)
@@ -431,6 +439,7 @@ public:
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
+        ctx.work.mark(SolveWork::Joint, ctx.deviceEvals);
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -456,6 +465,7 @@ public:
             }
 
             ++ctx.work.steps;
+            ctx.work.mark(SolveWork::JointStep, ctx.deviceEvals);
             const double firstBase = base;
             tPhase = tick();
             const bool solved = newtonStep(ctx, [&] {
@@ -511,6 +521,7 @@ public:
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
+                ctx.work.mark(SolveWork::Trial, ctx.deviceEvals);
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + stepSize * ctx.dv[static_cast<size_t>(r)];
 
@@ -698,8 +709,10 @@ public:
                 for (int t = 0; t < n; ++t)
                     q[c] -= Zpt[c][t] * x.i[t];
             }
-            if (PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
-                    PentodePairSolve::Miss)
+            ctx.work.mark(SolveWork::Inner, ctx.deviceEvals);
+            const auto found = PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals);
+            ctx.work.mark(SolveWork::InnerEnd + found, ctx.deviceEvals);
+            if (found == PentodePairSolve::Miss)
                 return false;
             x.norm = 0.;
             for (int r = 0; r < n; ++r) {
@@ -752,6 +765,7 @@ public:
         for (int t = 0; t < n; ++t)
             cur->v[t] = ctx.vv[pT[t]];
         limitGrids(cur->v, [&](int t) { return ctx.vvPrev[pT[t]]; });
+        ctx.work.mark(SolveWork::Pair, ctx.deviceEvals);
         cur->warm = PentodePairSolve::warmAt(tubes, vRoot, iRoot);
         if (!evaluate(*cur))
             return false;
@@ -765,6 +779,7 @@ public:
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             ++ctx.work.steps;
+            ctx.work.mark(SolveWork::PairStep, ctx.deviceEvals);
             double dv[nMax];
             for (int r = 0; r < n; ++r)
                 dv[r] = -cur->F[r];
@@ -821,6 +836,7 @@ public:
             double s = 1.;
             for (int h = 0; h < 4 && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
+                ctx.work.mark(SolveWork::Trial, ctx.deviceEvals);
                 for (int t = 0; t < n; ++t)
                     trial->v[t] = cur->v[t] + s * dv[t];
                 limitGrids(trial->v, [&](int t) { return cur->v[t]; });

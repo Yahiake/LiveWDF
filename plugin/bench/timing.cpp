@@ -201,6 +201,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
     if (power) {
         power->solveWork = {};
         power->solveWork.record = true;
+        if (std::getenv("LIVEWDF_SOLVE_LOG"))
+            power->solveWork.log.reserve(size_t{1} << 26);
     }
     if (options.seriesPath.isNotEmpty()) {
         juce::File(options.seriesPath).deleteFile();
@@ -305,6 +307,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         const auto at = [&](double q) { return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1))]; };
         std::printf("p50 %.1f%%  p99 %.1f%%  p99.9 %.1f%%  max %.1f%%", at(0.5), at(0.99), at(0.999), v.back());
     };
+    if (const char* log = std::getenv("LIVEWDF_SOLVE_LOG"); log && power) {
+        const auto& marks = power->solveWork.log;
+        juce::File(log).replaceWithData(marks.data(), marks.size() * sizeof(marks[0]));
+    }
     std::printf("%zu callbacks of %d at %.0f Hz, budget %.1f us\nwall ", wall.size(), options.blockSize, fs, budgetNs / 1e3);
     spread(wall);
 #ifdef __GLIBC__
