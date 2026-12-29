@@ -74,6 +74,7 @@ struct BlockSolveContext {
     bool profileOn = false;
 
     // Diagnostics & state counters
+    int& remaining;
     long long& newtonIters;
     long long& deviceEvals;
     long long& limitHits;
@@ -99,7 +100,7 @@ struct BlockSolveContext {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
     bool spent() const noexcept {
-        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+        return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
 };
 
@@ -324,6 +325,7 @@ public:
                 break;
             curValid = false;
 
+            if (ctx.remaining-- <= 0) break;
             if (it == 8) overEight = true;
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));

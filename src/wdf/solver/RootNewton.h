@@ -74,6 +74,7 @@ struct NewtonContext {
     bool profileOn = false;
 
     // Diagnostics and counters
+    int& remaining;
     long long& newtonIters;
     long long& lineTrials;
     long long& limitHits;
@@ -93,7 +94,7 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     bool spent() const noexcept {
-        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+        return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
 };
 
@@ -354,7 +355,7 @@ public:
     /// hold, with this sample's residual. No law is evaluated; the step costs one factorisation.
     static inline bool linearisedStart(NewtonContext& ctx) noexcept {
         residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-        if (!newtonStep(ctx, [] {}))
+        if (ctx.remaining-- <= 0 || !newtonStep(ctx, [] {}))
             return false;
         for (int r = 0; r < ctx.K; ++r)
             ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
@@ -365,6 +366,7 @@ public:
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
                                            bool allowExtraBacktracking = true) noexcept {
+        if (ctx.remaining < 0) return false;
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
@@ -431,6 +433,7 @@ public:
                 break;
             }
 
+            if (ctx.remaining-- <= 0) break;
             if (it == 8) overEight = true;
             const double firstBase = base;
             tPhase = tick();
@@ -737,6 +740,7 @@ public:
             const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
+            if (ctx.remaining-- <= 0) break;
             if (steps == 8) overEight = true;
             double dv[nMax];
             for (int r = 0; r < n; ++r)

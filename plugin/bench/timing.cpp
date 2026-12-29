@@ -22,11 +22,14 @@ struct SlotCosts {
             if (section && section->leftEngine_) {
                 auto& engine = *section->leftEngine_;
                 auto& c = engine.cap8;
-                if (!out)
-                    c.mode = *std::getenv("LIVEWDF_CAP8");
-                else
+                if (!out) {
+                    const char* mode = std::getenv("LIVEWDF_CAP8");
+                    c.mode = std::string_view(mode) == "16" ? 'C' : *mode;
+                    if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)
+                        section->forcedFallback_ = [](int) { return false; };
+                } else
                     for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
-                                   engine.stateRejectCount(), engine.recoveryCount()})
+                                   engine.stateRejectCount(), engine.recoveryCount(), c.hits, section->standInLog()[0], section->standInLog()[1]})
                         *out << "," << juce::String(v);
             }
     }
@@ -216,7 +219,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped";
         if (cap8)
             for (auto section : {"pre", "power"})
-                for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc"})
+                for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc", "hits", "standin", "cover"})
                     *series << "," << section << "_" << field;
         *series << "\n";
     }

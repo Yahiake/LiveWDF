@@ -540,7 +540,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     solver::overEight = false;
     const bool single = cap8.single();
-    if (!single && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    const bool cap16 = cap8.mode == 'C';
+    cap8.remaining = cap16 ? 16 : std::numeric_limits<int>::max();
+    if (!single && !cap16 && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
         ++recoveries_;
@@ -660,7 +662,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (!single && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
+    if (!single && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
@@ -670,7 +672,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (!single && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (!single && cap8.remaining >= 0 && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -682,7 +684,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
         const auto spent = [&] {
-            return deviceEvals_ >= evalCap_ || (bounded && std::chrono::steady_clock::now() >= deadline_);
+            return cap8.remaining < 0 || deviceEvals_ >= evalCap_ || (bounded && std::chrono::steady_clock::now() >= deadline_);
         };
         double solved = 0.0, step = 0.25;
         for (int tries = 0; solved < 1.0 && tries < 16; ++tries) {
@@ -755,7 +757,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
-    lastAborted_ = deadline_ == deadline_.min() ||
+    const bool hit = cap8.mode == 'C' && (cap8.remaining < 0 || !lastConverged_);
+    cap8.hits += hit && cap8.remaining <= 0;
+    lastAborted_ = hit || deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     if (cap8.mode) {
