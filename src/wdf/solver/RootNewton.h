@@ -137,6 +137,8 @@ struct NewtonContext {
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
     const SolveNet* net = nullptr;
+    const PairNet* pairNet = nullptr;
+    bool pairTangent = false;  ///< start the pair's own solve from the outer step's tangent
     /// The net's start from `v` in place, false when it declines.
     bool tryNet(double* v) noexcept {
         const auto* n = std::exchange(net, nullptr);
@@ -500,7 +502,6 @@ public:
                 break;
 
             if (ctx.net && it == SolveNet::after && (ctx.vt = ctx.vv, ctx.tryNet(ctx.vt.data()))) {
-                ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
                 currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 if (const double norm = maxAbs(ctx.ft, ctx.K); norm < base) {
@@ -719,6 +720,16 @@ public:
         } first, second;
         Iterate *cur = &first, *trial = &second;
         // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
+        PentodePairSolve::Ahead ahead{.net = ctx.pairNet};
+        const auto aheadOf = [&](const double* v, const double* i, const auto& jacobian) {
+            double iTo[6];
+            for (int c = 0; c < 6; ++c) {
+                ahead.from[c] = v[c], ahead.fromI[c] = iTo[c] = i[c];
+                for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                    iTo[c] += jacobian(c, e) * (ahead.to[e] - v[e]);
+            }
+            ahead.warm = PentodePairSolve::warmAt(tubes, ahead.to, iTo);
+        };
         const auto evaluate = [&](Iterate& x) {
             for (int t = 0; t < n; ++t)
                 ctx.vt[pT[t]] = x.v[t];
@@ -740,7 +751,9 @@ public:
                     q[c] -= Zpt[c][t] * x.i[t];
             }
             ctx.work.mark(SolveWork::Inner, ctx.deviceEvals);
-            const auto found = PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals);
+            const auto found = PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals,
+                ctx.pairTangent ? &ahead : nullptr);
+            ctx.work.calls += std::exchange(ahead.calls, 0), ctx.work.used += std::exchange(ahead.used, 0);
             ctx.work.mark(SolveWork::InnerEnd + int(found), ctx.deviceEvals);
             if (found == PentodePairSolve::Miss)
                 return false;
@@ -797,6 +810,11 @@ public:
         limitGrids(cur->v, [&](int t) { return ctx.vvPrev[pT[t]]; });
         ctx.work.mark(SolveWork::Pair, ctx.deviceEvals);
         cur->warm = PentodePairSolve::warmAt(tubes, vRoot, iRoot);
+        if (ctx.pairTangent) {
+            for (int c = 0; c < 6; ++c)
+                ahead.to[c] = ctx.vv[pP[c]];
+            aheadOf(vRoot, iRoot, [&](int r, int c) { return ctx.J[at(pP[r], pP[c])]; });
+        }
         if (!evaluate(*cur))
             return false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
@@ -876,6 +894,15 @@ public:
                     trial->v[t] = cur->v[t] + s * dv[t];
                 limitGrids(trial->v, [&](int t) { return cur->v[t]; });
                 trial->warm = cur->warm;
+                if (ctx.pairTangent) {
+                    for (int c = 0; c < 6; ++c) {
+                        ahead.to[c] = cur->vP[c];
+                        for (int u = 0; u < n; ++u)
+                            for (int t = u / 2 * 2; t < u / 2 * 2 + 2; ++t)
+                                ahead.to[c] -= W[c * n + u] * cur->J[u][t] * (trial->v[t] - cur->v[t]);
+                    }
+                    aheadOf(cur->vP, cur->iP, [&](int r, int c) { return cur->JP[r][c]; });
+                }
                 if (!evaluate(*trial))
                     return false;
                 if (trial->norm <= cur->norm)

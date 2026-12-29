@@ -2187,6 +2187,12 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                 for (auto* engine : {left.get(), right.get()})
                     engine->loadSolveNet(shared, tune);
             }
+            if (const char* start = std::getenv("LIVEWDF_PAIR_START"); circuit.powerSectionAlone && start && std::string_view(start) != "0") {
+                const auto net = std::string_view(start) == "1" ? std::string{} : juce::File(start).loadFileAsString().toStdString();
+                for (auto* engine : {left.get(), right.get()})
+                    if (!engine->startPair(net))
+                        std::fputs("LIVEWDF_PAIR_START: not a pair net\n", stderr);
+            }
             outIdx = left->nodeIndex(doc.outputNet());
         } else if (const auto compiled = wdf::compile(wdf::foldDiodeStacks(circuit), {}); compiled.index.contains(doc.outputNet())) {
             outIdx = compiled.index.at(doc.outputNet()); // the node an engine would number, for the derived filters

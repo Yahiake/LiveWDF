@@ -58,6 +58,16 @@ public:
         return true;
     }
 
+    /// The pentode pair's own solve starts from the outer tangent, and from `net` (may be empty) where that is no start.
+    bool startPair(const std::string& net) {
+        auto pair = std::make_shared<solver::PairNet>();
+        if (!net.empty() && !pair->load(net))
+            return false;
+        pairTangent_ = true;
+        pairNet_ = net.empty() ? nullptr : std::move(pair);
+        return true;
+    }
+
     solver::SolveWork solveWork;
     bool hasSolveNet() const { return bool(solveNet_); }
 
@@ -163,6 +173,8 @@ protected:
     long long lagRevision_ = -1;
     double modeTol_ = 0.0;
     std::shared_ptr<const solver::SolveNet> solveNet_;
+    std::shared_ptr<const solver::PairNet> pairNet_;
+    bool pairTangent_ = false;
     /// Preview: a lamp side with no coupling to the rest, replayed from one recorded period of its port currents.
     /// Where the watched cell shunts a node to ground ahead of tube inputs, it is folded into Z at a held value
     /// and its swing enters as the extra current it draws, read from the other ports one sample late.
@@ -571,6 +583,8 @@ protected:
     /// Multiport Newton for the device currents.
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
+        ctx.pairNet = pairNet_.get();
+        ctx.pairTangent = pairTangent_;
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
                                              kept && keptV_ == vv_ ? 12 : 0, solveNet_.get());

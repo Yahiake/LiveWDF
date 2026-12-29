@@ -4,9 +4,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
+#include <locale>
+#include <span>
+#include <sstream>
+#include <string>
 #include <utility>
 
 namespace wdf::solver {
@@ -18,6 +25,56 @@ inline void setPairSolve(bool on) {
     if (!std::getenv("LIVEWDF_PAIR_SOLVE"))
         gPairSolve.store(on, std::memory_order_relaxed);
 }
+
+/// Both plates from the pair's drive, for a call whose tangent start has a tube off or a plate below its cathode while both
+/// tubes conduct. One network for either tube, its second layer reading the other's code; the solve decides what it is worth.
+struct PairNet {
+    float scale[18], mu[18], sd[18], w1[8][9], b1[8], w2[8][16], b2[8], w3[8], b3[1];
+
+    bool load(const std::string& text) {
+        std::istringstream in(text);
+        in.imbue(std::locale::classic());
+        std::string key;
+        if (!(in >> key) || key != "pairnet")
+            return false;
+        for (std::span<float> part : {std::span<float>(scale), std::span<float>(mu), std::span<float>(sd), std::span<float>(w1[0], 72),
+                                      std::span<float>(b1), std::span<float>(w2[0], 128), std::span<float>(b2), std::span<float>(w3), std::span<float>(b3)})
+            for (float& x : part)
+                if (!(in >> x) || !std::isfinite(x))
+                    return false;
+        return true;
+    }
+
+    /// `x`: the drive (solved grid voltages in the grid slots), the tangent step and the last iterate, plate grid screen of each tube.
+    void plates(const double (&x)[18], const double (&most)[2], double (&v)[2]) const noexcept {
+        float h[2][8];
+        const auto z = [&](int i) {
+            const float u = float(x[i]) / scale[i];
+            return (std::copysign(float(std::bit_cast<int32_t>(1.f + std::abs(u)) - 0x3f800000) * 0x1p-23f, u) - mu[i]) / sd[i];
+        };
+        for (int t = 0; t < 2; ++t) {
+            float u[9];
+            for (int j = 0; j < 9; ++j)
+                u[j] = z(6 * (j / 3) + 3 * t + j % 3);
+            for (int o = 0; o < 8; ++o) {
+                h[t][o] = b1[o];
+                for (int j = 0; j < 9; ++j)
+                    h[t][o] += w1[o][j] * u[j];
+                h[t][o] = std::max(h[t][o], .1f * h[t][o]);
+            }
+        }
+        for (int t = 0; t < 2; ++t) {
+            float y = b3[0];
+            for (int o = 0; o < 8; ++o) {
+                float c = b2[o];
+                for (int j = 0; j < 8; ++j)
+                    c += w2[o][j] * h[t][j] + w2[o][8 + j] * h[1 - t][j];
+                y += w3[o] * std::max(c, .1f * c);
+            }
+            v[t] = most[t] / (1.f + std::exp(-y));
+        }
+    }
+};
 
 // A push-pull pentode pair solved exactly at a drive q on its six ports (plate, grid, screen of each tube, the rest of
 // the circuit held): v = q - Zp i. Every quadric law is Ip = E P(vp), Is = E S(vp) with emission E(vg, vs). For a given
@@ -35,6 +92,14 @@ public:
     enum Case { Off, OneOff, BothOn, PlateOff, Miss };
     using Tubes = const ReefmanPentode* const (&)[2];
 
+    /// Where the solve may start from besides the last iterate: the tangent's ports and warm start there, and the net.
+    struct Ahead {
+        const PairNet* net = nullptr;
+        double from[6]{}, fromI[6]{}, to[6]{};
+        Warm warm{};
+        int calls = 0, used = 0;
+    };
+
     /// The warm start at a root with the pair's port voltages v and currents i.
     static Warm warmAt(Tubes t, const double* v, const double* i) noexcept {
         Warm w;
@@ -46,7 +111,7 @@ public:
 
     /// Ports v, currents i and the laws' Jacobian J at the pair's root. `evals` counts emission evaluations and on-tests.
     static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], Warm& st, double itol, double* v,
-                          double* i, double (&J)[6][6], long long& evals) noexcept {
+                          double* i, double (&J)[6][6], long long& evals, Ahead* ahead = nullptr) noexcept {
         double vg[2], ig[2], dig[2];
         for (int k = 0; k < 2; ++k)
             vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);
@@ -65,13 +130,32 @@ public:
         if (on0 != on1) {
             // A non-negative screen mutual only lowers the partner's screen: it stays off.
             const int k = on0 ? 0 : 1, o = 1 - k;
-            s[k] = alone(k, st.E[k], q[3 * k], q[3 * k + 2]);
+            s[k] = alone(k, (ahead ? ahead->warm : st).E[k], q[3 * k], q[3 * k + 2]);
             s[o] = drive(o, s[k], k);
             s[o].s = split(*t[o], s[o].vp);
             c = OneOff;
         } else if (on0) {
-            c = st.pairCase == BothOn && st.plate[0] > 0. && st.plate[1] > 0. &&
-                both(t, st.plate[0], st.plate[1], q, Zp, vg, itol, s, evals) ? BothOn : Miss;
+            c = Miss;
+            if (ahead && ahead->warm.pairCase == BothOn)
+                c = both(t, ahead->warm.plate[0], ahead->warm.plate[1], q, Zp, vg, itol, s, evals, kStartSteps) ? BothOn : Miss;
+            else if (ahead && ahead->net) {
+                ++ahead->calls;
+                double x[18], plate[2], bar = 0.;
+                for (int p = 0; p < 6; ++p) {
+                    x[p] = p % 3 == 1 ? vg[p / 3] : q[p], x[6 + p] = ahead->to[p] - ahead->from[p], x[12 + p] = ahead->from[p];
+                    if (p % 3 == 0)
+                        bar = std::max(bar, std::abs(ahead->from[p] + Zp[p][0] * ahead->fromI[0] + Zp[p][3] * ahead->fromI[3] - q[p]));
+                }
+                const auto most = [&](int k, int o) {
+                    return std::max(q[3 * k] - Zp[3 * k][3 * o] / Zp[3 * o][3 * o] * std::max(q[3 * o], 0.), 1.);
+                };
+                ahead->net->plates(x, {most(0, 1), most(1, 0)}, plate);
+                // A plate this low is most likely below its cathode, where no both-on start helps.
+                if (std::min(plate[0], plate[1]) > 1.5 && both(t, plate[0], plate[1], q, Zp, vg, itol, s, evals, kStartSteps, bar))
+                    c = BothOn, ++ahead->used;
+            }
+            if (c == Miss && st.pairCase == BothOn && st.plate[0] > 0. && st.plate[1] > 0.)
+                c = both(t, st.plate[0], st.plate[1], q, Zp, vg, itol, s, evals, ahead ? kStartSteps : kSteps) ? BothOn : Miss;
             if (c == Miss) {
                 // Seeds: each tube alone, the stronger one's current moves the other's drive.
                 One r[2] = {alone(0, st.E[0], q[0], q[2]), alone(1, st.E[1], q[3], q[5])};
@@ -181,6 +265,7 @@ public:
     }
 
 private:
+    static constexpr int kSteps = 40, kStartSteps = 10;
     struct Split {
         double P = 0., S = 0., dP = 0., dS = 0.;
     };
@@ -276,7 +361,7 @@ private:
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals) noexcept {
+                     double itol, One (&o)[2], long long& evals, int maxSteps = kSteps, double bar = 1e300) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -292,7 +377,7 @@ private:
             return o[0].s.P > 0. && o[1].s.P > 0.;
         };
         bool ok = false;
-        for (int it = 0; it < 40 && at(); ++it) {
+        for (int it = 0; it < maxSteps && at(); ++it) {
             for (int k = 0; k < 2; ++k)
                 f[k] = emission(*t[k], vg[k], o[k].vs, o[k].eg, o[k].es, evals);
             double dE[2][2], dIs[2][2], Jm[2][2];
@@ -307,6 +392,9 @@ private:
                     Jm[k][j] = -Y[k][j] + o[k].es * (Zs[k][0] * dIs[0][j] + Zs[k][1] * dIs[1][j]) * o[k].s.P -
                                (k == j ? f[k] * o[k].s.dP : 0.);
             const double r0 = Ip[0] - f[0] * o[0].s.P, r1 = Ip[1] - f[1] * o[1].s.P;
+            // A start must leave the plate rows less than the last iterate does.
+            if (it == 0 && std::max(std::abs(Zp[0][0] * r0 + Zp[0][3] * r1), std::abs(Zp[3][0] * r0 + Zp[3][3] * r1)) >= bar)
+                return false;
             const double dj = Jm[0][0] * Jm[1][1] - Jm[0][1] * Jm[1][0];
             if (dj == 0. || !std::isfinite(dj))
                 break;
