@@ -763,6 +763,14 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     if (cap8.mode) {
+        cap8.hitMask = (cap8.hitMask << 1) | hit;
+        if (cap8.mode == 'H') {
+            const int steps = std::numeric_limits<int>::max() - cap8.remaining;
+            cap8.peak = std::max<long long>(cap8.peak, steps);
+            size_t i = 0;
+            for (int threshold : {8, 12, 16, 24, 32, 48})
+                cap8.tail[i++] += steps > threshold;
+        }
         ++cap8.samples;
         cap8.evals += deviceEvals_;
         cap8.over += solver::overEight;

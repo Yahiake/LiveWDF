@@ -259,7 +259,9 @@ public:
     struct {
         char mode = 0;
         int remaining = std::numeric_limits<int>::max();
-        long long hits = 0;
+        long long hits = 0, peak = 0;
+        std::array<long long, 6> tail{};
+        unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
         bool single() const { return mode == 'A' || mode == 'B' || mode == 'U'; }
     } cap8;

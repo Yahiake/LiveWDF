@@ -25,12 +25,16 @@ struct SlotCosts {
                 if (!out) {
                     const char* mode = std::getenv("LIVEWDF_CAP8");
                     c.mode = std::string_view(mode) == "16" ? 'C' : *mode;
-                    if ((c.mode == 'C' || c.mode == 'R') && !p.timedFallback_)
+                    if ((c.mode == 'C' || c.mode == 'R' || c.mode == 'H') && !p.timedFallback_)
                         section->forcedFallback_ = [](int) { return false; };
-                } else
+                } else {
                     for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
                                    engine.stateRejectCount(), engine.recoveryCount(), c.hits, section->standInLog()[0], section->standInLog()[1]})
                         *out << "," << juce::String(v);
+                    for (auto v : c.tail)
+                        *out << "," << juce::String(v);
+                    *out << "," << juce::String(c.peak) << "," << juce::String(c.hitMask);
+                }
             }
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
@@ -219,7 +223,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
         *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped";
         if (cap8)
             for (auto section : {"pre", "power"})
-                for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc", "hits", "standin", "cover"})
+                for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc", "hits", "standin", "cover",
+                                   "gt8", "gt12", "gt16", "gt24", "gt32", "gt48", "peak", "mask"})
                     *series << "," << section << "_" << field;
         *series << "\n";
     }
