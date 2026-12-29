@@ -291,7 +291,7 @@ public:
         const auto& trial = OpAmpTrial::flags();
         const bool full = trial.full && !ctx.opAmps.empty();
         OpAmpPieces pieces;
-        pieces.on = !Reduced && hasOpAmp && trial.pieces;
+        pieces.on = !Reduced && hasOpAmp && (trial.pieces || trial.sharpen);
         const auto all = [&](auto&& f) {
             for (int di : devices)
                 f(ctx.rootDevices[di]);
@@ -681,7 +681,7 @@ public:
                     if (pieces.on) {
                         pieces.choose(ctx, all, ctx.blockV.data(), it);
                         pieces.apply(ctx, all, ctx.blockV.data(), ctx.blockI.data(), nullptr);
-                        luValid &= !pieces.moved;
+                        luValid &= !pieces.moved && !pieces.pending;
                     }
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
                     if (pieces.pending)

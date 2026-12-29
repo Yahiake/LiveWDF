@@ -368,7 +368,7 @@ public:
         const auto& trial = OpAmpTrial::flags();
         const bool full = trial.full && !ctx.opAmps.empty();
         OpAmpPieces pieces;
-        pieces.on = trial.pieces && !ctx.opAmps.empty();
+        pieces.on = (trial.pieces || trial.sharpen) && !ctx.opAmps.empty();
         const auto all = [&](auto&& f) {
             for (const auto& dev : ctx.rootDevices)
                 f(dev);
@@ -538,6 +538,7 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vv[r] = ctx.vOc[r] - ctx.F[r];
                 ++opAmpSample.cuts;
+                opAmpSample.soft += pieces.pending;
                 ctx.keptBest = ctx.lastConverged = false;
                 ctx.lastResidual = ftNorm;
                 return false;
