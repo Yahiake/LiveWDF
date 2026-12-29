@@ -48,7 +48,7 @@ struct SlotCosts {
                     if (c.stock)
                         c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = false;
                     wdf::solver::gSmoothLaws = lab.laws;
-                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && section != &p) {
+                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && (section != &p || !p.loopSplit_)) {
                         c.dump = std::fopen(dump, "wb");
                         c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
                         c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));

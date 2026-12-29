@@ -773,7 +773,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        solver::RootNewton::projectCurrents(ctx);
+        // The best iterate keeps the voltages its laws were read at: the next sample starts there, and at the network's
+        // voltages a cut law can overflow.
+        if (!(cap8.raw & solver::NewtonContext::KeepBest))
+            solver::RootNewton::projectCurrents(ctx);
         vvPrev2_ = vvPrev_ = vv_;
         cap8.remaining = -1;
     }
@@ -939,12 +942,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         deviceEvals_ = evals;
         const double head[] = {double(cap8.samples), double(cap8.linearMiss), double(newtonIters_), lastResidual_,
                                double(cap8.used()), double(gridLimitHits_), double(limitHits_), double(lineTrials_),
-                               double(K_), double(capState_.size()), double(indState_.size()), double(N_)};
+                               double(K_), double(capState_.size()), double(indState_.size()), double(node_.size() + ctrlResValues_.size())};
         std::fwrite(head, sizeof(double), std::size(head), cap8.dump);
         std::fwrite(cap8.trace.data(), sizeof(double), cap8.trace.size(), cap8.dump);
         for (const auto* v : {&vv_, &ii_, &iv_, &vOc_, &vvSafe_})
             std::fwrite(v->data(), sizeof(double), size_t(K_), cap8.dump);
-        for (const auto* v : {&capState_, &indState_, &node_})
+        for (const auto* v : {&capState_, &indState_, &node_, &ctrlResValues_})
             std::fwrite(v->data(), sizeof(double), v->size(), cap8.dump);
         const double n = double(cap8.events.size());
         std::fwrite(&n, sizeof(double), 1, cap8.dump);

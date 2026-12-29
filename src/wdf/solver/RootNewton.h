@@ -845,12 +845,12 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->lu);
             if (!solved) {
-                if (ctx.tangentEnd)
+                if (ctx.tangentEnd && !(ctx.raw & NewtonContext::KeepBest))
                     projectCurrents(ctx);
                 break;
             }
 
-            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & NewtonContext::LawEnd);
+            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
             const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             // Josephy's Newton: settle the clamps against the tangents before any junction leaves them.
             if (pieces.on && pieces.stage == OpAmpPieces::kSharp && !last && swaps < OpAmpPieces::kSwaps) {
@@ -1145,7 +1145,7 @@ public:
 
         bool kept_best = false;
         const double finalFn = base;
-        if (!reached && ctx.keepBestOn && ctx.bestFn < finalFn) {
+        if (!reached && ctx.keepBestOn && (ctx.bestFn < finalFn || (ctx.raw & NewtonContext::KeepBest && std::isnan(finalFn)))) {
             ctx.vv = ctx.bestV;
             ctx.ii = ctx.bestI;
             kept_best = true;
@@ -1217,8 +1217,8 @@ public:
             double v[nMax], i[nMax], J[nMax][nMax], F[nMax], vP[6], iP[6], JP[6][6]{}, norm;
             bool open = false;  ///< the pair's own solve ran into its bound
             PentodePairSolve::Warm warm;
-        } first, second;
-        Iterate *cur = &first, *trial = &second;
+        } first, second, third;
+        Iterate *cur = &first, *trial = &second, *best = cur;
         // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
         const auto evaluate = [&](Iterate& x, const PentodePairSolve::Warm& ahead) {
             for (int t = 0; t < n; ++t)
@@ -1324,6 +1324,8 @@ public:
                 break;
             if (ctx.remaining-- <= 0) {
                 reached = ctx.tangentEnd;
+                if (ctx.raw & NewtonContext::KeepBest)
+                    cur = best;
                 landed = false;
                 break;
             }
@@ -1334,7 +1336,7 @@ public:
             if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
             const auto small = [](double d) { return std::abs(d) <= 1e-2; };
-            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & NewtonContext::LawEnd);
+            const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
             if (last || (landing && std::all_of(dv, dv + n, small))) {
                 double dvP[6], jdv[nMax];
                 for (int u = 0; u < n; ++u) {
@@ -1398,7 +1400,12 @@ public:
                 if (trial->norm <= cur->norm || cur->open)
                     break;
             }
-            std::swap(cur, trial);
+            cur = trial;
+            if (cur->norm < best->norm)
+                best = cur;
+            for (Iterate* x : {&first, &second, &third})
+                if (x != cur && x != best)
+                    trial = x;
         }
         ctx.newtonIters += std::max(steps, 1);
         if (!reached)
