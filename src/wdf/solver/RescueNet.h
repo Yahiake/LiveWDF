@@ -66,10 +66,12 @@ struct Rescue {
 
     template<size_t I, size_t O>
     static void dense(const float* x, const float (&w)[I][O], const float (&b)[O], float* y) noexcept {
-        std::copy_n(b, O, y);
+        alignas(32) float sum[O];  // its own array: `y` may alias the weights, which stops the vectoriser
+        std::copy_n(b, O, sum);
         for (size_t a = 0; a < I; ++a)
             for (size_t c = 0; c < O; ++c)
-                y[c] += x[a] * w[a][c];
+                sum[c] += x[a] * w[a][c];
+        std::copy_n(sum, O, y);
     }
 
     /// `to`: the net's correction to the drives `RootNewton::tubeDrives` takes from the plain trial. `x`: residual, Newton step,
