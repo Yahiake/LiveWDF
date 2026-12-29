@@ -725,7 +725,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 f.network(ctx.Z, ctx.redCol, K_);
                 ctx.factors = &f;
             }
-            if (!ctx.keptStart)
+            if (!ctx.keptStart && ctx.keepBestOn)
+                solver::RootNewton::heldDomains(ctx);
+            else if (!ctx.keptStart)
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
