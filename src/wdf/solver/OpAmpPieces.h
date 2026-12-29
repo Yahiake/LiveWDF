@@ -92,7 +92,7 @@ struct OpAmpCensus {
 /// left its piece moves to the next one, never past the linear piece in one step. From the ninth iterate one amp moves
 /// at a time, lowest index first (Murty's least-index rule, finite for P-matrices).
 struct OpAmpPieces {
-    std::array<signed char, 128> at{};
+    std::array<signed char, 128> at{}, left{};
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
     size_t stage = sharpness.size() - 1;
@@ -115,13 +115,19 @@ struct OpAmpPieces {
                 p = static_cast<signed char>(want);
                 return;
             }
-            if (want == p || std::abs(raw - (raw > .5 * (l.lo + l.hi) ? l.hi : l.lo)) < slack)
+            if (want == p || std::abs(raw - (raw > .5 * (l.lo + l.hi) ? l.hi : l.lo)) < slack) {
+                left[dev.compIndex] = 0;
                 return;
+            }
             if (it >= 8 && moved) {
                 pending = true;
                 return;
             }
-            p = static_cast<signed char>(p != 0 ? 0 : want);
+            // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop
+            // gain is positive there, and the piece that holds is the other rail.
+            const int from = left[dev.compIndex];
+            left[dev.compIndex] = static_cast<signed char>(p);
+            p = static_cast<signed char>(p != 0 ? 0 : want == from ? -want : want);
             moved = true;
             pending |= p != want;
         });
