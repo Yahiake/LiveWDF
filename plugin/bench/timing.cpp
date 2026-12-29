@@ -147,10 +147,11 @@ struct SlotCosts {
             while (most && !c.evalCount[most])
                 --most;
             std::printf("{\"samples\":%lld,\"step_max\":%lld,\"gt8\":%lld,\"gt16\":%lld,\"misses\":%lld,\"unconverged\":%lld,\"rejects\":%lld,"
-                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld,\"steps_p999\":%zu,\"ports\":%d,\"factored\":%lld,\"factors_kept\":%lld,\"unpivotable\":%lld,\"eliminated\":%lld,\"method\":\"%s\"",
+                        "\"evals_p50\":%zu,\"evals_p99\":%zu,\"evals_max\":%zu,\"inner_max\":%lld,\"solve_ns_p50\":%zu,\"solve_ns_p99\":%zu,\"stock_route\":%d,\"net_ran\":%lld,\"net_used\":%lld,\"driven\":%lld,\"softened\":%lld,\"steps_p999\":%zu,\"ports\":%d,\"factored\":%lld,\"factors_kept\":%lld,\"unpivotable\":%lld,\"eliminated\":%lld,\"method\":\"%s\",\"latches\":%zu,\"exact\":%d,\"spans_max\":%d,\"span_steps_max\":%d",
                         c.samples, c.peak, c.tail[0], c.tail[2], c.hits, c.misses, static_cast<long long>(engine->stateRejectCount()), at(c.evalCount, .5), at(c.evalCount, .99), most,
                         c.innerPeak, 50 * at(c.nsCount, .5), 50 * at(c.nsCount, .99), c.stock, c.rescue.ran, c.rescue.used, c.driven, c.softened, at({c.stepCount.begin(), c.stepCount.end()}, .999),
-                        engine->reducedPorts(), c.factors.factored, c.factors.kept, c.factors.unpivotable, c.eliminated, method(c.stock ? 0 : c.raw));
+                        engine->reducedPorts(), c.factors.factored, c.factors.kept, c.factors.unpivotable, c.eliminated, method(c.stock ? 0 : c.raw),
+                        engine->timedSwitches().first, engine->timedSwitches().second, c.mostSpans, c.mostSpanSteps);
             std::vector<double> evals, steps, ns;
             for (const auto& block : c.blocks)
                 evals.push_back(block.evals), steps.push_back(block.steps), ns.push_back(block.ns);

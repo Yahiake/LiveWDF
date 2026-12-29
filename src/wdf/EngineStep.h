@@ -30,6 +30,7 @@ public:
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
     /// Preview's solve: one Newton pass of at most eight steps, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;

@@ -242,7 +242,9 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
+    const long long before = newtonIters_;
     solveRootsNewtonPass(maxIter, tol, false, true);
+    ++cap8.spans, cap8.spanSteps += static_cast<int>(newtonIters_ - before);
     reconstructNodes(adjustedTransfer);
     return lastConverged_;
 }
@@ -283,6 +285,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     if (!event)
         return;
     split_ = true;
+    cap8.spans = cap8.spanSteps = 0;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
     std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
@@ -359,6 +362,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         for (size_t k = 0; k < capPorts_.size(); ++k)
             capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];
     }
+    cap8.mostSpans = std::max(cap8.mostSpans, cap8.spans), cap8.mostSpanSteps = std::max(cap8.mostSpanSteps, cap8.spanSteps);
     lastConverged_ = ok;
     setStepLength(T_);
     for (const auto& l : latches_)
