@@ -7,34 +7,33 @@
 
 namespace wdf::solver {
 
-/// Newton on the tubes' drives q = vOc - Zoff i, where every triode and the output pair answer i = R(q) in closed form on their
-/// own load lines, so the error left in a step is the network's alone. A corner two tubes push each other across makes the sharp
+/// Newton on the tubes' drives q = vOc - Zoff i, where every device answers i = R(q) in closed form on its own load line, so the error left in a step is the network's alone. A corner two devices push each other across makes the sharp
 /// slopes flip for ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land
-/// between the two, and every slope is averaged over the stretch its tube just crossed, sharp again as the error falls. The residual is always the
+/// between the two, and every slope is averaged over the stretch its device just crossed, sharp again as the error falls. The residual is always the
 /// real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running out of steps leaves the last
-/// linearised currents, never a rounded tube's.
+/// linearised currents, never a rounded law's.
 class DriveNewton {
     static constexpr int nMax = 32;
     static constexpr double kFade = .25;  ///< the share of the last step's gentleness that stays
 
     struct Unit {
-        const RootDevice* dev;
+        const RootDevice *dev, *mate;  ///< mate: the pentode on the same output transformer
         int base, n, port[6];
         double q[6], i[6], S[6][6];
     };
     struct Net {
         const NewtonContext& ctx;
-        Unit unit[nMax / 2]{};
+        Unit unit[nMax]{};
         int units = 0, n = 0, port[nMax]{}, own[nMax]{};
         explicit Net(const NewtonContext& c) noexcept : ctx(c) {}
         double z(int a, int b) const noexcept { return ctx.Z[static_cast<size_t>(port[a]) * ctx.K + port[b]]; }
-        /// Impedance a unit solves itself. In the pair: each grid's own and the plates', which leaves its answer in closed form;
-        /// the screens' and what couples the grids (a shared bias feed) is network.
+        /// Impedance a unit solves itself. In pentodes: each grid's own and the plates', which leaves the answer in closed form;
+        /// the screens' and what couples the grids (a shared bias feed) is network. An op-amp's inputs carry no current.
         bool inside(int a, int b) const noexcept {
             const Unit& u = unit[own[a]];
-            return own[a] == own[b] && (u.n != 6 || PentodePairSolve::closed(a - u.base, b - u.base));
+            return own[a] == own[b] && (u.dev->kind == DeviceKind::Pentode ? PentodePairSolve::closed(a - u.base, b - u.base) : u.dev->kind != DeviceKind::OpAmp || b == u.base);
         }
-        bool screen(int t) const noexcept { return unit[own[t]].n == 6 && (t - unit[own[t]].base) % 3 == 2; }
+        bool screen(int t) const noexcept { return unit[own[t]].dev->kind == DeviceKind::Pentode && (t - unit[own[t]].base) % 3 == 2; }
         double off[nMax * nMax], open[nMax];  ///< Zoff and vOc in the units' order
         void lay() noexcept {
             for (int t = 0; t < n; ++t) {
@@ -53,20 +52,45 @@ class DriveNewton {
         double drive(const double* i, int t) const noexcept { return open[t] - fed(i, t); }
     };
 
+    /// Whether the device answers its own load line in closed form.
+    static bool exact(const NewtonContext& ctx, const RootDevice& d) noexcept {
+        const size_t c = d.compIndex;
+        const auto own = [&](int a) { return ctx.Z[static_cast<size_t>(d.portBase + a) * (ctx.K + 1)]; };
+        switch (d.kind) {
+        case DeviceKind::Triode:
+            return d.numActiveRows == 2;
+        case DeviceKind::Pentode: {
+            const auto& m = ctx.pentodes[c];
+            return own(0) > 0. && own(1) > 0. && (m.modelKind == PentodeModelKind::Koren || (m.useReefman && m.reefman.quadric));
+        }
+        case DeviceKind::Diode: {
+            const auto& m = ctx.comp.of<DiodeDevice>()[c].model;
+            return own(0) > 0. && !m.stack && m.perveance == 0. && m.isat > 0.;
+        }
+        case DeviceKind::ControlledRes:
+            return !ctx.comp.otaCurrentLaw[c] && ctx.comp.dbx200Crossover[c] == 0.;
+        case DeviceKind::OpAmp:
+            return !ctx.opAmps[c].hasClassABOutput() && !ctx.opAmps[c].softRails;
+        default:
+            return false;
+        }
+    }
+
     static bool gather(Net& net) noexcept {
         const NewtonContext& ctx = net.ctx;
-        const RootDevice* pair = ctx.pentodes.empty() ? nullptr : RootNewton::eliminablePair(ctx, nMax - 6, true);
-        if (ctx.staticMode || ctx.frozen || (!ctx.pentodes.empty() && !pair) || 2 * ctx.rootDevices.size() + 2 > nMax)
+        if (ctx.staticMode || ctx.frozen)
             return false;
         for (const auto& d : ctx.rootDevices) {
-            if (d.kind == DeviceKind::Pentode && &d != pair)
+            const RootDevice* mate = d.kind == DeviceKind::Pentode ? RootNewton::plateMate(ctx, d) : nullptr;
+            if (mate && mate < &d)
                 continue;
-            if (d.kind != DeviceKind::Pentode && !(d.kind == DeviceKind::Triode && d.numActiveRows == 2))
-                return false;
             Unit& u = net.unit[net.units];
-            u.dev = &d, u.base = net.n, u.n = &d == pair ? 6 : 2;
+            const bool triode = d.kind == DeviceKind::Triode;
+            u.dev = &d, u.mate = mate, u.base = net.n, u.n = triode ? 2 : mate ? 6 : d.numPorts;
+            if (net.n + u.n > nMax || !exact(ctx, d) || (mate && !exact(ctx, *mate)))
+                return false;
             for (int k = 0; k < u.n; ++k) {
-                u.port[k] = &d == pair ? pair[k / 3].portBase + k % 3 : d.portBase + 2 * k;
+                u.port[k] = k < 3 ? d.portBase + (triode ? 2 : 1) * k : mate->portBase + k - 3;
                 net.port[net.n] = u.port[k], net.own[net.n++] = net.units;
             }
             ++net.units;
@@ -78,7 +102,38 @@ class DriveNewton {
     /// `u`'s currents and their slopes at its drive.
     static bool respond(NewtonContext& ctx, Unit& u) noexcept {
         const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(u.port[a]) * ctx.K + u.port[b]]; };
-        if (u.n == 2) {
+        const size_t comp = u.dev->compIndex;
+        switch (u.dev->kind) {
+        case DeviceKind::Diode: {
+            // The junction with the load line's resistance in series is the same closed law.
+            ++ctx.deviceEvals;
+            const auto& m = ctx.comp.of<DiodeDevice>()[comp].model;
+            if (m.bv != 0. && u.q[0] <= -m.bv)
+                return false;
+            DiodeModel(m.isat, m.n, m.rs + z(0, 0), m.rp).eval(u.q[0], u.i[0], u.S[0][0]);
+            return true;
+        }
+        case DeviceKind::ControlledRes:
+            u.S[0][0] = 1. / (std::max(ctx.ctrlResValues[comp], 1e-12) + z(0, 0));
+            u.i[0] = u.S[0][0] * u.q[0];
+            return true;
+        case DeviceKind::OpAmp: {
+            ++ctx.deviceEvals;
+            const auto& amp = ctx.opAmps[comp];
+            const double prev = ctx.opAmpVp[comp], alpha = std::clamp(ctx.opAmpAlpha[comp], 0., 1.), gain = alpha * amp.openLoopGain / (1. + alpha);
+            const auto source = [&](double d) { double slope; return OpAmpEngineLaw::sourceVoltage(amp, d, prev, alpha, ctx.opAmpMaxDv[comp], false, &slope); };
+            // i = g (weight out - s), s = clamp(prev / (1 + alpha) + gain (in - (z1 - z2) i)).
+            const double low = source(-1e9), high = source(1e9), weight = amp.outputVoltageWeight(), g = 1. / (amp.outputImpedance + weight * z(0, 0));
+            const double loop = gain * (z(1, 0) - z(2, 0)) * g, open = prev / (1. + alpha) + gain * (u.q[1] - u.q[2]) - loop * weight * u.q[0];
+            const bool held = loop >= 1. || open <= (1. - loop) * low || open >= (1. - loop) * high;
+            const double s = loop >= 1. ? open + loop * high >= high ? high : low : std::clamp(open / (1. - loop), low, high);
+            const double in = held ? 0. : gain / (1. - loop), out = held ? 0. : -loop * weight / (1. - loop);
+            std::fill_n(u.S[0], 18, 0.);
+            u.S[0][0] = g * (weight - out), u.S[0][1] = -g * in, u.S[0][2] = g * in;
+            u.i[0] = g * (weight * u.q[0] - s), u.i[1] = u.i[2] = 0.;
+            return true;
+        }
+        case DeviceKind::Triode: {
             ++ctx.deviceEvals;
             const auto& m = ctx.comp.of<TriodeDevice>()[u.dev->compIndex].model;
             const int pin = RootClosedForms::solveTriode(m, u.q[0], u.q[1], ctx.Z.data(), u.dev->portBase, ctx.K, u.i[0], u.i[1]);
@@ -98,11 +153,16 @@ class DriveNewton {
             u.S[1][0] = -dig * c / det, u.S[1][1] = dig * a / det;
             return std::isfinite(det) && det != 0.;
         }
-        double Zp[6][6];
-        for (int a = 0; a < 6; ++a)
-            for (int b = 0; b < 6; ++b)
+        default:
+            break;
+        }
+        double Zp[6][6]{};
+        for (int a = 0; a < u.n; ++a)
+            for (int b = 0; b < u.n; ++b)
                 Zp[a][b] = PentodePairSolve::closed(a, b) ? z(a, b) : 0.;
-        const ReefmanPentode* tubes[2] = {&ctx.pentodes[u.dev[0].compIndex].reefman, &ctx.pentodes[u.dev[1].compIndex].reefman};
+        const Pentode* tubes[2] = {&ctx.pentodes[comp], u.mate ? &ctx.pentodes[u.mate->compIndex] : nullptr};
+        if (!u.mate)
+            u.q[3] = u.i[3] = 0.;
         return PentodePairSolve::atScreens(tubes, u.q, Zp, u.i, u.S, ctx.deviceEvals);
     }
 
@@ -128,7 +188,7 @@ class DriveNewton {
             return false;
         detail::solveLUData(A, pivots, i, n);
         for (int k = 0; k < net.units; ++k)
-            for (int g = 1; net.unit[k].n == 6 && g < 6; g += 3) {
+            for (int g = 1; net.unit[k].dev->kind == DeviceKind::Pentode && g < net.unit[k].n; g += 3) {
                 const int t = net.unit[k].base + g;
                 if (net.unit[k].S[g][g] < 1e-9 && net.drive(i, t) < -1.)
                     continue;  // stays off, its tangent is its law
@@ -140,7 +200,9 @@ class DriveNewton {
                 const double rest = net.fed(x, t) / x[t], z = rest + net.z(t, t);
                 if (!(z > 0.))
                     continue;
-                PentodePairSolve::grid(net.ctx.pentodes[net.unit[k].dev[g / 3].compIndex].reefman, net.drive(i, t) + rest * i[t], z, ig, dig);
+                const auto& tube = net.ctx.pentodes[(g > 3 ? net.unit[k].mate : net.unit[k].dev)->compIndex];
+                const double fed = net.drive(i, t) + rest * i[t];
+                tube.modelKind == PentodeModelKind::Koren ? PentodePairSolve::grid(tube.koren, fed, z, ig, dig) : PentodePairSolve::grid(tube.reefman, fed, z, ig, dig);
                 const double add = (ig - i[t]) / x[t];
                 for (int r = 0; r < n; ++r)
                     i[r] += add * x[r];
@@ -165,7 +227,9 @@ public:
         bool ok = true, solved = false;
         for (int k = 0; k < net.units; ++k)
             ok &= respond(ctx, net.unit[k]);
-        for (int it = 0; ok && linearSolve(net, i); ++it) {
+        if (!ok)
+            return false;
+        for (int it = 0; linearSolve(net, i); ++it) {
             double q[nMax], step = 1., far = 0., undone = 0., length = 0.;
             for (int t = 0; t < net.n; ++t) {
                 q[t] = net.drive(i, t);
@@ -184,7 +248,7 @@ public:
             // A step back past the last start leaves the root between the two: take the middle.
             if (ctx.raw & NewtonContext::Sharpen && undone > .7 * length)
                 step -= .5 * std::min(undone / length, 1.);
-            Unit was[nMax / 2];
+            Unit was[nMax];
             std::copy_n(net.unit, net.units, was);
             for (int tries = 0; tries < 4; ++tries, step *= .5) {
                 ok = true;
@@ -198,7 +262,7 @@ public:
                     break;
             }
             if (!ok)
-                break;
+                return false;
             double now[nMax], next = 0., back = 0., size = 0.;
             for (int t = 0; t < net.n; ++t)
                 now[t] = net.unit[net.own[t]].i[t - net.unit[net.own[t]].base];

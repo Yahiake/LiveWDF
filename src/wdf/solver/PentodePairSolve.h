@@ -168,46 +168,73 @@ public:
     /// The impedances `atScreens` solves: each grid's own and the plates'.
     static bool closed(int a, int b) noexcept { return a % 3 == 0 ? b % 3 == 0 : a % 3 == 1 && a == b; }
 
-    /// The pair at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the other, one law evaluation a
-    /// tube and nothing iterated. S = di/dq.
-    static bool atScreens(Tubes t, const double* q, const double (&Zp)[6][6], double* i, double (&S)[6][6], long long& evals) noexcept {
-        double E[2], eg[2], es[2], vp[2], dig;
-        DerkDPlate law[2];
-        for (int k = 0; k < 2; ++k) {
+    /// One tube, or two on a transformer, at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the
+    /// other, one law evaluation a tube, and nothing iterates to a tolerance. S = di/dq.
+    static bool atScreens(const Pentode* const (&t)[2], const double* q, const double (&Zp)[6][6], double* i, double (&S)[6][6], long long& evals) noexcept {
+        struct Law {
+            double E = 0., eg = 0., es = 0., is = 0., sg = 0., ss = 0.;  // plate emission and a screen current of its own, with slopes
+            DerkDPlate plate{1., 0., 0., 0.};
+        } law[2];
+        double vp[2] = {q[0], q[3]};
+        bool arc = false;
+        for (int k = 0; k < 2 && t[k]; ++k) {
             const int g = 3 * k + 1;
-            const double vg = grid(*t[k], q[g], Zp[g][g], i[g], dig);
+            const bool koren = t[k]->modelKind == PentodeModelKind::Koren;
+            auto& w = law[k];
+            double dig;
+            const double vg = koren ? grid(t[k]->koren, q[g], Zp[g][g], i[g], dig) : grid(t[k]->reefman, q[g], Zp[g][g], i[g], dig);
             const double follows = 1. / (1. + Zp[g][g] * dig);
             std::fill_n(S[g], 6, 0.);
             S[g][g] = dig * follows;
-            E[k] = emission(*t[k], vg, q[g + 1], eg[k], es[k], evals);
-            eg[k] *= follows;
-            const auto& m = *t[k]->quadric;
-            law[k] = {1. / m.beta, E[k] * m.lambda, E[k] * m.plate, E[k]};
+            if (koren) {
+                ++evals;
+                const auto c = t[k]->koren.eval(vg, q[g + 1], t[k]->koren.kvb);
+                const double unit = 1. / std::atan(1.);
+                w = {c.ip * unit, c.dip_dvgk * unit * follows, c.dip_dvsk * unit, c.is, c.dis_dvgk * follows, c.dis_dvsk};
+                vp[k] = q[g - 1] - Zp[g - 1][0] * i[0] - Zp[g - 1][3] * i[3];
+                arc = true;
+            } else {
+                w.E = emission(t[k]->reefman, vg, q[g + 1], w.eg, w.es, evals);
+                w.eg *= follows;
+                const auto& m = *t[k]->reefman.quadric;
+                w.plate = {1. / m.beta, w.E * m.lambda, w.E * m.plate, w.E};
+            }
         }
         const double mutual = Zp[0][3];
-        if (const int on = E[0] > 0. ? 0 : 1; mutual == 0. || !(E[0] > 0. && E[1] > 0.)) {
-            vp[on] = law[on].isolatedVoltage(q[3 * on], Zp[3 * on][3 * on]);
-            vp[1 - on] = law[1 - on].isolatedVoltage(q[3 - 3 * on] - mutual * law[on].current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
-        } else if (!solvePentodePlatePair(law[0], law[1], q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
-            return false;
-        const Split s[2] = {split(*t[0], vp[0]), split(*t[1], vp[1])};
+        // Koren's arctangent goes through the hyperbola that touches it, which a few rounds make exact.
+        for (int round = 0; round < (arc ? 5 : 1); ++round) {
+            for (int k = 0; k < 2 && t[k]; ++k)
+                if (t[k]->modelKind == PentodeModelKind::Koren && law[k].E > 0.)
+                    law[k].plate = DerkDPlate::through(law[k].E, t[k]->koren.kvb, std::max(vp[k], .05));
+            if (const int on = law[0].E > 0. ? 0 : 1; mutual == 0. || !(law[0].E > 0. && law[1].E > 0.)) {
+                vp[on] = law[on].plate.isolatedVoltage(q[3 * on], Zp[3 * on][3 * on]);
+                vp[1 - on] = law[1 - on].plate.isolatedVoltage(q[3 - 3 * on] - mutual * law[on].plate.current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
+            } else if (!solvePentodePlatePair(law[0].plate, law[1].plate, q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
+                return false;
+        }
+        Split s[2];
+        for (int k = 0; k < 2 && t[k]; ++k)
+            if (t[k]->modelKind != PentodeModelKind::Koren)
+                s[k] = split(t[k]->reefman, vp[k]);
+            else if (const double x = vp[k] / t[k]->koren.kvb; x > 0.)
+                s[k] = {std::atan(x), 0., 1. / (t[k]->koren.kvb * (1. + x * x)), 0.};
         // The plates' slopes dvp/dq = M^-1 (dq_p - Zpp dIp at fixed plates), M = I + Zpp diag(dIp/dvp).
-        const double g0 = E[0] * s[0].dP, g1 = E[1] * s[1].dP, m00 = 1. + Zp[0][0] * g0, m01 = mutual * g1, m10 = mutual * g0, m11 = 1. + Zp[3][3] * g1;
+        const double g0 = law[0].E * s[0].dP, g1 = law[1].E * s[1].dP, m00 = 1. + Zp[0][0] * g0, m01 = mutual * g1, m10 = mutual * g0, m11 = 1. + Zp[3][3] * g1;
         const double det = m00 * m11 - m01 * m10;
         if (!(std::abs(det) > 0.))
             return false;
         for (int c = 0; c < 6; ++c) {
             const int j = c / 3;
-            const double held = c % 3 == 1 ? eg[j] : c % 3 == 2 ? es[j] : 0.;  // dE/dq
+            const double held = c % 3 == 1 ? law[j].eg : c % 3 == 2 ? law[j].es : 0.;  // dE/dq
             const double r0 = (c == 0) - Zp[0][3 * j] * held * s[j].P, r1 = (c == 3) - Zp[3][3 * j] * held * s[j].P;
             const double dv[2] = {(m11 * r0 - m01 * r1) / det, (m00 * r1 - m10 * r0) / det};
             for (int k = 0; k < 2; ++k) {
-                S[3 * k][c] = E[k] * s[k].dP * dv[k] + (k == j ? held * s[k].P : 0.);
-                S[3 * k + 2][c] = E[k] * s[k].dS * dv[k] + (k == j ? held * s[k].S : 0.);
+                S[3 * k][c] = law[k].E * s[k].dP * dv[k] + (k == j ? held * s[k].P : 0.);
+                S[3 * k + 2][c] = law[k].E * s[k].dS * dv[k] + (k == j ? held * s[k].S + (c % 3 == 1 ? law[k].sg : c % 3 == 2 ? law[k].ss : 0.) : 0.);
             }
         }
         for (int k = 0; k < 2; ++k)
-            i[3 * k] = E[k] * s[k].P, i[3 * k + 2] = E[k] * s[k].S;
+            i[3 * k] = law[k].E * s[k].P, i[3 * k + 2] = law[k].E * s[k].S + law[k].is;
         return true;
     }
 
