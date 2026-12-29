@@ -1666,9 +1666,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
-        // Two ticks can run between two blocks after a stall, so only a circuit unplayed for a few blocks counts as idle.
+        // Two ticks can run between two blocks after a stall of either thread, so a circuit counts as idle only after a while.
         const bool between = audioRevision == noAudioSinceTick && std::chrono::steady_clock::now().time_since_epoch()
-            - std::chrono::steady_clock::duration(solvedAt_.load(std::memory_order_relaxed)) < std::chrono::duration<double>(.02 + 4. * samplesPerBlock_ / sampleRate_);
+            - std::chrono::steady_clock::duration(solvedAt_.load(std::memory_order_relaxed)) < std::chrono::milliseconds(250);
         if (!between)
             prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
         if (!between && !settledTransferJob_.valid() && !settledTransferPublished_ &&
