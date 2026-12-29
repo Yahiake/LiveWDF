@@ -37,7 +37,7 @@ struct Rescue {
     double diagonal[ports]{};
     long long ran = 0, used = 0;
     bool took = false;
-    std::vector<double> v, i, J, F;
+    std::vector<double> v, i, J, F, at, step;
 
     /// The ten law ports of two triodes and two pentodes.
     bool bind(const std::vector<RootDevice>& devices, int K) {
@@ -46,7 +46,7 @@ struct Rescue {
             for (int k = 0; k < activePortCount(d); ++k, ++p)
                 if (p < row.size())
                     row[p] = activePort(d, k);
-        v.resize(size_t(K)), i.resize(size_t(K)), F.resize(size_t(K)), J.resize(size_t(K) * size_t(K));
+        v.resize(size_t(K)), i.resize(size_t(K)), F.resize(size_t(K)), at.resize(size_t(K)), step.resize(size_t(K)), J.resize(size_t(K) * size_t(K));
         return p == row.size();
     }
 
@@ -197,9 +197,9 @@ struct Rescue {
         log.pending[which] = true;
     }
 
-    /// Every sample's outer steps, 256 more where the net's trial was taken, and evaluations; rows of every solve over five steps and of one easy one in sixteen.
+    /// Every sample's outer steps, 256 more where the net's trial was taken and 512 where the solve did not finish, and evaluations; rows of every solve over five steps and of one easy one in sixteen.
     void record(long long sample, int steps, long long evals, bool converged, const double* root, const double* drive, const double* Z, int K) {
-        const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps + (std::exchange(took, false) ? 256 : 0)), std::uint16_t(evals)};
+        const std::uint16_t cost[] = {std::uint16_t(log.piece), std::uint16_t(sample), std::uint16_t(steps + (std::exchange(took, false) ? 256 : 0) + (converged ? 0 : 512)), std::uint16_t(evals)};
         std::fwrite(cost, sizeof(cost[0]), 4, log.cost);
         if (log.Z) {  // piece, sample and the port matrix from there on, at every change
             std::array<double, ports * ports> now;

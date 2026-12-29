@@ -33,6 +33,7 @@ struct SlotCosts {
                     c.blocks.reserve(1 << 16);
                     c.repin = lab.repin;
                     c.keepTangent = lab.missStart;
+                    c.predict = lab.predict;
                     c.damp = lab.damp;
                     c.roundFirst = lab.wideFirst;
                     // `rails` acts where there is an op-amp, a junction or a stack; tubes beside them keep the load line.
@@ -46,7 +47,7 @@ struct SlotCosts {
                     if (lab.softRails)
                         engine.softenRails();
                     if (c.stock)
-                        c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = false;
+                        c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = c.predict = false;
                     wdf::solver::gSmoothLaws = lab.laws;
                     if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && (section != &p || !p.loopSplit_)) {
                         c.dump = std::fopen(dump, "wb");

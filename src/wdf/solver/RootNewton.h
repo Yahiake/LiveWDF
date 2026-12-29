@@ -590,7 +590,7 @@ public:
         tubesOnLoadLines(ctx, v, i);
     }
 
-    /// `sharp`: how far a step undoes the last one softens the whole circuit at once. The step is cut to land between the two and
+    /// The curve: how far a step undoes the last one softens the whole circuit at once. The step is cut to land between the two and
     /// every slope averaged over the stretch its device crossed, sharp again as the error falls (Jacobian smoothing, Chen, Qi and
     /// Sun 1998). Both are measured on the devices' drives q = v + Zown i, where no slope exceeds 1 / Zown; in port volts a
     /// conducting grid hides the stretch it crossed.
@@ -1320,8 +1320,6 @@ public:
 
         struct Iterate {
             double v[nMax], i[nMax], J[nMax][nMax], F[nMax], qP[6], vP[6], iP[6], JP[6][6]{}, norm;
-            double off[6], along[nMax];  ///< `sharp`: what the pair's response to the triodes' currents gains, off along^T
-            bool softened = false;
             bool open = false;  ///< the pair's own solve ran into its bound
             PentodePairSolve::Warm warm;
         } first, second, third;
@@ -1341,7 +1339,6 @@ public:
                 for (int c = 0; c < n; ++c)
                     x.J[r][c] = r / 2 == c / 2 ? ctx.Jt[at(pT[r], pT[c])] : 0.;
             }
-            x.softened = false;
             double* q = x.qP;
             for (int c = 0; c < 6; ++c) {
                 q[c] = ctx.vOc[pP[c]];
@@ -1375,9 +1372,6 @@ public:
                 for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
                     for (int t = 0; t < n; ++t)
                         V[c][t] += x.JP[c][e] * W[e * n + t];
-            for (int c = 0; c < 6 && x.softened; ++c)
-                for (int t = 0; t < n; ++t)
-                    V[c][t] += x.off[c] * x.along[t];
             for (int r = 0; r < n; ++r) {
                 double g[nMax];
                 for (int t = 0; t < n; ++t) {
@@ -1439,30 +1433,12 @@ public:
                     out[n + c] -= Zpt[c][t] * di[t];
             }
         };
-        // `sharp` for x, reached from `from`: the triodes' slopes, and the pair's as one device on its own drive.
+        // The curve at x, reached from `from`, on the triodes; averaging the pair's response as well gained nothing.
         const auto secants = [&](Iterate& x, const Iterate& from) {
             for (int t = 0; t < n; t += 2) {
                 const double z[2] = {Ztt[t][t], Ztt[t + 1][t + 1]}, di[2] = {x.i[t] - from.i[t], x.i[t + 1] - from.i[t + 1]};
                 sharp.soften(&x.J[t][t], nMax, 2, z, di, moved + t);
             }
-            const double* dq = moved + n;
-            double y[6], length = 0.;
-            for (int c = 0; c < 6; ++c)
-                y[c] = dq[c], length += dq[c] * dq[c];
-            if (!(length > 1e-6) || !PentodePairSolve::sensitivity(Zpp, x.JP, y, 1))
-                return;
-            for (int c = 0; c < 6; ++c) {
-                x.off[c] = x.iP[c] - from.iP[c];
-                for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
-                    x.off[c] -= x.JP[c][e] * y[e];
-                x.off[c] *= sharp.gentle / length;
-            }
-            for (int t = 0; t < n; ++t) {
-                x.along[t] = 0.;
-                for (int c = 0; c < 6; ++c)
-                    x.along[t] += dq[c] * Zpt[c][t];
-            }
-            x.softened = true;
         };
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
@@ -1542,6 +1518,42 @@ public:
                             triodeOnLoadLine(ctx, d, trial->v[t], trial->v[t + 1], ip, ig);
                             t += 2;
                         }
+                    if (auto* net = ctx.rescue; net && steps == 0 && h == 0 && ((net->after == 0 && cur->norm >= net->least) || net->log.cost)) {
+                        const auto put = [&](int port, double v, double f, double d, double i) {
+                            net->at[port] = v, net->F[port] = f, net->step[port] = d, net->v[port] = v + d, net->i[port] = i;
+                        };
+                        for (int u = 0; u < n; ++u) {
+                            const int o = u / 2 * 2;
+                            put(pT[u], cur->v[u], cur->F[u], dv[u], cur->i[u] + cur->J[u][o] * dv[o] + cur->J[u][o + 1] * dv[o + 1]);
+                        }
+                        for (int c = 0; c < 6; ++c) {
+                            double i = cur->iP[c];
+                            const auto moves = [&](int e) {
+                                double m = 0.;
+                                for (int u = 0; u < n; ++u)
+                                    m -= W[e * n + u] * (cur->J[u][u / 2 * 2] * dv[u / 2 * 2] + cur->J[u][u / 2 * 2 + 1] * dv[u / 2 * 2 + 1]);
+                                return m;
+                            };
+                            for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                                i += cur->JP[c][e] * moves(e);
+                            put(pP[c], cur->vP[c], 0., moves(c), i);
+                        }
+                        std::copy(net->v.begin(), net->v.end(), net->J.begin());
+                        tubeDrives(ctx, net->J.data(), net->i.data(), net->v.data());
+                        if (net->log.cost)
+                            net->stand(0, net->at.data(), net->F.data(), net->step.data(), net->v.data());
+                        if (net->after == 0 && cur->norm >= net->least && net->propose(net->at.data(), net->F.data(), net->step.data(), ctx.Z.data(), K)) {
+                            t = 0;
+                            for (const auto& d : ctx.rootDevices)
+                                if (d.kind == DeviceKind::Triode) {
+                                    double ip = 0., ig = 0.;
+                                    trial->v[t] = net->v[pT[t]], trial->v[t + 1] = net->v[pT[t + 1]];
+                                    triodeOnLoadLine(ctx, d, trial->v[t], trial->v[t + 1], ip, ig);
+                                    t += 2;
+                                }
+                            ++net->used, net->took = true;
+                        }
+                    }
                 }
                 trial->warm = cur->warm;
                 for (int c = 0; c < 6; ++c) {
