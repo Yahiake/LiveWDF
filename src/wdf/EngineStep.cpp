@@ -554,7 +554,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     cap8.linearMiss = false;
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
-    if ((!single || cap8.tangentSteps) && consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
+    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         recoverOperatingPoint();
@@ -909,7 +909,6 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
-        const double maxLimit = cap8.single() && !cap8.tangentSteps ? std::numeric_limits<double>::max() : lim_.maxNodeVolts;
         for (int n = 0; n < N_; ++n) {
             const double v = nodeData[n];
             const double av = std::abs(v);
@@ -917,7 +916,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 maxVolts = av;
                 maxIndex = n;
             }
-            if (!(av <= maxLimit)) {
+            if (!(av <= lim_.maxNodeVolts)) {
                 lastRejectNodeIndex_ = n;
                 lastRejectNodeVolts_ = v;
                 stateOk = false;
@@ -927,7 +926,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastMaxNodeVolts_ = maxVolts;
         lastMaxNodeIndex_ = maxIndex;
     }
-    const double portLimit = cap8.single() && !cap8.tangentSteps ? std::numeric_limits<double>::max() : 1e12;
+    constexpr double portLimit = 1e12;
     for (int k = 0; stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
