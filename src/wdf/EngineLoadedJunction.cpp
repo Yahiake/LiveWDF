@@ -592,7 +592,8 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
     }
     double error = 0.0;
-    constexpr int usualCorrections = 8, extraCorrections = 4;
+    constexpr int usualCorrections = 8;
+    const int extraCorrections = cap8.single() ? 0 : 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
         error = 0.0;
