@@ -7,8 +7,8 @@
 
 namespace wdf::solver {
 
-/// Newton on the tubes' drives q = vOc - Zoff i, where every triode and the output pair answer i = R(q) exactly on their own
-/// load lines, so the error left in a step is the network's alone. A corner two tubes push each other across makes the sharp
+/// Newton on the tubes' drives q = vOc - Zoff i, where every triode and the output pair answer i = R(q) in closed form on their
+/// own load lines, so the error left in a step is the network's alone. A corner two tubes push each other across makes the sharp
 /// slopes flip for ever. How far a step undoes the last one then softens the whole circuit at once: the step is cut to land
 /// between the two, and every slope is averaged over the stretch its tube just crossed, sharp again as the error falls. The residual is always the
 /// real circuit's (Jacobian smoothing, Chen, Qi and Sun 1998; Bui and Elman 2018), so running out of steps leaves the last
@@ -21,7 +21,6 @@ class DriveNewton {
         const RootDevice* dev;
         int base, n, port[6];
         double q[6], i[6], S[6][6];
-        PentodePairSolve::Warm warm;
     };
     struct Net {
         const NewtonContext& ctx;
@@ -29,11 +28,13 @@ class DriveNewton {
         int units = 0, n = 0, port[nMax]{}, own[nMax]{};
         explicit Net(const NewtonContext& c) noexcept : ctx(c) {}
         double z(int a, int b) const noexcept { return ctx.Z[static_cast<size_t>(port[a]) * ctx.K + port[b]]; }
-        /// Impedance a unit solves itself. Output grids solve alone, so what couples them (a shared bias feed) is network.
+        /// Impedance a unit solves itself. In the pair: each grid's own and the plates', which leaves its answer in closed form;
+        /// the screens' and what couples the grids (a shared bias feed) is network.
         bool inside(int a, int b) const noexcept {
             const Unit& u = unit[own[a]];
-            return own[a] == own[b] && !(u.n == 6 && a != b && (a - u.base) % 3 == 1);
+            return own[a] == own[b] && (u.n != 6 || PentodePairSolve::closed(a - u.base, b - u.base));
         }
+        bool screen(int t) const noexcept { return unit[own[t]].n == 6 && (t - unit[own[t]].base) % 3 == 2; }
         /// Row t of vOc - Zoff i, or of -Zoff i alone.
         double drive(const double* i, int t, bool open = true) const noexcept {
             double s = open ? ctx.vOc[port[t]] : 0.;
@@ -55,7 +56,7 @@ class DriveNewton {
             if (d.kind != DeviceKind::Pentode && !(d.kind == DeviceKind::Triode && d.numActiveRows == 2))
                 return false;
             Unit& u = net.unit[net.units];
-            u.dev = &d, u.base = net.n, u.n = &d == pair ? 6 : 2, u.warm = {};
+            u.dev = &d, u.base = net.n, u.n = &d == pair ? 6 : 2;
             for (int k = 0; k < u.n; ++k) {
                 u.port[k] = &d == pair ? pair[k / 3].portBase + k % 3 : d.portBase + 2 * k;
                 net.port[net.n] = u.port[k], net.own[net.n++] = net.units;
@@ -88,18 +89,15 @@ class DriveNewton {
             u.S[1][0] = -dig * c / det, u.S[1][1] = dig * a / det;
             return std::isfinite(det) && det != 0.;
         }
-        double Zp[6][6], v[6], J[6][6]{}, W[36]{};
+        double Zp[6][6], J[6][6]{}, W[36]{};
         for (int a = 0; a < 6; ++a) {
             W[7 * a] = 1.;
             for (int b = 0; b < 6; ++b)
-                Zp[a][b] = a % 3 == 1 && a != b ? 0. : z(a, b);
+                Zp[a][b] = PentodePairSolve::closed(a, b) ? z(a, b) : 0.;
         }
         const ReefmanPentode* tubes[2] = {&ctx.pentodes[u.dev[0].compIndex].reefman, &ctx.pentodes[u.dev[1].compIndex].reefman};
-        for (int tries = 0; PentodePairSolve::eliminate(tubes, u.q, Zp, u.warm, u.warm, 1e-4, v, u.i, J, ctx.deviceEvals) == PentodePairSolve::Miss; ++tries) {
-            u.warm = {};
-            if (tries)
-                return false;
-        }
+        if (!PentodePairSolve::atScreens(tubes, u.q, Zp, u.i, J, ctx.deviceEvals))
+            return false;
         if (!PentodePairSolve::sensitivity(Zp, J, W, 6))
             return false;
         for (int a = 0; a < 6; ++a)
@@ -167,21 +165,14 @@ public:
             i[t] = ctx.ii[net.port[t]];
         }
         bool ok = true, solved = false;
-        for (int k = 0; k < net.units; ++k) {
-            Unit& u = net.unit[k];
-            if (u.n == 6) {
-                double v[6];
-                for (int c = 0; c < 6; ++c)
-                    v[c] = ctx.vv[u.port[c]];
-                const ReefmanPentode* tubes[2] = {&ctx.pentodes[u.dev[0].compIndex].reefman, &ctx.pentodes[u.dev[1].compIndex].reefman};
-                u.warm = PentodePairSolve::warmAt(tubes, v, i + u.base);
-            }
-            ok &= respond(ctx, u);
-        }
+        for (int k = 0; k < net.units; ++k)
+            ok &= respond(ctx, net.unit[k]);
         for (int it = 0; ok && linearSolve(net, i); ++it) {
             double q[nMax], step = 1., far = 0., undone = 0., length = 0.;
             for (int t = 0; t < net.n; ++t) {
                 q[t] = net.drive(i, t);
+                if (net.screen(t))  // current only pulls a screen down from its supply
+                    q[t] = std::clamp(q[t], 0., std::max(ctx.vOc[net.port[t]], 0.));
                 const double d = q[t] - net.unit[net.own[t]].q[t - net.unit[net.own[t]].base];
                 far = std::max(far, std::abs(d)), undone -= d * moved[t], length += moved[t] * moved[t];
             }
@@ -203,7 +194,6 @@ public:
                     Unit& u = net.unit[k];
                     for (int c = 0; c < u.n; ++c)
                         u.q[c] = was[k].q[c] + step * (q[u.base + c] - was[k].q[c]);
-                    u.warm = was[k].warm;
                     ok &= respond(ctx, u);
                 }
                 if (ok)
@@ -228,15 +218,15 @@ public:
             ctx.softened += gentle > 1e-3;
             for (int k = 0; gentle > 1e-3 && k < net.units; ++k) {
                 Unit& u = net.unit[k];
-                double length = 0.;
+                double length = 0.;  // over grids and plates, where the corners are
                 for (int c = 0; c < u.n; ++c)
-                    length += moved[u.base + c] * moved[u.base + c];
+                    length += net.screen(u.base + c) ? 0. : moved[u.base + c] * moved[u.base + c];
                 for (int r = 0; length > 1e-6 && r < u.n; ++r) {
                     double off = u.i[r] - was[k].i[r];
                     for (int c = 0; c < u.n; ++c)
                         off -= u.S[r][c] * moved[u.base + c];
                     for (int c = 0; c < u.n; ++c)
-                        u.S[r][c] += gentle * off * moved[u.base + c] / length;
+                        u.S[r][c] += net.screen(u.base + c) ? 0. : gentle * off * moved[u.base + c] / length;
                 }
             }
         }

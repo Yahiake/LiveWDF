@@ -136,6 +136,38 @@ public:
         return c;
     }
 
+    /// The impedances `atScreens` solves: each grid's own and the plates'.
+    static bool closed(int a, int b) noexcept { return a % 3 == 0 ? b % 3 == 0 : a % 3 == 1 && a == b; }
+
+    /// The pair at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the other, one law evaluation a
+    /// tube and nothing iterated.
+    static bool atScreens(Tubes t, const double* q, const double (&Zp)[6][6], double* i, double (&J)[6][6], long long& evals) noexcept {
+        double E[2], eg[2], es[2], vp[2], dig;
+        DerkDPlate law[2];
+        for (int k = 0; k < 2; ++k) {
+            const int g = 3 * k + 1;
+            const double vg = grid(*t[k], q[g], Zp[g][g], i[g], dig);
+            J[g][g] = dig;
+            E[k] = emission(*t[k], vg, q[g + 1], eg[k], es[k], evals);
+            const auto& m = *t[k]->quadric;
+            law[k] = {1. / m.beta, E[k] * m.lambda, E[k] * m.plate, E[k]};
+        }
+        const double mutual = Zp[0][3];
+        if (const int on = E[0] > 0. ? 0 : 1; mutual == 0. || !(E[0] > 0. && E[1] > 0.)) {
+            vp[on] = law[on].isolatedVoltage(q[3 * on], Zp[3 * on][3 * on]);
+            vp[1 - on] = law[1 - on].isolatedVoltage(q[3 - 3 * on] - mutual * law[on].current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
+        } else if (!solvePentodePlatePair(law[0], law[1], q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
+            return false;
+        for (int k = 0; k < 2; ++k) {
+            const int p = 3 * k, g = p + 1, sc = p + 2;
+            const Split s = split(*t[k], vp[k]);
+            i[p] = E[k] * s.P, i[sc] = E[k] * s.S;
+            J[p][p] = E[k] * s.dP, J[p][g] = eg[k] * s.P, J[p][sc] = es[k] * s.P;
+            J[sc][p] = E[k] * s.dS, J[sc][g] = eg[k] * s.S, J[sc][sc] = es[k] * s.S;
+        }
+        return true;
+    }
+
     /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive. J is eliminate's, one block per tube.
     /// A grid's row of I + Zp J is its diagonal alone, so the grids solve first and leave plates and screens a 4 x 4.
     static bool sensitivity(const double (&Zp)[6][6], const double (&J)[6][6], double* B, int n) noexcept {
