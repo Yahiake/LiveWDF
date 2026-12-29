@@ -9,6 +9,9 @@
 
 #include "wdf/Engine.h"
 
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -20,6 +23,11 @@ class RestingEngine : Engine {
 public:
     using Engine::Engine;
     struct Slope { std::string a, b, controlA, controlB; double siemens; };
+
+    double volts(const std::string& node) const {
+        const int n = nodeIndex(node);
+        return n < 0 ? 0.0 : node_[size_t(n)];
+    }
 
     /// The current from `a` to `b` per volt from `controlA` to `controlB`, a port's own slope before its controlled ones.
     std::vector<std::vector<Slope>> slopes(const std::string& ground) {
@@ -80,7 +88,8 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
     for (const auto& x : power.cap) if (!shared(c.cap, x.name)) load.addCap(node(x.a), node(x.b), x.value, "$load " + x.name);
     for (const auto& l : power.ind) if (!shared(c.ind, l.name)) load.addInd(node(l.a), node(l.b), l.value, "$load " + l.name);
     for (const auto& e : power.vcvs) load.addVCVS(node(e.outA), node(e.outB), node(e.inA), node(e.inB), e.gain, e.ro, "$load " + e.name);
-    for (const auto& row : RestingEngine(power, fs, gridCurrent).slopes(ground)) {
+    RestingEngine resting(power, fs, gridCurrent);
+    for (const auto& row : resting.slopes(ground)) {
         const auto a = node(row[0].a), b = node(row[0].b);
         const auto siemens = std::max(row[0].siemens, 1e-9);
         if (row.size() == 1 && row[0].siemens > 1e-9)
@@ -91,6 +100,36 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
                          "$load slope " + std::to_string(load.vcvs.size()));
         }
     }
+
+    // The tube the tap drives draws grid current once its grid passes its cathode: the port that clips a hard-driven preamp.
+    std::map<std::string, int> hops{{tap, 0}};
+    for (std::vector<std::string> ring{tap}; !ring.empty();) {
+        std::vector<std::string> next;
+        const auto walk = [&](const auto& x) {
+            for (const auto& [from, to] : {std::pair{x.a, x.b}, std::pair{x.b, x.a}})
+                if (to != ground && std::ranges::find(ring, from) != ring.end() && hops.try_emplace(to, hops[from] + 1).second)
+                    next.push_back(to);
+        };
+        std::ranges::for_each(load.res, walk), std::ranges::for_each(load.cap, walk);
+        ring = std::move(next);
+    }
+    const auto away = [&](const Tri& t) { return hops.contains(node(t.g)) ? hops[node(t.g)] : INT_MAX; };
+    int nearest = INT_MAX;
+    for (const auto& t : power.tri)
+        nearest = std::min(nearest, away(t));
+    const char* mode = std::getenv("LIVEWDF_KNEE");
+    if (mode && *mode)
+        for (auto t : power.tri)
+            if (nearest < INT_MAX && away(t) == nearest) {
+                const double offset = resting.volts(t.k) - resting.volts(t.g);
+                const std::string knee = "$load knee " + std::to_string(load.tri.size());
+                std::string base = node(t.k);
+                double at = offset;
+                if (std::atof(mode) > 0.) base = ground, at = offset * std::atof(mode);
+                load.addSrc(knee, base, at, 0., {}, knee);
+                std::fprintf(stderr, "knee %s offset %.3f at %.3f hops %d\n", t.g.c_str(), offset, at, nearest);
+                load.addTri(node(t.g), knee, knee, node(t.gi), t.model);
+            }
 
     // Only what the tap reaches loads it; the supply, all ground now, falls away.
     std::set<std::string> reached{tap};
@@ -141,6 +180,7 @@ inline bool addInputLoad(Circuit& c, const std::string& tap, const Circuit& powe
     std::erase_if(c.res, [&](const auto& r) { return std::ranges::find(standIns, r.name) != standIns.end(); });
     const auto append = [](auto& to, auto& from) { to.insert(to.end(), from.begin(), from.end()); };
     append(c.res, load.res), append(c.cap, load.cap), append(c.ind, load.ind), append(c.vcvs, load.vcvs);
+    append(c.tri, load.tri), append(c.src, load.src);
     return true;
 }
 
