@@ -673,7 +673,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
             if (cap8.rescue.log.cost) {
                 solver::RootNewton::tubeDrives(ctx, vv_.data(), ii_.data(), iv_.data());
-                cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data(), iv_.data());
+                cap8.rescue.record(cap8.samples, cap8.used(), deviceEvals_, lastConverged_, vv_.data(), iv_.data(), ctx.Z.data(), K_);
             }
             vvPrev_ = keptV_ = vv_;
             keptV_[0] = lastConverged_ ? keptV_[0] : NAN;

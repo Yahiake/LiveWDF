@@ -59,8 +59,9 @@ struct SlotCosts {
                         c.rescue.gate = lab.gate;
                         static std::FILE* cost = log ? std::fopen((std::string(log) + ".cost").c_str(), "wb") : nullptr;
                         static std::FILE* rows = log && !net ? std::fopen((std::string(log) + ".rows").c_str(), "wb") : nullptr;
+                        static std::FILE* ports = log && !net ? std::fopen((std::string(log) + ".z").c_str(), "wb") : nullptr;
                         static int piece = 0;
-                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.piece = piece++;
+                        c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.Z = ports, c.rescue.log.piece = piece++;
                     }
                     if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
                         c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
@@ -125,10 +126,12 @@ struct SlotCosts {
             }
             return best + 1e-9 * double(sum);
         };
-        std::printf("rescue net: chooser %.1f ns, estimate %.1f ns\n", time([&](const float* z) { return c.rescue.score(z); }), time([&](const float* z) {
-            float to[wdf::solver::Rescue::ports];
-            c.rescue.estimate(z, to);
-            return to[0] + to[9];
+        std::printf("rescue net: chooser %.1f ns, both %.1f ns\n", time([&](const float* z) { wdf::solver::Rescue::State state; return c.rescue.score(z, state); }), time([&](const float* z) {
+            wdf::solver::Rescue::State state;
+            float to[2 * wdf::solver::Rescue::tubes];
+            const float saving = c.rescue.score(z, state);
+            c.rescue.estimate(state, to);
+            return saving + to[0] + to[7];
         }));
     }
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
