@@ -263,6 +263,7 @@ public:
         int inner = 0, remaining = std::numeric_limits<int>::max();
         bool linearMiss = false;
         long long hits = 0, peak = 0, innerPeak = 0;
+        long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
         std::array<long long, 6> tail{};
         unsigned long long hitMask = 0;
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
