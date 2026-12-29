@@ -492,7 +492,8 @@ void EngineStep::prepareSlowLag() {
     // The parts keep a subset of the late reads accepted above.
     partOrder_.resize(rootDevices_.size());
     auto parts = makeRootGroupsContext(partBlocks_, partOrder_, owner, closed, antiParallel, partCount_, scalars);
-    if (lagCount_ == 0 || !solver::RootGroups::buildRootOrder(parts, true, &slope, &lag, true))
+    if (lagCount_ == 0 || !solver::RootGroups::buildRootOrder(parts, true, &slope, &lag, true) ||
+        std::all_of(partBlocks_.begin(), partBlocks_.begin() + partCount_, [](const auto& b) { return b.lagged.empty(); }))
         partCount_ = 0;
     opAmpVp_ = rest;
     lagHeld_.assign(K_, 0.0);
