@@ -311,7 +311,7 @@ public:
         };
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : trial.cap && !ctx.opAmps.empty() ? trial.cap : 24);
+            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : trial.cap && !ctx.opAmps.empty() ? trial.cap / 2 : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)

@@ -146,13 +146,8 @@ struct OpAmpPieces {
             const auto l = law(ctx, dev);
             const int o = dev.portBase, p = at[dev.compIndex];
             const double raw = l.bias + l.gain * (v[o + 1] - v[o + 2]);
-            double source = p > 0 ? l.hi : p < 0 ? l.lo : raw, slope = p ? 0.0 : 1.0;
-            if (const double w = .5 * (l.hi - l.lo) * (1.0 - sharpness[stage]); w > 0.0) {
-                const auto over = [w](double x) { return x <= -w ? 0.0 : x >= w ? x : (x + w) * (x + w) / (4.0 * w); };
-                const auto rate = [w](double x) { return std::clamp((x + w) / (2.0 * w), 0.0, 1.0); };
-                source = raw - over(raw - l.hi) + over(l.lo - raw);
-                slope = 1.0 - rate(raw - l.hi) - rate(l.lo - raw);
-            }
+            double slope;
+            const double source = clamped(l, p, raw, slope);
             const double weight = oa.outputVoltageWeight();
             double g = 0.0;
             i[o] = oa.outputCurrent(weight * v[o] - source, g);
@@ -170,14 +165,25 @@ struct OpAmpPieces {
         });
     }
 
-    /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is.
+    /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is, and junctions no
+    /// higher than their current allows: a cut sample leaves them off their laws.
     template<class Ctx, class Devices>
     void start(const Ctx& ctx, const Devices& devices, double* v, const double* i) const noexcept {
         devices([&](const RootDevice& dev) {
-            if (dev.kind != DeviceKind::OpAmp || !ctx.opAmps[dev.compIndex].hasClassABOutput() || dev.compIndex >= at.size())
+            const int o = dev.portBase;
+            if (dev.kind == DeviceKind::Bjt) {
+                const auto& m = ctx.bjts[dev.compIndex];
+                const double s = m.pnp ? -1.0 : 1.0, current = std::abs(i[o]) + std::abs(i[o + 1]);
+                const double be = std::min(s * v[o + 1], ceiling(m.diode.vcrit, m.diode.nvt, m.diode.isat, 0.0, current));
+                const double bc = std::min(s * (v[o + 1] - v[o]), ceiling(m.diodeBc.vcrit, m.diodeBc.nvt, m.diodeBc.isat, 0.0, current));
+                v[o + 1] = s * be, v[o] = s * (be - bc);
+            } else if (dev.kind == DeviceKind::Diode) {
+                if (const auto& m = diode(ctx, dev); !m.stack && !(m.perveance > 0.0))
+                    v[o] = std::min(v[o], ceiling(m.vcrit, m.nvt, m.isat, m.rs, i[o]));
+            }
+            if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || !ctx.opAmps[dev.compIndex].hasClassABOutput())
                 return;
             const auto& oa = ctx.opAmps[dev.compIndex];
-            const int o = dev.portBase;
             const double top = .9 * oa.outputCurrentLimit;
             double g;
             v[o] = source(ctx, dev, v) + oa.classABVoltageError(std::clamp(oa.physicalOutputCurrent(v[o], i[o]), -top, top), g);
@@ -215,9 +221,14 @@ struct OpAmpPieces {
             } else if (dev.kind == DeviceKind::Bjt) {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0;
-                bool limited = false;
-                const double be = m.diode.limit(s * v[o + 1], s * vt[o + 1], limited);
-                const double bc = m.diodeBc.limit(s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]), limited);
+                // pnjlim, but a junction below its critical voltage goes there at once.
+                const auto limit = [](const auto& d, double from, double to) {
+                    bool limited = false;
+                    to = d.limit(from, to, limited);
+                    return limited && from < d.vcrit ? d.vcrit : to;
+                };
+                const double be = limit(m.diode, s * v[o + 1], s * vt[o + 1]);
+                const double bc = limit(m.diodeBc, s * (v[o + 1] - v[o]), s * (vt[o + 1] - vt[o]));
                 vt[o + 1] = s * be;
                 vt[o] = s * (be - bc);
             } else if (dev.kind == DeviceKind::Diode) {
@@ -276,8 +287,23 @@ private:
     template<class Ctx>
     double source(const Ctx& ctx, const RootDevice& dev, const double* v) const noexcept {
         const auto l = law(ctx, dev);
-        const int p = at[dev.compIndex];
-        return p > 0 ? l.hi : p < 0 ? l.lo : l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]);
+        double slope;
+        return clamped(l, at[dev.compIndex], l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]), slope);
+    }
+    template<class Law>
+    double clamped(const Law& l, int piece, double raw, double& slope) const noexcept {
+        slope = piece ? 0.0 : 1.0;
+        const double w = .5 * (l.hi - l.lo) * (1.0 - sharpness[stage]);
+        if (!(w > 0.0))
+            return piece > 0 ? l.hi : piece < 0 ? l.lo : raw;
+        const auto over = [w](double x) { return x <= -w ? 0.0 : x >= w ? x : (x + w) * (x + w) / (4.0 * w); };
+        const auto rate = [w](double x) { return std::clamp((x + w) / (2.0 * w), 0.0, 1.0); };
+        slope = 1.0 - rate(raw - l.hi) - rate(l.lo - raw);
+        return raw - over(raw - l.hi) + over(l.lo - raw);
+    }
+    /// Highest voltage a junction can have at `current`, once past the critical one.
+    static double ceiling(double vcrit, double nvt, double is, double rs, double current) noexcept {
+        return vcrit > 0.0 ? std::max(vcrit, nvt * std::log1p(std::abs(current) / is) + rs * std::abs(current)) : 1e300;
     }
     bool started = false, finished = false;
     struct Law { double bias, gain, lo, hi; };
