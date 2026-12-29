@@ -538,13 +538,25 @@ public:
         vg = grid - z(2, 0) * ip - z(2, 2) * ig;
     }
 
+    /// Adds what the slopes give for the step `dv` to the currents `i`.
+    static void addTangent(const NewtonContext& ctx, double* i) noexcept {
+        const auto add = [&]<int N>(int o) {
+            for (int r = o; r < o + N; ++r) {
+                const double* slope = ctx.J.data() + static_cast<size_t>(r) * ctx.K + o;
+                double sum = i[r];
+                for (int c = 0; c < N; ++c)
+                    sum += slope[c] * ctx.dv[o + c];
+                i[r] = sum;
+            }
+        };
+        for (const auto& dev : ctx.rootDevices)
+            dev.numPorts == 1 ? add.template operator()<1>(dev.portBase) : dev.numPorts == 2 ? add.template operator()<2>(dev.portBase) : add.template operator()<3>(dev.portBase);
+    }
+
     /// The currents the last iterate's tangent gives at its step `dv`.
     static void tangentCurrents(const NewtonContext& ctx, double* i) noexcept {
         std::copy_n(ctx.ii.data(), ctx.K, i);
-        for (const auto& dev : ctx.rootDevices)
-            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
-                for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
-                    i[r] += ctx.J[static_cast<size_t>(r) * ctx.K + c] * ctx.dv[c];
+        addTangent(ctx, i);
         for (const auto& dev : ctx.rootDevices)
             if (dev.kind == DeviceKind::Pentode && dev.compIndex < std::size(ctx.gridExtra))
                 i[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
@@ -707,10 +719,7 @@ public:
     }
 
     static void advanceCurrents(NewtonContext& ctx) noexcept {
-        for (const auto& dev : ctx.rootDevices)
-            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
-                for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
-                    ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
+        addTangent(ctx, ctx.ii.data());
         for (const auto& dev : ctx.rootDevices)
             if (dev.kind == DeviceKind::Pentode && dev.compIndex < std::size(ctx.gridExtra))
                 ctx.ii[dev.portBase + 1] += ctx.gridExtra[dev.compIndex];
@@ -770,8 +779,10 @@ public:
         bool reached = false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
-        double base = 0.0, recent[2]{}, lastStep[64]{}, back[2][64]{}, moved[64]{}, gentle = 0.;
+        double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[64], gentle = 0.;
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= 64;
+        if (soften)
+            std::fill_n(moved, ctx.K, 0.);
         int swaps = 0;
         bool mixed = false;
         OpAmpPieces pieces;
@@ -920,7 +931,7 @@ public:
                     // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
                     // (Walker and Ni 2011), the midpoint of a pure two-cycle.
                     double dot = 0., now = 0., was = 0.;
-                    for (int r = 0; r < ctx.K; ++r) {
+                    for (int r = 0; it > 0 && r < ctx.K; ++r) {
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
