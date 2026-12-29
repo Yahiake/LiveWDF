@@ -799,6 +799,7 @@ TEST_CASE("Preview solves a clipper behind an open throw apart from the stage it
     Probe preview(c, kFs), accurate(c, kFs);
     const int out = preview.nodeIndex("out"), throwAt = static_cast<int>(c.res.size()) - 1;
     for (auto* engine : {&preview, &accurate}) {
+        engine->reset();
         engine->prepareLiveControls();
         engine->addLiveResistors({throwAt});
     }
