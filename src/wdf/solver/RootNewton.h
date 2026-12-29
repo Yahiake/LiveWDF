@@ -98,8 +98,8 @@ struct NewtonContext {
     enum Raw { NoStepLimit = 1, NoJunctionLimit = 2, NoLineSearch = 4, NoPlates = 8, FullLastStep = 16, LawEnd = 32, ExactPair = 64, Nonmonotone = 128, LoadLine = 256 };
     int raw = 0;
     double* trace = nullptr;
-    Rescue* rescue = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
+    Rescue* rescue = nullptr;
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
         if (events) {
             events->insert(events->end(), {kind, a, b, double(n)});
