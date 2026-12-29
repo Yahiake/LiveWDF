@@ -726,9 +726,15 @@ public:
     static const RootDevice* plateMate(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         for (const auto& other : ctx.rootDevices)
             if (const double z = ctx.Z[static_cast<size_t>(dev.portBase) * ctx.K + other.portBase];
-                &other != &dev && other.kind == DeviceKind::Pentode && (ctx.raw & NewtonContext::PlateSides ? z < 0. : z != 0.))
+                &other != &dev && other.kind == DeviceKind::Pentode && (ctx.raw & NewtonContext::PlateSides ? z < -.1 * ctx.Z[static_cast<size_t>(dev.portBase) * (ctx.K + 1)] : z != 0.))
                 return &other;
         return nullptr;
+    }
+
+    /// Whether `other`'s plate hangs on the transformer of the pair on ports `l` and `r`, rather than being a preamp tube's.
+    static bool sharesPlates(const NewtonContext& ctx, const RootDevice& other, int l, int r) noexcept {
+        const double* z = &ctx.Z[static_cast<size_t>(l) * ctx.K];
+        return other.kind == DeviceKind::Pentode && std::abs(z[other.portBase]) > .5 * std::abs(z[r]);
     }
 
     /// Whether every device has an exact trial below: only then may a solve go without the limiters and the line search.
@@ -795,11 +801,13 @@ public:
                                                                     : PentodePairSolve::grid(model.koren, drive, z(g, g), i[g], dig);
             }
         }
+        const RootDevice *left = nullptr, *right = nullptr;  // the pair whose further tubes went along
         for (const auto& dev : ctx.rootDevices)
-            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair))) {
+            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair)) &&
+                !(left && sharesPlates(ctx, dev, left->portBase, right->portBase))) {
                 platesOnLoadLine(ctx, dev, mate, v, i);
                 if (mate && ctx.raw & NewtonContext::PlateSides)
-                    break;
+                    left = &dev, right = mate;
             }
     }
 
@@ -813,7 +821,7 @@ public:
         const auto further = [&](auto&& f) {
             if (right && ctx.raw & NewtonContext::PlateSides)
                 for (const auto& d : ctx.rootDevices)
-                    if (d.kind == DeviceKind::Pentode && &d != &left && &d != right)
+                    if (&d != &left && &d != right && sharesPlates(ctx, d, l, r))
                         f(d.portBase, dev[side(d)]->portBase);
         };
         const auto z = [&](int a, int b) {
