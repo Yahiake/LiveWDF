@@ -140,19 +140,21 @@ public:
                 c = both(t, ahead->warm.plate[0], ahead->warm.plate[1], q, Zp, vg, itol, s, evals, kStartSteps) ? BothOn : Miss;
             else if (ahead && ahead->net) {
                 ++ahead->calls;
-                double x[18], plate[2], bar = 0.;
-                for (int p = 0; p < 6; ++p) {
+                double x[18], plate[2];
+                for (int p = 0; p < 6; ++p)
                     x[p] = p % 3 == 1 ? vg[p / 3] : q[p], x[6 + p] = ahead->to[p] - ahead->from[p], x[12 + p] = ahead->from[p];
-                    if (p % 3 == 0)
-                        bar = std::max(bar, std::abs(ahead->from[p] + Zp[p][0] * ahead->fromI[0] + Zp[p][3] * ahead->fromI[3] - q[p]));
-                }
                 const auto most = [&](int k, int o) {
                     return std::max(q[3 * k] - Zp[3 * k][3 * o] / Zp[3 * o][3 * o] * std::max(q[3 * o], 0.), 1.);
                 };
                 ahead->net->plates(x, {most(0, 1), most(1, 0)}, plate);
                 // A plate this low is most likely below its cathode, where no both-on start helps.
-                if (std::min(plate[0], plate[1]) > 1.5 && both(t, plate[0], plate[1], q, Zp, vg, itol, s, evals, kStartSteps, bar))
-                    c = BothOn, ++ahead->used;
+                if (std::min(plate[0], plate[1]) > 1.5) {
+                    double bar = HUGE_VAL;
+                    if (ahead->from[0] > 0. && ahead->from[3] > 0.)
+                        bar = 0., both(t, ahead->from[0], ahead->from[3], q, Zp, vg, itol, s, evals, 1, &bar);
+                    if (both(t, plate[0], plate[1], q, Zp, vg, itol, s, evals, kStartSteps, &bar))
+                        c = BothOn, ++ahead->used;
+                }
             }
             if (c == Miss && st.pairCase == BothOn && st.plate[0] > 0. && st.plate[1] > 0.)
                 c = both(t, st.plate[0], st.plate[1], q, Zp, vg, itol, s, evals, ahead ? kStartSteps : kSteps) ? BothOn : Miss;
@@ -361,7 +363,7 @@ private:
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals, int maxSteps = kSteps, double bar = 1e300) noexcept {
+                     double itol, One (&o)[2], long long& evals, int maxSteps = kSteps, double* bar = nullptr) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -392,9 +394,13 @@ private:
                     Jm[k][j] = -Y[k][j] + o[k].es * (Zs[k][0] * dIs[0][j] + Zs[k][1] * dIs[1][j]) * o[k].s.P -
                                (k == j ? f[k] * o[k].s.dP : 0.);
             const double r0 = Ip[0] - f[0] * o[0].s.P, r1 = Ip[1] - f[1] * o[1].s.P;
-            // A start must leave the plate rows less than the last iterate does.
-            if (it == 0 && std::max(std::abs(Zp[0][0] * r0 + Zp[0][3] * r1), std::abs(Zp[3][0] * r0 + Zp[3][3] * r1)) >= bar)
-                return false;
+            if (it == 0 && bar) {  // go on only below `bar`, else leave this start's residual in it
+                const double norm = std::max(std::abs(Zp[0][0] * r0 + Zp[0][3] * r1), std::abs(Zp[3][0] * r0 + Zp[3][3] * r1));
+                if (!(norm < *bar)) {
+                    *bar = norm;
+                    return false;
+                }
+            }
             const double dj = Jm[0][0] * Jm[1][1] - Jm[0][1] * Jm[1][0];
             if (dj == 0. || !std::isfinite(dj))
                 break;
