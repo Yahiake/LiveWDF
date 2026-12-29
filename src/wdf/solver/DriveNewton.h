@@ -179,10 +179,7 @@ public:
             ok &= respond(ctx, u);
         }
         const bool lands = ctx.powerTubes;
-        for (int it = 0; ok && it < maxIter && ctx.remaining > 0 && !(it > 0 && ctx.spent()); ++it) {
-            ++ctx.newtonIters, --ctx.remaining;
-            if (!linearSolve(net, i))
-                break;
+        for (int it = 0; ok && linearSolve(net, i); ++it) {
             double q[nMax], step = 1., far = 0., undone = 0., length = 0.;
             for (int t = 0; t < net.n; ++t) {
                 q[t] = net.drive(i, t);
@@ -192,6 +189,10 @@ public:
             // Inside the loose stop one linear step takes the rest out, unless it crosses a knee.
             if ((solved = lands && it > 0 && error < tol && far <= 1e-2))
                 break;
+            // Out of steps: the currents on the last tangents stand.
+            if (it == maxIter || ctx.remaining <= 0 || (it > 0 && ctx.spent()))
+                break;
+            ++ctx.newtonIters, --ctx.remaining;
             // A step back past the last start leaves the root between the two: take the middle.
             if (ctx.raw & NewtonContext::Sharpen && undone > .7 * length)
                 step -= .5 * std::min(undone / length, 1.);
