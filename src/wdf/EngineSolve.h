@@ -181,7 +181,7 @@ protected:
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
             plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data(),
-            cap8.tangentSteps != 0, cap8.raw, cap8.dump ? cap8.trace.data() : nullptr
+            cap8.tangentSteps != 0, cap8.raw, cap8.dump ? cap8.trace.data() : nullptr, cap8.dump ? &cap8.events : nullptr
         };
     }
 

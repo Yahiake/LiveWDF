@@ -839,8 +839,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             std::fwrite(v->data(), sizeof(double), size_t(K_), cap8.dump);
         for (const auto* v : {&capState_, &indState_, &node_})
             std::fwrite(v->data(), sizeof(double), v->size(), cap8.dump);
+        const double n = double(cap8.events.size());
+        std::fwrite(&n, sizeof(double), 1, cap8.dump);
+        std::fwrite(cap8.events.data(), sizeof(double), cap8.events.size(), cap8.dump);
         cap8.trace.fill(0.);
     }
+    cap8.events.clear();
     const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
     const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
