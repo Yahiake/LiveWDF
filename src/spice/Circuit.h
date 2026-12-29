@@ -338,6 +338,7 @@ struct Src {
     std::vector<double> sin;  // raw SIN(vo va freq td theta phase) args, if any
     std::string name;
     double heldFarads = 0.0;  // > 0: a held capacitor, starting at `dc`, that the engine steps from its current
+    bool carried = false;     // a rail whose filter capacitor another engine holds (EngineStep::carryRail)
 };
 
 /// An ideal or finite-output-resistance Voltage-Controlled Voltage Source (SPICE `E` element).

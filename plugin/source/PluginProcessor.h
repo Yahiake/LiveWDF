@@ -723,7 +723,7 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     Split attemptedSplit_ = Split::none;
-    bool apart_ = false, tapLoaded_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool apart_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -1504,9 +1504,12 @@ private:
     /// The power section a split preamp drives, and the preamp-only resistors that stood in for it.
     struct DrivenPower {
         wdf::LiveWDFDocument doc;
-        std::vector<std::string> standIns;
+        std::vector<std::string> standIns, rails;
         bool loads = false;
     };
+    // The supply filters sit in the power section: each pair is a rail's source in the preamp's engines and in the power section's.
+    std::vector<std::pair<size_t, size_t>> sharedRails_;
+    void shareRails(int numSamples) noexcept;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,

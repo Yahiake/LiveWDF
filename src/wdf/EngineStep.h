@@ -225,7 +225,28 @@ public:
             heldRails_[h].volts = other.heldRails_[h].volts;
             heldRails_[h].current = other.heldRails_[h].current;
             heldRails_[h].total = other.heldRails_[h].total;
+            heldRails_[h].drawn = other.heldRails_[h].drawn;
         }
+    }
+    /// One rail in two engines: the one that draws from it, marked `carried`, gives its mean current since the last call and
+    /// moves to `volts` over the next `seconds`; the one that holds its capacitor takes that current from it.
+    double carryRail(size_t source, double volts, double seconds) noexcept {
+        for (auto& h : heldRails_)
+            if (h.source == source) {
+                h.left = std::max(1, static_cast<int>(std::lround(seconds * fs())));
+                h.glide = (volts - h.volts) / h.left;
+                return -std::exchange(h.drawn, 0.0) / std::max(std::exchange(h.steps, 0), 1);
+            }
+        return 0.0;
+    }
+    void drawRail(size_t source, double amps) noexcept {
+        for (auto& h : heldRails_)
+            if (h.source == source) h.drawn = amps;
+    }
+    double railVolts(size_t source) const noexcept {
+        for (const auto& h : heldRails_)
+            if (h.source == source) return h.volts;
+        return 0.0;
     }
     bool slowLagActive() const noexcept {
         return plays(route::lag) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
@@ -264,6 +285,8 @@ protected:
         size_t source;
         double farads, volts, current = 0.0, total = 0.0;
         std::vector<std::pair<int, double>> ports = {}, rails = {};  // index, +1 where it carries current into the node
+        double drawn = 0.0, glide = 0.0;  // carried: the current since the last hand-over, and volts per sample
+        int steps = 0, left = 0;
     };
     std::vector<HeldRail> heldRails_;
     std::vector<double> heldSources_;
@@ -271,7 +294,7 @@ protected:
     void prepareHeldRails() {
         heldRails_.clear();
         for (size_t s = 0; s < circuit_.src.size(); ++s)
-            if (circuit_.src[s].heldFarads > 0.0)
+            if (circuit_.src[s].heldFarads > 0.0 || circuit_.src[s].carried)
                 heldRails_.push_back({s, circuit_.src[s].heldFarads, circuit_.src[s].dc});
         const int nRes = static_cast<int>(circuit_.res.size()), nCap = static_cast<int>(circuit_.cap.size());
         for (auto& h : heldRails_) {
@@ -309,7 +332,14 @@ protected:
                 h.total = h.current;
                 for (const auto& [t, sign] : h.rails) h.total += sign * heldRails_[size_t(t)].total;
             }
-        for (auto& h : heldRails_) h.volts += T_ * h.total / h.farads;
+        for (auto& h : heldRails_)
+            if (h.farads > 0.0) {
+                h.volts += T_ * (h.total - h.drawn) / h.farads;
+            } else {
+                h.drawn += h.total;
+                ++h.steps;
+                if (h.left > 0) h.volts += h.glide, --h.left;
+            }
     }
 
     void resetPreviewState() {

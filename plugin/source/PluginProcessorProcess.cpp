@@ -219,12 +219,26 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
-        } else if (apart_ && !tapLoaded_) {
+        } else if (apart_) {
             // The preamp's stand-in load differs from the load at the full circuit's tap.
             buffer.applyGain(static_cast<float>(standbyTapGain_));
         }
     }
     at += samples;
+}
+
+// A supply filter moves over tenths of a second, so the sections agree on it a block late.
+void LiveWDFPluginProcessor::shareRails(int numSamples) noexcept {
+    if (!loopSplit_ || (chainOut_ >> chain::ampSlot & 1u))
+        return;
+    auto& power = *slots_[chain::ampSlot];
+    const std::unique_lock lock(engineMutex_, std::try_to_lock), powerLock(power.engineMutex_, std::try_to_lock);
+    if (!lock.owns_lock() || !powerLock.owns_lock())
+        return;
+    for (const auto& [drawn, held] : sharedRails_)
+        for (const auto& [from, to] : {std::pair{leftEngine_.get(), power.leftEngine_.get()}, std::pair{rightEngine_.get(), power.rightEngine_.get()}})
+            if (from && to)
+                to->drawRail(held, from->carryRail(drawn, to->railVolts(held), numSamples / sampleRate_));
 }
 
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
@@ -1770,6 +1784,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 slots_[i]->hostBlock_ = numSamples;
                 slots_[i]->blockAt_ = 0;
             }
+        shareRails(numSamples);
         if (const auto taken = static_cast<size_t>(numSamples); chain::rig && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
             if (sidechain_)
