@@ -170,8 +170,12 @@ public:
             ++liveControlRevision_;
             return true;
         };
-        if (engine::DenseParameters::setParametersByIndex(ctx, pots, rheostats, resistors, update))
+        if (engine::DenseParameters::setParametersByIndex(ctx, pots, rheostats, resistors, update)) {
+            if (lagAcrossThrows_ && std::ranges::any_of(previousResistors_, [&](const auto& was) {
+                    return was.second >= kOpenThrowOhms && circuit_.res[was.first].value < kOpenThrowOhms; }))
+                lagRevision_ = -1;
             return true;
+        }
         if (transferFailed)
             engine::DenseParameters::setParametersByIndex(
                 ctx, previousPots_, previousRheostats_, previousResistors_, update);
