@@ -604,7 +604,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
-    solver::PentodePairSolve::stats = cap8.mode ? &cap8.pair : nullptr;
+    solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
     // A cut sample is no stall: with `best` the reset waits for a tenth of a second of rejects in a row.
     if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
@@ -702,7 +702,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
-    if (cap8.mode) {
+    if (cap8.counts) {
         if (cap8.samples % 64 == 0)
             cap8.block.ns = -threadNs();
         cap8.began = std::chrono::steady_clock::now();
@@ -855,7 +855,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
-    if (cap8.mode)
+    if (cap8.counts)
         ++cap8.nsCount[size_t(std::min<long long>((std::chrono::steady_clock::now() - cap8.began) / std::chrono::nanoseconds(50), 4095))];
     if (folded) {
         auto& L = lamp_;
@@ -929,7 +929,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
-    if (cap8.mode) {
+    if (cap8.counts) {
         cap8.hitMask = (cap8.hitMask << 1) | cap8.linearMiss;
         const int steps = cap8.used();
         cap8.peak = std::max<long long>(cap8.peak, steps);

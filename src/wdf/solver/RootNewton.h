@@ -890,6 +890,7 @@ public:
         double base = 0.0, recent[2]{}, lastStep[64], back[2][64], moved[128];
         Sharpness sharp;
         bool crossed = false;  ///< `moved` holds a step
+        const bool mixes = ctx.raw & (NewtonContext::Mix | NewtonContext::MixThree) && ctx.K <= static_cast<int>(std::size(lastStep));
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
         int swaps = 0;
         bool mixed = false;
@@ -1069,11 +1070,11 @@ public:
                     // A step that undoes the last one is a cycle between two active sets: take Anderson's depth one mix
                     // (Walker and Ni 2011), the midpoint of a pure two-cycle.
                     double dot = 0., now = 0., was = 0.;
-                    for (int r = 0; it > 0 && r < ctx.K; ++r) {
+                    for (int r = 0; mixes && it > 0 && r < ctx.K; ++r) {
                         const double d = ctx.vt[r] - ctx.vv[r];
                         dot += d * lastStep[r], now += d * d, was += lastStep[r] * lastStep[r];
                     }
-                    if (ctx.raw & NewtonContext::Mix && !descend && !(again && ctx.raw & NewtonContext::NoRemix) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
+                    if (mixes && ctx.raw & NewtonContext::Mix && !descend && !(again && ctx.raw & NewtonContext::NoRemix) && dot < -.5 * std::sqrt(now * was) && now > .25 * was) {
                         mixed = true;  // never twice in a row: that shrinks onto a knee that is no root
                         ++ctx.limitHits;
                         const double keep = (was - dot) / (now - 2. * dot + was);
@@ -1084,7 +1085,7 @@ public:
                         settle();
                     }
                     // A step back to the third last iterate is a cycle of three: go on from its centre.
-                    if (ctx.raw & NewtonContext::MixThree && !descend && it >= 2 && !mixed) {
+                    if (mixes && ctx.raw & NewtonContext::MixThree && !descend && it >= 2 && !mixed) {
                         double miss = 0., step = 0.;
                         for (int r = 0; r < ctx.K; ++r)
                             miss += (ctx.vt[r] - back[1][r]) * (ctx.vt[r] - back[1][r]), step += (ctx.vt[r] - ctx.vv[r]) * (ctx.vt[r] - ctx.vv[r]);
@@ -1115,7 +1116,7 @@ public:
                                 ctx.vt.swap(net->v), ++net->used, net->took = true;
                         }
                     }
-                    for (int r = 0; r < ctx.K; ++r)
+                    for (int r = 0; mixes && r < ctx.K; ++r)
                         lastStep[r] = ctx.vt[r] - ctx.vv[r];
                 }
                 if (h == 0) {
@@ -1137,7 +1138,7 @@ public:
                         ctx.vt.swap(net.v), ctx.iv.swap(net.i), ctx.Jt.swap(net.J), ctx.ft.swap(net.F);
                         ftNorm = norm;
                         ++net.used, net.took = true;
-                        for (int r = 0; r < ctx.K; ++r)
+                        for (int r = 0; mixes && r < ctx.K; ++r)
                             lastStep[r] = ctx.vt[r] - ctx.vv[r];
                     }
                 }
@@ -1198,7 +1199,7 @@ public:
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);
                 maxDelta = std::max(maxDelta, std::abs(ctx.vt[rs] - ctx.vv[rs]));
-                if (ctx.raw & NewtonContext::MixThree)
+                if (mixes && ctx.raw & NewtonContext::MixThree)
                     back[1][r] = std::exchange(back[0][r], ctx.vv[rs]);
                 ctx.vv[rs] = ctx.vt[rs];
                 maxV = std::max(maxV, std::abs(ctx.vv[rs]));

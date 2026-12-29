@@ -30,6 +30,26 @@ public:
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    /// Preview's solve: one Newton pass of at most eight steps, which keeps its last linearised solution at the cut.
+    void capSolve(bool on) noexcept {
+        using Raw = solver::NewtonContext;
+        on = on && latches_.empty();  // a synth's timed switches split the sample their own way
+        static const bool off = std::getenv("LIVEWDF_SOLVER");  // `stock`, or the flags the bench sets itself
+        if (off || on == capped_)
+            return;
+        capped_ = on;
+        cap8.goesOn = false;
+        cap8.mode = on ? 'L' : 0;
+        cap8.tangentSteps = on ? 8 : 0;
+        cap8.raw = !on ? 0 : Raw::KeepBest;
+        cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
+        const bool rails = on && K_ && railTrials();
+        cap8.stock = on && !rails && !exactTrials();
+        if (!on || cap8.stock)
+            return;
+        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | (rails ? Raw::Rails : 0);
+        cap8.factors.keep = .03, cap8.factors.plain = cap8.factors.packed = true;
+    }
     route::Mode mode() const noexcept { return mode_; }
     unsigned routes() const noexcept { return routes_; }
 
@@ -216,6 +236,7 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
+        cap8.goesOn = false;
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
@@ -452,6 +473,7 @@ protected:
         explicit operator bool() const noexcept { return section != nullptr; }
     };
     ExactSectionPtr exact_;
+    bool capped_ = false;
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();

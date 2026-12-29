@@ -45,7 +45,10 @@ struct TransferMap {
     std::vector<double> values, out;
 
     TransferMap() = default;
-    TransferMap(const std::vector<double>& rows, int width);
+    TransferMap(const std::vector<double>& rows, int width) { assign(rows, width); }
+    void assign(const std::vector<double>& rows, int width);
+    /// Room for any `width` square map, so `assign` allocates nothing.
+    void reserve(int width);
     void apply(const double* x) noexcept;
     void apply(const std::vector<double>& x) noexcept { apply(x.data()); }
 };

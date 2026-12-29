@@ -19,7 +19,7 @@ struct HeldFactors {
     bool plain = false;      ///< no pivot search, checked, with the pivoting factors as the way out
     bool packed = false;     ///< products with Z through the packed vector kernel
     bool held = false, reused = false, pivoted = false;
-    std::vector<double> Z, lu;
+    std::vector<double> Z, lu, rows;
     std::vector<double> J, limit;  ///< by device, its ports' block row by row
     std::vector<double> columns;  ///< the network's answer to a unit current at a pentode's grid, by component
     unsigned answered = 0;        ///< the components `columns` is right for
@@ -34,11 +34,17 @@ struct HeldFactors {
         J.resize(3 * static_cast<size_t>(K)), limit.resize(J.size());
         if (!packed)
             return;
-        std::vector<double> rows(z.size());
+        rows.assign(z.size(), 0.);
         for (int c : active)
             for (int r = 0; r < K; ++r)
                 rows[static_cast<size_t>(r) * K + c] = z[static_cast<size_t>(r) * K + c];
-        map = detail::TransferMap(rows, K);
+        map.assign(rows, K);
+    }
+    void reserve(int K, int active, size_t pentodes) {
+        const size_t ports = static_cast<size_t>(K);
+        Z.reserve(ports * ports), rows.reserve(ports * ports), J.reserve(3 * ports), limit.reserve(3 * ports);
+        lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(static_cast<size_t>(active)), columns.reserve(pentodes * ports);
+        map.reserve(K);
     }
     /// Runs `f` with each device and its port count as a constant.
     static void each(const std::vector<RootDevice>& devices, auto&& f) noexcept {

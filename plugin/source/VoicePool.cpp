@@ -59,6 +59,7 @@ void VoicePool::Voice::run() noexcept {
         return;
     turn();
     engine->useRoutes(mode);
+    engine->capSolve(mode != wdf::route::Mode::accurate);
     engine->setDeadline(cutoff);
     engine->capBlockWork(std::max(0, capSteps));
     const auto n = static_cast<size_t>(samples);

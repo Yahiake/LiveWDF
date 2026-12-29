@@ -262,6 +262,7 @@ public:
 
     struct {
         char mode = 0;
+        bool counts = false;  ///< the bench reads the counters
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max();
@@ -875,6 +876,9 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
+        cap8.goV.reserve(K_), cap8.goI.reserve(K_);
+        if (rootLayout_.nRed <= 256)
+            cap8.factors.reserve(K_, rootLayout_.nRed, static_cast<size_t>(nPent_));
         triodeDomainPin_.assign(K_, 0);
         gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
