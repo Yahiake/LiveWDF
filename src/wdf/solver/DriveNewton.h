@@ -178,7 +178,6 @@ public:
             }
             ok &= respond(ctx, u);
         }
-        const bool lands = ctx.powerTubes;
         for (int it = 0; ok && linearSolve(net, i); ++it) {
             double q[nMax], step = 1., far = 0., undone = 0., length = 0.;
             for (int t = 0; t < net.n; ++t) {
@@ -186,8 +185,8 @@ public:
                 const double d = q[t] - net.unit[net.own[t]].q[t - net.unit[net.own[t]].base];
                 far = std::max(far, std::abs(d)), undone -= d * moved[t], length += moved[t] * moved[t];
             }
-            // Inside the loose stop one linear step takes the rest out, unless it crosses a knee.
-            if ((solved = lands && it > 0 && error < tol && far <= 1e-2))
+            // Inside the stop the last tangents take the rest out, unless that crosses a knee.
+            if ((solved = it > 0 && error < tol && far <= 1e-2))
                 break;
             // Out of steps: the currents on the last tangents stand.
             if (it == maxIter || ctx.remaining <= 0 || (it > 0 && ctx.spent()))
@@ -226,10 +225,6 @@ public:
             const double reversed = size > 0. ? std::clamp(back / size, 0., 1.) : 0., left = it > 0 && error > 0. ? std::min(1., next / error) : 0.;
             gentle = ctx.raw & NewtonContext::Sharpen && next >= tol ? std::max(reversed * left, kFade * gentle) : 0.;
             error = next;
-            if ((solved = error < (lands ? ctx.modeTol : tol))) {
-                std::copy_n(now, net.n, i);
-                break;
-            }
             ctx.limitHits += gentle > 1e-3;
             for (int k = 0; gentle > 1e-3 && k < net.units; ++k) {
                 Unit& u = net.unit[k];
