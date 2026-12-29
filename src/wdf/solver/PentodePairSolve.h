@@ -140,15 +140,18 @@ public:
     static bool closed(int a, int b) noexcept { return a % 3 == 0 ? b % 3 == 0 : a % 3 == 1 && a == b; }
 
     /// The pair at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the other, one law evaluation a
-    /// tube and nothing iterated.
-    static bool atScreens(Tubes t, const double* q, const double (&Zp)[6][6], double* i, double (&J)[6][6], long long& evals) noexcept {
+    /// tube and nothing iterated. S = di/dq.
+    static bool atScreens(Tubes t, const double* q, const double (&Zp)[6][6], double* i, double (&S)[6][6], long long& evals) noexcept {
         double E[2], eg[2], es[2], vp[2], dig;
         DerkDPlate law[2];
         for (int k = 0; k < 2; ++k) {
             const int g = 3 * k + 1;
             const double vg = grid(*t[k], q[g], Zp[g][g], i[g], dig);
-            J[g][g] = dig;
+            const double follows = 1. / (1. + Zp[g][g] * dig);
+            std::fill_n(S[g], 6, 0.);
+            S[g][g] = dig * follows;
             E[k] = emission(*t[k], vg, q[g + 1], eg[k], es[k], evals);
+            eg[k] *= follows;
             const auto& m = *t[k]->quadric;
             law[k] = {1. / m.beta, E[k] * m.lambda, E[k] * m.plate, E[k]};
         }
@@ -158,13 +161,24 @@ public:
             vp[1 - on] = law[1 - on].isolatedVoltage(q[3 - 3 * on] - mutual * law[on].current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
         } else if (!solvePentodePlatePair(law[0], law[1], q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
             return false;
-        for (int k = 0; k < 2; ++k) {
-            const int p = 3 * k, g = p + 1, sc = p + 2;
-            const Split s = split(*t[k], vp[k]);
-            i[p] = E[k] * s.P, i[sc] = E[k] * s.S;
-            J[p][p] = E[k] * s.dP, J[p][g] = eg[k] * s.P, J[p][sc] = es[k] * s.P;
-            J[sc][p] = E[k] * s.dS, J[sc][g] = eg[k] * s.S, J[sc][sc] = es[k] * s.S;
+        const Split s[2] = {split(*t[0], vp[0]), split(*t[1], vp[1])};
+        // The plates' slopes dvp/dq = M^-1 (dq_p - Zpp dIp at fixed plates), M = I + Zpp diag(dIp/dvp).
+        const double g0 = E[0] * s[0].dP, g1 = E[1] * s[1].dP, m00 = 1. + Zp[0][0] * g0, m01 = mutual * g1, m10 = mutual * g0, m11 = 1. + Zp[3][3] * g1;
+        const double det = m00 * m11 - m01 * m10;
+        if (!(std::abs(det) > 0.))
+            return false;
+        for (int c = 0; c < 6; ++c) {
+            const int j = c / 3;
+            const double held = c % 3 == 1 ? eg[j] : c % 3 == 2 ? es[j] : 0.;  // dE/dq
+            const double r0 = (c == 0) - Zp[0][3 * j] * held * s[j].P, r1 = (c == 3) - Zp[3][3 * j] * held * s[j].P;
+            const double dv[2] = {(m11 * r0 - m01 * r1) / det, (m00 * r1 - m10 * r0) / det};
+            for (int k = 0; k < 2; ++k) {
+                S[3 * k][c] = E[k] * s[k].dP * dv[k] + (k == j ? held * s[k].P : 0.);
+                S[3 * k + 2][c] = E[k] * s[k].dS * dv[k] + (k == j ? held * s[k].S : 0.);
+            }
         }
+        for (int k = 0; k < 2; ++k)
+            i[3 * k] = E[k] * s[k].P, i[3 * k + 2] = E[k] * s[k].S;
         return true;
     }
 

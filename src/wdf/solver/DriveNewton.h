@@ -35,14 +35,22 @@ class DriveNewton {
             return own[a] == own[b] && (u.n != 6 || PentodePairSolve::closed(a - u.base, b - u.base));
         }
         bool screen(int t) const noexcept { return unit[own[t]].n == 6 && (t - unit[own[t]].base) % 3 == 2; }
-        /// Row t of vOc - Zoff i, or of -Zoff i alone.
-        double drive(const double* i, int t, bool open = true) const noexcept {
-            double s = open ? ctx.vOc[port[t]] : 0.;
+        double off[nMax * nMax], open[nMax];  ///< Zoff and vOc in the units' order
+        void lay() noexcept {
+            for (int t = 0; t < n; ++t) {
+                open[t] = ctx.vOc[port[t]];
+                for (int u = 0; u < n; ++u)
+                    off[t * n + u] = inside(t, u) ? 0. : z(t, u);
+            }
+        }
+        /// Zoff i, row t.
+        double fed(const double* i, int t) const noexcept {
+            double s = 0.;
             for (int u = 0; u < n; ++u)
-                if (!inside(t, u))
-                    s -= z(t, u) * i[u];
+                s += off[t * n + u] * i[u];
             return s;
         }
+        double drive(const double* i, int t) const noexcept { return open[t] - fed(i, t); }
     };
 
     static bool gather(Net& net) noexcept {
@@ -63,6 +71,7 @@ class DriveNewton {
             }
             ++net.units;
         }
+        net.lay();
         return net.units > 0;
     }
 
@@ -89,24 +98,12 @@ class DriveNewton {
             u.S[1][0] = -dig * c / det, u.S[1][1] = dig * a / det;
             return std::isfinite(det) && det != 0.;
         }
-        double Zp[6][6], J[6][6]{}, W[36]{};
-        for (int a = 0; a < 6; ++a) {
-            W[7 * a] = 1.;
+        double Zp[6][6];
+        for (int a = 0; a < 6; ++a)
             for (int b = 0; b < 6; ++b)
                 Zp[a][b] = PentodePairSolve::closed(a, b) ? z(a, b) : 0.;
-        }
         const ReefmanPentode* tubes[2] = {&ctx.pentodes[u.dev[0].compIndex].reefman, &ctx.pentodes[u.dev[1].compIndex].reefman};
-        if (!PentodePairSolve::atScreens(tubes, u.q, Zp, u.i, J, ctx.deviceEvals))
-            return false;
-        if (!PentodePairSolve::sensitivity(Zp, J, W, 6))
-            return false;
-        for (int a = 0; a < 6; ++a)
-            for (int b = 0; b < 6; ++b) {
-                u.S[a][b] = 0.;
-                for (int k = a / 3 * 3; k < a / 3 * 3 + 3; ++k)
-                    u.S[a][b] += J[a][k] * W[6 * k + b];
-            }
-        return true;
+        return PentodePairSolve::atScreens(tubes, u.q, Zp, u.i, u.S, ctx.deviceEvals);
     }
 
     /// The network's currents `i` for the units' slopes, each output grid on its own law instead of its tangent: a tangent
@@ -122,10 +119,9 @@ class DriveNewton {
             A[t * n + t] = 1., i[t] = u.i[s];
             for (int k = 0; k < u.n; ++k) {
                 const int m = u.base + k;
-                i[t] += u.S[s][k] * (net.ctx.vOc[net.port[m]] - u.q[k]);
+                i[t] += u.S[s][k] * (net.open[m] - u.q[k]);
                 for (int c = 0; c < n; ++c)
-                    if (!net.inside(m, c))
-                        A[t * n + c] += u.S[s][k] * net.z(m, c);
+                    A[t * n + c] += u.S[s][k] * net.off[m * n + c];
             }
         }
         if (!detail::factorLUData(A, pivots, n))
@@ -134,12 +130,14 @@ class DriveNewton {
         for (int k = 0; k < net.units; ++k)
             for (int g = 1; net.unit[k].n == 6 && g < 6; g += 3) {
                 const int t = net.unit[k].base + g;
+                if (net.unit[k].S[g][g] < 1e-9 && net.drive(i, t) < -1.)
+                    continue;  // stays off, its tangent is its law
                 double x[nMax]{}, ig, dig;
                 x[t] = 1.;
                 detail::solveLUData(A, pivots, x, n);
                 if (!(x[t] > 1e-9))
                     continue;
-                const double rest = -net.drive(x, t, false) / x[t], z = rest + net.z(t, t);
+                const double rest = net.fed(x, t) / x[t], z = rest + net.z(t, t);
                 if (!(z > 0.))
                     continue;
                 PentodePairSolve::grid(net.ctx.pentodes[net.unit[k].dev[g / 3].compIndex].reefman, net.drive(i, t) + rest * i[t], z, ig, dig);
@@ -172,7 +170,7 @@ public:
             for (int t = 0; t < net.n; ++t) {
                 q[t] = net.drive(i, t);
                 if (net.screen(t))  // current only pulls a screen down from its supply
-                    q[t] = std::clamp(q[t], 0., std::max(ctx.vOc[net.port[t]], 0.));
+                    q[t] = std::clamp(q[t], 0., std::max(net.open[t], 0.));
                 const double d = q[t] - net.unit[net.own[t]].q[t - net.unit[net.own[t]].base];
                 far = std::max(far, std::abs(d)), undone -= d * moved[t], length += moved[t] * moved[t];
             }
