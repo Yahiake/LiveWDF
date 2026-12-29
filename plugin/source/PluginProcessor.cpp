@@ -1654,8 +1654,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         routeCables();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
-    // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway.
-    if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
+    // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway; what it leaves reloads before the hand back is heard.
+    if (auto& top = host_ ? *host_ : *this; &top.shown() == &top || top.commitTicks_ > 0)
         applyPendingCircuitOptions();
     measureStaticGain();
     measureEqCurve();
