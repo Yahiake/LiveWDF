@@ -233,7 +233,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
     if (!tailLock.owns_lock()) {
         lockMissed();
-        return holdLast(buffer);
+        return holdLast(buffer, lastHeard_, held_);
     }
     if (loopSplit_)
         slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
@@ -273,13 +273,28 @@ void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool t
     }
 }
 
-// The control side has the circuit: its last sample heard dies away, and the block that has it back eases on from there.
-void LiveWDFPluginProcessor::holdLast(juce::AudioBuffer<float>& buffer) noexcept {
+// The control side has the circuit: its last sample dies away, and the block that has it back eases on from there.
+void LiveWDFPluginProcessor::holdLast(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, bool& held) noexcept {
     const auto decay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
     for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2); ++ch)
         for (int i = 0; i < buffer.getNumSamples(); ++i)
-            buffer.setSample(ch, i, lastHeard_[static_cast<size_t>(ch)] *= decay);
-    held_ = true;
+            buffer.setSample(ch, i, last[static_cast<size_t>(ch)] *= decay);
+    held = true;
+}
+
+// The preamp's end of a held block, at the cut: what is heard comes after the power section.
+void LiveWDFPluginProcessor::easeHead(juce::AudioBuffer<float>& buffer) noexcept {
+    const auto decay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
+    const bool held = std::exchange(headHeld_, false);
+    for (size_t ch = 0; ch < static_cast<size_t>(std::min(buffer.getNumChannels(), 2)); ++ch) {
+        float* out = buffer.getWritePointer(static_cast<int>(ch));
+        headOffset_[ch] = held ? headLast_[ch] - out[0] : headOffset_[ch];
+        for (int i = 0; i < buffer.getNumSamples() && headOffset_[ch] != 0.f; ++i) {
+            out[i] += headOffset_[ch];
+            headOffset_[ch] = std::abs(headOffset_[ch]) > 1e-9f ? headOffset_[ch] * decay : 0.f;
+        }
+        headLast_[ch] = out[buffer.getNumSamples() - 1];
+    }
 }
 
 void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept {
@@ -2092,6 +2107,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
+    if (ampPart == AmpPart::head && !host_)
+        easeHead(buffer);
     if (chain::rig && !host_ && (loopAtPreamp || ampPart == AmpPart::head))
         loopJacks(buffer, true);
     if (ampPart == AmpPart::head && !host_)
@@ -2416,8 +2433,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             heardGeneration_ = engineGeneration_;
             for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2) && numSamples > 0; ++ch)
                 lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
-        } else if (missed && ampPart != AmpPart::head)
-            holdLast(buffer);
+        } else if (missed && ampPart == AmpPart::head)
+            holdLast(buffer, headLast_, headHeld_);
+        else if (missed)
+            holdLast(buffer, lastHeard_, held_);
         else
             buffer.applyGain(fallbackGain);
         if (!host_ && ampPart == AmpPart::head)
