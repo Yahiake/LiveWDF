@@ -19,6 +19,7 @@ struct SolveNet {
     struct Weights {
         float w1[10][8], b1[8], w2[16][8], b2[8], w3[8][3], b3[3];
     } net;
+    float lo = 0.f, span = 1.f;  ///< the start is v + (lo + span * sigmoid) * step
     float smu[8], ssd[8], s1[8][8], sb1[8], s2[8][1], sb2[1];
 
     bool bind(const std::vector<RootDevice>& devices) {
@@ -59,10 +60,12 @@ struct SolveNet {
         };
         const auto positive = [](float x) { return x > 0; };
         int version;
-        if (!(in >> key >> version) || key != "solvenet" || version != 2 ||
+        if (!(in >> key >> version) || key != "solvenet" || (version != 2 && version != 3) ||
             !read("scale", input.scale) || !read("mu", input.mu) || !read("sd", input.sd) ||
             !std::ranges::all_of(input.scale, positive) || !std::ranges::all_of(input.sd, positive))
             return false;
+        if (version == 3)  // a long solve's root is often behind or well past the step
+            lo = -1.f, span = 4.f;
         if (tune && (in >> std::ws).eof())
             return true;
         if (!matrix("w1", net.w1) || !read("b1", net.b1) || !matrix("w2", net.w2) ||
@@ -120,7 +123,7 @@ struct SolveNet {
             float y[3];
             dense(code[t], net.w3, net.b3, y);
             for (int p = first[t]; p < first[t+1]; ++p)
-                v[row[p]] += d[row[p]] / (1.f + std::exp(-y[p - first[t]]));
+                v[row[p]] += d[row[p]] * (lo + span / (1.f + std::exp(-y[p - first[t]])));
         }
         return true;
     }
