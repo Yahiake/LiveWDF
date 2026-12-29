@@ -1718,7 +1718,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         parameters_.powerAmp->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool switching = host_ && slotIndex_ == chain::ampSlot && host_->apart_ && host_->sideState_.load(std::memory_order_relaxed);
+    const bool switching = host_ && slotIndex_ == chain::ampSlot && host_->loopSplit_ && host_->sideState_.load(std::memory_order_relaxed);
     const bool profileChanged = liteSwitched() && (!switching || isNonRealtime());
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
@@ -1733,7 +1733,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // plays as asked, as an EQ Lite does until it is derived.
     const bool onAuto = switchWaits();
     if (const int state = sideState_.load(std::memory_order_relaxed);
-        ((state == 1 || state == 7) && (warming() || (apart_ && slots_[chain::ampSlot]->warming()))) || (state == 4 && copy_ && copy_->warming()))
+        ((state == 1 || state == 7) && (warming() || (loopSplit_ && slots_[chain::ampSlot]->warming()))) || (state == 4 && copy_ && copy_->warming()))
         sideLeft_.store(state == 1 || (state == 4 && sideFull_) ? std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)) : kSideHeld,
                         std::memory_order_relaxed);
     else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_)
@@ -3176,7 +3176,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
-        } else if ((initializePotParameters || (loopSplit && attemptedSplit_ != Split::apart)) && side_) {
+        } else if ((initializePotParameters || (loopSplit && attemptedSplit_ == Split::loop)) && side_) {
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
         }
