@@ -67,7 +67,7 @@ struct SlotCosts {
                         std::exit(2);
                     }
                     if (power && (net || log)) {
-                        const bool bound = c.rescue.bind(engine.rootDevices(), engine.rootCount());
+                        const bool bound = c.rescue.bind(engine.rootDevices(), engine.rootCount(), engine.rootImpedance().data());
                         if (net && !(bound && c.rescue.load(juce::File::getCurrentWorkingDirectory().getChildFile(lab.net).loadFileAsString().toStdString()))) {
                             std::fprintf(stderr, "LIVEWDF_SOLVER: %s is no net for this power amp\n", lab.net.c_str());
                             std::exit(2);
