@@ -219,6 +219,7 @@ private:
         return false;
     }
 
+public:
     static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
         // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
         // w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
@@ -237,6 +238,7 @@ private:
         ig = vt * w / zgg - is, dig = (ig + is) / vt;
         return c - vt * w;
     }
+private:
 
     static One tube(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp, double zss,
                     double itol, long long& evals, bool& unsettled) noexcept {

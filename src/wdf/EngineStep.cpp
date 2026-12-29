@@ -652,7 +652,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = false;
             ctx.evalCap = kNoCap;
-            solver::RootNewton::pinDomains(ctx, staticBlockView());
+            ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
+            if (!ctx.keptStart)
+                solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = (cap8.mode == 'B' ? cap8.run != 0 : cap8.keepTangent && !consecutiveStateRejects_) && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
             const int steps = cap8.mode == 'U' ? maxIter : 8 - start;
@@ -673,7 +675,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             }
             for (int p = 0; cap8.repin && p < blockCount_ && cap8.remaining > 0 && solver::RootNewton::pinDomains(ctx, staticBlockView()); ++p)
                 solver::RootNewton::solveRootsNewtonPass(ctx, cap8.remaining, tol, false, true);
-            vvPrev_ = vv_;
+            vvPrev_ = keptV_ = vv_;
+            keptV_[0] = lastConverged_ ? keptV_[0] : NAN;
         } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
@@ -832,6 +835,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         }
         ++cap8.samples;
         cap8.evals += deviceEvals_;
+        ++cap8.perSample[size_t(std::min<long long>(deviceEvals_, 4095))];
         cap8.over += solver::overEight;
         cap8.misses += !lastConverged_;
         cap8.run = lastConverged_ ? 0 : cap8.run + 1;
