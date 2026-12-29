@@ -1083,8 +1083,31 @@ public:
                             pieces = held;
                         else if (raw & (NewtonContext::Mix | NewtonContext::Descent))
                             held = pieces;
-                        pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
-                                     [&](int port, double a, double b) { draw(ctx, port, a, b); }, [&](int row) { return drop(ctx, row); });
+                        const auto place = [&](bool inOrder) {
+                            pieces.place(ctx, all, it, ctx.vv.data(), ctx.dv.data(), ctx.ii.data(), ctx.J.data(), ctx.vt.data(),
+                                         [&](int port, double a, double b) { draw(ctx, port, a, b); }, [&](int row) { return drop(ctx, row); }, inOrder);
+                        };
+                        const auto miss = [&] {
+                            currentsOnlyInto(ctx, ctx.vt, ctx.iv);
+                            pieces.apply(ctx, all, ctx.vt.data(), ctx.iv.data(), ctx.Jt.data());
+                            residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+                            return maxAbs(ctx.ft, ctx.K);
+                        };
+                        const OpAmpPieces before = pieces;
+                        double full[128], best[128];
+                        if (ctx.K <= 128)
+                            std::copy_n(ctx.vt.data(), ctx.K, full);
+                        place(false);
+                        if (pieces.reordered && ctx.K <= 128) {
+                            const OpAmpPieces after = pieces;
+                            const double furthestFirst = miss();
+                            std::copy_n(ctx.vt.data(), ctx.K, best);
+                            std::copy_n(full, ctx.K, ctx.vt.data());
+                            pieces = before;
+                            place(true);
+                            if (!(miss() < furthestFirst))
+                                pieces = after, std::copy_n(best, ctx.K, ctx.vt.data());
+                        }
                     }
                     if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
                         devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
@@ -1198,14 +1221,18 @@ public:
                 tock(ctx.prof->linesearch);
 
             if (last && !(ftNorm < tol)) {
-                // Commit the last tangent at the actual trial displacement, including any limiting.
-                for (int r = 0; r < ctx.K; ++r)
-                    if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
+                // Held pieces commit the placed laws, whose tangent can end volts off; else the last tangent at the actual
+                // trial displacement, including any limiting.
+                const bool lines = !pieces.on && ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins);
+                for (int r = 0; !pieces.on && r < ctx.K; ++r)
+                    if (lines)
                         ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
-                    else if (!pieces.on)
+                    else
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
-                if (ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins))
-                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
+                if (lines)
+                    devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data());
+                if (lines || pieces.on)
+                    ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);
