@@ -255,21 +255,24 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
     const long long before = newtonIters_;
-    const int steps = cap8.splitLeft > kSplitEnd ? std::min(4, cap8.splitLeft - 3) : cap8.splitLeft;
+    const int steps = cap8.splitLeft > kSplitEnd ? std::min(cap8.trySpan, cap8.splitLeft - 3) : cap8.splitLeft;
     if (capped_)
         cap8.remaining = steps;
     solveRootsNewtonPass(capped_ ? steps + 1 : maxIter, tol, false, true);
     if (capped_ && !lastConverged_) {
         cap8.linearMiss = true;
-        if (cap8.missedBefore < 8) {
+        if (cap8.tryHold == 1 && cap8.missedBefore < 8) {
             auto ctx = makeNewtonContext();
             holdNearerCurrents(ctx, spanVv_, spanIi_);
         }
     }
     const int used = capped_ ? std::min(steps, steps - cap8.remaining) : static_cast<int>(newtonIters_ - before);
+    if (cap8.kTry[4])
+        std::fprintf(stderr, "SPAN %lld tau %.4f passes %d left %d steps %d used %d conv %d res %.3g moving %d\n", static_cast<long long>(cap8.samples), tau / T_, cap8.passes, cap8.splitLeft, steps,
+                     used, lastConverged_, lastResidual_, int(std::ranges::any_of(latches_, [](const auto& l) { return l.moving; })));
     ++cap8.spans, cap8.spanSteps += used, cap8.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
-    return lastConverged_ || capped_;
+    return lastConverged_ || (capped_ && cap8.tryHold != 2);
 }
 
 void EngineStep::commitSpan() {
@@ -716,7 +719,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     if (capped_ && !latches_.empty()) {  // half solves the sample, half splits it; a split's first span is that solve already
         cap8.passes = cap8.used();
-        cap8.remaining = cap8.budget = cap8.passes ? 0 : kMostSteps / 2;
+        cap8.remaining = cap8.budget = cap8.passes ? cap8.tryFirst : kMostSteps / 2;
     }
     if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);

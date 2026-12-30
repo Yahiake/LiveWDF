@@ -265,6 +265,14 @@ public:
         bool counts = false;  ///< the bench reads the counters
         int spans = 0, spanSteps = 0, mostSpans = 0, mostSpanSteps = 0;  ///< a split sample's solves and their Newton steps
         int splitLeft = 0;  ///< the steps a split of this sample may still take
+        // Lab only: LIVEWDF_SPLIT=hold,passes,span,first,log
+        static inline const std::array<int, 5> kTry = [] {
+            std::array<int, 5> t{0, 8, 4, 0, 0};
+            if (const char* s = std::getenv("LIVEWDF_SPLIT"))
+                std::sscanf(s, "%d,%d,%d,%d,%d", &t[0], &t[1], &t[2], &t[3], &t[4]);
+            return t;
+        }();
+        int tryHold = kTry[0], tryPasses = kTry[1], trySpan = kTry[2], tryFirst = kTry[3];
         int passes = 0;     ///< the exact section's passes on this sample, its busiest module's
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;

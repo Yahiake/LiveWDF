@@ -1874,7 +1874,7 @@ struct ExactSection {
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
                 }
                 // Preview keeps a pass for each window ahead; out of passes, one that still closes in on the devices stands.
-                const bool out = e.capped_ && m.passes + m.windowsAhead >= EngineStep::kMostSteps / 2;
+                const bool out = e.capped_ && m.passes + m.windowsAhead >= e.cap8.tryPasses;
                 if (out && !(pass == 0 ? std::isfinite(worst) : worst < lastWorst))
                     return false;
                 if (settled || out) {
