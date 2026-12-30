@@ -9,6 +9,8 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <string_view>
 #include <thread>
 #include <ctime>
 #include <type_traits>
@@ -43,6 +45,24 @@ inline void cpuRelax() noexcept {
 #elif defined(_M_ARM64)
     __yield();
 #endif
+}
+
+// A core that mostly executes PAUSE may be clocked down, so a spin can run integer work without it instead.
+inline void spinWork(int steps) noexcept {
+    volatile uint64_t sink = 88172645463325252ull;
+    uint64_t x = sink;
+    for (int i = 0; i < steps; ++i)
+        x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+    sink = x;
+}
+
+inline const bool waitWorks = [] { const char* e = std::getenv("LIVEWDF_WAIT"); return e && std::string_view(e) == "work"; }();
+
+inline void waitRelax() noexcept {
+    if (waitWorks)
+        spinWork(8);
+    else
+        cpuRelax();
 }
 
 // One persistent thread that runs a job beside the audio thread. The audio

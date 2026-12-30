@@ -573,7 +573,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 if (from - outputDone >= outputPiece)
                     output(from);
                 else {
-                    cpuRelax();
+                    waitRelax();
                     CpuMeter::waitedNs() += (std::chrono::steady_clock::now() - spun).count();
                 }
                 continue;
@@ -594,7 +594,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
             const auto takeOver = std::chrono::steady_clock::now();
             while (block.ready[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
-                cpuRelax();
+                waitRelax();
             const auto took = std::chrono::steady_clock::now();
             waitNs_[0].fetch_add(std::max(0LL, static_cast<long long>((took - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
             CpuMeter::waitedNs() += (took - takeOver).count();

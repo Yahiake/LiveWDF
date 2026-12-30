@@ -119,6 +119,7 @@ struct LikeApp {
         for (int i = 0; Calibration::helperCpu(i) >= 0; ++i)
             helpers << " " << Calibration::helperCpu(i);
         appTimerThread = true;
+        std::printf("like-app: keep-awake %s, wait %s\n", awakeNames[static_cast<size_t>(awakeMode)], waitWorks ? "work" : "pause");
         std::printf("like-app: SCHED_FIFO 83, audio cpu %d, helper cpus%s\n", Calibration::audioCpu(), helpers.toRawUTF8());
         ok = true;
     }
