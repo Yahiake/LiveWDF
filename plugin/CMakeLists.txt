@@ -567,6 +567,10 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
     endforeach()
+    foreach(synth "Roland Juno-60" "Minimoog Model D")
+        add_test(NAME "livewdf_note_rests ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-note-rests)
+    endforeach()
     foreach(kit TR-808 TR-909)
         add_test(NAME "livewdf_kit_lite ${kit}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${kit}.livewdf" --check-kit-lite)

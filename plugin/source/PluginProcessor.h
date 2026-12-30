@@ -530,6 +530,7 @@ private:
     friend struct LikeApp;
     friend bool checkVoiceRest(const juce::File& instrument);
     friend bool checkPatchCable(const juce::File& synth);
+    friend bool checkNoteRests(const juce::File& instrument);
     friend bool checkStereoDefault(const juce::File& device);
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
