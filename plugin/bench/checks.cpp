@@ -3175,6 +3175,7 @@ bool checkEqSweep(const juce::File& eq) {
 // On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
 bool checkSwitchHeard(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
+    p.quickRig_ = true; // reloads in place, as LiveWDF and the Synth do; a playing Rig builds the throw beside it
     p.timedFallback_ = false;
     setParameter(p, "lite_eqs", 2.f);
     p.prepareToPlay(kSampleRate, 128);
@@ -4875,8 +4876,11 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
     juce::MemoryBlock midSwap;
     for (; at < 60 * static_cast<int>(kSampleRate) && (handedBack < 0 || at < handedBack + 10 * static_cast<int>(kSampleRate)); at += 128) {
         play(*playing, at);
-        if (at % 4800 < 128)
+        if (at % 4800 < 128) {
             LikeApp::tick(*playing);
+            if (&playing->shown() != playing.get())
+                LikeApp::tick(playing->shown()); // in the app its own timer runs
+        }
         if (!swapped && &playing->shown() != playing.get())
             playing->getStateInformation(midSwap);
         swapped |= &playing->shown() != playing.get();
@@ -4890,6 +4894,11 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
                 std::printf("%s: %.3f, the preset's %.3f\n", own->getParameterID().toRawUTF8(), theirs, own->getValue());
                 same = false;
             }
+    for (int i = 0; i < static_cast<int>(alone->getSwitchGroups().size()); ++i)
+        if (const int theirs = playing->getSwitchGroupPosition(i), own = alone->getSwitchGroupPosition(i); theirs != own) {
+            std::printf("%s: throw %d, the preset's %d\n", alone->getSwitchGroups()[static_cast<size_t>(i)].name.c_str(), theirs, own);
+            same = false;
+        }
     // A session saved while the old rig still fades out holds the new one, devices and knobs.
     auto reopened = make();
     reopened->setStateInformation(midSwap.getData(), static_cast<int>(midSwap.getSize()));
@@ -4967,6 +4976,16 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     bool picked = false, swapped = false;
     rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
     play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    // A device loaded into one slot swaps in the same way, and a knob turned while it builds stays turned.
+    bool changed = false;
+    auto* knob = rig.knobParameters().getParameter(rig.potParameterId(0));
+    rig.changeRig([](LiveWDFPluginProcessor& copy) {
+        return copy.slot(1).loadCircuitFromFile(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
+    }, [&](bool loaded) { changed = loaded; }, &rig.slot(1));
+    play(375, [&] { return rig.quickRigs_[LiveWDFPluginProcessor::kPickedRig].building.valid(); });
+    knob->setValueNotifyingHost(.9f);
+    play(60 * 375, [&] { return changed && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && std::abs(knob->getValue() - .9f) < 1e-3f;
     // A device removed while the next pick still fades in stays removed.
     rig.loadRig(preset, {});
     play(60 * 375, [&] { return &rig.shown() != &rig; });
@@ -4976,8 +4995,8 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     const bool removed = there && !rig.slot(1).hasCircuit();
     run = false;
     audio.join();
-    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d, device removed mid swap stays removed %d\n", picked, swapped, held.load(), removed);
-    return picked && swapped && held == 0 && removed;
+    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d, device removed mid swap stays removed %d, device and knob changed %d\n", picked, swapped, held.load(), removed, changed);
+    return picked && swapped && held == 0 && removed && changed;
 }
 } // namespace livewdf
 

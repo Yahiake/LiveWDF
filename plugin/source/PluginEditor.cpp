@@ -1450,7 +1450,8 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     auto& circuit = processor_.slot(circuitSlot_);
     adding_ |= circuit.hasCircuit() ? 0u : 1u << circuitSlot_;
     // Another device starts as its Ideal unit.
-    processor_.loadAsync([&circuit, file] {
+    processor_.changeRig([slot = circuitSlot_, file](LiveWDFPluginProcessor& rig) {
+        auto& circuit = rig.slot(slot);
         return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
     },
                          [safe = juce::Component::SafePointer(this), &circuit, then, slot = circuitSlot_](bool loaded) {
@@ -1471,9 +1472,9 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
                                                           : "Could not open circuit -- " + reason);
             return;
         }
-        safe->processor_.getAPVTS().state.removeProperty("preset", nullptr);
+        safe->processor_.shown().getAPVTS().state.removeProperty("preset", nullptr);
         safe->refreshCircuitView();
-    }, &circuit);
+    }, &circuit, circuit.hasCircuit());
 }
 
 void LiveWDFPluginEditor::chooseNamCapture(std::function<void(const juce::File&)> chosen) {
