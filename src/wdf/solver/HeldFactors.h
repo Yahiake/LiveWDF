@@ -4,6 +4,7 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 
+#include <numeric>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -29,6 +30,9 @@ struct HeldFactors {
     std::vector<double> answers;  ///< the reduced system's answer to a unit at each row
     std::vector<char> asked;      ///< the rows `answers` is right for
     std::vector<int> pivots;
+    static constexpr int kSides = 4;
+    int sides = 0;                ///< the changes of side since the matrix was factored
+    std::vector<double> updates;  ///< of each, the answer to a unit at its row and the row's change over the pivot
     std::array<long long, 2> known{-1, -1};
     detail::TransferMap map;
     int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
@@ -65,7 +69,7 @@ struct HeldFactors {
         const size_t K = static_cast<size_t>(ports), n = static_cast<size_t>(active);
         Z.reserve(K * K), rows.reserve(K * K), J.reserve(3 * K), limit.reserve(3 * K), own.reserve(K);
         lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(n), columns.reserve(static_cast<size_t>(pentodes) * K);
-        answers.reserve(n * n), asked.reserve(n);
+        answers.reserve(n * n), asked.reserve(n), updates.reserve(2 * kSides * n);
         map.reserve(ports);
     }
     /// Runs `f` with each device and its port count as a constant.
@@ -108,6 +112,56 @@ struct HeldFactors {
         });
         return true;
     }
+    /// Where only op-amps left their slopes, a change of side: one row of the reduced system each, corrected by
+    /// Sherman and Morrison's formula, as Katzenelson's method (1965) crosses the boundary of a piecewise-linear network.
+    bool changeSides(const std::vector<RootDevice>& devices, const std::vector<double>& slopes, int K, const double* z, const int* colOf, int n) {
+        if (!held || keep < 0.)
+            return false;
+        for (const bool apply : {false, true}) {
+            size_t at = 0;
+            bool can = true;
+            int wanted = sides;
+            each(devices, [&](const RootDevice& dev, auto N) {
+                const size_t mine = std::exchange(at, at + N * N);
+                for (int k = 0; can && k < dev.numActiveRows; ++k) {
+                    const int r = activePort(dev, k) - dev.portBase;
+                    const double* now = slopes.data() + static_cast<size_t>(dev.portBase + r) * K + dev.portBase;
+                    double *was = J.data() + mine + r * N, *slack = limit.data() + mine + r * N, change[N];
+                    bool moved = false;
+                    for (int c = 0; c < N; ++c)
+                        change[c] = now[c] - was[c], moved |= !(std::abs(change[c]) <= slack[c]);
+                    if (!moved)
+                        continue;
+                    can = dev.kind == DeviceKind::OpAmp && ++wanted <= kSides;
+                    if (!can || !apply)
+                        continue;
+                    double* u = updates.data() + static_cast<size_t>(2 * sides) * n;
+                    double* d = u + n;
+                    std::fill_n(u, n, 0.);
+                    u[dev.activeRowBase + k] = 1.;
+                    solve(u, n);
+                    double rest = 1.;
+                    for (int j = 0; j < n; ++j) {
+                        d[j] = 0.;
+                        for (int c = 0; c < N; ++c)
+                            d[j] += change[c] * z[static_cast<size_t>(dev.portBase + c) * (colOf ? K : n) + (colOf ? colOf[j] : j)];
+                        rest += d[j] * u[j];
+                    }
+                    if (!(can = std::abs(rest) > 1e-9))
+                        continue;
+                    for (int j = 0; j < n; ++j)
+                        d[j] /= rest;
+                    for (int c = 0; c < N; ++c)
+                        was[c] = now[c], slack[c] = keep * std::abs(now[c]) + own[static_cast<size_t>(dev.portBase + r)];
+                    ++sides, answered = 0;
+                    std::ranges::fill(asked, 0);
+                }
+            });
+            if (!can)
+                return false;
+        }
+        return true;
+    }
     /// The answer to a unit at `row`, kept as long as the factors.
     const double* answer(int row, int n) noexcept {
         double* to = answers.data() + static_cast<size_t>(row) * n;
@@ -124,6 +178,11 @@ struct HeldFactors {
             detail::solveLUData(lu.data(), pivots.data(), rhs, n);
         else
             detail::solvePlainData(lu.data(), rhs, n);
+        for (const double* u = updates.data(); u != updates.data() + static_cast<size_t>(2 * sides) * n; u += 2 * n) {
+            const double by = std::inner_product(u + n, u + 2 * n, rhs, 0.);
+            for (int j = 0; j < n; ++j)
+                rhs[j] -= by * u[j];
+        }
     }
 };
 
