@@ -170,6 +170,7 @@ private:
         std::vector<const double*> from; // where in signals_ its inputs' runs start
         std::vector<double> now;         // its outputs at the last sample of a run
         int every = 1, left = 0;         // a slow module steps once in `every` samples, straight lines between
+        bool high = false; // its gate at the last sample
         std::vector<double> last, rise;
     };
     struct Jack {

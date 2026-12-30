@@ -47,7 +47,7 @@ template <class T> inline LIVEWDF_INLINE T tan(T x) noexcept {
 
 /// What the knobs and the tuning set, one lane per voice.
 template <class T> struct Law {
-    T hz, gr, ga, gb, kr, kg, limit, vs, kVs, c1, open, rail, lead, kLead;
+    T hz, gr, ga, gb, kr, kg, limit, vs, kVs, c1, open, rail, lead, kLead, top = T{} + 1.41f;
 };
 
 template <class T> struct State {
@@ -66,7 +66,7 @@ template <class T> inline LIVEWDF_INLINE Gain<T> gain(T v) noexcept {
 /// The stages' g at `cv`, and in `most` that before its correction, which k follows too.
 template <class T> inline LIVEWDF_INLINE T swept(const Law<T>& law, T cv, T& most) noexcept {
     T g = law.hz * exp2(cv);
-    g = tan(g > 1.41f ? T{} + 1.41f : g);
+    g = tan(g > law.top ? law.top : g);
     most = g > 3.f ? T{} + 3.f : g;
     return g * (law.gr + most * (law.ga + most * law.gb));
 }
@@ -116,7 +116,7 @@ struct Numbers {
         const double k0 = table(resKnots, k, knob), r = k0 / k.back();
         const auto f = [](double v) { return static_cast<float>(v); };
         return {f(std::numbers::pi * hz / fs), f(1. + gMap[2] * r), f(gMap[0] + r * (gMap[3] + (gMap.size() > 4 ? r * gMap[4] : 0.))), f(gMap[1]), f(k0 * (1. + r * (kMap[0] + r * kMap[1]))), f(k0 * kMap[2]), f(limit),
-                f(1. / vs), f(1. / kVs), f(c1), f(1. + .5 / (leak * fs)), f(rail), f(lead), f(kLead)};
+                f(1. / vs), f(1. / kVs), f(c1), f(1. + .5 / (leak * fs)), f(rail), f(lead), f(kLead), 1.41f};
     }
 };
 } // namespace fast
@@ -192,7 +192,12 @@ public:
         hp_ = static_cast<float>(w / (1. + w)), gh_ = static_cast<float>(std::tan(std::numbers::pi * p["fh"].asDouble() / fs_)), zero_ = static_cast<float>(p["zero"].asDouble());
         return w > 0. && numbers_.load(p);
     }
-    void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_); }
+    void setKnobs(const double* knob) noexcept override {
+        law_ = numbers_.law(knob[0], fs_);
+        // the fitted g turns back down past here, and opening the cutoff must not close it
+        if (const float root = law_.ga * law_.ga - 3.f * law_.gr * law_.gb; root > 0.f && std::sqrt(root) > law_.ga)
+            law_.top = std::min(law_.top, std::atan(law_.gr / (std::sqrt(root) - law_.ga)));
+    }
     void reset(const double* in, const double*, double* out) noexcept override {
         state_ = {.x = static_cast<float>(in[0])}, now_ = at(in[1]), out[0] = 0.;
     }

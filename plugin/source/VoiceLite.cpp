@@ -269,7 +269,7 @@ void Voice::reset(double shared) noexcept {
         slot.module->reset(inScratch_.data(), slot.turned.data(), slot.now.data());
         for (size_t o = 0; o < slot.now.size(); ++o)
             signals_[line(slot.out + static_cast<int>(o))] = slot.now[o];
-        slot.last = slot.now, slot.left = 0;
+        slot.last = slot.now, slot.left = 0, slot.high = false;
     }
 }
 
@@ -333,8 +333,10 @@ int Voice::hear(const Part& part, int at, int samples) noexcept {
 
 void Voice::glide(Slot& slot, int count) noexcept {
     double* const out = &signals_[line(slot.out)];
+    const double* const gate = slot.from[0];
+    const auto high = [&](int n) { return gate[n] > 2.5; };
     for (int n = 0, run; n < count; n += run) {
-        if (slot.left == 0) {
+        if (std::exchange(slot.high, high(n)) != high(n) || slot.left == 0) { // at once when a gate moves, or a short gap would go unseen
             for (size_t i = 0; i < slot.in.size(); ++i)
                 inScratch_[i] = slot.from[i][n];
             slot.module->step(inScratch_.data(), slot.turned.data(), slot.now.data());
@@ -342,7 +344,9 @@ void Voice::glide(Slot& slot, int count) noexcept {
                 slot.rise[o] = (slot.now[o] - slot.last[o]) / slot.every;
             slot.left = slot.every;
         }
-        run = std::min(slot.left, count - n), slot.left -= run;
+        for (run = 1; run < std::min(slot.left, count - n) && high(n + run) == slot.high;)
+            ++run;
+        slot.left -= run;
         for (size_t o = 0; o < slot.now.size(); ++o)
             for (int k = 0; k < run; ++k)
                 out[o * Factory::kRun + static_cast<size_t>(n + k)] = slot.last[o] + (k + 1) * slot.rise[o];

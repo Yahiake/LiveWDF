@@ -116,6 +116,7 @@ public:
         std::fill(ring.begin(), ring.end(), 0.);
     }
 
+    double cycles() const noexcept override { return heard ? shape.inc : 0.; }
     void skip(long long samples) noexcept override { core.phase += static_cast<double>(samples) * shape.inc, core.phase -= std::floor(core.phase); }
 
     void step(const double* in, const double*, double* out) noexcept override {

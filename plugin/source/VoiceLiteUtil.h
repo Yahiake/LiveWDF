@@ -40,7 +40,7 @@ public:
 
     void reset(const double*, const double* knob, double* out) noexcept override {
         c = rest(knob), stage = 0, gate = 0., timer = -1., target = 0;
-        out[0] = c;
+        out[0] = volts();
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -63,10 +63,11 @@ public:
         } else {
             c = rest(knob);
         }
-        out[0] = map[0] + c * (map[1] + c * (map[2] + c * map[3]));
+        out[0] = volts();
     }
 
 private:
+    double volts() const noexcept { return map[0] + c * (map[1] + c * (map[2] + c * map[3])); }
     double rest(const double* knob) noexcept {
         const auto decades = [this](double k) { return std::log10(detail::logRheostat(k, 1e6, mid)); };
         return vr[0] + vr[1] * knob[2] + vr[2] * attackLog(knob[0], decades) + vr[3] * decayLog(knob[1], decades);
