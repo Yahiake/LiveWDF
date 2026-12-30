@@ -85,7 +85,7 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
         return false;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     double last = std::numeric_limits<double>::infinity();
-    constexpr int kSweeps = 12;  // as dear as two Newton steps
+    constexpr int kSweeps = 16;  // together as dear as two Newton steps
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
         double moved = 0.;
         for (const auto& device : rootDevices_) {
@@ -116,11 +116,12 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             lastResidual_ = moved;
             return true;
         }
-        // At this contraction the last sweep has to be under the stop, or the one pass takes over now.
+        // At this contraction the last sweep has to be under the stop, or the one pass takes over now. The second sweep says
+        // nothing yet: a stage's move reaches the ones before it only then.
         double ahead = moved;
         for (int next = sweep; next < kSweeps; ++next)
             ahead *= moved / last;
-        if (sweep > 1 && !(moved < last && ahead * moved <= stop * (last - moved)))
+        if (sweep > 2 && !(moved < last && ahead * moved <= stop * (last - moved)))
             return false;
         last = moved;
     }

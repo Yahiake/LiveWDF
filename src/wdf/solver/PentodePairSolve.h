@@ -342,11 +342,12 @@ public:
         if (c < -37. * vt)
             return c;
         const double z = c / vt + std::log(a / vt);
-        double w = z > 1. ? z - std::log(z) + std::log(z) / z : std::exp(z) / (1. + std::exp(z));
+        const double l = z > 1. ? std::log(z) : std::exp(z);
+        double w = z > 1. ? z - l + l / z : l / (1. + l);
         for (int it = 0; it < 8 && w > 0.; ++it) {
             const double r = z - w - std::log(w), w1 = w + 1., u = w1 * (w1 + 2. * r / 3.);
             w *= 1. + r / w1 * (u - .5 * r) / (u - r);
-            if (std::abs(r) < 1e-14)
+            if (std::abs(r) < 1e-4)  // the iteration is of fourth order
                 break;
         }
         ig = vt * w / zgg - is, dig = (ig + is) / vt;

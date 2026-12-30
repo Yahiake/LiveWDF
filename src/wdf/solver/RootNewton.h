@@ -889,10 +889,13 @@ public:
             for (int t = 0; t < tubes; ++t)
                 if (scale[t] > 0.)
                     law[t] = DerkDPlate::through(scale[t], width[t], std::max(plate[t], .05));
+            const double before[] = {plate[0], plate[1]};
             if (!right)
                 plate[0] = law[0].isolatedVoltage(drive[0], z(l, l));
             else if (!solvePentodePlatePair(law[0], law[1], drive[0], drive[1], z(l, l), z(r, r), z(l, r), plate[0], plate[1]))
                 return;
+            if (std::abs(plate[0] - before[0]) < 1e-2 && (!right || std::abs(plate[1] - before[1]) < 1e-2))
+                break;
         }
         for (int t = 0; t < tubes; ++t)
             v[dev[t]->portBase] = plate[t], i[dev[t]->portBase] = law[t].current(plate[t]);
