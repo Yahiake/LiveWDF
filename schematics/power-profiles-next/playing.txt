@@ -10,6 +10,7 @@ api-2520-lossless-combining-amplifier-inputs-1.json
 api-2520-lossless-combining-amplifier-inputs-2.json
 api-2520-lossless-combining-amplifier-inputs-3.json
 api-2520-lossless-combining-amplifier.json
+api-312-preamp-vp312-rev-a.json
 api-325-line-amplifier.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ds-1a-distortion.json
