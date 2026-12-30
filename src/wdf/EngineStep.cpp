@@ -612,7 +612,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     const bool single = cap8.single();
     cap8.remaining = std::numeric_limits<int>::max();
-    cap8.linearMiss = false;
+    cap8.missedBefore = std::exchange(cap8.linearMiss, false);
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
@@ -803,6 +803,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
+        if (cap8.raw & solver::NewtonContext::Rails && !cap8.missedBefore) {
+            // One sample alone keeps the last currents where those are nearer the network than the cut is to the laws; in a
+            // run that would freeze the circuit.
+            solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
+            solver::RootNewton::residualInto(ctx, vv_, vOc_, Z_, iv_, F_);
+            const double off = solver::RootNewton::maxAbs(F_, K_);
+            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
+            if (!(off <= solver::RootNewton::maxAbs(F_, K_)))
+                ii_ = iiSafe_;
+        }
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
         else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better

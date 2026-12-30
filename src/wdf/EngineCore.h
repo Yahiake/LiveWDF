@@ -268,7 +268,7 @@ public:
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max(), budget = 0;
-        bool linearMiss = false;
+        bool linearMiss = false, missedBefore = false;
         long long hits = 0, peak = 0, innerPeak = 0;
         long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
         std::array<long long, 6> tail{};
