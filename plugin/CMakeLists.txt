@@ -159,8 +159,9 @@ foreach(plugin IN LISTS livewdf_plugins)
         # fused multiply-adds follow the compiler's inlining: an unrelated edit moved the fit's last bits, and its Lite to another shape
         set_source_files_properties(source/LiteFitLanes.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
         target_sources(${plugin} PRIVATE source/LiteFitLanes.cpp)
-        target_compile_definitions(${plugin} PRIVATE LIVEWDF_LITE_LANES $<$<BOOL:${livewdf_avx2_kernels}>:LIVEWDF_BUILD_AVX2>)
+        target_compile_definitions(${plugin} PRIVATE LIVEWDF_LITE_LANES)
     endif()
+    target_compile_definitions(${plugin} PRIVATE $<$<BOOL:${livewdf_avx2_kernels}>:LIVEWDF_BUILD_AVX2>)
 
     target_compile_definitions(${plugin} PRIVATE
         JUCE_WEB_BROWSER=0
