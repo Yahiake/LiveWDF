@@ -792,7 +792,7 @@ public:
                     DiodeModel(m.isat, m.n, m.rs + z(o, o), m.rp).eval(drive, i[o], slope);
                     v[o] = drive - z(o, o) * i[o];
                 }
-            } else if (dev.kind == DeviceKind::Pentode && z(o + 1, o + 1) > 0.) {
+            } else if (dev.kind == DeviceKind::Pentode && z(o + 1, o + 1) > 0. && !(sharedCathode(ctx, dev) > 0.)) {
                 const auto& model = ctx.pentodes[dev.compIndex];
                 const int g = o + 1;
                 const double drive = v[g] + z(g, g) * i[g];
@@ -803,12 +803,52 @@ public:
         }
         const RootDevice *left = nullptr, *right = nullptr;  // the pair whose further tubes went along
         for (const auto& dev : ctx.rootDevices)
-            if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair)) &&
+            if (dev.kind == DeviceKind::Pentode && sharedCathode(ctx, dev) > 0.)
+                followerOnLoadLine(ctx, dev, v, i);
+            else if (const RootDevice* mate = dev.kind == DeviceKind::Pentode ? plateMate(ctx, dev) : nullptr; dev.kind == DeviceKind::Pentode && !(mate && (mate < &dev || ctx.raw & NewtonContext::NoPlatePair)) &&
                 !(left && sharesPlates(ctx, dev, left->portBase, right->portBase))) {
                 platesOnLoadLine(ctx, dev, mate, v, i);
                 if (mate && ctx.raw & NewtonContext::PlateSides)
                     left = &dev, right = mate;
             }
+    }
+
+    /// The resistance all three ports of a lone pentode share, its load when it stands under the cathode; 0 without one.
+    static double sharedCathode(const NewtonContext& ctx, const RootDevice& dev) noexcept {
+        const double* z = &ctx.Z[static_cast<size_t>(dev.portBase) * (ctx.K + 1)];
+        const double shared = std::min({z[1], z[2], z[ctx.K + 2]});
+        return shared > .01 * z[0] && z[ctx.K + 1] > shared ? shared : 0.;
+    }
+
+    /// Grid, plate and screen together where the cathode current moves all three: the drop over the shared resistance is one
+    /// unknown, and the current only falls as it grows, so regula falsi (Illinois) closes in from any start.
+    static void followerOnLoadLine(const NewtonContext& ctx, const RootDevice& dev, double* v, double* i) noexcept {
+        const int o = dev.portBase;
+        const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(o + a) * ctx.K + o + b]; };
+        const double shared = sharedCathode(ctx, dev);
+        double drive[3];
+        for (int r = 0; r < 3; ++r)
+            drive[r] = v[o + r] + z(r, 0) * i[o] + z(r, 1) * i[o + 1] + z(r, 2) * i[o + 2];
+        const auto& model = ctx.pentodes[dev.compIndex];
+        double ig, dig;
+        const auto miss = [&](double drop) {
+            v[o + 1] = model.modelKind == PentodeModelKind::Reefman ? PentodePairSolve::grid(model.reefman, drive[1] - drop, z(1, 1) - shared, ig, dig)
+                                                                    : PentodePairSolve::grid(model.koren, drive[1] - drop, z(1, 1) - shared, ig, dig);
+            v[o + 2] = drive[2] - drop - (z(2, 2) - shared) * i[o + 2];
+            v[o] = drive[0] - drop - (z(0, 0) - shared) * i[o];
+            const auto now = model.eval(v[o + 1], v[o + 2], v[o]);
+            i[o] = now.ip, i[o + 1] = ig, i[o + 2] = now.is;
+            return drop - shared * (now.ip + now.is + ig);
+        };
+        double at = shared * (i[o] + i[o + 1] + i[o + 2]), off = miss(at), was = at - off, wasOff = miss(was);
+        for (int round = 0; round < 8 && std::abs(wasOff) > 1e-9 && wasOff != off; ++round) {
+            const double next = was - wasOff * (was - at) / (wasOff - off), nextOff = miss(next);
+            if ((nextOff < 0.) == (wasOff < 0.) && (off < 0.) != (wasOff < 0.))
+                off *= .5;
+            else
+                at = was, off = wasOff;
+            was = next, wasOff = nextOff;
+        }
     }
 
     /// One plate, or two on a transformer, at the grids and screens in `v`. A plate law of its own (Koren's arctangent) goes
