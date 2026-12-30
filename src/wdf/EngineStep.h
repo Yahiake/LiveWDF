@@ -273,9 +273,6 @@ public:
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
-    bool hasPackedDrivePlan() const noexcept {
-        return packedDrive_.revision == linearRebuilds();
-    }
     bool hasAffineRootPlan() const noexcept {
         return circuitPlanPrepared() && !hasAdjustedLiveTransfer() && !affineRoot_.rows.empty();
     }
@@ -573,15 +570,6 @@ protected:
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
     bool tryCompiledRoot(int maxIter, double tolerance) noexcept;
     bool solveRootByRoute(int maxIter, double tol) noexcept;
-    struct PackedDrive {
-        long long revision = -1;
-        std::vector<detail::DrivePanel> panels;
-        std::vector<int> nodes;
-        std::vector<double> values;
-        std::vector<SparseRowN> remaining;
-    };
-    PackedDrive packedDrive_;
-    void preparePackedDrive();
     std::vector<double> rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
     long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;

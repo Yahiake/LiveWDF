@@ -6,6 +6,7 @@
 #include <array>
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
+#include <immintrin.h>
 #if defined(_MSC_VER)
 #include <intrin.h>
 #else
@@ -16,14 +17,13 @@
 namespace wdf::detail {
 namespace {
 
-template <int Width>
 void accumulatePanel(const double* values, const int* columns, int count,
-                     const double* input, double (&sums)[Width]) noexcept {
+                     const double* input, double (&sums)[transferPanelWidth]) noexcept {
     for (int j = 0; j < count; ++j) {
         const double value = input[columns[j]];
-        for (int lane = 0; lane < Width; ++lane)
+        for (int lane = 0; lane < transferPanelWidth; ++lane)
             sums[lane] += values[lane] * value;
-        values += Width;
+        values += transferPanelWidth;
     }
 }
 
@@ -38,21 +38,18 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
     }
 }
 
-template <int Width>
-void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* values,
-                      const int* columns, const double* input, double* nodes) noexcept {
-    double sums[Width]{};
-    accumulatePanel(values + panel.valueStart, columns + panel.colStart, panel.colCount, input, sums);
-    rows += panel.rowStart;
-    if (rows[Width - 1] == rows[0] + Width - 1)
-        std::copy_n(sums, Width, nodes + rows[0]);
-    else
-        for (int lane = 0; lane < Width; ++lane)
-            nodes[rows[lane]] = sums[lane];
+void sumTransferPanels(const TransferPanel* panels, std::size_t count, const double* values,
+                       const int* columns, const double* input, double* nodes) noexcept {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        double sums[transferPanelWidth]{};
+        accumulatePanel(values + panel.valueStart, columns + panel.colStart, panel.colCount, input, sums);
+        std::copy_n(sums, transferPanelWidth, nodes + panel.node);
+    }
 }
 
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, sumTransferPanels
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -89,25 +86,37 @@ bool supportsAvx2Fma() noexcept {
     return __get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx) && (ebx & avx2);
 #endif
 }
+
+// Here and not beside the others: with FMA enabled GCC fuses these steps, and the sums differ in the last bit.
+#if !defined(_MSC_VER)
+__attribute__((target("avx")))
+#endif
+void sumTransferPanelsAvx(const TransferPanel* panels, std::size_t count, const double* values,
+                          const int* columns, const double* input, double* nodes) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        auto lo = _mm256_setzero_pd(), hi = lo;
+        const double* coeff = values + panel.valueStart;
+        for (int j = 0; j < panel.colCount; ++j, coeff += transferPanelWidth) {
+            const auto x = _mm256_broadcast_sd(input + columns[panel.colStart + j]);
+            lo = _mm256_add_pd(lo, _mm256_mul_pd(_mm256_loadu_pd(coeff), x));
+            hi = _mm256_add_pd(hi, _mm256_mul_pd(_mm256_loadu_pd(coeff + 4), x));
+        }
+        _mm256_storeu_pd(nodes + panel.node, lo);
+        _mm256_storeu_pd(nodes + panel.node + 4, hi);
+    }
+}
 #endif
 
 }  // namespace
 
-void assignDrivePanels(const DrivePanel* panels, std::size_t count, const int* rows,
-                       const double* values, const int* columns, const double* input, double* nodes) noexcept {
-    // Use the same baseline target and per-node accumulation order as the sparse drive.
-    for (std::size_t i = 0; i < count; ++i) {
-        const auto& panel = panels[i];
-        if (panel.width == transferPanelWidth)
-            assignDrivePanel<transferPanelWidth>(panel, rows, values, columns, input, nodes);
-        else
-            assignDrivePanel<smallDrivePanelWidth>(panel, rows, values, columns, input, nodes);
-    }
-}
-
 const RuntimeKernels& runtimeKernels() noexcept {
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-    static const auto& selected = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
+    static const auto selected = [] {
+        auto kernels = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
+        if (supportsAvx2Fma()) kernels.sumTransferPanels = sumTransferPanelsAvx;
+        return kernels;
+    }();
     return selected;
 #else
     return baselineKernels;

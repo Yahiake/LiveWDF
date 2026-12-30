@@ -10,91 +10,41 @@
 
 #include "wdf/Engine.h"
 
-TEST_CASE("Packed Preview drive follows the sparse drive through factory knob turns",
-          "[engine][circuit-plan][packed-drive]") {
+TEST_CASE("The packed drive rows keep the scalar rows' bits through a knob turn and its settled transfer", "[engine][transfer]") {
     struct Engine : wdf::Engine {
         using wdf::Engine::Engine;
-        void disablePackedDrive() { packedDrive_ = {}; }
-        void useNodeTransfer() { affineNodes_ = {}; }
-        bool hasScatteredShortPanel() const {
-            return std::ranges::any_of(packedDrive_.panels, [&](const auto& panel) {
-                const auto* nodes = packedDrive_.nodes.data() + panel.rowStart;
-                return panel.width == wdf::detail::smallDrivePanelWidth &&
-                       nodes[panel.width - 1] != nodes[0] + panel.width - 1;
-            });
+        bool drivesAsScalar() const {
+            for (int n = 0; n < N_; ++n) {
+                double sum = 0.;
+                for (int j = xeRowOffsets_[n]; j < xeRowOffsets_[n + 1]; ++j)
+                    sum += xeVals_[j] * w_[xeCols_[j]];
+                if (driveRows_.out[n] != sum) return false;
+            }
+            return true;
         }
     };
-    const bool scattered = GENERATE(false, true);
-    const auto file = scattered ? "schematics/amps/EVH 5150 III 100S Stealth.livewdf"
-                                : "schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf";
-    wdf::LiveWDFDocument document;
+    wdf::LiveWDFDocument amp, document;
     std::string error;
-    REQUIRE(document.loadFromFile(file, error));
-    if (scattered) {
-        wdf::LiveWDFDocument preamp;
-        REQUIRE(document.makePreampDocument(preamp, error));
-        document = std::move(preamp);
-    }
+    REQUIRE(amp.loadFromFile("schematics/amps/EVH 5150 III 100S Stealth.livewdf", error));
+    REQUIRE(amp.makePreampDocument(document, error));
     const auto circuit = wdf::circuitWithPortImpedances(document);
-    const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
-    REQUIRE(source != circuit.src.end());
-    const size_t input = source - circuit.src.begin();
-    Engine preview(circuit, 48000.);
-    const int output = preview.nodeIndex(document.outputNet());
-    preview.prepareLiveControls();
-    preview.prepareCircuitPlan();
-    preview.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
-    preview.useRoutes(wdf::route::Mode::preview);
-    preview.useNodeTransfer();
-    REQUIRE(preview.hasPackedDrivePlan());
-    if (scattered)
-        REQUIRE(preview.hasScatteredShortPanel());
-    Engine reference = preview;
-    reference.disablePackedDrive();
-    auto sources = preview.dcValues();
-
-    wdf::Engine::LiveTransferSetup stale(circuit);
-    for (int sample = 0; sample < 256; ++sample) {
-        CAPTURE(sample);
-        if (sample >= 128 && sample % 8 == 0) {
-            const std::vector<std::pair<int, double>> knob{{0, .35 + .25 * std::abs(std::sin(.05 * sample))}};
-            REQUIRE(preview.setLiveControls(knob, {}));
-            REQUIRE(reference.setLiveControls(knob, {}));
-            REQUIRE(preview.hasAdjustedLiveTransfer());
-            REQUIRE(preview.hasPackedDrivePlan());
-            if (sample == 128) {
-                REQUIRE(preview.captureLiveTransferSetup(stale, false));
-                stale.build(input);
-                REQUIRE(preview.canInstallLiveTransferSetup(stale));
-            } else {
-                REQUIRE_FALSE(preview.canInstallLiveTransferSetup(stale));
-            }
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    Engine engine(circuit, 48000.);
+    engine.prepareLiveControls();
+    auto sources = engine.dcValues();
+    for (int sample = 0; sample < 64; ++sample) {
+        if (sample == 16)
+            REQUIRE(engine.setLiveControls({{0, .4}}, {}));
+        if (sample == 32) {
+            wdf::Engine::LiveTransferSetup settled(circuit);
+            REQUIRE(engine.captureLiveTransferSetup(settled, false));
+            settled.build(input);
+            REQUIRE(engine.installLiveTransferSetup(settled));
         }
-        sources[input] = document.previewPeakVolts() * .4 * std::sin(.13 * sample);
-        REQUIRE(preview.step(sources, 60, wdf::Engine::kFastLiveTolerance) ==
-                reference.step(sources, 60, wdf::Engine::kFastLiveTolerance));
-        REQUIRE_FALSE(preview.lastStateRejected());
+        sources[input] = std::sin(.13 * sample);
+        engine.step(sources, 60, wdf::Engine::kFastLiveTolerance);
+        REQUIRE(engine.drivesAsScalar());
     }
-
-    wdf::Engine::LiveTransferSetup settled(circuit);
-    REQUIRE(preview.captureLiveTransferSetup(settled, false));
-    settled.build(input);
-    settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
-    const auto waves = preview.capacitorStates();
-    REQUIRE(preview.installLiveTransferSetup(settled));
-    REQUIRE(preview.capacitorStates() == waves);
-    REQUIRE(preview.hasPackedDrivePlan());
-    preview.useNodeTransfer();
-    reference = preview;
-    reference.disablePackedDrive();
-    for (int sample = 0; sample < 128; ++sample) {
-        sources[input] = document.previewPeakVolts() * .4 * std::sin(.17 * sample);
-        REQUIRE(preview.step(sources, 60, wdf::Engine::kFastLiveTolerance) ==
-                reference.step(sources, 60, wdf::Engine::kFastLiveTolerance));
-        REQUIRE_FALSE(preview.lastStateRejected());
-    }
-    REQUIRE(preview.setPotPosition(0, .8));
-    REQUIRE_FALSE(preview.hasPackedDrivePlan());
 }
 
 TEST_CASE("Compiled loaded BJT predictor retains the full law through clipping and recovery", "[engine][circuit-plan]") {

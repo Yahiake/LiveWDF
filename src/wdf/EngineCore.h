@@ -80,7 +80,7 @@ constexpr long long kWorkCapPerStep = 64;
 /// keeps only those routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
 namespace route {
 enum Route : unsigned {
-    closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
+    closed = 1, plan = 2, affine = 4, motion = 8, junction = 32, triode = 64, zerorows = 128,
     optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192, states = 16384
 };
 enum class Mode { accurate, fast, preview, previewLive };
@@ -739,9 +739,7 @@ protected:
     std::vector<SparseRow2> xrRows2_;
     std::vector<SparseRowN> xrRowsN_;
 
-    std::vector<SparseRow1> xeRows1_;
-    std::vector<SparseRow2> xeRows2_;
-    std::vector<SparseRowN> xeRowsN_;
+    detail::TransferMap driveRows_;
 
     bool packTransferPanel(int node, const std::vector<int>& offsets,
                            const std::vector<int>& columns, const std::vector<double>& values,
@@ -770,27 +768,8 @@ protected:
     std::vector<IsrcRow> isrcRows_;
 
     void refreshSparseTransfer() {
-        xeRows1_.clear();
-        xeRows2_.clear();
-        xeRowsN_.clear();
-        if (N_ > 0 && !xeRowOffsets_.empty()) {
-            for (int n = 0; n < N_; ++n) {
-                const int start = xeRowOffsets_[static_cast<size_t>(n)];
-                const int end = xeRowOffsets_[static_cast<size_t>(n + 1)];
-                const int deg = end - start;
-                if (deg == 1) {
-                    xeRows1_.push_back({n, xeCols_[static_cast<size_t>(start)], xeVals_[static_cast<size_t>(start)]});
-                } else if (deg == 2) {
-                    xeRows2_.push_back({n,
-                                        xeCols_[static_cast<size_t>(start)],
-                                        xeCols_[static_cast<size_t>(start + 1)],
-                                        xeVals_[static_cast<size_t>(start)],
-                                        xeVals_[static_cast<size_t>(start + 1)]});
-                } else if (deg > 2) {
-                    xeRowsN_.push_back({n, start, end});
-                }
-            }
-        }
+        const int rows = xeRowOffsets_.empty() || networkFactors_.active ? 0 : N_;
+        driveRows_.assignRows(rows, xeCols_, xeVals_, [&](int n) { return std::pair(xeRowOffsets_[n], xeRowOffsets_[n + 1]); });
 
         rootPanels_.clear();
         rootPanelValues_.clear();
@@ -1188,7 +1167,7 @@ protected:
     std::vector<int> redCol_, redRow_;
     std::vector<double> Zred_, Zpanels_;
     route::Mode mode_ = route::Mode::accurate;
-    unsigned routes_ = route::closed | route::packed | route::mixed;
+    unsigned routes_ = route::closed | route::mixed;
     bool plays(unsigned route) const noexcept { return routes_ & route; }
     SolvePolicy policy_{};
     bool landsPowerTubes() const noexcept { return policy_.powerTubeStop > 0.0 && nPent_ > 0; }

@@ -116,8 +116,6 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
-        if (routes & route::packed)
-            peer.prepared_->preparePackedDrive();
         peer.routes_ = routes;
         return true;
     }
@@ -127,7 +125,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
 
 unsigned route::forMode(Mode mode) {
     static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
-    constexpr unsigned every = closed | packed | optical | plan;
+    constexpr unsigned every = closed | optical | plan;
     constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar | states;
     constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
                                   preview | triode | zerorows};
@@ -154,8 +152,6 @@ bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
 void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
                            double requestedPeak, bool allowPad, bool quickLamp, const Engine* lampSource,
                            const Engine* junctionSource) {
-    if (routes & route::packed)
-        preparePackedDrive();
     preparePlainBjts();
     const auto why = [&](const char* route, bool taken) {
         if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "%s: %s%s\n", route, taken ? "taken" : "declined: ", taken ? "" : declineReason_);
@@ -574,9 +570,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
         if (setup.routes_) {
-            std::swap(packedDrive_, preparedEngine.packedDrive_);
-            if (!packedDrive_.panels.empty())
-                packedDrive_.revision = linearRebuilds();
             std::swap(lamp_, preparedEngine.lamp_);
             swapAffineNodePreview(preparedEngine);
             adoptBipolarPreview(preparedEngine);
@@ -596,7 +589,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         return std::tie(
             e.net_.elems, e.Xe_, e.Xr_, e.Z_, e.Xis_,
             e.linY_, e.linRhs_, e.linXe_, e.linXr_, e.networkFactors_,
-            e.xeRowOffsets_, e.xeCols_, e.xeVals_, e.xeRows1_, e.xeRows2_, e.xeRowsN_,
+            e.xeRowOffsets_, e.xeCols_, e.xeVals_, e.driveRows_,
             e.xrRowOffsets_, e.xrCols_, e.xrVals_, e.xrRows1_, e.xrRows2_, e.xrRowsN_,
             e.isrcRows_, e.rootPanels_, e.rootPanelValues_, e.adjustableTransfer_,
             e.Zred_, e.Zpanels_, e.newtonBlocks_, e.groupOrder_, e.grpDiode_, e.blockOf_,

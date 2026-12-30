@@ -446,33 +446,11 @@ void EngineStep::assembleDrive() noexcept {
         wData[t] = b - eoffData[lc.portIdx];
     }
 
-    // u = Xe * w via partitioned sparse rows. Degree 0 rows stay 0 from memset.
-    // Degree 1 and 2 rows avoid inner-loop setup and branch checks.
-    std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
     if (networkFactors_.active) {
+        std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
         networkFactors_.apply(wData, uData);
     } else {
-        for (const auto& e : xeRows1_) {
-            uData[e.node] = e.val * wData[e.col];
-        }
-        for (const auto& e : xeRows2_) {
-            uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
-        }
-        const bool packed = plays(route::packed) && hasPackedDrivePlan();
-        if (packed)
-            detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
-                packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
-        const auto& remaining = packed ? packedDrive_.remaining : xeRowsN_;
-        if (!remaining.empty()) {
-            const int* LIVEWDF_RESTRICT xeCols = xeCols_.data();
-            const double* LIVEWDF_RESTRICT xeVals = xeVals_.data();
-            for (const auto& e : remaining) {
-                double s = 0.0;
-                for (int idx = e.start; idx < e.end; ++idx)
-                    s += xeVals[idx] * wData[xeCols[idx]];
-                uData[e.node] = s;
-            }
-        }
+        std::copy_n(driveRows_.sum(wData), N_, uData);
     }
 }
 
