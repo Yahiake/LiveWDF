@@ -872,7 +872,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
             solveRootGroups(maxIter, tol);
-        else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0)
+        else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) &&
+                 (blockFallbackCooldown_ == 0 || (slowLagActive() && partCount_ > 1)))
             solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
         else
             solveRootsNewton(maxIter, tol);

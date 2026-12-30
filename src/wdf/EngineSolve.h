@@ -159,9 +159,13 @@ protected:
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
+    std::vector<NewtonBlock> partBlocks_;  ///< one block per part open throws separate, played while `lagBlocks_` rests
+    std::vector<int> partOrder_;
+    int partCount_ = 0;
     std::vector<double> lagHeld_;
     int lagCount_ = 0;
     long long lagRevision_ = -1;
+    bool lagAcrossThrows_ = false;  ///< a late read crosses an open throw, so the plan ends when one closes
     double modeTol_ = 0.0;
     /// Preview: a lamp side with no coupling to the rest, replayed from one recorded period of its port currents.
     /// Where the watched cell shunts a node to ground ahead of tube inputs, it is folded into Z at a held value
@@ -440,7 +444,8 @@ protected:
         if (!joint)
             ctx.evalCap = (maxIter + 1) * static_cast<long long>(rootDevices_.size());
         auto newtonCtx = makeNewtonContext();
-        BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
+        BlockView view = slowLag && blockFallbackCooldown_ > 0 ? BlockView{&partBlocks_, &partOrder_, partCount_, lagHeld_.data()}
+                       : slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
         if ((lamp_.period && plays(route::lamp)) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
@@ -449,6 +454,10 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
+        // A whole part starts where the joint solve would, not at the last sample.
+        for (int r = 0; view.blocks == &partBlocks_ && r < K_; ++r)
+            vv_[static_cast<size_t>(r)] = solver::RootNewton::predict(vvPrev_[static_cast<size_t>(r)], vvPrev2_[static_cast<size_t>(r)],
+                                                                      predDown_[static_cast<size_t>(r)], predUp_[static_cast<size_t>(r)]);
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
@@ -571,6 +580,7 @@ protected:
     void refreshBlockZValues() {
         solver::RootGroups::refreshBlockZValues(newtonBlocks_, blockCount_, rootDevices_.data(), Z_.data(), K_);
         solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
+        solver::RootGroups::refreshBlockZValues(partBlocks_, partCount_, rootDevices_.data(), Z_.data(), K_);
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
             const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;

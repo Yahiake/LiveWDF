@@ -4,6 +4,8 @@
 
 #include "VoiceLiteOsc.h"
 
+#include "spice/Circuit.h"
+
 #include <cstdint>
 
 namespace livewdf::voicelite {
@@ -14,8 +16,8 @@ inline std::vector<double> vec(const wdf::json::Value& v) {
     for (const auto& x : v.arrVal) out.push_back(x.asDouble());
     return out;
 }
-inline double logRheostat(double pos, double maxR) noexcept {
-    return maxR * std::clamp((std::pow(10., pos) - 1.) / 9., 1e-4, 1.);
+inline double logRheostat(double pos, double maxR, double mid = 0.) noexcept {
+    return maxR * std::clamp(wdf::taperFraction(pos, wdf::PotTaper::Log, mid), 1e-4, 1.);
 }
 } // namespace detail
 
@@ -29,7 +31,7 @@ public:
         const auto& p = block["params"];
         fs = sampleRate;
         for (auto [k, dst] : {std::pair{"ca", &ca}, {"ra", &ra}, {"va", &va}, {"vth", &vth}, {"cd", &cd}, {"rd", &rd}, {"cr", &cr}, {"rr", &rr},
-                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
+                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"taper_mid", &mid}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
             *dst = p[k].asDouble();
         vr = detail::vec(p["vr"]), map = detail::vec(p["map"]);
         return vr.size() == 4 && map.size() == 4 && ca > 0 && cd > 0 && cr > 0;
@@ -49,14 +51,14 @@ public:
             if (timer < 0 && (target == 1 || stage != 0)) stage = target;
         }
         if (stage == 1) {
-            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6) + ra) * fs)); });
+            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6, mid) + ra) * fs)); });
             if (c >= vth) stage = 2;
         } else if (stage == 2) {
             const double tgt = s0 + s1 * knob[2] + s2 * knob[2] * knob[2];
-            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6) + rd) * fs)); });
+            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6, mid) + rd) * fs)); });
         } else if (stage == 3) {
             const double r = rest(knob);
-            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6) + rr)) * fs)); });
+            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6, mid) + rr)) * fs)); });
         } else {
             c = rest(knob);
         }
@@ -65,13 +67,13 @@ public:
 
 private:
     double rest(const double* knob) noexcept {
-        const auto decades = [](double k) { return std::log10(detail::logRheostat(k, 1e6)); };
+        const auto decades = [this](double k) { return std::log10(detail::logRheostat(k, 1e6, mid)); };
         return vr[0] + vr[1] * knob[2] + vr[2] * attackLog(knob[0], decades) + vr[3] * decayLog(knob[1], decades);
     }
     Held up, down, off, attackLog, decayLog;
     std::vector<double> vr, map;
     double fs = 48000., ca = 0., ra = 0., va = 0., vth = 0., cd = 0., rd = 0., cr = 0., rr = 0., s0 = 0., s1 = 0., s2 = 0.;
-    double onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
+    double mid = 0., onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
     int stage = 0, target = 0;
 };
 

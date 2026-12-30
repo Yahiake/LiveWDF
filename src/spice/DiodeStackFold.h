@@ -131,7 +131,7 @@ inline Circuit foldDiodeStacks(Circuit c) {
     for (const auto& vr : c.varRes) live.insert(vr.name);
     // A leak is a megohm or more; a gigaohm is an open switch throw, which the switch can close.
     for (int k = 0; k < static_cast<int>(c.res.size()); ++k)
-        if (const auto& r = c.res[k]; r.value >= 1e6 && r.value < 1e9 && !live.contains(r.name))
+        if (const auto& r = c.res[k]; r.value >= 1e6 && r.value < kOpenThrowOhms && !live.contains(r.name))
             elements.push_back({r.a, r.b, {StackLaw::Kind::Res, {}, 1.0 / r.value, {}}, false, {}, {k}, r.name});
 
     std::map<std::string, int> pins;

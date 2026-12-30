@@ -76,6 +76,7 @@ constexpr FactoryImpulse factoryReverbs[] = {
 // of the original combo speaker or the amp is a head or preamp.
 constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Ampeg B-15N", "air-ampeg-810-md421"},
+    {"Ceriatone Molecular 100", "air-marshall-greenback-sm57"},
     {"Ampeg VH140C", "air-v30-212-sm57"},
     {"Ampeg VT-40", "air-princeton-p10r-sm57"},
     {"Diezel VH4", "air-engl-v30-sm57"},

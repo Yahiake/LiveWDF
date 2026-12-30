@@ -11,19 +11,23 @@
 
 namespace wdf {
 
+bool Engine::copyLiveValues(Circuit& to) const noexcept {
+    if (to.res.size() != circuit_.res.size() || to.pots.size() != circuit_.pots.size() || to.varRes.size() != circuit_.varRes.size())
+        return false;
+    for (size_t i = 0; i < circuit_.res.size(); ++i)
+        to.res[i].value = circuit_.res[i].value;
+    for (size_t i = 0; i < circuit_.pots.size(); ++i)
+        to.pots[i].position = circuit_.pots[i].position;
+    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
+        to.varRes[i].position = circuit_.varRes[i].position;
+    return true;
+}
+
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
     if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !plays(route::closed) || powerSagEnabled_ ||
-        setup.circuit_.res.size() != circuit_.res.size() ||
-        setup.circuit_.pots.size() != circuit_.pots.size() ||
-        setup.circuit_.varRes.size() != circuit_.varRes.size())
+        !copyLiveValues(setup.circuit_))
         return false;
 
-    for (size_t i = 0; i < circuit_.res.size(); ++i)
-        setup.circuit_.res[i].value = circuit_.res[i].value;
-    for (size_t i = 0; i < circuit_.pots.size(); ++i)
-        setup.circuit_.pots[i].position = circuit_.pots[i].position;
-    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
-        setup.circuit_.varRes[i].position = circuit_.varRes[i].position;
     setup.owner_ = this;
     setup.planOnly_ = planOnly;
     setup.maskCount_ = 0;
@@ -418,12 +422,24 @@ void EngineStep::prepareSlowLag() {
     std::vector<int> owner;
     bool closed = false, antiParallel = false;
     int scalars = 0;
+    auto part = partsBehindOpenThrows(circuit_);
+    const auto steepest = slope;
+    std::vector<int> partOf(K_);
+    for (size_t g = 0; g < rootDevices_.size(); ++g)
+        std::fill_n(partOf.begin() + rootDevices_[g].portBase, rootDevices_[g].numPorts, part[g]);
+    // Reordered around the reads across a throw, a partition can join blocks that solve apart without them: then keep
+    // the throws joined.
+    const auto work = [](const std::vector<NewtonBlock>& blocks, int count) {
+        return std::transform_reduce(blocks.begin(), blocks.begin() + count, 0.0, std::plus{},
+                                     [](const auto& b) { return std::pow(b.ports.size(), 3); });
+    };
+    std::vector<uint8_t> readLate(K_);
     std::vector<double> late(size_t(K_) * K_), m(size_t(K_) * K_), t(K_);
     for (bool retry = true; retry;) {
         retry = false;
         lagOrder_.resize(rootDevices_.size());
         auto ctx = makeRootGroupsContext(lagBlocks_, lagOrder_, owner, closed, antiParallel, lagCount_, scalars);
-        if (!solver::RootGroups::buildRootOrder(ctx, true, &slope, &lag) ||
+        if (!solver::RootGroups::buildRootOrder(ctx, true, &slope, &lag, part) ||
             (lagCount_ == blockCount_ && std::all_of(lagBlocks_.begin(), lagBlocks_.begin() + lagCount_, [](const auto& b) { return b.lagged.empty(); })))
             lagCount_ = 0;
         for (int b = 0; b < lagCount_; ++b)
@@ -432,9 +448,20 @@ void EngineStep::prepareSlowLag() {
         // The pairwise rule misses a long loop: a late column closing around the solved
         // forward path. Refuse unless |J (I + Zs J)^-1 Zl| stays below 1/4 over the sweep.
         std::fill(late.begin(), late.end(), 0.0);
+        std::fill(readLate.begin(), readLate.end(), uint8_t{0});
+        lagAcrossThrows_ = false;
         for (int b = 0; b < lagCount_; ++b)
-            for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged)
-                late[size_t(r) * K_ + d.col] = d.z;
+            for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged) {
+                late[size_t(r) * K_ + d.col] = d.z, readLate[size_t(d.col)] = 1;
+                lagAcrossThrows_ |= partOf[r] != partOf[d.col];
+            }
+        if (lagAcrossThrows_ && work(lagBlocks_, lagCount_) > work(newtonBlocks_, blockCount_)) {
+            std::ranges::fill(part, 0);
+            std::ranges::fill(partOf, 0);
+            slope = steepest;
+            retry = true;
+            continue;
+        }
         for (int point = 0; point < 4096 && lagCount_ > 1; point += 29) {
             at(point);
             std::fill(m.begin(), m.end(), 0.0);
@@ -457,6 +484,9 @@ void EngineStep::prepareSlowLag() {
                 detail::solveLUData(m.data(), pivots.data(), x.data(), K_);
                 for (const auto& d : rootDevices_)
                     for (int r = d.portBase; r < d.portBase + d.numPorts; ++r) {
+                        // Across an open throw a unit current is far past any the part can draw: count only what loops.
+                        if (partOf[r] != partOf[c] && !readLate[r])
+                            continue;
                         double di = 0.0;
                         for (int k = d.portBase; k < d.portBase + d.numPorts; ++k)
                             di += J_[size_t(r) * K_ + k] * x[k];
@@ -480,6 +510,12 @@ void EngineStep::prepareSlowLag() {
             retry = worst >= 0;
         }
     }
+    // The parts keep a subset of the late reads accepted above.
+    partOrder_.resize(rootDevices_.size());
+    auto parts = makeRootGroupsContext(partBlocks_, partOrder_, owner, closed, antiParallel, partCount_, scalars);
+    if (lagCount_ == 0 || !solver::RootGroups::buildRootOrder(parts, true, &slope, &lag, part, true) ||
+        std::all_of(partBlocks_.begin(), partBlocks_.begin() + partCount_, [](const auto& b) { return b.lagged.empty(); }))
+        partCount_ = 0;
     opAmpVp_ = rest;
     lagHeld_.assign(K_, 0.0);
     lagRevision_ = linearRebuilds();
@@ -529,8 +565,12 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         if (setup.routes_ & route::lag || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
+            std::swap(partBlocks_, preparedEngine.partBlocks_);
+            std::swap(partOrder_, preparedEngine.partOrder_);
+            partCount_ = preparedEngine.partCount_;
             std::swap(lagHeld_, preparedEngine.lagHeld_);
             lagCount_ = preparedEngine.lagCount_;
+            lagAcrossThrows_ = preparedEngine.lagAcrossThrows_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
         if (setup.routes_) {
