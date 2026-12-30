@@ -1426,6 +1426,30 @@ std::string quoted(const std::string& s) {
 }  // namespace
 
 #ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
+void ClipAmountError::add(const float* input, const float* full, const float* lite, int length) {
+    static_assert(bands == amountBands);
+    static thread_local Work w;
+    std::vector<float> X(Work::amountSpectra);
+    double lx[amountFrames];
+    for (int at = 0; at + chunk <= length; at += chunk) {
+        Amount of[2];
+        w.inputSpectra(std::vector<double>(input + at, input + at + chunk).data(), X.data(), lx);
+        for (int i = 0; i < 2; i++)
+            w.amount(X.data(), lx, std::vector<double>((i ? lite : full) + at, (i ? lite : full) + at + chunk).data(), of[i], nullptr, nullptr, nullptr);
+        for (int f = 0; f < amountFrames; f++) {
+            const double e = of[1].gain[f] - of[0].gain[f];
+            gain += of[0].w[f] * e * e, gainMean += of[0].w[f] * e, frames += of[0].w[f];
+        }
+        for (int j = 0; j < kurtFrames; j++)
+            kurtosis += of[0].w[j + 1] * std::pow(of[1].kurt[j] - of[0].kurt[j], 2), kurtosisFrames += of[0].w[j + 1];
+        for (int b = 0; b < bands; b++) {
+            const double e = of[1].share[b] - of[0].share[b];
+            share[b] += of[0].on * e * e, shareMean[b] += of[0].on * e;
+        }
+        chunks += of[0].on;
+    }
+}
+
 Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table, bool pairs)
     : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table), knobPairs(pairs) {
     for (const auto& name : shape)

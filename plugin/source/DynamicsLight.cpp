@@ -37,14 +37,14 @@ double DynamicsLight::Biquad::process(double x) noexcept {
     return y;
 }
 
-// Between the fitted positions a law moves geometrically.
+// Between the fitted positions a law moves geometrically, resting volts under zero in a straight line.
 double DynamicsLight::Law::at() const noexcept {
     if (points == 1)
         return values[0];
     const double scaled = std::clamp(static_cast<double>(position), 0., 1.) * (points - 1);
     const int i = std::min(static_cast<int>(scaled), points - 2);
-    return values[static_cast<size_t>(i)]
-        * std::pow(values[static_cast<size_t>(i + 1)] / values[static_cast<size_t>(i)], scaled - i);
+    const double from = values[static_cast<size_t>(i)], to = values[static_cast<size_t>(i + 1)];
+    return from > 0. && to > 0. ? from * std::pow(to / from, scaled - i) : std::lerp(from, to, scaled - i);
 }
 
 double DynamicsLight::curveAt(const std::vector<double>& values, const Control& control, double position) noexcept {
@@ -282,7 +282,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         target.knob = entry["knob"].asString("");
         target.points = static_cast<int>(values.size());
         for (int i = 0; i < target.points; ++i)
-            target.values[static_cast<size_t>(i)] = std::max(number(values[static_cast<size_t>(i)], 1.), 1.e-7);
+            target.values[static_cast<size_t>(i)] = std::max(number(values[static_cast<size_t>(i)], 1.), law == 4 ? -1.e9 : 1.e-7);
     }
     if (next.removed.empty() || next.controlPart.empty() || next.sensePart.empty() || next.knots_.size() != next.slopes_.size()
         || next.clip_ <= 0.)
