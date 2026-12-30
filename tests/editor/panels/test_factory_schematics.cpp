@@ -128,6 +128,20 @@ TEST_CASE("Factory schematics install into a folder and are idempotent") {
     CHECK(!stale.existsAsFile());
 }
 
+TEST_CASE("A factory version leaves the versions beside it alone until they are unused for a month") {
+    TempFolder temp;
+    for (const auto& [name, days] : {std::pair{"Factory-other", 29}, std::pair{"Factory-unused", 31}}) {
+        const auto marker = temp.root.getChildFile(name).getChildFile(".factory-version");
+        REQUIRE(marker.create().wasOk());
+        REQUIRE(marker.getSiblingFile("Other.livewdf").replaceWithText("{}"));
+        REQUIRE(marker.setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::days(days)));
+    }
+    REQUIRE(FactorySchematics::installVersion(temp.root.getChildFile("Factory-this")).wasOk());
+    CHECK(temp.root.getChildFile("Factory-this/amps").isDirectory());
+    CHECK(temp.root.getChildFile("Factory-other/Other.livewdf").existsAsFile());
+    CHECK(temp.root.getNumberOfChildFiles(juce::File::findDirectories) == 2);
+}
+
 TEST_CASE("Factory circuits get their own preset-library section") {
     TempFolder temp;
 

@@ -111,7 +111,8 @@ inline bool replaceMainsSupplies(Circuit& c, const LiveWDFDocument& doc, double 
         std::erase_if(x.src, [&](const Src& s) { return mainsNames.count(s.name) != 0; });
         std::erase_if(x.res, [&](const Res& r) { return (onWinding(r.a) && onWinding(r.b)) || winding.count(r.a) || winding.count(r.b); });
         std::erase_if(x.cap, [&](const Cap& cap) { return winding.count(cap.a) && winding.count(cap.b); });
-        std::erase_if(x.diode, [&](const Diode& d) { return onWinding(d.a) || onWinding(d.b); });
+        // A rectifier diode has a pin on the winding; ground is not part of it, or every clipper to ground would go.
+        std::erase_if(x.diode, [&](const Diode& d) { return winding.count(d.a) || winding.count(d.b); });
     };
     const auto addSupply = [&](Circuit& x, const std::vector<std::pair<double, double>>& fitted) {
         removeWinding(x);

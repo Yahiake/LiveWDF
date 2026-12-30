@@ -316,6 +316,7 @@ struct LiveWDFDocument {
         struct Voices {
             int count = 1;
             bool rotate = false;             // assign "rotate": the next voice in turn; "oldest": the one released longest ago
+            std::string unison;              // the switch that puts every voice on the lowest held note, struck only from silence
             std::vector<int> notes;          // the notes this circuit plays; empty: every note no other one claims
             std::string out;                 // net label where the summed voices enter the shared part
             std::vector<std::string> in;     // net labels the voices take from the shared part, one block late
@@ -756,7 +757,8 @@ struct LiveWDFDocument {
     /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
     /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
     void followFactory(const LiveWDFDocument& drawn);
-    /// What `followFactory` takes from a saved copy, with the terminals a sheet cannot be read without.
+    /// What `followFactory` takes from a saved copy, with the terminals a sheet cannot be read without, and the pots marked
+    /// `added` since the sheet first shipped, whose missing mark tells a copy saved before them.
     LiveWDFDocument chosenOnFactory() const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp

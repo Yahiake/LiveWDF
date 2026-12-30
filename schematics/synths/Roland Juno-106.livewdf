@@ -1,0 +1,10515 @@
+{
+ "version": 3,
+ "name": "Roland Juno-106",
+ "category": "Synth",
+ "author": "LiveWDF",
+ "description": "Roland Juno-106 (1984), six voices, from the July 1984 service notes: one module-board voice drawn (MC5534 wave generator, 80017A VCF and VCA), played six times; the summing amp, noise, HPF with its bass boost, VCA level and MN3009 chorus shared. What the slave CPU works out (DCO timing, envelope, LFO, portamento, bender) is computed.",
+ "instrument": {
+  "priority": "last",
+  "retrigger": true,
+  "voices": [
+   {
+    "count": 6,
+    "assign": "rotate",
+    "notes": [],
+    "out": "VOICE",
+    "in": [
+     "NOISE"
+    ],
+    "parts": [
+     "IC33",
+     "IC12_Q",
+     "KCV",
+     "GATE",
+     "CPU_ENV",
+     "CPU_LFO",
+     "IC12_R1",
+     "IC12_D",
+     "IC12_R2",
+     "SW32",
+     "IC12_R3",
+     "IC12_B",
+     "IC12_R4",
+     "IC12_D1",
+     "IC12_R5",
+     "IC12_R6",
+     "Tr19",
+     "R102",
+     "R101",
+     "D6",
+     "VR5",
+     "R103",
+     "IC12_R7",
+     "C56",
+     "IC13_R1",
+     "PWM_LFO",
+     "PWM_LFO0",
+     "SW30",
+     "VR4",
+     "IC18d",
+     "SW31",
+     "R117",
+     "R116",
+     "IC17a",
+     "R118",
+     "C62",
+     "R119",
+     "C63",
+     "IC13_Ra",
+     "IC13_Rb",
+     "IC13_1",
+     "IC13_C1",
+     "IC13_B1",
+     "IC13_Q1",
+     "IC13_Rc2",
+     "IC13_Rd2",
+     "IC13_Re2",
+     "IC13_2",
+     "IC13_C2",
+     "IC13_B2",
+     "IC13_Q2",
+     "IC13_Rc3",
+     "IC13_Rd3",
+     "IC13_Re3",
+     "IC13_3",
+     "IC13_C3",
+     "IC13_B3",
+     "IC13_Q3",
+     "IC13_Rc4",
+     "IC13_Rd4",
+     "IC13_Re4",
+     "IC13_4",
+     "IC13_C4",
+     "IC13_B4",
+     "IC13_Q4",
+     "IC13_VC",
+     "IC13_VBE",
+     "VR7",
+     "ENV_INV",
+     "SW34",
+     "VR9",
+     "VR10",
+     "VR11",
+     "PB9",
+     "BVR4",
+     "RC_CUT",
+     "RC_ENV",
+     "RC_LFO",
+     "RC_KEY",
+     "RC_BEND",
+     "RC_F",
+     "IC28a",
+     "VR28",
+     "R113",
+     "C61",
+     "R110",
+     "R111",
+     "R109",
+     "IC13_Rf",
+     "IC13_Rg",
+     "IC13_Rh",
+     "IC13_R",
+     "IC13_Ri",
+     "VR8",
+     "Tr18_K",
+     "Tr18_0",
+     "VR26",
+     "R107",
+     "Tr18",
+     "C59",
+     "VR27",
+     "R108",
+     "IC13_Rj",
+     "IC13_Rk",
+     "IC13_V",
+     "IC13_Rl",
+     "IC13_VB",
+     "SW35",
+     "Tr20_K",
+     "Tr20_0",
+     "R106",
+     "C58",
+     "R105",
+     "Tr20",
+     "VR13",
+     "VR13_AN",
+     "VR14",
+     "VR14_AN",
+     "VR15",
+     "VR15_AN",
+     "VR16",
+     "VR16_AN",
+     "VR3",
+     "VR3_AN",
+     "BVR3",
+     "BVR3_AN",
+     "BVR2",
+     "BVR2_AN",
+     "VR1",
+     "VR1_AN",
+     "SW27",
+     "SW27_AN",
+     "BSW1",
+     "BSW1_AN",
+     "VR2",
+     "VR2_AN"
+    ]
+   }
+  ]
+ },
+ "io": {
+  "inputNode": "in",
+  "outputNode": "out",
+  "groundNode": "0"
+ },
+ "components": [
+  {
+   "id": "IC33",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 12.0,
+    "bendCents": 1200.0,
+    "linearBend": 1.0,
+    "lfoCents": 400.0
+   },
+   "properties": {
+    "cv": "dco",
+    "label": "DCO",
+    "bend": "DCO Bend",
+    "lfo": "DCO LFO",
+    "range": "Range",
+    "ranges": "0.5 1 2"
+   },
+   "visual": {
+    "x": 0,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L1",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAW"
+   },
+   "visual": {
+    "x": 2,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G2",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_Q",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "highVolts": 0.0,
+    "lowVolts": 15.0,
+    "bendCents": 1200.0,
+    "linearBend": 1.0,
+    "lfoCents": 400.0
+   },
+   "properties": {
+    "cv": "sub",
+    "label": "Sub flip-flop, inverted output",
+    "bend": "DCO Bend",
+    "lfo": "DCO LFO",
+    "range": "Range",
+    "ranges": "0.5 1 2"
+   },
+   "visual": {
+    "x": 14,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L3",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Q"
+   },
+   "visual": {
+    "x": 16,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G4",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "KCV",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "voltsPerOctave": 1.0,
+    "refNote": 60.0,
+    "refVolts": 0.0,
+    "glideMs": 4.2,
+    "glideMaxMs": 3000.0
+   },
+   "properties": {
+    "cv": "pitch",
+    "label": "Key CV",
+    "glide": "Portamento Time",
+    "glideOn": "Portamento"
+   },
+   "visual": {
+    "x": 28,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L5",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "KCV"
+   },
+   "visual": {
+    "x": 30,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G6",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "GATE",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "highVolts": 5.0,
+    "lowVolts": 0.0
+   },
+   "properties": {
+    "cv": "gate",
+    "label": "Gate"
+   },
+   "visual": {
+    "x": 42,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L7",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "GATE"
+   },
+   "visual": {
+    "x": 44,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G8",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "CPU_ENV",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 5.0,
+    "attackMs": 1.5,
+    "attackMaxMs": 3000.0,
+    "decayMs": 1.5,
+    "decayMaxMs": 12000.0
+   },
+   "properties": {
+    "cv": "adsr",
+    "label": "CPU envelope",
+    "attack": "Attack",
+    "decay": "Decay",
+    "sustain": "Sustain",
+    "release": "Release"
+   },
+   "visual": {
+    "x": 56,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L9",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENV"
+   },
+   "visual": {
+    "x": 58,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G10",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "CPU_LFO",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 5.0,
+    "minHz": 0.1,
+    "maxHz": 30.0,
+    "delayMs": 3000.0
+   },
+   "properties": {
+    "cv": "lfo",
+    "rate": "LFO Rate",
+    "delay": "LFO Delay",
+    "label": "LFO"
+   },
+   "visual": {
+    "x": 70,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L11",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFO"
+   },
+   "visual": {
+    "x": 72,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G12",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 4,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R1",
+   "type": "res",
+   "values": {
+    "value": 15000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L13",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAW"
+   },
+   "visual": {
+    "x": 86,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L14",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWA"
+   },
+   "visual": {
+    "x": 86,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_D",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3904"
+   },
+   "visual": {
+    "x": 98,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L15",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWA"
+   },
+   "visual": {
+    "x": 101,
+    "y": -3,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L16",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWB"
+   },
+   "visual": {
+    "x": 97,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G17",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 99,
+    "y": 5,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R2",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L18",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWB"
+   },
+   "visual": {
+    "x": 114,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L19",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWSW"
+   },
+   "visual": {
+    "x": 114,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW32",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Sawtooth",
+    "select": "1",
+    "steps": "Off|On",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 126,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L20",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWSW"
+   },
+   "visual": {
+    "x": 128,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V21",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 125,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G22",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 127,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R3",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L23",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAWA"
+   },
+   "visual": {
+    "x": 142,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L24",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 142,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_B",
+   "type": "opamp",
+   "values": {},
+   "properties": {
+    "model": "TL072"
+   },
+   "visual": {
+    "x": 154,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L25",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CMP"
+   },
+   "visual": {
+    "x": 159,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L26",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMCV"
+   },
+   "visual": {
+    "x": 153,
+    "y": -1,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L27",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SAW"
+   },
+   "visual": {
+    "x": 153,
+    "y": 1,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V28",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 154,
+    "y": -3,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V29",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 154,
+    "y": 3,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R4",
+   "type": "res",
+   "values": {
+    "value": 39000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L30",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CMP"
+   },
+   "visual": {
+    "x": 170,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L31",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PQ"
+   },
+   "visual": {
+    "x": 170,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_D1",
+   "type": "diode",
+   "values": {},
+   "properties": {
+    "model": "1N4148"
+   },
+   "visual": {
+    "x": 182,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G32",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L33",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PQ"
+   },
+   "visual": {
+    "x": 184,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R5",
+   "type": "res",
+   "values": {
+    "value": 56000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 0,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L34",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PQ"
+   },
+   "visual": {
+    "x": 198,
+    "y": -2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L35",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 198,
+    "y": 2,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R6",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L36",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Q"
+   },
+   "visual": {
+    "x": 2,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L37",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBB"
+   },
+   "visual": {
+    "x": 2,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr19",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3904"
+   },
+   "visual": {
+    "x": 14,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L38",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBC"
+   },
+   "visual": {
+    "x": 17,
+    "y": 11,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L39",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBB"
+   },
+   "visual": {
+    "x": 13,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G40",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 15,
+    "y": 19,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R102",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L41",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBLVL"
+   },
+   "visual": {
+    "x": 30,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L42",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBC"
+   },
+   "visual": {
+    "x": 30,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R101",
+   "type": "res",
+   "values": {
+    "value": 27000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L43",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBC"
+   },
+   "visual": {
+    "x": 44,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L44",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBD"
+   },
+   "visual": {
+    "x": 44,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "D6",
+   "type": "diode",
+   "values": {},
+   "properties": {
+    "model": "1N4148"
+   },
+   "visual": {
+    "x": 56,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L45",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBD"
+   },
+   "visual": {
+    "x": 58,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L46",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 58,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR5",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "Sub",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 70,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V47",
+   "type": "rail",
+   "values": {
+    "dc": 10.0
+   },
+   "properties": {
+    "label": "10"
+   },
+   "visual": {
+    "x": 70,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L48",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBLVL"
+   },
+   "visual": {
+    "x": 75,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G49",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 18,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R103",
+   "type": "res",
+   "values": {
+    "value": 39000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L50",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NOISE"
+   },
+   "visual": {
+    "x": 86,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L51",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 86,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC12_R7",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L52",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 100,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G53",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 18,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C56",
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L54",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WAVE"
+   },
+   "visual": {
+    "x": 114,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L55",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "C56B"
+   },
+   "visual": {
+    "x": 114,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_R1",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L56",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "C56B"
+   },
+   "visual": {
+    "x": 128,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L57",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN1"
+   },
+   "visual": {
+    "x": 128,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "PWM_LFO",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.002
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L58",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFO"
+   },
+   "visual": {
+    "x": 139,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L59",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMLX"
+   },
+   "visual": {
+    "x": 145,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "PWM_LFO0",
+   "type": "src",
+   "values": {
+    "dc": -1.16
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L60",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMLFO"
+   },
+   "visual": {
+    "x": 156,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L61",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMLX"
+   },
+   "visual": {
+    "x": 156,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW30",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "PWM mode",
+    "select": "1",
+    "steps": "LFO|MAN",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 168,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L62",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMSRC"
+   },
+   "visual": {
+    "x": 170,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L63",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMLFO"
+   },
+   "visual": {
+    "x": 169,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V64",
+   "type": "rail",
+   "values": {
+    "dc": 3.85
+   },
+   "properties": {
+    "label": "3.85"
+   },
+   "visual": {
+    "x": 169,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR4",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "PWM",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 182,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L65",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMSRC"
+   },
+   "visual": {
+    "x": 184,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L66",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMW"
+   },
+   "visual": {
+    "x": 187,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V67",
+   "type": "rail",
+   "values": {
+    "dc": -6.17
+   },
+   "properties": {
+    "label": "-6.17"
+   },
+   "visual": {
+    "x": 182,
+    "y": 16,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC18d",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L68",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMW"
+   },
+   "visual": {
+    "x": 195,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L69",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMDA"
+   },
+   "visual": {
+    "x": 201,
+    "y": 14,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW31",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Pulse",
+    "select": "0",
+    "steps": "Off|On",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 0,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L70",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMA"
+   },
+   "visual": {
+    "x": 2,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V71",
+   "type": "rail",
+   "values": {
+    "dc": 3.85
+   },
+   "properties": {
+    "label": "3.85"
+   },
+   "visual": {
+    "x": -1,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L72",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMDA"
+   },
+   "visual": {
+    "x": 3,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R117",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L73",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMA"
+   },
+   "visual": {
+    "x": 16,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L74",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMN"
+   },
+   "visual": {
+    "x": 16,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R116",
+   "type": "res",
+   "values": {
+    "value": 560000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V75",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 28,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L76",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMN"
+   },
+   "visual": {
+    "x": 30,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC17a",
+   "type": "idealopamp",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L77",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMO"
+   },
+   "visual": {
+    "x": 47,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L78",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMN"
+   },
+   "visual": {
+    "x": 41,
+    "y": 27,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G79",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 39,
+    "y": 31,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R118",
+   "type": "res",
+   "values": {
+    "value": 67800.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L80",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMO"
+   },
+   "visual": {
+    "x": 58,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L81",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMN"
+   },
+   "visual": {
+    "x": 58,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C62",
+   "type": "cap",
+   "values": {
+    "value": 4.7e-08
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L82",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMO"
+   },
+   "visual": {
+    "x": 72,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L83",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMN"
+   },
+   "visual": {
+    "x": 72,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R119",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L84",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMO"
+   },
+   "visual": {
+    "x": 86,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L85",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMCV"
+   },
+   "visual": {
+    "x": 86,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C63",
+   "type": "cap",
+   "values": {
+    "value": 4.7e-09
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L86",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PWMCV"
+   },
+   "visual": {
+    "x": 100,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G87",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 32,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Ra",
+   "type": "res",
+   "values": {
+    "value": 560
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L88",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN1"
+   },
+   "visual": {
+    "x": 114,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G89",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 32,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rb",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L90",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN1"
+   },
+   "visual": {
+    "x": 128,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L91",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT1"
+   },
+   "visual": {
+    "x": 128,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_1",
+   "type": "ca3080",
+   "values": {
+    "outputOhms": 1000000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L92",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN1"
+   },
+   "visual": {
+    "x": 145,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L93",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN1"
+   },
+   "visual": {
+    "x": 139,
+    "y": 27,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G94",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 137,
+    "y": 31,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V95",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 140,
+    "y": 25,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V96",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 140,
+    "y": 31,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L97",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB1"
+   },
+   "visual": {
+    "x": 144,
+    "y": 31,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_C1",
+   "type": "cap",
+   "values": {
+    "value": 2.4e-10
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L98",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN1"
+   },
+   "visual": {
+    "x": 156,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G99",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 32,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_B1",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L100",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN1"
+   },
+   "visual": {
+    "x": 167,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L101",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT1"
+   },
+   "visual": {
+    "x": 173,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Q1",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3906"
+   },
+   "visual": {
+    "x": 182,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L102",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB1"
+   },
+   "visual": {
+    "x": 185,
+    "y": 25,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L103",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPB"
+   },
+   "visual": {
+    "x": 181,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G104",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 183,
+    "y": 33,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rc2",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 28,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L105",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT1"
+   },
+   "visual": {
+    "x": 198,
+    "y": 26,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L106",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN2"
+   },
+   "visual": {
+    "x": 198,
+    "y": 30,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rd2",
+   "type": "res",
+   "values": {
+    "value": 560
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L107",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN2"
+   },
+   "visual": {
+    "x": 2,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G108",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Re2",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L109",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN2"
+   },
+   "visual": {
+    "x": 16,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L110",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT2"
+   },
+   "visual": {
+    "x": 16,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_2",
+   "type": "ca3080",
+   "values": {
+    "outputOhms": 1000000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L111",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN2"
+   },
+   "visual": {
+    "x": 33,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L112",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN2"
+   },
+   "visual": {
+    "x": 27,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G113",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 25,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V114",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 28,
+    "y": 39,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V115",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 28,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L116",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB2"
+   },
+   "visual": {
+    "x": 32,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_C2",
+   "type": "cap",
+   "values": {
+    "value": 2.4e-10
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L117",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN2"
+   },
+   "visual": {
+    "x": 44,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G118",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_B2",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L119",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN2"
+   },
+   "visual": {
+    "x": 55,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L120",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT2"
+   },
+   "visual": {
+    "x": 61,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Q2",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3906"
+   },
+   "visual": {
+    "x": 70,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L121",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB2"
+   },
+   "visual": {
+    "x": 73,
+    "y": 39,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L122",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPB"
+   },
+   "visual": {
+    "x": 69,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G123",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 71,
+    "y": 47,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rc3",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L124",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT2"
+   },
+   "visual": {
+    "x": 86,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L125",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN3"
+   },
+   "visual": {
+    "x": 86,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rd3",
+   "type": "res",
+   "values": {
+    "value": 560
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L126",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN3"
+   },
+   "visual": {
+    "x": 100,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G127",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Re3",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L128",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN3"
+   },
+   "visual": {
+    "x": 114,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L129",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT3"
+   },
+   "visual": {
+    "x": 114,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_3",
+   "type": "ca3080",
+   "values": {
+    "outputOhms": 1000000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L130",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN3"
+   },
+   "visual": {
+    "x": 131,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L131",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN3"
+   },
+   "visual": {
+    "x": 125,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G132",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 123,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V133",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 126,
+    "y": 39,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V134",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 126,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L135",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB3"
+   },
+   "visual": {
+    "x": 130,
+    "y": 45,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_C3",
+   "type": "cap",
+   "values": {
+    "value": 2.4e-10
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L136",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN3"
+   },
+   "visual": {
+    "x": 142,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G137",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_B3",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L138",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN3"
+   },
+   "visual": {
+    "x": 153,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L139",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT3"
+   },
+   "visual": {
+    "x": 159,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Q3",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3906"
+   },
+   "visual": {
+    "x": 168,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L140",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB3"
+   },
+   "visual": {
+    "x": 171,
+    "y": 39,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L141",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPB"
+   },
+   "visual": {
+    "x": 167,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G142",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 169,
+    "y": 47,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rc4",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L143",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT3"
+   },
+   "visual": {
+    "x": 184,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L144",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN4"
+   },
+   "visual": {
+    "x": 184,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rd4",
+   "type": "res",
+   "values": {
+    "value": 560
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L145",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN4"
+   },
+   "visual": {
+    "x": 198,
+    "y": 40,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G146",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Re4",
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L147",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN4"
+   },
+   "visual": {
+    "x": 2,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L148",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT4"
+   },
+   "visual": {
+    "x": 2,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_4",
+   "type": "ca3080",
+   "values": {
+    "outputOhms": 1000000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L149",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN4"
+   },
+   "visual": {
+    "x": 19,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L150",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN4"
+   },
+   "visual": {
+    "x": 13,
+    "y": 55,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G151",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 11,
+    "y": 59,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V152",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 14,
+    "y": 53,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V153",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 14,
+    "y": 59,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L154",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB4"
+   },
+   "visual": {
+    "x": 18,
+    "y": 59,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_C4",
+   "type": "cap",
+   "values": {
+    "value": 2.4e-10
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L155",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN4"
+   },
+   "visual": {
+    "x": 30,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G156",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_B4",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L157",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CN4"
+   },
+   "visual": {
+    "x": 41,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L158",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT4"
+   },
+   "visual": {
+    "x": 47,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Q4",
+   "type": "bjt",
+   "values": {},
+   "properties": {
+    "model": "2N3906"
+   },
+   "visual": {
+    "x": 56,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L159",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IB4"
+   },
+   "visual": {
+    "x": 59,
+    "y": 53,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L160",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPB"
+   },
+   "visual": {
+    "x": 55,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G161",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 57,
+    "y": 61,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_VC",
+   "type": "vcvs",
+   "values": {
+    "gain": 0.9421052631578947
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L162",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VC"
+   },
+   "visual": {
+    "x": 69,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L163",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPX"
+   },
+   "visual": {
+    "x": 75,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_VBE",
+   "type": "src",
+   "values": {
+    "dc": -0.5344
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L164",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPB"
+   },
+   "visual": {
+    "x": 86,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L165",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "EXPX"
+   },
+   "visual": {
+    "x": 86,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR7",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.6
+   },
+   "properties": {
+    "label": "Cutoff",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 98,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V166",
+   "type": "rail",
+   "values": {
+    "dc": 5.18
+   },
+   "properties": {
+    "label": "5.18"
+   },
+   "visual": {
+    "x": 98,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L167",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CUTV"
+   },
+   "visual": {
+    "x": 103,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V168",
+   "type": "rail",
+   "values": {
+    "dc": -8.82
+   },
+   "properties": {
+    "label": "-8.82"
+   },
+   "visual": {
+    "x": 98,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "ENV_INV",
+   "type": "vcvs",
+   "values": {
+    "gain": -1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L169",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENV"
+   },
+   "visual": {
+    "x": 111,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L170",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVN"
+   },
+   "visual": {
+    "x": 117,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW34",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Env polarity",
+    "select": "0",
+    "steps": "Normal|Inverse",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 126,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L171",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVP"
+   },
+   "visual": {
+    "x": 128,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L172",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENV"
+   },
+   "visual": {
+    "x": 127,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L173",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVN"
+   },
+   "visual": {
+    "x": 129,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR9",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.3
+   },
+   "properties": {
+    "label": "VCF Env",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 140,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L174",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVP"
+   },
+   "visual": {
+    "x": 142,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L175",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVW"
+   },
+   "visual": {
+    "x": 145,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G176",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR10",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "VCF LFO",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 154,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L177",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFO"
+   },
+   "visual": {
+    "x": 156,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L178",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFOW"
+   },
+   "visual": {
+    "x": 159,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G179",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR11",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.5
+   },
+   "properties": {
+    "label": "Kybd",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 168,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L180",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "KCV"
+   },
+   "visual": {
+    "x": 170,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L181",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "KEYW"
+   },
+   "visual": {
+    "x": 173,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G182",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "PB9",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 5.0
+   },
+   "properties": {
+    "cv": "bend",
+    "label": "Bender"
+   },
+   "visual": {
+    "x": 182,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L183",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BENDV"
+   },
+   "visual": {
+    "x": 184,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G184",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR4",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "VCF Bend",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 196,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L185",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BENDV"
+   },
+   "visual": {
+    "x": 198,
+    "y": 54,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L186",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BENDW"
+   },
+   "visual": {
+    "x": 201,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G187",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_CUT",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L188",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CUTV"
+   },
+   "visual": {
+    "x": 2,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L189",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 2,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_ENV",
+   "type": "res",
+   "values": {
+    "value": 35714.28571428572
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L190",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENVW"
+   },
+   "visual": {
+    "x": 16,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L191",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 16,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_LFO",
+   "type": "res",
+   "values": {
+    "value": 142857.14285714287
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L192",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LFOW"
+   },
+   "visual": {
+    "x": 30,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L193",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 30,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_KEY",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L194",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "KEYW"
+   },
+   "visual": {
+    "x": 44,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L195",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 44,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_BEND",
+   "type": "res",
+   "values": {
+    "value": 142857.14285714287
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L196",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BENDW"
+   },
+   "visual": {
+    "x": 58,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L197",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 58,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RC_F",
+   "type": "res",
+   "values": {
+    "value": 72160.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L198",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFDA"
+   },
+   "visual": {
+    "x": 72,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L199",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 72,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC28a",
+   "type": "opamp",
+   "values": {
+    "vRailMin": -6.17,
+    "vRailMax": 3.85
+   },
+   "properties": {
+    "model": "TL082"
+   },
+   "visual": {
+    "x": 84,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L200",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFDA"
+   },
+   "visual": {
+    "x": 89,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L201",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VSUM"
+   },
+   "visual": {
+    "x": 83,
+    "y": 69,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G202",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 81,
+    "y": 73,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V203",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 84,
+    "y": 67,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V204",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 84,
+    "y": 73,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR28",
+   "type": "res",
+   "values": {
+    "value": 2410.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L205",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFDA"
+   },
+   "visual": {
+    "x": 100,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L206",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFT"
+   },
+   "visual": {
+    "x": 100,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R113",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L207",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFT"
+   },
+   "visual": {
+    "x": 114,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L208",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFC"
+   },
+   "visual": {
+    "x": 114,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C61",
+   "type": "cap",
+   "values": {
+    "value": 1e-07
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L209",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFC"
+   },
+   "visual": {
+    "x": 128,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G210",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 74,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R110",
+   "type": "res",
+   "values": {
+    "value": 8200.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L211",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCFC"
+   },
+   "visual": {
+    "x": 142,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L212",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VC"
+   },
+   "visual": {
+    "x": 142,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R111",
+   "type": "res",
+   "values": {
+    "value": 560
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L213",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VC"
+   },
+   "visual": {
+    "x": 156,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G214",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 74,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R109",
+   "type": "res",
+   "values": {
+    "value": 680000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V215",
+   "type": "rail",
+   "values": {
+    "dc": -5.6
+   },
+   "properties": {
+    "label": "-5.6"
+   },
+   "visual": {
+    "x": 168,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L216",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VC"
+   },
+   "visual": {
+    "x": 170,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rf",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L217",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT4"
+   },
+   "visual": {
+    "x": 184,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L218",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RN"
+   },
+   "visual": {
+    "x": 184,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rg",
+   "type": "res",
+   "values": {
+    "value": 1500.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L219",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RN"
+   },
+   "visual": {
+    "x": 198,
+    "y": 68,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G220",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 74,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rh",
+   "type": "res",
+   "values": {
+    "value": 1500.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L221",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RP"
+   },
+   "visual": {
+    "x": 2,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G222",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 88,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_R",
+   "type": "ca3080",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L223",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESO"
+   },
+   "visual": {
+    "x": 19,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L224",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RN"
+   },
+   "visual": {
+    "x": 13,
+    "y": 83,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L225",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RP"
+   },
+   "visual": {
+    "x": 13,
+    "y": 85,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V226",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 14,
+    "y": 81,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V227",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 14,
+    "y": 87,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L228",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IBR"
+   },
+   "visual": {
+    "x": 18,
+    "y": 87,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Ri",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L229",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESO"
+   },
+   "visual": {
+    "x": 30,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L230",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IN1"
+   },
+   "visual": {
+    "x": 30,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR8",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "Resonance",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 42,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V231",
+   "type": "rail",
+   "values": {
+    "dc": 10.26
+   },
+   "properties": {
+    "label": "10.26"
+   },
+   "visual": {
+    "x": 42,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L232",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESV"
+   },
+   "visual": {
+    "x": 47,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V233",
+   "type": "rail",
+   "values": {
+    "dc": 0.26
+   },
+   "properties": {
+    "label": "0.26"
+   },
+   "visual": {
+    "x": 42,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr18_K",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L234",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESV"
+   },
+   "visual": {
+    "x": 55,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L235",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESX"
+   },
+   "visual": {
+    "x": 61,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr18_0",
+   "type": "src",
+   "values": {
+    "dc": -14.4
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L236",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESB"
+   },
+   "visual": {
+    "x": 72,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L237",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESX"
+   },
+   "visual": {
+    "x": 72,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR26",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L238",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESB"
+   },
+   "visual": {
+    "x": 86,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L239",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESC"
+   },
+   "visual": {
+    "x": 86,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R107",
+   "type": "res",
+   "values": {
+    "value": 27000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L240",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESC"
+   },
+   "visual": {
+    "x": 100,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L241",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESE"
+   },
+   "visual": {
+    "x": 100,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr18",
+   "type": "diode",
+   "values": {
+    "isat": 1e-14,
+    "n": 1.0,
+    "rs": 0.0,
+    "rp": 1000000000000.0
+   },
+   "properties": {
+    "model": "Custom"
+   },
+   "visual": {
+    "x": 112,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L242",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "RESE"
+   },
+   "visual": {
+    "x": 114,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L243",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IBR"
+   },
+   "visual": {
+    "x": 114,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C59",
+   "type": "cap",
+   "values": {
+    "value": 1e-06
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L244",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUT4"
+   },
+   "visual": {
+    "x": 128,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L245",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "C59B"
+   },
+   "visual": {
+    "x": 128,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR27",
+   "type": "res",
+   "values": {
+    "value": 10900.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L246",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "C59B"
+   },
+   "visual": {
+    "x": 142,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L247",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR27A"
+   },
+   "visual": {
+    "x": 142,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R108",
+   "type": "res",
+   "values": {
+    "value": 82000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L248",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR27A"
+   },
+   "visual": {
+    "x": 156,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L249",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VM"
+   },
+   "visual": {
+    "x": 156,
+    "y": 86,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rj",
+   "type": "res",
+   "values": {
+    "value": 470
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L250",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VM"
+   },
+   "visual": {
+    "x": 170,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G251",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 88,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rk",
+   "type": "res",
+   "values": {
+    "value": 470
+   },
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L252",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VP"
+   },
+   "visual": {
+    "x": 184,
+    "y": 82,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G253",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 88,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_V",
+   "type": "ca3080",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L254",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VO"
+   },
+   "visual": {
+    "x": 201,
+    "y": 84,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L255",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VM"
+   },
+   "visual": {
+    "x": 195,
+    "y": 83,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L256",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VP"
+   },
+   "visual": {
+    "x": 195,
+    "y": 85,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V257",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 196,
+    "y": 81,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V258",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 196,
+    "y": 87,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L259",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IBV"
+   },
+   "visual": {
+    "x": 200,
+    "y": 87,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_Rl",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L260",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VO"
+   },
+   "visual": {
+    "x": 2,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G261",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC13_VB",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L262",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VO"
+   },
+   "visual": {
+    "x": 13,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L263",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOICE"
+   },
+   "visual": {
+    "x": 19,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW35",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "VCA mode",
+    "select": "0",
+    "steps": "ENV|GATE",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 28,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L264",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCACV"
+   },
+   "visual": {
+    "x": 30,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L265",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "ENV"
+   },
+   "visual": {
+    "x": 29,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L266",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "GATE"
+   },
+   "visual": {
+    "x": 31,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr20_K",
+   "type": "vcvs",
+   "values": {
+    "gain": 2.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L267",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCACV"
+   },
+   "visual": {
+    "x": 41,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L268",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAX"
+   },
+   "visual": {
+    "x": 47,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr20_0",
+   "type": "src",
+   "values": {
+    "dc": -14.14
+   },
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L269",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAS"
+   },
+   "visual": {
+    "x": 58,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L270",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAX"
+   },
+   "visual": {
+    "x": 58,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R106",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L271",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAS"
+   },
+   "visual": {
+    "x": 72,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L272",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAC"
+   },
+   "visual": {
+    "x": 72,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C58",
+   "type": "cap",
+   "values": {
+    "value": 1e-07
+   },
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L273",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAC"
+   },
+   "visual": {
+    "x": 86,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G274",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R105",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L275",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAC"
+   },
+   "visual": {
+    "x": 100,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L276",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAE"
+   },
+   "visual": {
+    "x": 100,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr20",
+   "type": "diode",
+   "values": {
+    "isat": 1e-14,
+    "n": 1.0,
+    "rs": 0.0,
+    "rp": 1000000000000.0
+   },
+   "properties": {
+    "model": "Custom"
+   },
+   "visual": {
+    "x": 112,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L277",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VCAE"
+   },
+   "visual": {
+    "x": 114,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L278",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "IBV"
+   },
+   "visual": {
+    "x": 114,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR13",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "Attack",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 126,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V279",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 126,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L280",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR13W"
+   },
+   "visual": {
+    "x": 131,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G281",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR13_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L282",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR13W"
+   },
+   "visual": {
+    "x": 142,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G283",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR14",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.4
+   },
+   "properties": {
+    "label": "Decay",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 154,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V284",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 154,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L285",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR14W"
+   },
+   "visual": {
+    "x": 159,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G286",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR14_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L287",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR14W"
+   },
+   "visual": {
+    "x": 170,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G288",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR15",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.6
+   },
+   "properties": {
+    "label": "Sustain",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 182,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V289",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 182,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L290",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR15W"
+   },
+   "visual": {
+    "x": 187,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G291",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR15_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 98,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L292",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR15W"
+   },
+   "visual": {
+    "x": 198,
+    "y": 96,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G293",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 196,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR16",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.3
+   },
+   "properties": {
+    "label": "Release",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 0,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V294",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 0,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L295",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR16W"
+   },
+   "visual": {
+    "x": 5,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G296",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR16_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L297",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR16W"
+   },
+   "visual": {
+    "x": 16,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G298",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR3",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "DCO LFO",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 28,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V299",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 28,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L300",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR3W"
+   },
+   "visual": {
+    "x": 33,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G301",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR3_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L302",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR3W"
+   },
+   "visual": {
+    "x": 44,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G303",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR3",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.16666666666666666
+   },
+   "properties": {
+    "label": "DCO Bend",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 56,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V304",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 56,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L305",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BVR3W"
+   },
+   "visual": {
+    "x": 61,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G306",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 56,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR3_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L307",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BVR3W"
+   },
+   "visual": {
+    "x": 72,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G308",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR2",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "Portamento Time",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 84,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V309",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 84,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L310",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BVR2W"
+   },
+   "visual": {
+    "x": 89,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G311",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR2_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L312",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BVR2W"
+   },
+   "visual": {
+    "x": 100,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G313",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR1",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.5
+   },
+   "properties": {
+    "label": "LFO Rate",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 112,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V314",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 112,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L315",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR1W"
+   },
+   "visual": {
+    "x": 117,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G316",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR1_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L317",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR1W"
+   },
+   "visual": {
+    "x": 128,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G318",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW27",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Range",
+    "select": "1",
+    "steps": "16'|8'|4'",
+    "throws": "3"
+   },
+   "visual": {
+    "x": 140,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L319",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW27W"
+   },
+   "visual": {
+    "x": 142,
+    "y": 114,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G320",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 138,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V321",
+   "type": "rail",
+   "values": {
+    "dc": 2.5
+   },
+   "properties": {
+    "label": "2.5"
+   },
+   "visual": {
+    "x": 140,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V322",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 142,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW27_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L323",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW27W"
+   },
+   "visual": {
+    "x": 156,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G324",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BSW1",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Portamento",
+    "select": "0",
+    "steps": "Off|On",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 168,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L325",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BSW1W"
+   },
+   "visual": {
+    "x": 170,
+    "y": 114,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G326",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 167,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V327",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 169,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BSW1_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L328",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BSW1W"
+   },
+   "visual": {
+    "x": 184,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G329",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 116,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R3",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 112,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L330",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOICE"
+   },
+   "visual": {
+    "x": 198,
+    "y": 110,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L331",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S1"
+   },
+   "visual": {
+    "x": 198,
+    "y": 114,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC1a",
+   "type": "opamp",
+   "values": {},
+   "properties": {
+    "model": "TL072",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L332",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SIGOUT"
+   },
+   "visual": {
+    "x": 5,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L333",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S1"
+   },
+   "visual": {
+    "x": -1,
+    "y": 125,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G334",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": -3,
+    "y": 129,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V335",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 0,
+    "y": 123,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V336",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 0,
+    "y": 129,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R2",
+   "type": "res",
+   "values": {
+    "value": 3300.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L337",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SIGOUT"
+   },
+   "visual": {
+    "x": 16,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L338",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S1"
+   },
+   "visual": {
+    "x": 16,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr21",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 1.9
+   },
+   "properties": {
+    "cv": "white",
+    "label": "Noise junction",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L339",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ0"
+   },
+   "visual": {
+    "x": 30,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G340",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 130,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR6",
+   "type": "pot",
+   "values": {
+    "totalR": 1000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "Noise",
+    "taper": "Linear",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L341",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ0"
+   },
+   "visual": {
+    "x": 44,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L342",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ1"
+   },
+   "visual": {
+    "x": 47,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G343",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 130,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C42",
+   "type": "cap",
+   "values": {
+    "value": 1e-06
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L344",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ1"
+   },
+   "visual": {
+    "x": 58,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L345",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ2"
+   },
+   "visual": {
+    "x": 58,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R81",
+   "type": "res",
+   "values": {
+    "value": 4700.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L346",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ2"
+   },
+   "visual": {
+    "x": 72,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G347",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 130,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC14",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 84,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L348",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ2"
+   },
+   "visual": {
+    "x": 83,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L349",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ3"
+   },
+   "visual": {
+    "x": 89,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R79",
+   "type": "res",
+   "values": {
+    "value": 330000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 98,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L350",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ3"
+   },
+   "visual": {
+    "x": 100,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L351",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ4"
+   },
+   "visual": {
+    "x": 100,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C41",
+   "type": "cap",
+   "values": {
+    "value": 1e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 112,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L352",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ4"
+   },
+   "visual": {
+    "x": 114,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G353",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 130,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr14",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 126,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L354",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NZ4"
+   },
+   "visual": {
+    "x": 125,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L355",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "NOISE"
+   },
+   "visual": {
+    "x": 131,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C14",
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 140,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L356",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SIGOUT"
+   },
+   "visual": {
+    "x": 142,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L357",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "HPIN"
+   },
+   "visual": {
+    "x": 142,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R39",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 154,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L358",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "HPIN"
+   },
+   "visual": {
+    "x": 156,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G359",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 130,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC3",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "HPF",
+    "select": "1",
+    "steps": "0|1|2|3",
+    "throws": "4",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L360",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "HPIN"
+   },
+   "visual": {
+    "x": 170,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L361",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y3"
+   },
+   "visual": {
+    "x": 167,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L362",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y2"
+   },
+   "visual": {
+    "x": 169,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L363",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y1"
+   },
+   "visual": {
+    "x": 171,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L364",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y0"
+   },
+   "visual": {
+    "x": 173,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R25",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L365",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y3"
+   },
+   "visual": {
+    "x": 184,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L366",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 184,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R27",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 126,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L367",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y2"
+   },
+   "visual": {
+    "x": 198,
+    "y": 124,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L368",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 198,
+    "y": 128,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R21",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L369",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y1"
+   },
+   "visual": {
+    "x": 2,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G370",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 144,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C10",
+   "type": "cap",
+   "values": {
+    "value": 1.5e-08
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L371",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y1"
+   },
+   "visual": {
+    "x": 16,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L372",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y1C"
+   },
+   "visual": {
+    "x": 16,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R26",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L373",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y1C"
+   },
+   "visual": {
+    "x": 30,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L374",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 30,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R23",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L375",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y0"
+   },
+   "visual": {
+    "x": 44,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G376",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 144,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C11",
+   "type": "cap",
+   "values": {
+    "value": 4.7e-09
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L377",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y0"
+   },
+   "visual": {
+    "x": 58,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L378",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y0C"
+   },
+   "visual": {
+    "x": 58,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R28",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L379",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y0C"
+   },
+   "visual": {
+    "x": 72,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L380",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 72,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R22",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 84,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L381",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y3"
+   },
+   "visual": {
+    "x": 86,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L382",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B1"
+   },
+   "visual": {
+    "x": 86,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C9",
+   "type": "cap",
+   "values": {
+    "value": 4.7e-08
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 98,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L383",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "Y3"
+   },
+   "visual": {
+    "x": 100,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L384",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B1"
+   },
+   "visual": {
+    "x": 100,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C8",
+   "type": "cap",
+   "values": {
+    "value": 1e-08
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 112,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L385",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B1"
+   },
+   "visual": {
+    "x": 114,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G386",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 144,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R20",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 126,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L387",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B1"
+   },
+   "visual": {
+    "x": 125,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L388",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B2"
+   },
+   "visual": {
+    "x": 131,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC4b",
+   "type": "idealopamp",
+   "values": {},
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 140,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L389",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B4"
+   },
+   "visual": {
+    "x": 145,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L390",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B3"
+   },
+   "visual": {
+    "x": 139,
+    "y": 139,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L391",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B2"
+   },
+   "visual": {
+    "x": 139,
+    "y": 141,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R19",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 154,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L392",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B3"
+   },
+   "visual": {
+    "x": 156,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G393",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 144,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R18",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L394",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B4"
+   },
+   "visual": {
+    "x": 170,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L395",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B3"
+   },
+   "visual": {
+    "x": 170,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C6",
+   "type": "cap",
+   "values": {
+    "value": 2.2e-08
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L396",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B4"
+   },
+   "visual": {
+    "x": 184,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L397",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B3"
+   },
+   "visual": {
+    "x": 184,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R24",
+   "type": "res",
+   "values": {
+    "value": 220000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 140,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L398",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "B4"
+   },
+   "visual": {
+    "x": 198,
+    "y": 138,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L399",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 198,
+    "y": 142,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC4a",
+   "type": "idealopamp",
+   "values": {},
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L400",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4"
+   },
+   "visual": {
+    "x": 5,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L401",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": -1,
+    "y": 153,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G402",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": -3,
+    "y": 157,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R29",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L403",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4"
+   },
+   "visual": {
+    "x": 16,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L404",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4N"
+   },
+   "visual": {
+    "x": 16,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C12",
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L405",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V4"
+   },
+   "visual": {
+    "x": 30,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L406",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5C"
+   },
+   "visual": {
+    "x": 30,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R36",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L407",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5C"
+   },
+   "visual": {
+    "x": 44,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L408",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5N"
+   },
+   "visual": {
+    "x": 44,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC2b",
+   "type": "idealopamp",
+   "values": {},
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L409",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5"
+   },
+   "visual": {
+    "x": 61,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L410",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5N"
+   },
+   "visual": {
+    "x": 55,
+    "y": 153,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G411",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 53,
+    "y": 157,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R16",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L412",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5"
+   },
+   "visual": {
+    "x": 72,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L413",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5N"
+   },
+   "visual": {
+    "x": 72,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR12",
+   "type": "pot",
+   "values": {
+    "totalR": 900.0,
+    "pos": 0.5
+   },
+   "properties": {
+    "label": "VCA Level",
+    "taper": "Log",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 84,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L414",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "V5"
+   },
+   "visual": {
+    "x": 86,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L415",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVW"
+   },
+   "visual": {
+    "x": 89,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L416",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVF"
+   },
+   "visual": {
+    "x": 86,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR12_F",
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 98,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L417",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVF"
+   },
+   "visual": {
+    "x": 100,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G418",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 98,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC5",
+   "type": "vcvs",
+   "values": {
+    "gain": -1.718
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 112,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L419",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVW"
+   },
+   "visual": {
+    "x": 111,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L420",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "DIRECT"
+   },
+   "visual": {
+    "x": 117,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr13B",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 126,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L421",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "DIRECT"
+   },
+   "visual": {
+    "x": 125,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L422",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE1"
+   },
+   "visual": {
+    "x": 131,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R89",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 140,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L423",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE1"
+   },
+   "visual": {
+    "x": 142,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L424",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE2"
+   },
+   "visual": {
+    "x": 142,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R88",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 154,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L425",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE2"
+   },
+   "visual": {
+    "x": 156,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L426",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE3"
+   },
+   "visual": {
+    "x": 156,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C33",
+   "type": "cap",
+   "values": {
+    "value": 8.2e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L427",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE2"
+   },
+   "visual": {
+    "x": 170,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L428",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE4"
+   },
+   "visual": {
+    "x": 170,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C31",
+   "type": "cap",
+   "values": {
+    "value": 6.8e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L429",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE3"
+   },
+   "visual": {
+    "x": 184,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G430",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 182,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr13",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L431",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE3"
+   },
+   "visual": {
+    "x": 195,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L432",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE4"
+   },
+   "visual": {
+    "x": 201,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R92",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L433",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE4"
+   },
+   "visual": {
+    "x": 2,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L434",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE5"
+   },
+   "visual": {
+    "x": 2,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R93",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L435",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE5"
+   },
+   "visual": {
+    "x": 16,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L436",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE6"
+   },
+   "visual": {
+    "x": 16,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C34",
+   "type": "cap",
+   "values": {
+    "value": 1.8e-09
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L437",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE5"
+   },
+   "visual": {
+    "x": 30,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L438",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE7"
+   },
+   "visual": {
+    "x": 30,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C32",
+   "type": "cap",
+   "values": {
+    "value": 2.7e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L439",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE6"
+   },
+   "visual": {
+    "x": 44,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G440",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr14B",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L441",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE6"
+   },
+   "visual": {
+    "x": 55,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L442",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE7"
+   },
+   "visual": {
+    "x": 61,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C44",
+   "type": "cap",
+   "values": {
+    "value": 1e-07
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L443",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PRE7"
+   },
+   "visual": {
+    "x": 72,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L444",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BB1"
+   },
+   "visual": {
+    "x": 72,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R120",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 84,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L445",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BB1"
+   },
+   "visual": {
+    "x": 86,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G446",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R122",
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 98,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L447",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BB1"
+   },
+   "visual": {
+    "x": 100,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L448",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BBDIN"
+   },
+   "visual": {
+    "x": 100,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C52",
+   "type": "cap",
+   "values": {
+    "value": 2.2e-09
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 112,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L449",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BBDIN"
+   },
+   "visual": {
+    "x": 114,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G450",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC8",
+   "type": "bbd",
+   "values": {
+    "stages": 256,
+    "clockHz": 36500,
+    "inputBias": 0.0,
+    "outputBias": 0.0,
+    "inputSwing": 1.15,
+    "outputOhms": 5200,
+    "gain": 1.0,
+    "transferLoss": 3.4e-05,
+    "kneeWidth": 0.077,
+    "evenOrder": 0.017,
+    "slowClockLossDb": 1.0,
+    "periodMicrosecondsPerVolt": 1.457
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 126,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L451",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BBDIN"
+   },
+   "visual": {
+    "x": 125,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L452",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BO"
+   },
+   "visual": {
+    "x": 131,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L453",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CLFO"
+   },
+   "visual": {
+    "x": 128,
+    "y": 165,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G454",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 173,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R118_J",
+   "type": "res",
+   "values": {
+    "value": 1650.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 140,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L455",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "BO"
+   },
+   "visual": {
+    "x": 142,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L456",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO1"
+   },
+   "visual": {
+    "x": 142,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R117_J",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 154,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L457",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO1"
+   },
+   "visual": {
+    "x": 156,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G458",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 154,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C45",
+   "type": "cap",
+   "values": {
+    "value": 2.2e-09
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L459",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO1"
+   },
+   "visual": {
+    "x": 170,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G460",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R98",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L461",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO1"
+   },
+   "visual": {
+    "x": 184,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L462",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO2"
+   },
+   "visual": {
+    "x": 184,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R97",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L463",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO2"
+   },
+   "visual": {
+    "x": 198,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L464",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO3"
+   },
+   "visual": {
+    "x": 198,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C37",
+   "type": "cap",
+   "values": {
+    "value": 8.2e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L465",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO2"
+   },
+   "visual": {
+    "x": 2,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L466",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO4"
+   },
+   "visual": {
+    "x": 2,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C35",
+   "type": "cap",
+   "values": {
+    "value": 6.8e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L467",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO3"
+   },
+   "visual": {
+    "x": 16,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G468",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr15",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L469",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO3"
+   },
+   "visual": {
+    "x": 27,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L470",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO4"
+   },
+   "visual": {
+    "x": 33,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R96",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L471",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO4"
+   },
+   "visual": {
+    "x": 44,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L472",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO5"
+   },
+   "visual": {
+    "x": 44,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R95",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L473",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO5"
+   },
+   "visual": {
+    "x": 58,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L474",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO6"
+   },
+   "visual": {
+    "x": 58,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C38",
+   "type": "cap",
+   "values": {
+    "value": 1.8e-09
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L475",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO5"
+   },
+   "visual": {
+    "x": 72,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L476",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO7"
+   },
+   "visual": {
+    "x": 72,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C36",
+   "type": "cap",
+   "values": {
+    "value": 2.7e-10
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 84,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L477",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO6"
+   },
+   "visual": {
+    "x": 86,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G478",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 84,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr16",
+   "type": "vcvs",
+   "values": {
+    "gain": 1.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 98,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L479",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO6"
+   },
+   "visual": {
+    "x": 97,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L480",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO7"
+   },
+   "visual": {
+    "x": 103,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C28",
+   "type": "cap",
+   "values": {
+    "value": 1e-06
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 112,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L481",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PO7"
+   },
+   "visual": {
+    "x": 114,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L482",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WET"
+   },
+   "visual": {
+    "x": 114,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R103_J",
+   "type": "res",
+   "values": {
+    "value": 22000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 126,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L483",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WET"
+   },
+   "visual": {
+    "x": 128,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G484",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 126,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC1_CLFO",
+   "type": "src",
+   "values": {
+    "dc": 0.0,
+    "volts": 9.4
+   },
+   "properties": {
+    "cv": "lfo",
+    "rate": "Chorus",
+    "rates": "0.553 0.553 0.898",
+    "label": "Chorus LFO",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 140,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L485",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "CLFO"
+   },
+   "visual": {
+    "x": 142,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G486",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "Tr11",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Chorus",
+    "select": "0",
+    "steps": "Off|I|II",
+    "throws": "3",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 154,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L487",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WETS"
+   },
+   "visual": {
+    "x": 156,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G488",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 152,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L489",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WET"
+   },
+   "visual": {
+    "x": 156,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L490",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WET"
+   },
+   "visual": {
+    "x": 158,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R71",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L491",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "DIRECT"
+   },
+   "visual": {
+    "x": 170,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L492",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S6"
+   },
+   "visual": {
+    "x": 170,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R72",
+   "type": "res",
+   "values": {
+    "value": 39000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L493",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "WETS"
+   },
+   "visual": {
+    "x": 184,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L494",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S6"
+   },
+   "visual": {
+    "x": 184,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "IC6a",
+   "type": "opamp",
+   "values": {},
+   "properties": {
+    "model": "TL072",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L495",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTL"
+   },
+   "visual": {
+    "x": 201,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L496",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S6"
+   },
+   "visual": {
+    "x": 195,
+    "y": 181,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G497",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 193,
+    "y": 185,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V498",
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "properties": {
+    "label": "15"
+   },
+   "visual": {
+    "x": 196,
+    "y": 179,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V499",
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "properties": {
+    "label": "-15"
+   },
+   "visual": {
+    "x": 196,
+    "y": 185,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R70",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L500",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTL"
+   },
+   "visual": {
+    "x": 2,
+    "y": 194,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L501",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "S6"
+   },
+   "visual": {
+    "x": 2,
+    "y": 198,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR2",
+   "type": "pot",
+   "values": {
+    "totalR": 50000.0,
+    "pos": 0.0
+   },
+   "properties": {
+    "label": "LFO Delay",
+    "taper": "Linear"
+   },
+   "visual": {
+    "x": 14,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V502",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 14,
+    "y": 194,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L503",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR2W"
+   },
+   "visual": {
+    "x": 19,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G504",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 200,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR2_AN",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L505",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR2W"
+   },
+   "visual": {
+    "x": 30,
+    "y": 194,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G506",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 28,
+    "y": 200,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "OUT1",
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 1.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L507",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTL"
+   },
+   "visual": {
+    "x": 42,
+    "y": 196,
+    "rotation": 0,
+    "flipped": false
+   }
+  }
+ ],
+ "wires": [],
+ "profileSections": [
+  {
+   "id": "VOICE",
+   "type": "voice",
+   "model": {
+    "file": "roland-juno-106-lite.json"
+   }
+  },
+  {
+   "id": "shared",
+   "type": "voice",
+   "model": {
+    "file": "roland-juno-106-shared-lite.json"
+   },
+   "fingerprint": "2ca1956eb62f9caf"
+  }
+ ]
+}

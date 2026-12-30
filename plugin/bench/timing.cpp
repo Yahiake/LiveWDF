@@ -323,6 +323,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (size_t k = 0; k < sum.size(); ++k)
             std::printf(" %s %.0f / %.0f%s", names[k], sum[k] / static_cast<double>(lateSplit.size()), top[k], k + 1 < sum.size() ? "," : "\n");
     }
+    std::printf("circuit skipped for the control side's lock: %d times\n", processor.cpuMeter().locked.load());
     std::printf("standby still running at block start: %lld blocks\n", processor.standbyBusyBlocks());
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];

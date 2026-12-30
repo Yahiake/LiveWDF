@@ -10,7 +10,7 @@
 namespace livewdf {
 
 juce::File RigPresetPanel::userFolder() {
-    return FactorySchematics::folder().getSiblingFile(chain::synth ? "Synth presets" : "Rigs");
+    return FactorySchematics::userFolder().getChildFile(chain::synth ? "Synth presets" : "Rigs");
 }
 
 RigPresetPanel::RigPresetPanel() {

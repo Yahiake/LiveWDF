@@ -75,6 +75,7 @@ struct LikeApp {
         while (std::getenv("LIVEWDF_TICK_SYNC") && run && ticks < early + rendered / static_cast<long long>(rate * .1))
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
+    static bool apart(const LiveWDFPluginProcessor& p) { return p.apart_ && p.loopSplit_; }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static void tick(LiveWDFPluginProcessor& processor) {
