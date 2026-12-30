@@ -521,8 +521,9 @@ public:
         return sum;
     }
 
-    /// The region of its law a device stands in at `v`.
-    static int region(const NewtonContext& ctx, const RootDevice& dev, const double* v) noexcept {
+    static int tubeRegion(double grid, double plate) noexcept { return (grid > 0.0) + 2 * (plate < 1e-7); }
+    /// The region of its law a device stands in at `v`, where it draws `i`.
+    static int region(const NewtonContext& ctx, const RootDevice& dev, const double* v, const double* i) noexcept {
         const int o = dev.portBase;
         switch (dev.kind) {
         case DeviceKind::Bjt: {
@@ -537,7 +538,7 @@ public:
             return withFet(ctx.comp, dev.kind, dev.compIndex, [&](const auto& m) { return static_cast<int>(m.evaluate(v[o + 1], v[o]).region); });
         case DeviceKind::Triode:
         case DeviceKind::Pentode:
-            return v[o + 1] > 0.0;
+            return tubeRegion(v[o + 1], i[o]);
         default:
             return 0;
         }
@@ -1360,8 +1361,8 @@ public:
                 } else if (ftNorm < ctx.bestFn)
                     ctx.bestFn = ftNorm, ctx.bestI = ctx.iv;
             }
-            if (pieces.on && ctx.freeChanges > 0 && !(ftNorm < tol) &&
-                std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return region(ctx, dev, ctx.vv.data()) != region(ctx, dev, ctx.vt.data()); }))
+            if (ctx.freeChanges > 0 && ctx.remaining >= 0 && !(ftNorm < tol) &&
+                std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return region(ctx, dev, ctx.vv.data(), ctx.ii.data()) != region(ctx, dev, ctx.vt.data(), ctx.iv.data()); }))
                 --ctx.freeChanges, ++ctx.remaining, ++extra;
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
@@ -1631,11 +1632,11 @@ public:
                 sharp.soften(&x.J[t][t], nMax, 2, z, di, moved + t);
             }
         };
-        for (;; ++steps) {
+        for (int extra = 0;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
             // output stage multiplies it; one linear step from inside the mode's stop takes it out.
             const bool closed = cur->norm < tol && !cur->open, landing = poweredPreview && closed;
-            if ((reached = closed && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
+            if ((reached = closed && !landing) || steps == maxIter + extra || (steps > 0 && ctx.spent()))
                 break;
             if (ctx.remaining-- <= 0) {
                 reached = ctx.tangentEnd;
@@ -1791,6 +1792,16 @@ public:
                     secants(*trial, *cur);
                 }
             }
+            const auto changed = [&] {
+                bool any = false;
+                for (int t = 0; t < n; t += 2)
+                    any |= tubeRegion(cur->v[t + 1], cur->i[t]) != tubeRegion(trial->v[t + 1], trial->i[t]);
+                for (int c = 0; c < 6; c += 3)
+                    any |= tubeRegion(cur->vP[c + 1], cur->iP[c]) != tubeRegion(trial->vP[c + 1], trial->iP[c]);
+                return any;
+            };
+            if (ctx.freeChanges > 0 && ctx.remaining >= 0 && !(trial->norm < tol) && changed())
+                --ctx.freeChanges, ++ctx.remaining, ++extra;
             cur = trial;
             if (cur->norm < best->norm)
                 best = cur;

@@ -828,7 +828,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
-            const int free = capSolves_ ? std::clamp(kMostSolves - cap8.used() - cap8.remaining, 0, kFreeChanges) : 0;
+            const int free = capSolves_ ? std::clamp(kMostSolves - ctx.keepBestOn - cap8.used() - cap8.remaining, 0, kFreeChanges) : 0;  // `best` ends a cut on one step more
             ctx.freeChanges = free;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
@@ -903,11 +903,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             solver::OpAmpPieces::intoRails(ctx, vv_.data(), ii_.data());
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
-        else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better
-            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
-            if (solver::RootNewton::maxAbs(F_, K_) < lastResidual_)
-                vv_ = vvSafe_, ii_ = iiSafe_;
-        }
         vvPrev2_ = vvPrev_ = vv_;
         cap8.remaining = -1;
     }
