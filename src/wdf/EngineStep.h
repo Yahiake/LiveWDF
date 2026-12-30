@@ -34,6 +34,7 @@ public:
     static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5;
     /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
     /// three times (they price two orders) and once more at a cut, a split once more for each span. No bound without the cap.
+    /// Not in it: the rounds inside a folded output pair, up to 31 evaluations a call seen on the Orange OR120.
     int mostEvaluations() const noexcept {
         if (!capSolves_)
             return std::numeric_limits<int>::max();
