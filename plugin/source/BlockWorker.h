@@ -45,6 +45,22 @@ inline void cpuRelax() noexcept {
 #endif
 }
 
+inline void wakeOne(std::atomic<int>& state) noexcept {
+#if JUCE_MAC
+    __ulock_wake(UL_COMPARE_AND_WAIT, &state, 0);
+#else
+    state.notify_one();
+#endif
+}
+
+inline void sleepWhile(std::atomic<int>& state, int value) noexcept {
+#if JUCE_MAC
+    __ulock_wait(UL_COMPARE_AND_WAIT, &state, static_cast<uint32_t>(value), 0);
+#else
+    state.wait(value, std::memory_order_acquire);
+#endif
+}
+
 // One persistent thread that runs a job beside the audio thread. The audio
 // thread posts the job, does its own part and then joins; when the worker has
 // not claimed the job by then the audio thread runs it itself, so a late,
@@ -202,20 +218,8 @@ private:
 #endif
     }
 
-    void wake() noexcept {
-#if JUCE_MAC
-        __ulock_wake(UL_COMPARE_AND_WAIT, &state_, 0);
-#else
-        state_.notify_one();
-#endif
-    }
-    void sleepWhile(int state) noexcept {
-#if JUCE_MAC
-        __ulock_wait(UL_COMPARE_AND_WAIT, &state_, static_cast<uint32_t>(state), 0);
-#else
-        state_.wait(state, std::memory_order_acquire);
-#endif
-    }
+    void wake() noexcept { wakeOne(state_); }
+    void sleepWhile(int state) noexcept { livewdf::sleepWhile(state_, state); }
 
     void loop() noexcept {
         juce::ScopedNoDenormals noDenormals;
