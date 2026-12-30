@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <type_traits>
 #include <utility>
 
 namespace livewdf {
@@ -46,8 +47,8 @@ inline float sigmoid(float value) noexcept {
 /// A b/a section, transposed direct form II.
 template <class Real>
 struct LiteBiquad {
-    Real b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
-    Real z1 = 0., z2 = 0.;
+    Real b0 = Real{} + 1., b1{}, b2{}, a1{}, a2{};
+    Real z1{}, z2{};
     void set(double b0In, double b1In, double b2In, double a1In, double a2In) noexcept {
         b0 = static_cast<Real>(b0In), b1 = static_cast<Real>(b1In), b2 = static_cast<Real>(b2In);
         a1 = static_cast<Real>(a1In), a2 = static_cast<Real>(a2In);
@@ -148,7 +149,10 @@ struct LitePlayer {
         std::array<float, layerControls> controlsAt(size_t at, const Signals& signals,
                                                     const std::array<float, knobControls>& knobs) const noexcept;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
-        template <size_t size> static void chain(Biquad* sections, Real* samples, int frames) noexcept;
+        // `twin` is the other lane's, when a Sample holds both.
+        template <size_t size, class Sample> static void chain(Biquad* sections, Biquad* twin, Sample* samples, int frames) noexcept;
+        template <class Sample> void playBiquads(Layer* twin, Sample* wide, int frames) noexcept;
+        void playLevel(float* samples, int frames) const noexcept;
         void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
@@ -175,6 +179,8 @@ struct LitePlayer {
 
     void reset() noexcept;
     void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
+    /// `process` on this lane and on `twin`, up to a chunk.
+    void processBoth(float* samples, LitePlayer& twin, float* twinSamples, int frames) noexcept;
     bool loaded() const noexcept { return loaded_; }
     /// `position` is on the pot the profile was fitted with.
     void setKnob(int index, float position) noexcept;
@@ -272,21 +278,56 @@ auto LitePlayer<Real, limits>::Layer::controlsAt(size_t at, const Signals& signa
 // A few sections in a row over a block with their state in registers: one section's adds wait on each other, a few
 // sections' overlap.
 template <class Real, LiteLimits limits>
-template <size_t size>
-void LitePlayer<Real, limits>::Layer::chain(Biquad* sections, Real* samples, int frames) noexcept {
-    std::array<Biquad, size> group;
-    std::copy_n(sections, size, group.begin());
+template <size_t size, class Sample>
+void LitePlayer<Real, limits>::Layer::chain(Biquad* sections, Biquad* twin, Sample* samples, int frames) noexcept {
+    std::array<LiteBiquad<Sample>, size> group;
+    if constexpr (std::is_same_v<Sample, Real>)
+        std::copy_n(sections, size, group.begin());
+    else
+        std::transform(sections, sections + size, twin, group.begin(), [](const Biquad& a, const Biquad& b) {
+            return LiteBiquad<Sample>{{a.b0, b.b0}, {a.b1, b.b1}, {a.b2, b.b2}, {a.a1, b.a1}, {a.a2, b.a2}, {a.z1, b.z1}, {a.z2, b.z2}};
+        });
     for (int frame = 0; frame < frames; ++frame) {
-        Real x = samples[frame];
+        Sample x = samples[frame];
         for (auto& b : group) {
-            const Real out = b.b0 * x + b.z1;
+            const Sample out = b.b0 * x + b.z1;
             b.z1 = b.b1 * x - b.a1 * out + b.z2;
             b.z2 = b.b2 * x - b.a2 * out;
             x = out;
         }
         samples[frame] = x;
     }
-    std::copy_n(group.begin(), size, sections);
+    if constexpr (std::is_same_v<Sample, Real>)
+        std::copy_n(group.begin(), size, sections);
+    else
+        for (size_t i = 0; i < size; ++i) {
+            sections[i].z1 = group[i].z1[0], sections[i].z2 = group[i].z2[0];
+            twin[i].z1 = group[i].z1[1], twin[i].z2 = group[i].z2[1];
+        }
+}
+
+template <class Real, LiteLimits limits>
+template <class Sample>
+void LitePlayer<Real, limits>::Layer::playBiquads(Layer* twin, Sample* wide, int frames) noexcept {
+    // In as few groups of up to four as hold them, of even size: a lone last section would wait on itself.
+    for (int first = 0, groups = (biquadCount + 3) / 4; groups > 0; --groups) {
+        const int size = (biquadCount - first + groups - 1) / groups;
+        Biquad* const sections = &biquads[static_cast<size_t>(first)];
+        Biquad* const others = twin ? &twin->biquads[static_cast<size_t>(first)] : nullptr;
+        switch (size) {
+            case 1: chain<1>(sections, others, wide, frames); break;
+            case 2: chain<2>(sections, others, wide, frames); break;
+            case 3: chain<3>(sections, others, wide, frames); break;
+            case 4: chain<4>(sections, others, wide, frames); break;
+        }
+        first += size;
+    }
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::playLevel(float* samples, int frames) const noexcept {
+    for (int frame = 0; frame < frames; ++frame)
+        samples[frame] = rail ? std::clamp(samples[frame] * outputGain, railLow, railHigh) : samples[frame] * outputGain * knobLevel;
 }
 
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
@@ -306,26 +347,12 @@ void LitePlayer<Real, limits>::Layer::process(
     if (biquad) {
         std::array<Real, chunk> wide;
         std::copy_n(samples, frames, wide.begin());
-        // In as few groups of up to four as hold them, of even size: a lone last section would wait on itself.
-        for (int first = 0, groups = (biquadCount + 3) / 4; groups > 0; --groups) {
-            const int size = (biquadCount - first + groups - 1) / groups;
-            Biquad* const sections = &biquads[static_cast<size_t>(first)];
-            switch (size) {
-                case 1: chain<1>(sections, wide.data(), frames); break;
-                case 2: chain<2>(sections, wide.data(), frames); break;
-                case 3: chain<3>(sections, wide.data(), frames); break;
-                case 4: chain<4>(sections, wide.data(), frames); break;
-            }
-            first += size;
-        }
+        playBiquads(nullptr, wide.data(), frames);
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)]);
     }
-    if (rail) {
-        for (int frame = 0; frame < frames; ++frame)
-            samples[frame] = std::clamp(samples[frame] * outputGain, railLow, railHigh);
-        return;
-    }
+    if (rail || (!rect && !clip))
+        return playLevel(samples, frames);
     if (rect) {
         const float w2 = rectWidth * rectWidth;
         const auto knee = [w2](float u) { return .5f * (u + std::sqrt(u * u + w2)); };
@@ -337,12 +364,6 @@ void LitePlayer<Real, limits>::Layer::process(
         }
         return;
     }
-    if (!clip) {
-        for (int frame = 0; frame < frames; ++frame)
-            samples[frame] = samples[frame] * outputGain * knobLevel;
-        return;
-    }
-
     if (clipTableSize) {
         const lite::Sag sag(static_cast<double>(rate));
         lite::clip(clipKnots(), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
@@ -488,6 +509,34 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         for (int frame = 0; frame < n; ++frame)
             block[frame] = block[frame] * gainScale_ * zeroFade_;
     }
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::processBoth(float* samples, LitePlayer& twin, float* twinSamples, int frames) noexcept {
+#ifdef __GNUC__ // MSVC has no vector types; there each lane plays alone
+    // Sections with a rail or a level behind them, which is all an EQ derives to.
+    const bool paired = loaded_ && twin.loaded_ && !bandLimited_ && !twin.bandLimited_ && knobCount_ + twin.knobCount_ == 0
+        && std::equal(layers_.begin(), layers_.begin() + layerCount_, twin.layers_.begin(), twin.layers_.begin() + twin.layerCount_,
+                      [](const Layer& a, const Layer& b) { return a.biquad && b.biquad && a.biquadCount == b.biquadCount; });
+    if (paired) {
+        for (size_t layer = 0; layer < static_cast<size_t>(layerCount_); ++layer) {
+            typedef Real Lanes __attribute__((vector_size(2 * sizeof(Real))));
+            std::array<Lanes, chunk> wide;
+            for (int frame = 0; frame < frames; ++frame)
+                wide[static_cast<size_t>(frame)] = Lanes{samples[frame], twinSamples[frame]};
+            layers_[layer].playBiquads(&twin.layers_[layer], wide.data(), frames);
+            for (int frame = 0; frame < frames; ++frame)
+                samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)][0]), twinSamples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)][1]);
+            layers_[layer].playLevel(samples, frames);
+            twin.layers_[layer].playLevel(twinSamples, frames);
+        }
+        for (int frame = 0; frame < frames; ++frame)
+            samples[frame] = samples[frame] * gainScale_ * zeroFade_, twinSamples[frame] = twinSamples[frame] * twin.gainScale_ * twin.zeroFade_;
+        return;
+    }
+#endif
+    process(samples, frames);
+    twin.process(twinSamples, frames);
 }
 
 } // namespace livewdf

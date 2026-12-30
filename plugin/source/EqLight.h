@@ -84,6 +84,8 @@ public:
     int ready(int frames, const EqLight* heard = nullptr) noexcept;
     /// `process` over what `ready` gave, in place.
     void play(double* volts, int frames) noexcept;
+    /// `play` on this lane and on `twin`, whose own `ready` gave as many.
+    void playBoth(double* volts, EqLight& twin, double* twinVolts, int frames) noexcept;
     /// `play` over a block unheard: only the models and fades move on, as the lane heard for both plays them.
     void idle(int frames, const EqLight& heard) noexcept;
     /// Takes over what the lane heard for both has played, its models loaded here already.
