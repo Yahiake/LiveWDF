@@ -189,12 +189,12 @@
       </table></div>
 
       <h3>A work cap per buffer</h3>
-      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps its last iterate if it passes the voltage checks, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
+      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps the best one it had, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Spikes with no time limit: a long run of failing samples, retries and re-anchors in one buffer.</td></tr>
         <tr><th scope="row">Time</th><td>Bounds the worst buffer; not yet measured in real time.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>None below the cap: bit-identical renders on the JCM800 with a TS808 (Full, power Lite, forced fallback), Deluxe Reverb and Dual Rectifier. A hot 20 s take never reached it on nine amps across buffers of 16 and 128; the closest, the Deluxe at 16, first reaches it at half the Preview cap and half the Fast and Accurate cap.</td></tr>
-        <tr><th scope="row">Falls back to</th><td>The last iterate, one iteration per sample.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The best iterate, one iteration per sample.</td></tr>
       </table></div>
 
       <h3>Fallback cooldowns</h3>
@@ -452,6 +452,10 @@
       <h2>Newton stops and near misses</h2>
       <p>Most of Preview's recent savings came from deciding when a solve is good enough. Each of these was weighed by listening as well as by numbers.</p>
 
+      <h3>At most 16 steps a sample</h3>
+      <p>Preview's Full solve takes at most 12 Newton steps, 16 with everything it tries before them. A stage that jumped between two states used to take hundreds. A tube is solved exactly on its load line inside each step, and an op-amp is held on one side, linear or a rail, while the rest settles. Up to four changes of side or tube region take no step from the 12. An op-amp that comes back to a side it left is drawn to one of the two, seeded and weighted by its visits, and stays there for that sample. Transistors and tubes are not drawn: Newton passes their regions twice on its way to a solution.</p>
+      <p>A sample that runs out of steps plays its own best point and never the last sample again. If that point leaves the voltage range, saturated op-amps go to their rails and tubes to the currents their laws allow. Known to follow Accurate less closely than the unlimited solve: the VT-40 and the Fairchild 660, whose tubes go round between regions when cut.</p>
+
       <h3>Stop at 20 µV</h3>
       <p>Preview stops each solve at 20 µV instead of 1 nV. It went to 10 µV first, then to 20 µV for ten heavy circuits that stay within 84 dB of Accurate with it, then for seven heavy modulation pedals, and then for everything once difference files were listened to. A circuit can still carry its own tighter stop; none does today.</p>
       <div class="facts-wrap"><table class="facts">
@@ -676,6 +680,7 @@
         <div><dt>2026-12-24</dt><dd>A pitched synth voice whose wires all run forward plays each module of its Lite over 32 samples before the next. Drums, and voices with a wire back or a cable, keep going sample by sample: many small modules that each wait on their own last sample are faster taking turns. Its summing nodes work out their weights when a knob moves, not every sample.</dd></div>
         <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters in pairs, two doubles to a vector register, each as it plays alone but for rounding. Four single-precision lanes took half the time in the loop but were dropped: in the Prophet, and in the Juno at full resonance, they drift further than one rounding error in the input does. The loop divides once per stage instead of twice.</dd></div>
         <div><dt>2026-12-24</dt><dd>The Juno-60's voice Lite gets a filter tuned to Full instead of derived from the parts: one pass per sample, each tanh taken as a gain at an argument carried on from the last two samples, in single precision, up to four voices to a register. A filter with one saturator was tried first and followed Full less closely than the derived one.</dd></div>
+        <div><dt>2026-12-30</dt><dd>Preview's Full solve takes at most 16 steps a sample, and a sample cut there plays its own best point instead of the last one.</dd></div>
         <div><dt>2026-12-26</dt><dd>Tuning an adjusted amp's Lite runs at idle priority like the renders it waits for, with the plans those renders build. The plans of the circuit you load keep their priority.</dd></div>
         <div><dt>2026-12-30</dt><dd>The Minimoog's voice Lite costs about a fifth. Its ladder is one pass tuned to Full with the input pair as the only saturator, an oscillator makes the one wave its selector picks and nothing while nobody hears it, contours and glide step every eighth sample with straight lines between, and the panel sums run over whole runs. Its third oscillator used to modulate itself over a wire back through the panel, which kept the whole voice sample by sample; the oscillator now does that itself.</dd></div>
       </dl>

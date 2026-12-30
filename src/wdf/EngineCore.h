@@ -50,6 +50,8 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/HeldFactors.h"
+#include "wdf/solver/PiecePicks.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -318,7 +320,7 @@ public:
         blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
         blockEvals_ = 0;
     }
-    /// Samples that ran past their block's work cap and kept their last iterate.
+    /// Samples that ran past their block's work cap; each still plays its own best iterate.
     long long cappedCount() const { return capped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
@@ -824,7 +826,8 @@ protected:
         vOc_.assign(K_, 0.0);
         vOcTarget_.assign(K_, 0.0);
         vOcStart_.assign(K_, 0.0);
-        vvStep_.assign(K_, 0.0);
+        for (auto* v : {&vvStep_, &vvOwn_, &iiOwn_})
+            v->assign(K_, 0.0);
         vvHeld_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
@@ -832,6 +835,10 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
+        cap_.goV.assign(K_, 0.0), cap_.goI.assign(K_, 0.0);
+        cap_.picks.reserve(K_);
+        if (rootLayout_.nRed <= 256)
+            cap_.factors.reserve(K_, rootLayout_.nRed, nPent_);
         triodeDomainPin_.assign(K_, 0);
         gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
@@ -840,10 +847,12 @@ protected:
         iiSafe_.assign(K_, 0.0);
         bestV_.assign(K_, 0.0);
         bestI_.assign(K_, 0.0);
+        startI_.assign(K_, 0.0);
         J_.assign(static_cast<size_t>(K_) * K_, 0.0);
         node_.assign(N_, 0.0);
         nodeSafe_.assign(N_, 0.0);
         F_.assign(K_, 0.0);
+        iiBefore_.assign(K_, 0.0);
         dv_.assign(K_, 0.0);
         A_.assign(static_cast<size_t>(K_) * K_, 0.0);
         {
@@ -1114,15 +1123,34 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvHeld_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvOwn_, iiOwn_, vvHeld_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad
     // topology-switch transient cannot accumulate in the reactive state.
     std::vector<double> vvSafe_, iiSafe_;
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
-    std::vector<double> bestV_, bestI_;
+    std::vector<double> bestV_, bestI_, startI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
+    bool capSolves_ = false;
+    /// The steps this sample took under the cap.
+    int usedSteps() const noexcept { return capSolves_ ? std::min(cap_.budget, cap_.budget - cap_.remaining) + cap_.spanSteps + cap_.passes : 0; }
+    /// What the capped solve carries through a sample and into the next.
+    struct {
+        int raw = 0;  ///< `NewtonContext::Raw`
+        int remaining = std::numeric_limits<int>::max(), budget = 0;  ///< Newton steps
+        int spans = 0, spanSteps = 0;  ///< a split sample's solves and their Newton steps
+        int splitLeft = 0;             ///< the steps a split of this sample may still take
+        int passes = 0;                ///< steps taken outside `budget`: the exact section's busiest module, the cheap solve
+        int rest = 0;                  ///< samples until the plain pass is tried again after a miss
+        bool missed = false;
+        int missedBefore = 0;  ///< the cut samples in a row right before this one
+        bool goesOn = false;
+        std::vector<double> goV, goI;  ///< the iterate a cut sample left to continue from
+        solver::HeldFactors factors;
+        solver::PiecePicks picks;
+    } cap_;
+    std::vector<double> iiBefore_;  ///< the root currents of the sample before the last
     std::vector<double> Mr_, rN_;
     RootLayout rootLayout_;
     int nRed_ = 0;
