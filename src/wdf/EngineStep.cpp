@@ -666,12 +666,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     cap8.remaining = std::numeric_limits<int>::max();
     cap8.spanSteps = cap8.passes = 0;
     cap8.missedBefore = std::exchange(cap8.linearMiss, false) ? cap8.missedBefore + 1 : 0;
-    solver::PentodePairSolve::innerBound = cap8.inner;
-    solver::PentodePairSolve::innerSteps = 0;
-    solver::PentodePairSolve::innerPool = capSolves_ ? kPairRounds : 0;
-    solver::PentodePairSolve::innerMost = cap8.inner;
     cap8.swept = 0;
-    solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
     // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.
     if (consecutiveStateRejects_ >= (capSolves_ || cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
@@ -693,6 +688,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    const solver::PentodePairSolve::Rounds rounds(capSolves_ ? kPairRounds : 0, cap8.inner, cap8.innerKeep);
     if (cap8.tangentSteps && K_)
         cap8.remaining = cap8.budget = cap8.tangentSteps + (loadedJunction_.laws.empty() ? 0 : kRouteSteps);
     using clk = std::chrono::steady_clock;

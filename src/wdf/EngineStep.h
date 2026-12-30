@@ -44,7 +44,7 @@ public:
         const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
         return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + pieces + (spans ? 8 : 0) + pair +
                                                         (static_cast<size_t>(nTri_) == rootDevices_.size() ? kSweeps : 0)) +
-               (pair ? 3 * (kPairRounds + steps + 1) : 0);
+               (pair ? 3 * (kPairRounds + steps + 2) : 0);
     }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {

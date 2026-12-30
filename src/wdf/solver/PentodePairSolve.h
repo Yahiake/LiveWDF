@@ -33,6 +33,11 @@ public:
     static inline thread_local int innerBound = 0, innerUsed = 0;
     /// What all calls of one sample share, 0 for no limit; `innerSteps` counts them. Each call still takes one.
     static inline thread_local int innerPool = 0, innerMost = 0;
+    /// The limits of one sample; a DC solve on the same thread has none.
+    struct Rounds {
+        Rounds(int pool, int most, bool keep) noexcept { innerPool = pool, innerBound = innerMost = most, keepBest = keep, innerSteps = 0; }
+        ~Rounds() { innerPool = innerBound = innerMost = 0, keepBest = false; }
+    };
     static inline thread_local long long innerSteps = 0;
     static inline thread_local bool unfinished = false;
     /// `innerkeep`: `innerBound` steps for the whole call, and its best iterate as the answer when they run out.
