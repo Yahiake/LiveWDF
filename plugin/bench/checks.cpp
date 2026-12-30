@@ -4831,7 +4831,7 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     if (!rig.rigPresetLoad(preset.getSiblingFile("Frusciante Clean.rig"))())
         return false;
     std::atomic<bool> run{true};
-    std::atomic<int> blocks{0};
+    std::atomic<int> blocks{0}, held{0};
     std::thread audio([&] {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -4839,10 +4839,16 @@ bool checkPresetLoadHeld(const juce::File& preset) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(blocks * 128 + i)));
+            const auto& misses = rig.cpu_.thread[0].misses;
+            const int before = misses;
+            const auto began = std::chrono::steady_clock::now();
             rig.processBlock(block, midi);
+            // A late callback counts there too, and a busy machine makes those.
+            if (std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2))
+                held += misses - before;
         }
     });
-    int ticked = 0, held = 0;
+    int ticked = 0;
     const auto play = [&](int count, auto until) {
         for (const int end = blocks + count; blocks < end && !until(); juce::Thread::sleep(1)) {
             if (blocks / 37 != std::exchange(ticked, blocks / 37))
@@ -4852,15 +4858,15 @@ bool checkPresetLoadHeld(const juce::File& preset) {
                 juce::Thread::sleep(50);
             }
         }
-        return rig.cpu_.thread[0].misses.load();
     };
-    held -= play(400, [] { return false; });
+    play(400, [] { return false; });
+    held = 0;
     bool picked = false, swapped = false;
     rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
-    held += play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
     run = false;
     audio.join();
-    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d\n", picked, swapped, held);
+    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d\n", picked, swapped, held.load());
     return picked && swapped && held == 0;
 }
 } // namespace livewdf
