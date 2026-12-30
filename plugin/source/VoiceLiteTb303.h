@@ -188,7 +188,7 @@ public:
     }
 
 private:
-    static constexpr int kEvery = 16;
+    static constexpr int kEvery = 8;
     static constexpr std::array<size_t, 3> kLog{0, 2, 3}; // Cut Off Freq, Env Mod, Decay
 
     void advance(bool gate, bool accented, const double* knob) noexcept {
