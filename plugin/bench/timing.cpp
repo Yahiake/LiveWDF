@@ -1,6 +1,6 @@
 #include "Bench.h"
 #include "SolverLab.h"
-#include "wdf/ThreadInstructions.h"
+#include "wdf/ThreadWork.h"
 
 namespace livewdf {
 
@@ -102,7 +102,7 @@ struct SlotCosts {
                         *out << "," << juce::String(v);
                     for (auto v : c.tail)
                         *out << "," << juce::String(v);
-                    *out << "," << juce::String(c.peak) << "," << juce::String(c.hitMask) << "," << juce::String(c.work[c.Instructions]);
+                    *out << "," << juce::String(c.peak) << "," << juce::String(c.hitMask) << "," << juce::String(c.work[c.Instructions]) << "," << juce::String(c.work[c.Cycles]);
                 }
             }
     }
@@ -132,13 +132,17 @@ struct SlotCosts {
     }
     /// Instructions of 64 steps, and what the median tenth and the dearest hundredth of those blocks did.
     static void work(const auto& c) {
-        static constexpr const char* names[] = {"instr", "worst_sample", "evals", "steps", "factored", "kept", "solves", "swept", "folded", "cuts", "rebuilds"};
+        static constexpr const char* names[] = {"instr", "cycles", "worst_sample", "evals", "steps", "factored", "kept", "solves", "swept", "folded", "cuts", "rebuilds"};
         auto blocks = c.workBlocks;
         std::ranges::sort(blocks);
         std::vector<double> instructions;
         for (const auto& block : blocks)
             instructions.push_back(double(block[0]));
         tail(instructions, "block_instr", false);
+        std::vector<double> cycles;
+        for (const auto& block : blocks)
+            cycles.push_back(double(block[1]));
+        tail(cycles, "block_cycles", false);
         const size_t n = blocks.size();
         for (const auto& [name, from, to] : {std::tuple{"median_did", n * 45 / 100, n * 55 / 100}, std::tuple{"worst_did", n - std::max<size_t>(1, n / 100), n}}) {
             std::printf(",\"%s\":{", name);
@@ -410,10 +414,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,audio_instr";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,audio_instr,audio_cycles";
         for (auto section : {"pre", "power"})
             for (auto field : {"samples", "evals", "over", "misses", "longest", "helpers", "rejects", "dc", "hits", "standin", "cover",
-                               "gt8", "gt12", "gt16", "gt24", "gt32", "gt48", "peak", "mask", "instr"})
+                               "gt8", "gt12", "gt16", "gt24", "gt32", "gt48", "peak", "mask", "instr", "cycles"})
                 *series << "," << section << "_" << field;
         *series << "\n";
     }
@@ -450,9 +454,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         midi.addEvents(options.notes, start, options.blockSize, -start);
         const auto workBefore = solving.engineWork();
         const auto helperBefore = processor.helperJobTimes();
-        const long long instructions = wdf::threadInstructions();
+        const auto began = wdf::threadWork();
         const auto cost = measureBlock(processor, buffer, midi);
-        callInstructions.push_back(double(wdf::threadInstructions() - instructions));
+        const auto worked = wdf::threadWork();
+        callInstructions.push_back(double(worked.instructions - began.instructions));
         const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + options.blockSize;
@@ -488,7 +493,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series) {
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "," << juce::String(callInstructions.back());
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "," << juce::String(callInstructions.back()) << "," << juce::String(worked.cycles - began.cycles);
             livewdf::SlotCosts::cap8(processor, series.get());
             *series << "\n";
         }

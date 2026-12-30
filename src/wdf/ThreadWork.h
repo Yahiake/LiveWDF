@@ -14,13 +14,17 @@
 
 namespace wdf {
 
-/// User-space instructions this thread has retired, for the bench: a count of work that neither the core it runs on nor other
-/// load changes. Read without a system call (perf's mapped counter page); 0 where the kernel gives none.
-inline long long threadInstructions() noexcept {
+struct ThreadWork {
+    long long instructions = 0, cycles = 0;
+};
+
+/// User-space instructions this thread has retired and the cycles they took, for the bench: the instructions are a count of
+/// work that neither the core it runs on nor other load changes. Read without a system call (perf's mapped counter page); 0 where the kernel gives none.
+inline ThreadWork threadWork() noexcept {
 #if defined(__linux__) && !defined(__ANDROID__) && defined(__x86_64__)
     // A hybrid CPU counts each core type apart; a thread that moves adds up on both.
-    thread_local const std::array<perf_event_mmap_page*, 2> pages = [] {
-        std::array<perf_event_mmap_page*, 2> found{};
+    thread_local const std::array<perf_event_mmap_page*, 4> pages = [] {
+        std::array<perf_event_mmap_page*, 4> found{};
         size_t at = 0;
         for (const char* type : {"/sys/bus/event_source/devices/cpu_core/type", "/sys/bus/event_source/devices/cpu_atom/type", ""}) {
             unsigned long long pmu = 0;
@@ -31,18 +35,20 @@ inline long long threadInstructions() noexcept {
             }
             if (at == found.size() || (!pmu && (*type || at)))
                 continue;
-            perf_event_attr attr{};
-            attr.size = sizeof attr, attr.type = PERF_TYPE_HARDWARE, attr.config = PERF_COUNT_HW_INSTRUCTIONS | pmu << 32;
-            attr.exclude_kernel = attr.exclude_hv = 1;
-            const long fd = syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0);
-            void* page = fd < 0 ? MAP_FAILED : mmap(nullptr, size_t(sysconf(_SC_PAGESIZE)), PROT_READ, MAP_SHARED, int(fd), 0);
-            if (page != MAP_FAILED)
-                found[at++] = static_cast<perf_event_mmap_page*>(page);
+            for (unsigned long long event : {PERF_COUNT_HW_INSTRUCTIONS, PERF_COUNT_HW_CPU_CYCLES}) {
+                perf_event_attr attr{};
+                attr.size = sizeof attr, attr.type = PERF_TYPE_HARDWARE, attr.config = event | pmu << 32;
+                attr.exclude_kernel = attr.exclude_hv = 1;
+                const long fd = syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0);
+                void* page = fd < 0 ? MAP_FAILED : mmap(nullptr, size_t(sysconf(_SC_PAGESIZE)), PROT_READ, MAP_SHARED, int(fd), 0);
+                found[at++] = page == MAP_FAILED ? nullptr : static_cast<perf_event_mmap_page*>(page);
+            }
         }
         return found;
     }();
-    long long sum = 0;
-    for (const auto* page : pages) {
+    long long sum[2]{};
+    for (size_t k = 0; k < pages.size(); ++k) {
+        const auto* page = pages[k];
         if (!page)
             continue;
         std::uint32_t before;
@@ -56,11 +62,11 @@ inline long long threadInstructions() noexcept {
                 count += static_cast<long long>(_rdpmc(int(index - 1)) << (64 - page->pmc_width)) >> (64 - page->pmc_width);
             std::atomic_signal_fence(std::memory_order_seq_cst);
         } while (*const_cast<const volatile __u32*>(&page->lock) != before);
-        sum += count;
+        sum[k % 2] += count;
     }
-    return sum;
+    return {sum[0], sum[1]};
 #else
-    return 0;
+    return {};
 #endif
 }
 

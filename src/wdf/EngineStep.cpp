@@ -1,5 +1,5 @@
 #include "wdf/EngineStep.h"
-#include "wdf/ThreadInstructions.h"
+#include "wdf/ThreadWork.h"
 
 namespace wdf {
 
@@ -85,7 +85,7 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
         return false;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     double last = std::numeric_limits<double>::infinity();
-    constexpr int kSweeps = 4;
+    constexpr int kSweeps = 12;  // as dear as two Newton steps
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
         double moved = 0.;
         for (const auto& device : rootDevices_) {
@@ -580,13 +580,16 @@ static double threadNs() noexcept {
 #endif
 }
 
-void EngineStep::countWork(long long instructions) noexcept {
+void EngineStep::countWork(const ThreadWork& from) noexcept {
     auto& c = cap8;
+    const ThreadWork now = threadWork();
+    const long long instructions = now.instructions - from.instructions;
+    c.work[c.Cycles] += now.cycles - from.cycles;
     c.work[c.Instructions] += instructions;
     c.work[c.WorstSample] = std::max(c.work[c.WorstSample], instructions);
     if (++c.calls % 64)
         return;
-    const auto done = std::exchange(c.workBefore, {c.work[c.Instructions], 0, c.evals, c.stepSum, c.factors.factored, c.factors.kept, c.factors.solves,
+    const auto done = std::exchange(c.workBefore, {c.work[c.Instructions], c.work[c.Cycles], 0, c.evals, c.stepSum, c.factors.factored, c.factors.kept, c.factors.solves,
                                                    c.sweptSum, c.eliminated, c.hits, linearRebuilds_});
     auto block = c.workBefore;
     for (size_t k = 0; k < block.size(); ++k)
@@ -600,10 +603,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                                             int maxIter, double tol) {
     const struct Count {  // a step ends on many paths
         EngineStep& e;
-        const long long from = e.cap8.counts ? threadInstructions() : 0;
+        const ThreadWork from = e.cap8.counts ? threadWork() : ThreadWork{};
         ~Count() {
             if (e.cap8.counts)
-                e.countWork(threadInstructions() - from);
+                e.countWork(from);
         }
     } count{*this};
     modeTol_ = tol;
