@@ -67,6 +67,8 @@ public:
     static std::optional<EqCurve> curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                         const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                                         const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network = nullptr);
+    /// What a small signal hears through a playing Lite's layers, `chain` one after another; `scale` turns their gain to volts.
+    static EqCurve curve(std::vector<SuperSimplePowerAmp> chain, double rate, double scale);
 
     void offer(const Model& model);
     /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.

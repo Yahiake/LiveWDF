@@ -1463,6 +1463,7 @@ private:
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
     std::atomic<bool> eqCircuit_{false}, compressorCircuit_{false};
     FollowedCurve<EqCurve> eqCurve_;
+    std::unique_ptr<SuperSimplePowerAmp> curveLite_; // a fitted EQ Lite as loaded, off the audio thread
     FollowedCurve<CompressorCurve> compressorCurve_;
     // Loaded from its text when a host first asks for the curve.
     std::string compressorJson_;
