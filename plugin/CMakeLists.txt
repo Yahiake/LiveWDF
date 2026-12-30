@@ -423,6 +423,10 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_eq_sweep_${eq}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-sweep)
     endforeach()
+    foreach(device "eq/SSL 4000 E 82E242 Black EQ" "dynamics/SSL-G-Comp-500")
+        add_test(NAME "livewdf_lite_rest ${device}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/${device}.livewdf" --check-lite-rest)
+    endforeach()
     add_test(NAME livewdf_switch_heard COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-switch-heard)
     add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
