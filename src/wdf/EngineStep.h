@@ -37,6 +37,7 @@ public:
     /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
     /// An output pair folded out of the pass has `kPairRounds` rounds a sample and one a call beyond them, of at most three
     /// evaluations, and a miss starts the pass once more. A lone op-amp's bracket takes one a step and one to check.
+    /// Placing the junctions of held pieces takes `kPlacing` a device and sample, then three a device and step.
     /// Before held pieces the cheap solve takes `kCheapSteps`, its start and the evaluation that ends it.
     int mostEvaluations() const noexcept {
         if (!capSolves_)
@@ -45,6 +46,7 @@ public:
         const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
         return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + (pieces ? kCheapSteps + 3 : 0) + (spans ? 8 : 0) + pair +
                                                         (static_cast<size_t>(nTri_) == rootDevices_.size() ? kSweeps : 0)) +
+               (pieces ? static_cast<int>(rootDevices_.size()) * (solver::NewtonContext::kPlacing + 3 * steps) + 32 : 0) +
                (K_ == 3 && nOpAmp_ == 1 ? kSolveCap + 1 : 0) + (pair ? 3 * (kPairRounds + steps + 2) : 0);
     }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.

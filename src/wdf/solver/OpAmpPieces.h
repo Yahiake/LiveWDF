@@ -16,7 +16,7 @@ namespace wdf::solver {
 /// at a time, lowest index first (Murty's least-index rule, finite for P-matrices).
 struct OpAmpPieces {
     static constexpr size_t kAmps = 128;
-    std::array<signed char, kAmps> at, left, was;  // set by the first `choose`, so an unused solve pays nothing
+    std::array<signed char, kAmps> at, left, was, turns, rested;  // set by the first `choose`, so an unused solve pays nothing
     std::array<double, kAmps> drawn, slope;  ///< each amp's output current and conductance where its law was last taken
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
@@ -39,7 +39,7 @@ struct OpAmpPieces {
             const int want = raw > l.hi ? 1 : raw < l.lo ? -1 : 0;
             if (free) {
                 p = static_cast<signed char>(want);
-                left[dev.compIndex] = 0;
+                left[dev.compIndex] = turns[dev.compIndex] = rested[dev.compIndex] = 0;
                 return;
             }
             if (want == p || std::abs(raw - (raw > .5 * (l.lo + l.hi) ? l.hi : l.lo)) < slack) {
@@ -50,6 +50,12 @@ struct OpAmpPieces {
                 pending = true;
                 return;
             }
+            // A clamp that came back to the linear piece goes round for ever while the rest of the loop never settles: stay there two steps.
+            if (p == 0 && turns[dev.compIndex] >= 2 && rested[dev.compIndex]++ < 2) {
+                pending = true;
+                return;
+            }
+            turns[dev.compIndex] += p != 0;
             // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop
             // gain is positive there, and the piece that holds is the other rail.
             const int from = left[dev.compIndex];
@@ -186,7 +192,8 @@ struct OpAmpPieces {
             const double r10 = (a00 * h10 - a10 * h00) / det, r11 = (a00 * h11 - a10 * h01) / det;
             const double w0 = vt[o] + r00 * i0 + r01 * i1, w1 = vt[o + 1] + r10 * i0 + r11 * i1;
             double x0 = v[o], x1 = v[o + 1];
-            for (int n = 0; n < 16; ++n) {
+            for (int n = 0; n < rounds(ctx); ++n) {
+                spend(ctx);
                 const auto y = m.evaluateValidatedTerminals(x0, x1);
                 const double f0 = x0 + r00 * y.iC + r01 * y.iB - w0, f1 = x1 + r10 * y.iC + r11 * y.iB - w1;
                 const double g00 = 1.0 + r00 * y.diC_dVce + r01 * y.diB_dVce, g01 = r00 * y.diC_dVbe + r01 * y.diB_dVbe;
@@ -201,6 +208,7 @@ struct OpAmpPieces {
                 if (done)
                     break;
             }
+            spend(ctx);
             const auto y = m.evaluateValidatedTerminals(x0, x1);
             draw(o, y.iC - i0 - row[0] * (x0 - vt[o]) - row[1] * (x1 - vt[o + 1]), y.iB - i1 - next[0] * (x0 - vt[o]) - next[1] * (x1 - vt[o + 1]));
             follow(o + dev.numPorts, -1.0, 1.0);
@@ -268,8 +276,10 @@ struct OpAmpPieces {
                 bool limited = false;
                 const double bound = m.limit(v[o], vt[o], limited);
                 const auto pairLaw = [&](double x, double& y, double& dy) {
+                    spend(ctx);
                     m.eval(x, y, dy);
                     if (twin) {
+                        spend(ctx);
                         double y2, dy2;
                         diode(ctx, *twin).eval(both - x, y2, dy2);
                         y -= y2, dy += dy2;
@@ -278,7 +288,7 @@ struct OpAmpPieces {
                 draw(o, 1.0, 0.0);
                 const double r = drop(o);
                 const double x = meet(v[o], vt[o] - v[o], i[o] - (twin ? i[q] : 0.0), slope, r, bound,
-                                      [&](double amps) { return amps < 0.0 && twin ? both - reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw);
+                                      [&](double amps) { return amps < 0.0 && twin ? both - reach(diode(ctx, *twin), -amps) : reach(m, amps); }, pairLaw, rounds(ctx));
                 follow(o + 1, x - vt[o], r);
                 vt[o] = x;
             }
@@ -286,6 +296,11 @@ struct OpAmpPieces {
     }
 
 private:
+    /// Placing junctions shares `placing` law evaluations a sample; spent, each placement still takes two rounds.
+    template<class Ctx>
+    static int rounds(const Ctx& ctx) noexcept { return ctx.placing > 0 ? 16 : 2; }
+    template<class Ctx>
+    static void spend(const Ctx& ctx) noexcept { --ctx.placing, ++ctx.deviceEvals; }
     /// The furthest voltage at which a junction can draw `amps`.
     static double reach(const DiodeModel& m, double amps) noexcept {
         if (m.stack || m.perveance > 0.0 || !(m.isat > 0.0))
@@ -298,7 +313,7 @@ private:
     /// with every law on its tangent, this one's own `slope` still in it. A line that does not fall has no point to
     /// trust and takes `bound`, the classic limited step. Newton starts at the far end, which it never overshoots.
     template<class Reach, class Law>
-    static double meet(double from, double dv, double current, double slope, double r, double bound, const Reach& far, const Law& law) noexcept {
+    static double meet(double from, double dv, double current, double slope, double r, double bound, const Reach& far, const Law& law, int most) noexcept {
         const double rest = 1.0 - slope * r;
         if (!(r > 0.0 && rest > 1e-9))
             return bound;
@@ -306,7 +321,7 @@ private:
         const double wave = from + dv + r * (current + slope * dv), end = far(wave / r);
         double lo = wave > 0.0 ? 0.0 : std::max(wave, end), hi = wave > 0.0 ? std::min(wave, end) : 0.0;
         double x = !std::isfinite(end) ? std::clamp(from, lo, hi) : wave > 0.0 ? hi : lo;
-        for (int n = 0; n < 16; ++n) {
+        for (int n = 0; n < most; ++n) {
             double y, dy;
             law(x, y, dy);
             const double f = x + r * y - wave;
