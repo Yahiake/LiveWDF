@@ -171,6 +171,9 @@ void playLayers(Left& left, Right& right, const std::vector<std::pair<int, const
         left.setKnob(knob, position->load(std::memory_order_relaxed));
         right.setKnob(knob, position->load(std::memory_order_relaxed));
     }
+    if constexpr (requires { left.processBoth(nullptr, right, nullptr, 0); })
+        if (buffer.getNumChannels() > 1 && wantStereo)
+            return left.processBoth(buffer.getWritePointer(0), right, buffer.getWritePointer(1), numSamples);
     left.process(buffer.getWritePointer(0), numSamples);
     if (buffer.getNumChannels() > 1) {
         if (wantStereo)

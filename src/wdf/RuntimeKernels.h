@@ -32,6 +32,8 @@ struct RuntimeKernels {
     void (*solveLU)(const double*, const int*, double*, int);
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
+    /// y[t] = gain * sum taps[k] x[t - k] over n outputs; none where the caller's own loop is the fastest.
+    void (*fir)(const float* taps, int size, float gain, const float* x, float* y, int n);
 };
 
 const RuntimeKernels& runtimeKernels() noexcept;

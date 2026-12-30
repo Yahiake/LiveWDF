@@ -4,6 +4,7 @@
 #include "devices/WrightOmega.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numbers>
 #include <tuple>
@@ -15,6 +16,23 @@ namespace {
 double number(const wdf::json::Value& value, double fallback) {
     return value.isNumber() ? value.asDouble() : fallback;
 }
+
+// exp, ln and tanh for the detectors' feedback path, where each sample waits for the last: the exponent split as in WrightOmega.h, then
+// the series to where its rest is under 3e-10 (relative for exp, absolute for the other two).
+double quickExp(double x) noexcept {
+    x = std::clamp(x, -700., 700.);
+    const double shifted = x * std::numbers::log2e + 0x1.8p52, r = x - (shifted - 0x1.8p52) * std::numbers::ln2, r2 = r * r;
+    const double series = 1. + r + r2 * (1. / 2 + 1. / 6 * r + r2 * (1. / 24 + 1. / 120 * r)) + r2 * r2 * r2 * (1. / 720 + 1. / 5040 * r + 1. / 40320 * r2);
+    return series * std::bit_cast<double>((std::bit_cast<uint64_t>(shifted) + 1023) << 52);
+}
+
+double quickLog(double x) noexcept {
+    const uint64_t bits = std::bit_cast<uint64_t>(x), above = bits - 0x3fe6a09e667f3bcdull;  // from the root of a half
+    const double m = std::bit_cast<double>(bits - (above & 0xfff0000000000000ull)), s = (m - 1.) / (m + 1.), s2 = s * s, s4 = s2 * s2;
+    return static_cast<double>(static_cast<int64_t>(above) >> 52) * std::numbers::ln2 + 2. * s * (1. + 1. / 3 * s2 + s4 * (1. / 5 + 1. / 7 * s2) + s4 * s4 * (1. / 9 + 1. / 11 * s2));
+}
+
+double quickTanh(double x) noexcept { return 1. - 2. / (quickExp(2. * x) + 1.); }
 
 } // namespace
 
@@ -61,6 +79,17 @@ lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, doubl
             2. * (k * k - 1.) * norm, (1. - k / q + k * k) * norm};
 }
 
+void greybox::Clip::set(double top, double shift) noexcept {
+    ceiling = top, perVolt = 2. / top, straight = shift == 0., rise = 2. / (1. + std::exp(-2. * shift)), fall = 2. / (1. + std::exp(2. * shift));
+}
+
+double greybox::Clip::operator()(double x) const noexcept {
+    if (const double u = .5 * perVolt * x, u2 = u * u; straight && u2 < 1e-2)  // tanh's series, within 3e-10
+        return x * (1. - u2 * (1. / 3 - u2 * (2. / 15 - u2 * (17. / 315))));
+    const double e = quickExp(x * perVolt);
+    return ceiling * (e - 1.) / (fall + rise * e);
+}
+
 void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
     const auto keep = [&](Param hz) { return std::exp(-2. * std::numbers::pi * std::exp(p[hz]) / rate); };
     low_ = keep(lowCutHz), block_ = keep(kind == Kind::band ? lowCutHz : blockHz), high_ = 1. - keep(highCutHz);
@@ -68,9 +97,9 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
     clip_.set(kind == Kind::gate || kind == Kind::pump || kind == Kind::band ? 1e4 : std::exp(p[ceiling]), p[bias]);
-    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], softness_ = std::exp(p[softness]);
+    drive_ = std::pow(10., p[driveDb] / 20.), drop_ = kind == Kind::pump ? std::max(p[drop], 0.) : p[drop], sharpness_ = std::exp(-p[softness]);
     load_ = kind == Kind::coupled ? std::exp(p[load]) : 0., span_ = std::exp(p[span]);
-    attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
+    attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), passes_ = attack_ / sharpness_, hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
     average_ = -std::expm1(-1. / (rate * std::exp(p[average]))), slope_ = std::exp(p[slope]), kind_ = kind;
 }
@@ -83,7 +112,10 @@ double greybox::Detector::operator()(double sense) noexcept {
     const double clipped = clip_(lag_);
     const double step = clipped - y1_, held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
-    const auto charge = [&](double level, double into) { return attack_ * softness_ * wdf::detail::omega4((level - drop_ - into) / softness_); };
+    const auto charge = [&](double level, double into) {
+        const double over = (level - drop_ - into) * sharpness_;
+        return over < -36. ? 0. : passes_ * wdf::detail::omega4(over);
+    };
     if (kind_ == Kind::coupled) {
         coupled_ = block_ * (coupled_ - step), volts_ = held;
         for (double* side : {&out_, &coupled_}) {
@@ -97,9 +129,9 @@ double greybox::Detector::operator()(double sense) noexcept {
         double level = std::abs(out_);
         if (kind_ != Kind::rectifier) {
             power_ += average_ * (out_ * out_ - power_);
-            level = slope_ * .5 * std::log(power_ + 1e-20);
+            level = slope_ * .5 * quickLog(power_ + 1e-20);
             if (kind_ == Kind::band)
-                whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * std::log(whole_ + top_ * top_);
+                whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * quickLog(whole_ + top_ * top_);
             if (kind_ == Kind::gate)
                 level = top_ + std::min(level, 0.), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
@@ -131,7 +163,7 @@ double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
     for (size_t i = 0; i < cells.size(); ++i) {
         auto& cell = cells[i];
         if (i == 0 || cell.part.gamma != cells[i - 1].part.gamma || cell.part.referenceVolts != cells[i - 1].part.referenceVolts)
-            lit = volts > 0. ? cell.part.illumination(volts) : 0.;
+            lit = volts > 0. ? quickExp(cell.part.gamma * quickLog(std::min(volts / cell.part.referenceVolts, 1.))) : 0.;
         const double target = cell.dark + cell.span * lit;
         sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
     }
@@ -139,13 +171,14 @@ double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
 }
 
 std::pair<double, double> greybox::Cell::at(double control) const noexcept {
-    const double scaled = std::clamp((control - from) / step, 0., static_cast<double>(attenuation.size() - 1));
-    const size_t i = std::min(static_cast<size_t>(scaled), attenuation.size() - 2);
-    const double t = scaled - static_cast<double>(i);
-    return {std::lerp(attenuation[i], attenuation[i + 1], t), std::lerp(sense[i], sense[i + 1], t)};
+    const double scaled = std::clamp((control - from) * perStep, 0., static_cast<double>(last));
+    const int i = std::min(static_cast<int>(scaled), last - 1);
+    const double t = scaled - i;
+    return {attenuation[i] + t * (attenuation[i + 1] - attenuation[i]), sense[i] + t * (sense[i + 1] - sense[i])};
 }
 
 void greybox::Cell::integrate() {
+    perStep = 1. / step, last = static_cast<int>(attenuation.size()) - 1;
     gain.clear(), area.assign(1, 0.);
     for (const double a : attenuation)
         gain.push_back(1. / a);
@@ -517,9 +550,9 @@ double DynamicsLight::rectify(double input) noexcept {
         settled_ = true;
     }
     const double driven = gain_ * peak_.process(highPass_.process(input));
-    const double clipped = clip_ * std::tanh(driven / clip_);
+    const double clipped = clip_ * quickTanh(driven / clip_);
     const double over = (std::sqrt(clipped * clipped + 1.e-8) - diode_) * sharpness_;
-    return (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
+    return (over > 30. ? over : quickLog(1. + quickExp(over))) / sharpness_;
 }
 
 double DynamicsLight::follow(double rectified) noexcept {

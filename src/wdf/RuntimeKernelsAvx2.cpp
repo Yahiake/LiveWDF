@@ -28,10 +28,36 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
     }
 }
 
+template <int Vectors>
+void firRun(const float* taps, int size, float gain, const float* x, float* y) {
+    __m256 sums[Vectors];
+    for (auto& sum : sums)
+        sum = _mm256_setzero_ps();
+    for (int k = 0; k < size; ++k)
+        for (int v = 0; v < Vectors; ++v)
+            sums[v] = _mm256_fmadd_ps(_mm256_broadcast_ss(taps + k), _mm256_loadu_ps(x + 8 * v - k), sums[v]);
+    for (int v = 0; v < Vectors; ++v)
+        _mm256_storeu_ps(y + 8 * v, _mm256_mul_ps(sums[v], _mm256_set1_ps(gain)));
+}
+
+void fir(const float* taps, int size, float gain, const float* x, float* y, int n) {
+    int t = 0;
+    for (; t + 64 <= n; t += 64)
+        firRun<8>(taps, size, gain, x + t, y + t);
+    for (; t + 8 <= n; t += 8)
+        firRun<1>(taps, size, gain, x + t, y + t);
+    for (; t < n; ++t) {
+        auto sum = _mm_setzero_ps();
+        for (int k = 0; k < size; ++k)
+            sum = _mm_fmadd_ss(_mm_load_ss(taps + k), _mm_load_ss(x + t - k), sum);
+        y[t] = gain * _mm_cvtss_f32(sum);
+    }
+}
+
 }  // namespace
 
 constinit const RuntimeKernels avx2Kernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels, fir
 };
 
 }  // namespace wdf::detail

@@ -42,11 +42,13 @@ struct KnobLaw {
     }
 };
 
-/// tanh with a ceiling and a bias, unit gain at zero.
+/// tanh with a ceiling and a bias, unit gain at zero: (tanh(x / ceiling + bias) - tanh(bias)) / (1 - tanh(bias)^2), written in exp(2 x / ceiling)
+/// so that no difference of near equals is left where the bias is large.
 struct Clip {
-    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
-    void set(double top, double shift) noexcept { ceiling = top, bias = shift, offset = std::tanh(shift), norm = 1. / (1. - offset * offset); }
-    double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
+    double ceiling = 1e9, perVolt = 2e-9, rise = 1., fall = 1.;
+    bool straight = true;  // no bias
+    void set(double top, double shift) noexcept;
+    double operator()(double x) const noexcept;
 };
 
 /// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
@@ -56,7 +58,7 @@ struct OutputClip {
     int order = 0;
     double operator()(double x) const noexcept {
         const double u = x / (x > 0. ? up : down);
-        if (std::abs(u) < .1 && order > 2)
+        if (std::abs(u) < (order > 3 ? .3 : .1) && order > 2)
             return x;
         double root = u * u;
         for (int i = 1; i < order; ++i)
@@ -135,7 +137,7 @@ public:
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., sharpness_ = 20., attack_ = 1., passes_ = .05, hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
@@ -163,6 +165,8 @@ struct Cell {
     double bend(double control, double swing) const noexcept;
     void integrate();  // once the table is filled
     std::vector<double> gain{}, area{};
+    double perStep = 1.;
+    int last = 1;
 };
 
 /// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
