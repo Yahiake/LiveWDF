@@ -31,6 +31,8 @@ public:
     /// The lab's bound on the Newton steps of one `eliminate`, 0 for none; each solve inside it takes at least one.
     /// `unfinished`: the last answer stopped there, so the outer step may not call itself converged on it.
     static inline thread_local int innerBound = 0, innerUsed = 0;
+    /// What all calls of one sample share, 0 for no limit; `innerSteps` counts them. Each call still takes one.
+    static inline thread_local int innerPool = 0, innerMost = 0;
     static inline thread_local long long innerSteps = 0;
     static inline thread_local bool unfinished = false;
     /// `innerkeep`: `innerBound` steps for the whole call, and its best iterate as the answer when they run out.
@@ -67,6 +69,8 @@ public:
     static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], const Warm& ahead, Warm& st, double itol, double* v,
                           double* i, double (&J)[6][6], long long& evals) noexcept {
         innerUsed = 0, unfinished = false;
+        if (innerPool)
+            innerBound = static_cast<int>(std::clamp<long long>(innerPool - innerSteps, 1, innerMost));
         double vg[2], ig[2], dig[2];
         for (int k = 0; k < 2; ++k)
             vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);

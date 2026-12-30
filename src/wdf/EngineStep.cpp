@@ -85,7 +85,9 @@ bool EngineStep::tryTriodePreview() noexcept {
 bool EngineStep::sweepTriodes(double stop) noexcept {
     if (static_cast<size_t>(nTri_) != rootDevices_.size())
         return false;
-    std::copy(ii_.begin(), ii_.end(), iv_.begin());
+    // From the trend of the last two samples.
+    for (int k = 0; k < K_; ++k)
+        iv_[k] = 2. * ii_[k] - std::exchange(iiBefore_[k], ii_[k]);
     double first = 0., last = std::numeric_limits<double>::infinity();
     int plain = 0;  // sweeps since the last extrapolation
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
@@ -666,6 +668,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     cap8.missedBefore = std::exchange(cap8.linearMiss, false) ? cap8.missedBefore + 1 : 0;
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
+    solver::PentodePairSolve::innerPool = capSolves_ ? kPairRounds : 0;
+    solver::PentodePairSolve::innerMost = cap8.inner;
+    cap8.swept = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
     // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.

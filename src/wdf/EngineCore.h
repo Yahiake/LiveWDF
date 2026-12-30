@@ -900,6 +900,7 @@ protected:
         node_.assign(N_, 0.0);
         nodeSafe_.assign(N_, 0.0);
         F_.assign(K_, 0.0);
+        iiBefore_.assign(K_, 0.0);
         dv_.assign(K_, 0.0);
         A_.assign(static_cast<size_t>(K_) * K_, 0.0);
         {
@@ -1179,6 +1180,7 @@ protected:
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
     std::vector<double> bestV_, bestI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
+    std::vector<double> iiBefore_;  ///< the root currents of the sample before the last
     std::vector<double> Mr_, rN_;
     RootLayout rootLayout_;
     int nRed_ = 0;

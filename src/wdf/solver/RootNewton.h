@@ -1147,12 +1147,13 @@ public:
                             residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                             return maxAbs(ctx.ft, ctx.K);
                         };
-                        const OpAmpPieces before = pieces;
+                        OpAmpPieces before;
                         double full[128], best[128];
-                        if (ctx.K <= 128)
-                            std::copy_n(ctx.vt.data(), ctx.K, full);
+                        const bool orders = ctx.bjts.size() > 1 && ctx.K <= 128;
+                        if (orders)
+                            before = pieces, std::copy_n(ctx.vt.data(), ctx.K, full);
                         place(false);
-                        if (pieces.reordered && ctx.K <= 128) {
+                        if (pieces.reordered && orders) {
                             const OpAmpPieces after = pieces;
                             const double furthestFirst = miss();
                             std::copy_n(ctx.vt.data(), ctx.K, best);
