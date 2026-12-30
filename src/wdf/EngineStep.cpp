@@ -897,11 +897,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
         if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8) {
-            // Keep the last sample's currents where every iterate missed by more than those do; a longer run of that would
-            // freeze the circuit. Without an op-amp rail to clamp the committed iterate, a transistor section can spike, so
-            // hold there whenever the solve was cut.
+            // Keep the last sample's currents where the committed iterate missed by more. With no op-amp rail to clamp that
+            // iterate a transistor section can commit a spike at the same residual, so hold there on a tie too.
             solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
-            if (ctx.opAmps.empty() || !(lastResidual_ <= solver::RootNewton::maxAbs(F_, K_)))
+            const double held = solver::RootNewton::maxAbs(F_, K_);
+            if (ctx.opAmps.empty() ? !(lastResidual_ < held) : !(lastResidual_ <= held))
                 ii_ = iiSafe_, solver::RootNewton::projectCurrents(ctx);
             solver::OpAmpPieces::intoRails(ctx, vv_.data(), ii_.data());
         }
