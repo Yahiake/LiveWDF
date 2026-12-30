@@ -2332,6 +2332,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     matchOutput = lineOut_ || (!afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
         || (lastInChain_ && *chainRoute.matchOutput > 0.5f)));
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
+    // An export derives an EQ below, which the timer and the knob thread also do, under this lock.
+    std::unique_lock loadLock(loadMutex_, std::defer_lock);
+    if (isNonRealtime())
+        loadLock.lock();
     lock = tryLockEngine();
     if (lock.owns_lock())
         playedSinceBuild_ = true;
