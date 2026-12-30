@@ -411,7 +411,7 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
 // of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest or under -100 dBFS counts at
-// that floor) and the median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence
+// that floor), the fit's clip-amount terms and the median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence
 // rule). Also a held 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than
 // -100 dBFS, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
@@ -454,6 +454,7 @@ int liteScore(const juce::File&, int, char** argv) {
     // the ESR again after the one sign and integer lag (Full later by lag) that give the lowest median: an offset is not a miss
     constexpr int window = 128;
     double bandError = 0;
+    livewdf::litefit::ClipAmountError clip;
     std::vector<double> esr, playedEnergy, fullEnergy, cross;
     std::vector<float> out;
     const auto play = [&](const livewdf::litefit::Pool& from, size_t p) {
@@ -477,6 +478,7 @@ int liteScore(const juce::File&, int, char** argv) {
         if (energy < 1e-10 * static_cast<double>(L - leadIn))
             continue;
         esr.push_back(error / std::max(energy, 1e-20));
+        clip.add(pool.input.data() + p * L + leadIn, full, played, static_cast<int>(L) - leadIn);
         double own = 0, edge = 0;
         for (size_t t = window; t < L - leadIn - window; t++) {
             own += static_cast<double>(played[t]) * played[t];
@@ -514,6 +516,13 @@ int liteScore(const juce::File&, int, char** argv) {
     std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
                 bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
                 sign < 0 ? '-' : '+', lag);
+    const double frames = std::max(clip.frames, 1.), chunks = std::max(clip.chunks, 1.);
+    std::printf("clip amount against Full: gain curve %.2f dB (mean %+.2f), kurtosis %.2f dB, distortion share %.2f dB (mean per band from 40 Hz to 10 kHz",
+                std::sqrt(clip.gain / frames), clip.gainMean / frames, std::sqrt(clip.kurtosis / std::max(clip.kurtosisFrames, 1.)),
+                std::sqrt(std::accumulate(std::begin(clip.share), std::end(clip.share), 0.) / clip.bands / chunks));
+    for (const double band : clip.shareMean)
+        std::printf(" %+.2f", band / chunks);
+    std::printf(")\n");
     bool dirty = false;
     for (size_t p = 0; p < static_cast<size_t>(tones.pieces()); p++) {
         std::string row;
