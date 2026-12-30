@@ -422,27 +422,38 @@ bool EngineStep::opAmpsOnLinearBranch(const std::vector<double>& voltage) const 
     return true;
 }
 
+bool EngineStep::affinePieceHolds() const noexcept {
+    return certifiedResistance_ == ctrlResValues_ && opAmpsOnLinearBranch(vv_);
+}
+
+/// After a miss it rests, twice as long each time.
+bool EngineStep::tryAffinePiece(double tolerance) noexcept {
+    if (affineRoot_.rows.empty() || powerSagEnabled_)
+        return false;
+    if (affineRootCooldown_ > 0) {
+        --affineRootCooldown_;
+        return false;
+    }
+    ++affineRootAttempts_;
+    ++circuitPlanAttempts_;
+    if (tryAffineRoot(affineRoot_, tolerance)) {
+        ++affineRootHits_;
+        affineRootRetry_ = 8;
+        return true;
+    }
+    affineRootCooldown_ = affineRootRetry_;
+    affineRootRetry_ = std::min(affineRootRetry_ * 2, 256);
+    return false;
+}
+
 bool EngineStep::tryCompiledRoot(int maxIter, double tolerance) noexcept {
     if ((rootFactors_.empty() && affineRoot_.rows.empty()) || !circuitPlanPrepared() || hasAdjustedLiveTransfer() ||
         maxIter < 4 || !plays(route::closed) || explicitRootsActive_)
         return false;
-    if (nOpAmp_ && (certifiedResistance_ != ctrlResValues_ || !opAmpsOnLinearBranch(vv_)))
+    if (nOpAmp_ && !affinePieceHolds())
         return false;
-    if (!affineRoot_.rows.empty() && !powerSagEnabled_) {
-        if (affineRootCooldown_ > 0) {
-            --affineRootCooldown_;
-        } else {
-            ++affineRootAttempts_;
-            ++circuitPlanAttempts_;
-            if (tryAffineRoot(affineRoot_, tolerance)) {
-                ++affineRootHits_;
-                affineRootRetry_ = 8;
-                return true;
-            }
-            affineRootCooldown_ = affineRootRetry_;
-            affineRootRetry_ = std::min(affineRootRetry_ * 2, 256);
-        }
-    }
+    if (tryAffinePiece(tolerance))
+        return true;
     if (rootFactors_.empty())
         return false;
     if (circuitPlanCooldown_ > 0) {
