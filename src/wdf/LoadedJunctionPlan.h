@@ -66,6 +66,7 @@ struct LoadedJunctionPlan {
     };
     StateMap states;
     std::vector<Law> laws;
+    bool behind = false;  ///< a bipolar Preview plays first: only the capped solve goes on from it along this plan
     std::vector<LoadedDiodeString> strings;
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;

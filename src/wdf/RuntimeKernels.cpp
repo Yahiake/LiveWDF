@@ -52,7 +52,7 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
 }
 
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -114,11 +114,17 @@ const RuntimeKernels& runtimeKernels() noexcept {
 #endif
 }
 
-TransferMap::TransferMap(const std::vector<double>& rows, int width) {
+void TransferMap::reserve(int width) {
+    const size_t blocks = size_t(width + transferPanelWidth - 1) / transferPanelWidth, cells = blocks * width;
+    panels.reserve(cells), columns.reserve(cells), values.reserve(cells * transferPanelWidth), out.reserve(blocks * transferPanelWidth);
+}
+
+void TransferMap::assign(const std::vector<double>& rows, int width) {
     // The kernel subtracts, so the panels hold the negated rows. It adds a panel's columns in one chain; short panels let
     // the next chains overlap it.
     constexpr int chain = 12, lanes = transferPanelWidth;
     const int count = int(rows.size()) / width;
+    panels.clear(), columns.clear(), values.clear();
     out.resize((count + lanes - 1) / lanes * lanes);
     for (int r = 0; r < count; r += lanes)
         for (int col = 0; col < width; ++col) {
@@ -133,9 +139,9 @@ TransferMap::TransferMap(const std::vector<double>& rows, int width) {
         }
 }
 
-void TransferMap::apply(const std::vector<double>& x) noexcept {
+void TransferMap::apply(const double* x) noexcept {
     std::ranges::fill(out, 0.0);
-    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x.data(), out.data());
+    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x, out.data());
 }
 
 bool solveData(double* matrix, double* rhs, int size) {
@@ -148,6 +154,14 @@ bool factorLUData(double* matrix, int* pivots, int size) {
 
 void solveLUData(const double* matrix, const int* pivots, double* rhs, int size) {
     runtimeKernels().solveLU(matrix, pivots, rhs, size);
+}
+
+bool factorPlainData(const double* matrix, double* factors, int size) {
+    return runtimeKernels().factorPlain(matrix, factors, size);
+}
+
+void solvePlainData(const double* factors, double* rhs, int size) {
+    runtimeKernels().solvePlain(factors, rhs, size);
 }
 
 }  // namespace wdf::detail

@@ -3400,7 +3400,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsCircuit_.store(dynamics, std::memory_order_relaxed);
         dropCurves();
         eqCircuit_.store(eqSheet, std::memory_order_relaxed);
-        if (fitted && lightSection->type == "dynamics" && lightJson.find("\"whole\"") != std::string::npos) {
+        if (fitted && lightSection->type == "dynamics" && lightJson.find("\"whole\"") != std::string::npos
+            && lightJson.find("\"filter\"") == std::string::npos) {
             compressorJson_ = lightJson;
             compressorCircuit_.store(true, std::memory_order_relaxed);
         }
