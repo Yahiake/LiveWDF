@@ -8788,7 +8788,7 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 218,
         "y": 260,
@@ -8832,6 +8832,7 @@
         "pos": 0.75
       },
       "properties": {
+        "section": "shared",
         "label": "Volume",
         "taper": "Log"
       },
@@ -8888,7 +8889,7 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 246,
         "y": 260,
@@ -8930,7 +8931,7 @@
       "values": {
         "value": 47000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 260,
         "y": 260,
@@ -9455,6 +9456,14 @@
       "model": {
         "file": "roland-tb-303-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "roland-tb-303-shared-lite.json"
+      },
+      "fingerprint": "310cd2c7ee1b93b0"
     }
   ]
 }
