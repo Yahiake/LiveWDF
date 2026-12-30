@@ -176,13 +176,20 @@ public:
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        fs_ = sampleRate;
+        fs_ = sampleRate, lean_ = block["params"]["lean"].asBool();
         return numbers_.load(block["params"]);
     }
     void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_); }
-    void reset(const double*, const double*, double* out) noexcept override { state_ = {}, out[0] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { state_ = {}, loop_ = {}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
-        out[0] = numbers_.gout * fast::step(law_, state_, drive(in[0]), static_cast<float>(in[1]));
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+    void block(const double* const* in, double* out, int samples) noexcept {
+        if (lean_)
+            return loop_.block(law_, in[1], samples, [&](int n) { return drive(in[0][n]); }, [&](int n, float y, float) { out[n] = numbers_.gout * y; });
+        for (int n = 0; n < samples; ++n)
+            out[n] = numbers_.gout * fast::step(law_, state_, drive(in[0][n]), static_cast<float>(in[1][n]));
     }
 
 #ifdef __GNUC__
@@ -222,6 +229,8 @@ private:
     fast::Numbers numbers_;
     fast::Law<float> law_{};
     fast::State<float> state_{};
+    fast::Lean loop_;
+    bool lean_ = false; // for an instrument of one voice, which has no others to share registers with
     double fs_ = 48000.;
 };
 
