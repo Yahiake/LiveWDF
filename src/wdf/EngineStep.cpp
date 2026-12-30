@@ -258,12 +258,12 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
     const long long before = newtonIters_;
-    const int steps = cap_.splitLeft > kSplitEnd ? cap_.splitLeft - 3 : cap_.splitLeft;
+    const int steps = cap_.splitLeft - (cap_.splitLeft > kSplitEnd ? 3 : 1);  // a cut ends on one solve more
     if (capSolves_)
         cap_.remaining = steps;
     solveRootsNewtonPass(capSolves_ ? steps + 1 : maxIter, tol, false, true);
     cap_.missed |= capSolves_ && !lastConverged_;
-    const int used = capSolves_ ? std::min(steps, steps - cap_.remaining) : static_cast<int>(newtonIters_ - before);
+    const int used = capSolves_ ? steps - cap_.remaining : static_cast<int>(newtonIters_ - before);
     ++cap_.spans, cap_.spanSteps += used, cap_.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
     return lastConverged_ || capSolves_;
@@ -410,6 +410,8 @@ const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceVal
     std::copy(capState_.begin(), capState_.end(), capPrior_.begin());
     const auto& out = finishStep(sourceValues, sourceCount, phaseTime);
     if (lastStateRejected_) {
+        if (restarted())
+            return out;
         if (split_)
             std::copy(capFrom_.begin(), capFrom_.end(), capState_.begin());
         std::copy(vpFrom_.begin(), vpFrom_.end(), opAmpVp_.begin());
@@ -648,8 +650,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeVolts_ = 0.0;
     }
     const solver::PentodePairSolve::Rounds rounds(capSolves_ ? kPairRounds : 0, capSolves_ ? kPairCall : 0);
+    const int closing = (cap_.raw & solver::NewtonContext::KeepBest) != 0;  // a cut there ends on one solve more
     if (capSolves_ && K_)
-        cap_.remaining = cap_.budget = kSolveCap + (loadedJunction_.laws.empty() ? 0 : kRouteSteps);
+        cap_.remaining = cap_.budget = std::min(kSolveCap + (loadedJunction_.laws.empty() ? 0 : kRouteSteps), kMostSolves - closing);
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
     if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
@@ -734,9 +737,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool routed = !folded && (capSolves_ ? (plays(route::junction) && tryLoadedJunctionRoot()) || solveLoneOpAmp(kSolveCap, tol)
                                                : solveRootByRoute(maxIter, tol));
     cap_.goesOn &= !routed;
+    if (cap_.remaining < 0)  // the route's steps come out of the split, the closing solve stays
+        cap_.passes -= cap_.remaining, cap_.remaining = 0;
     if (capSolves_ && !folded && !routed && hasMonotoneClassAB()) {  // its bracket missed after `kSolveCap` rounds
         cap_.passes += kSolveCap;
-        cap_.remaining = cap_.budget = kMostSolves - kSolveCap;
+        cap_.remaining = cap_.budget = latches_.empty() ? kMostSolves - kSolveCap - closing : 0;
     }
     if (K_ > 0 && !routed) {
         if (capSolves_ && cap_.goesOn)
@@ -1006,7 +1011,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         }
         cap_.goesOn = false;
         // Not the last sample again: the circuit starts over from rest, whose DC solve is a copy here.
-        if (capSolves_ && !lastAborted_ && !settling_)
+        if (restarted())
             returnToRest();
         tock(prof_.post);
         return node_;

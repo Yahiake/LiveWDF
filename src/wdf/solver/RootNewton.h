@@ -907,6 +907,14 @@ public:
             ctx.vv[r] = ctx.vOc[r] - ctx.F[r];
     }
 
+    /// A cut may not play the start, whose currents are the last sample's. Where every computed point fits worse than it
+    /// did, the step towards the best one is damped by how much worse.
+    static void damp(NewtonContext& ctx, double startFn, double fn) noexcept {
+        if (startFn < fn && std::isfinite(fn))
+            for (int r = 0; r < ctx.K; ++r)
+                ctx.ii[r] = ctx.startI[r] + startFn / fn * (ctx.ii[r] - ctx.startI[r]);
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
@@ -953,6 +961,7 @@ public:
         const RootDevice* platePair = coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
+        bool left = false;  ///< an iterate has moved off the start; a clamp swap alone has not
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
@@ -962,13 +971,6 @@ public:
         const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
         double nearest = std::numeric_limits<double>::infinity();
         double startFn = std::numeric_limits<double>::infinity();
-        // A cut may not play the start, whose currents are the last sample's. Where every computed point fits worse than it
-        // did, the step towards the best one is damped by how much worse.
-        const auto damp = [&](double fn) {
-            if (startFn < fn && std::isfinite(fn))
-                for (int r = 0; r < ctx.K; ++r)
-                    ctx.ii[r] = ctx.startI[r] + startFn / fn * (ctx.ii[r] - ctx.startI[r]);
-        };
         const auto keepLinear = [&] {
             if (newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
                 advanceCurrents(ctx);
@@ -976,7 +978,7 @@ public:
                 ctx.ii = ctx.bestI;
             else
                 return;
-            damp(std::min(ctx.bestFn, maxAbs(ctx.dv, ctx.K)));
+            damp(ctx, startFn, std::min(ctx.bestFn, maxAbs(ctx.dv, ctx.K)));
             if (!std::isfinite(nearest))
                 (*ctx.goOn[1])[0] = NAN;  // nothing to go on from
             projectCurrents(ctx);
@@ -1020,7 +1022,7 @@ public:
                 evaluate();
             if (ctx.tangentEnd && it == 0)
                 startFn = base, ctx.startI = ctx.ii;
-            if ((!ctx.tangentEnd || (!linear && it > 0)) && base < ctx.bestFn) {
+            if ((!ctx.tangentEnd || (!linear && left)) && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
@@ -1208,7 +1210,7 @@ public:
                     ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
-                damp(pieces.on ? std::min({off, ftNorm, ctx.bestFn}) : ftNorm);
+                damp(ctx, startFn, pieces.on ? std::min({off, ftNorm, ctx.bestFn}) : ftNorm);
                 projectCurrents(ctx);
                 ctx.remaining = -1;
                 base = pieces.on ? std::max(tol, std::min({off, ftNorm, ctx.bestFn})) : ftNorm;
@@ -1256,6 +1258,7 @@ public:
                 maxV = std::max(maxV, std::abs(ctx.vv[rs]));
             }
 
+            left = true;
             ctx.ii.swap(ctx.iv);
             if (stepHasJ)
                 ctx.J.swap(ctx.Jt);
@@ -1396,7 +1399,7 @@ public:
         const Iterate* go = nullptr;
         Iterate goOn;
         double startNorm = 0.;
-        Iterate *cur = &first, *trial = &second, *best = cur;
+        Iterate *cur = &first, *trial = &second, *best = nullptr;
         // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
         const auto evaluate = [&](Iterate& x, const PentodePairSolve::Warm& ahead) {
             for (int t = 0; t < n; ++t)
@@ -1489,6 +1492,11 @@ public:
         if (!evaluate(*cur, tangent(to, vRoot, iRoot, [&](int r, int c) { return ctx.J[at(pP[r], pP[c])]; })))
             return false;
         startNorm = cur->norm;
+        ctx.startI = ctx.ii;
+        for (int t = 0; t < n; ++t)
+            ctx.startI[pT[t]] = cur->i[t];
+        for (int c = 0; c < 6; ++c)
+            ctx.startI[pP[c]] = cur->iP[c];
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode, soften = ctx.raw & NewtonContext::Sharpen;
         bool reached = false, landed = true, crossed = false, ran = false;
         int steps = 0;
@@ -1633,7 +1641,7 @@ public:
             if (ctx.freeChanges > 0 && ctx.remaining >= 0 && !(trial->norm < tol) && changed())
                 --ctx.freeChanges, ++ctx.remaining, ++extra;
             cur = trial;
-            if (cur->norm < best->norm)
+            if (!best || cur->norm < best->norm)
                 best = cur;
             for (Iterate* x : {&first, &second, &third})
                 if (x != cur && x != best)
@@ -1669,6 +1677,8 @@ public:
             for (int c = 0; c < 6; ++c)
                 (*ctx.goOn[0])[pP[c]] = go->vP[c], (*ctx.goOn[1])[pP[c]] = go->iP[c];
         }
+        if (ran)
+            damp(ctx, startNorm, cur->norm), projectCurrents(ctx);
         ctx.keptBest = ran;
         ctx.lastResidual = cur->norm;
         ctx.lastConverged = landed;

@@ -182,6 +182,11 @@ public:
         resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
+        cap_.goesOn = cap_.missed = cap_.factors.held = false;
+        cap_.rest = cap_.missedBefore = 0;
+        cap_.picks.seed = solver::PiecePicks::kSeed;
+        iiBefore_ = ii_;
+        std::ranges::fill(keptV_, NAN);
         if (!haveDc) {
             // An oscillator has no stable DC point. Run it silently for two
             // seconds so its coupling capacitors start where the running circuit has them.
@@ -193,11 +198,6 @@ public:
             settling_ = false;
         }
         rest_ = {capState_, indState_, vv_, ii_, opAmpVp_, haveDc ? node : node_};
-        cap_.goesOn = cap_.missed = cap_.factors.held = false;
-        cap_.rest = cap_.missedBefore = 0;
-        cap_.picks.seed = solver::PiecePicks::kSeed;
-        iiBefore_ = ii_;
-        std::ranges::fill(keptV_, NAN);
     }
 
     static constexpr int kDefaultMaxIterations = 60;
@@ -365,7 +365,10 @@ protected:
         std::ranges::fill(keptV_, NAN);
         consecutiveStateRejects_ = 0;
         resetSolverHistory();
+        resetSwitchLatches();
     }
+    /// A rejected sample went back to rest, whole.
+    bool restarted() const noexcept { return capSolves_ && lastStateRejected_ && !lastAborted_ && !settling_; }
 
     void resetSolverHistory() {
         blockFallbackCooldown_ = 0;
