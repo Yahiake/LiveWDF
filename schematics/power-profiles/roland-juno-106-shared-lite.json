@@ -309,7 +309,7 @@
    "knobs": {}
   },
   {
-   "id": "before",
+   "id": "before1",
    "type": "network",
    "params": {
     "parts": [
@@ -337,10 +337,20 @@
       "opamp": "q",
       "minus": "q",
       "plus": "pb"
-     },
+     }
+    ],
+    "out": "q"
+   },
+   "knobs": {}
+  },
+  {
+   "id": "before",
+   "type": "network",
+   "params": {
+    "parts": [
      {
       "r": 22000.0,
-      "a": "q",
+      "a": "in1",
       "b": "ra"
      },
      {
@@ -409,7 +419,7 @@
    }
   },
   {
-   "id": "output",
+   "id": "output1",
    "type": "network",
    "params": {
     "parts": [
@@ -452,10 +462,20 @@
       "opamp": "q",
       "minus": "q",
       "plus": "pb"
-     },
+     }
+    ],
+    "out": "q"
+   },
+   "knobs": {}
+  },
+  {
+   "id": "output",
+   "type": "network",
+   "params": {
+    "parts": [
      {
       "r": 22000.0,
-      "a": "q",
+      "a": "in1",
       "b": "ra"
      },
      {
@@ -557,6 +577,10 @@
   },
   {
    "from": "level.out",
+   "to": "before1.in1"
+  },
+  {
+   "from": "before1.out",
    "to": "before.in1"
   },
   {
@@ -569,6 +593,10 @@
   },
   {
    "from": "line.out",
+   "to": "output1.in1"
+  },
+  {
+   "from": "output1.out",
    "to": "output.in1"
   },
   {
