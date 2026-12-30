@@ -5162,6 +5162,8 @@ void LiveWDFPluginProcessor::changeRig(std::function<bool(LiveWDFPluginProcessor
 }
 
 void LiveWDFPluginProcessor::dropChanges() {
+    if (!changes_.empty())
+        assignQuickRig(kPickedRig, {});
     for (const auto& change : std::exchange(changes_, {}))
         if (change.done && change.target != &changes_) // an option still differs, so it is asked for again
             change.done(false);
@@ -5178,6 +5180,8 @@ std::vector<juce::AudioProcessorParameter*> LiveWDFPluginProcessor::rigParameter
 void LiveWDFPluginProcessor::exchangeSettings() {
     auto& stereoChosen = dynamic_cast<StereoCircuits*>(apvts_.getParameter("stereo"))->chosen;
     const bool chosen = stereoChosen;
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+        standIn_->slot(i).followSwitchParameters(); // its own timer may not have run yet
     const auto own = rigParameters(), theirs = standIn_->rigParameters();
     for (size_t i = 0; i < own.size(); ++i) {
         const auto id = static_cast<juce::RangedAudioParameter*>(own[i])->getParameterID();
