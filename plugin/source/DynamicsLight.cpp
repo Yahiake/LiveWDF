@@ -131,7 +131,7 @@ double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
     for (size_t i = 0; i < cells.size(); ++i) {
         auto& cell = cells[i];
         if (i == 0 || cell.part.gamma != cells[i - 1].part.gamma || cell.part.referenceVolts != cells[i - 1].part.referenceVolts)
-            lit = volts > 0. ? cell.part.illumination(volts) : 0.;
+            lit = volts <= 0. ? 0. : cell.part.gamma == 1. ? std::min(volts / cell.part.referenceVolts, 1.) : cell.part.illumination(volts);
         const double target = cell.dark + cell.span * lit;
         sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
     }
