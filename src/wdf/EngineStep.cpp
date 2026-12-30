@@ -612,13 +612,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     const bool single = cap8.single();
     cap8.remaining = std::numeric_limits<int>::max();
-    cap8.linearMiss = false;
+    cap8.missedBefore = std::exchange(cap8.linearMiss, false);
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
-    // A cut sample is no stall: with `best` the reset waits for a tenth of a second of rejects in a row.
-    if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
+    // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.
+    if (consecutiveStateRejects_ >= (capped_ || cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         capped_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
@@ -638,7 +638,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeVolts_ = 0.0;
     }
     if (cap8.tangentSteps && K_)
-        cap8.remaining = cap8.tangentSteps;
+        cap8.remaining = cap8.budget = cap8.tangentSteps + (loadedJunction_.laws.empty() ? 0 : kRouteSteps);
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
     if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
@@ -748,7 +748,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
-            const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
+            const int steps = cap8.tangentSteps ? cap8.remaining : maxIter;
             if (ctx.keepBestOn)
                 ctx.goOn[0] = &cap8.goV, ctx.goOn[1] = &cap8.goI, ctx.runaway = cap8.runaway;
             if (cap8.roundFirst)
@@ -804,6 +804,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
+        if (cap8.raw & solver::NewtonContext::Rails && !cap8.missedBefore) {
+            // One sample alone keeps the last currents where those are nearer the network than the cut is to the laws; in a
+            // run that would freeze the circuit.
+            solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
+            solver::RootNewton::residualInto(ctx, vv_, vOc_, Z_, iv_, F_);
+            const double off = solver::RootNewton::maxAbs(F_, K_);
+            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
+            if (!(off <= solver::RootNewton::maxAbs(F_, K_)))
+                ii_ = iiSafe_;
+        }
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
         else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better
