@@ -1821,6 +1821,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     ChunkRun run{*this, setup, numSamples};
     const bool twoLanes = wantStereo && !route.lanesShared;
     const bool side = takeSideInput(buffer);
+    // A Lite's quiet input rests it once its output and a compressor's gain have stood still as long as a synth's shared parts do.
+    const bool canRest = (route.lightOnly || (eqLight_ && eqLeft_.loaded())) && !tremolo_ && !side && cabledCount == 0 && liteByChoice()
+        && ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true);
+    const bool silent = canRest && buffer.getMagnitude(0, numSamples) == 0.f;
+    if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
+        sharedQuiet_ = 0;
+    if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        if (!(pipelineChunk_ && loopStaged_))
+            playUnits(buffer, ampAt_ + 1, loopEndAt_);
+        return processOutputEffects(buffer);
+    }
     const int sideState = sideState_.load(std::memory_order_relaxed);
     run.targetPad = compiledPreview && *parameters_.previewPad > 0.5f ? previewPadScale_ : 1.;
     if (isNonRealtime() || !compiledPreview) {
@@ -2218,6 +2229,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
                 buffer.getWritePointer(ch, at)[i] += dry * (throwOld_[static_cast<size_t>(ch)][static_cast<size_t>(i)] - buffer.getSample(ch, at + i));
         }
+    }
+    if (canRest) {
+        const double control = dynamicsWhole_ ? lightLeft_->sidechain()->control() + lightRight_->sidechain()->control() : 0.;
+        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(control - sharedRest_) >= kQuietVolts)
+            sharedQuiet_ = 0, sharedRest_ = control;
+        else
+            sharedQuiet_ += numSamples;
     }
     easeReload(buffer, toLite);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))

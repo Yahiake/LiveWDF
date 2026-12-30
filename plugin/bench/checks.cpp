@@ -3141,6 +3141,44 @@ bool checkEqLiteFollows(const juce::File& eq) {
     return follows;
 }
 
+// A Lite that rested on silence goes on as one that never did, a knob turned meanwhile included.
+bool checkLiteRest(const juce::File& device) {
+    LiveWDFPluginProcessor rests(false), plays(false);
+    for (auto* p : {&rests, &plays}) {
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(*p, id, 2.f);
+        p->timedFallback_ = false;
+        p->prepareToPlay(kSampleRate, 128);
+        if (!p->loadCircuitFromFile(device))
+            return false;
+        p->deriveEqLight(true);
+    }
+    constexpr int second = 375, silence = 16 * second; // blocks
+    juce::Random random(1);
+    juce::MidiBuffer midi;
+    float worst = 0.f;
+    bool rested = false;
+    for (int b = 0; b < 2 * silence + 3 * second; ++b) {
+        const int at = b % (silence + second);
+        juce::AudioBuffer<float> heard(2, 128), expected(2, 128);
+        for (int i = 0; i < 256; ++i)
+            heard.setSample(i / 128, i % 128, at < second ? random.nextFloat() - .5f : 0.f);
+        expected.makeCopyOf(heard);
+        if (at == silence)
+            for (auto* p : {&rests, &plays})
+                setParameter(*p, "pot_0", .3f), p->deriveEqLight(true);
+        plays.sharedQuiet_ = 0;
+        rests.processBlock(heard, midi);
+        plays.processBlock(expected, midi);
+        rested |= at > second && heard.getMagnitude(0, 128) == 0.f && rests.sharedQuiet_ >= LiveWDFPluginProcessor::kSettleSeconds * kSampleRate;
+        for (int ch = 0; ch < 2; ++ch)
+            expected.addFrom(ch, 0, heard, ch, 0, 128, -1.f);
+        worst = std::max(worst, expected.getMagnitude(0, 128));
+    }
+    std::printf("rested %d, at most %.2e off\n", rested, worst);
+    return rested && worst < 1e-6f;
+}
+
 // The reduced matrix a sweep solves gives the step's own response at every frequency.
 bool checkEqSweep(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
@@ -5107,6 +5145,7 @@ const BenchCommand commands[] = {
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-first-note", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFirstNote(f)); }},
     {"--check-lfo-delay", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLfoDelay(f)); }},
+    {"--check-lite-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteRest(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
     {"--check-ext-input", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExtInput(f)); }},

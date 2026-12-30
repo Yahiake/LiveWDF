@@ -199,6 +199,7 @@ public:
     /// The control volts with the detector full: a gate wide open.
     double openVolts() const noexcept { return controlAt(clip_ - diode_); }
     bool whole() const noexcept { return whole_; }
+    double control() const noexcept { return control_; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
