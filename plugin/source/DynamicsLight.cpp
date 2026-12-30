@@ -545,7 +545,7 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.cells_.push_back(std::move(cell));
         }
         next.valve_ = number(whole["valve"], 0.);
-        next.ticksEvery_ = next.filter_ ? 1 : static_cast<int>(std::bit_floor(static_cast<unsigned>(std::clamp(whole["every"].asInt(8), 1, longestTick))));
+        next.ticksEvery_ = next.filter_ ? 1 : static_cast<int>(std::bit_floor(static_cast<unsigned>(std::clamp(whole["every"].asInt(1), 1, longestTick))));
         next.cellSwitch_ = next.cells_.size() > 1 ? static_cast<int>(std::ranges::find(next.controls, whole["cell_switch"].asString(""), &Control::name) - next.controls.begin()) : -1;
         if ((next.cells_.empty() && !next.filter_) || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
                                                               next.controls[static_cast<size_t>(next.cellSwitch_)].throws != static_cast<int>(next.cells_.size()))))
