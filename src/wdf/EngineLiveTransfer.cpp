@@ -590,7 +590,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             e.net_.elems, e.Xe_, e.Xr_, e.Z_, e.Xis_,
             e.linY_, e.linRhs_, e.linXe_, e.linXr_, e.networkFactors_,
             e.xeRowOffsets_, e.xeCols_, e.xeVals_, e.driveRows_,
-            e.xrRowOffsets_, e.xrCols_, e.xrVals_, e.xrRows1_, e.xrRows2_, e.xrRowsN_,
+            e.xrRowOffsets_, e.xrCols_, e.xrVals_, e.xrRows2_, e.rootRows_,
             e.isrcRows_, e.rootPanels_, e.rootPanelValues_, e.adjustableTransfer_,
             e.Zred_, e.Zpanels_, e.newtonBlocks_, e.groupOrder_, e.grpDiode_, e.blockOf_,
             e.blockCount_, e.groupCount_, e.explicitRootsActive_,

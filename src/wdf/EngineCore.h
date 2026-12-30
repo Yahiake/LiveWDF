@@ -715,11 +715,6 @@ protected:
     std::vector<IndUpdateOne> indFromGnd_;
     std::vector<IndUpdateZero> indZero_;
 
-    struct SparseRow1 {
-        int node;
-        int col;
-        double val;
-    };
     struct SparseRow2 {
         int node;
         int col0;
@@ -727,17 +722,11 @@ protected:
         double val0;
         double val1;
     };
-    struct SparseRowN {
-        int node;
-        int start;
-        int end;
-    };
     static constexpr int transferPanelWidth = detail::transferPanelWidth;
     std::vector<detail::TransferPanel> rootPanels_;
     std::vector<double> rootPanelValues_;
-    std::vector<SparseRow1> xrRows1_;
     std::vector<SparseRow2> xrRows2_;
-    std::vector<SparseRowN> xrRowsN_;
+    detail::TransferMap rootRows_;  ///< the rows in neither of those
 
     detail::TransferMap driveRows_;
 
@@ -773,31 +762,22 @@ protected:
 
         rootPanels_.clear();
         rootPanelValues_.clear();
-        xrRows1_.clear();
         xrRows2_.clear();
-        xrRowsN_.clear();
-        if (N_ > 0 && !xrRowOffsets_.empty()) {
-            for (int n = 0; n < N_; ++n) {
-                const int start = xrRowOffsets_[static_cast<size_t>(n)];
-                const int end = xrRowOffsets_[static_cast<size_t>(n + 1)];
-                const int deg = end - start;
-                if (packTransferPanel(n, xrRowOffsets_, xrCols_, xrVals_, rootPanels_, rootPanelValues_)) {
-                    n += transferPanelWidth - 1;
-                    continue;
-                }
-                if (deg == 1) {
-                    xrRows1_.push_back({n, xrCols_[static_cast<size_t>(start)], xrVals_[static_cast<size_t>(start)]});
-                } else if (deg == 2) {
-                    xrRows2_.push_back({n,
-                                        xrCols_[static_cast<size_t>(start)],
-                                        xrCols_[static_cast<size_t>(start + 1)],
-                                        xrVals_[static_cast<size_t>(start)],
-                                        xrVals_[static_cast<size_t>(start + 1)]});
-                } else if (deg > 2) {
-                    xrRowsN_.push_back({n, start, end});
-                }
+        int covered = 0;
+        rootRows_.assignRows(xrRowOffsets_.empty() ? 0 : N_, xrCols_, xrVals_, [&](int n) {
+            const int start = xrRowOffsets_[n], end = xrRowOffsets_[n + 1];
+            if (n < covered)
+                return std::pair(0, 0);
+            if (packTransferPanel(n, xrRowOffsets_, xrCols_, xrVals_, rootPanels_, rootPanelValues_)) {
+                covered = n + transferPanelWidth;
+                return std::pair(0, 0);
             }
-        }
+            if (end - start == 2) {
+                xrRows2_.push_back({n, xrCols_[start], xrCols_[start + 1], xrVals_[start], xrVals_[start + 1]});
+                return std::pair(0, 0);
+            }
+            return std::pair(start, end);
+        });
 
         // Each independent source touches only its own nodes, so the dense
         // N-by-nIsrc multiply in step() is almost entirely zeros. Keep only

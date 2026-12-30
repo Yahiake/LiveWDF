@@ -473,29 +473,21 @@ void EngineStep::openCircuitVoltages(bool adjustedTransfer) noexcept {
 
 void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
     double* LIVEWDF_RESTRICT nodeData = node_.data();
-    std::memcpy(nodeData, u_.data(), static_cast<size_t>(N_) * sizeof(double));
     if (K_ > 0) {
         const double* LIVEWDF_RESTRICT iiData = ii_.data();
+        const double* LIVEWDF_RESTRICT drop = rootRows_.sum(iiData);
+        const double* LIVEWDF_RESTRICT open = u_.data();
+        for (int n = 0; n < N_; ++n)
+            nodeData[n] = open[n] - drop[n];
         if (!rootPanels_.empty())
             detail::runtimeKernels().subtractTransferPanels(rootPanels_.data(), rootPanels_.size(),
                 rootPanelValues_.data(), xrCols_.data(), iiData, nodeData);
-        for (const auto& e : xrRows1_) {
-            nodeData[e.node] -= e.val * iiData[e.col];
-        }
         for (const auto& e : xrRows2_) {
             nodeData[e.node] -= e.val0 * iiData[e.col0];
             nodeData[e.node] -= e.val1 * iiData[e.col1];
         }
-        if (!xrRowsN_.empty()) {
-            const int* LIVEWDF_RESTRICT xrCols = xrCols_.data();
-            const double* LIVEWDF_RESTRICT xrVals = xrVals_.data();
-            for (const auto& e : xrRowsN_) {
-                double s = 0.0;
-                for (int idx = e.start; idx < e.end; ++idx)
-                    s += xrVals[idx] * iiData[xrCols[idx]];
-                nodeData[e.node] -= s;
-            }
-        }
+    } else {
+        std::copy_n(u_.data(), N_, nodeData);
     }
     if (adjustedTransfer && K_ > 0)
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
