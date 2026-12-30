@@ -789,6 +789,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
         cap8.rest -= cap8.rest > 0;
         bool cheap = capSolves_ && cap8.raw & solver::NewtonContext::Rails && !swept && !folded && lamp_.alone.empty() && (stages || !cap8.rest);
+        static const int plainSteps = std::getenv("LIVEWDF_PLAIN") ? std::atoi(std::getenv("LIVEWDF_PLAIN")) : kCheapSteps;
+        const int share = stages ? kCheapSteps : plainSteps;
         if (cheap) {
             const int left = cap8.remaining;
             if (stages) {
@@ -799,14 +801,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 static const int cheapRaw = std::getenv("LIVEWDF_CHEAP") ? std::atoi(std::getenv("LIVEWDF_CHEAP")) : int(solver::NewtonContext::NoLineSearch);
                 ctx.raw = cheapRaw;
                 ctx.tangentEnd = false;
-                cap8.remaining = kCheapSteps;
+                ctx.evalCap = (plainSteps + 1) * static_cast<long long>(rootDevices_.size());
+                cap8.remaining = plainSteps;
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
-                solver::RootNewton::solveRootsNewtonPass(ctx, kCheapSteps + 1, tol, false, true);
+                solver::RootNewton::solveRootsNewtonPass(ctx, plainSteps + 1, tol, false, true);
             }
             cheap = lastConverged_;
             cap8.eliminated += cheap;
             cap8.remaining = left;
-            cap8.passes += cheap ? std::min<int>(newtonIters_, kCheapSteps) : kCheapSteps;
+            cap8.passes += cheap ? std::min<int>(newtonIters_, share) : share;
             if (!cheap) {
                 const int over = std::max(0, left - (kMostSteps - cap8.used()));
                 cap8.remaining -= over, cap8.budget -= over;
