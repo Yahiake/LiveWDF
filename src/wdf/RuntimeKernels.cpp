@@ -6,6 +6,7 @@
 #include <array>
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
+#include <immintrin.h>
 #if defined(_MSC_VER)
 #include <intrin.h>
 #else
@@ -51,8 +52,19 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
             nodes[rows[lane]] = sums[lane];
 }
 
+void subtractRowPanels(const TransferPanel* panels, std::size_t count, const double* values, const int* columns,
+                       const int* rows, const double* input, double* nodes) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        double sums[transferPanelWidth]{};
+        accumulatePanel(values + panel.valueStart, columns + panel.colStart, panel.colCount, input, sums);
+        for (int lane = 0; lane < transferPanelWidth; ++lane)
+            nodes[rows[panel.node + lane]] -= sums[lane];
+    }
+}
+
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, subtractRowPanels
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -89,6 +101,30 @@ bool supportsAvx2Fma() noexcept {
     return __get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx) && (ebx & avx2);
 #endif
 }
+
+// Here and not beside the others: with FMA enabled GCC fuses these steps, and the sums differ in the last bit.
+#if !defined(_MSC_VER)
+__attribute__((target("avx")))
+#endif
+void subtractRowPanelsAvx(const TransferPanel* panels, std::size_t count, const double* values, const int* columns,
+                          const int* rows, const double* input, double* nodes) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        auto lo = _mm256_setzero_pd(), hi = lo;
+        const double* coeff = values + panel.valueStart;
+        const int* col = columns + panel.colStart;
+        for (const int* const end = col + panel.colCount; col != end; ++col, coeff += transferPanelWidth) {
+            const auto x = _mm256_broadcast_sd(input + *col);
+            lo = _mm256_add_pd(lo, _mm256_mul_pd(_mm256_loadu_pd(coeff), x));
+            hi = _mm256_add_pd(hi, _mm256_mul_pd(_mm256_loadu_pd(coeff + 4), x));
+        }
+        alignas(32) double sums[transferPanelWidth];
+        _mm256_store_pd(sums, lo);
+        _mm256_store_pd(sums + 4, hi);
+        for (int lane = 0; lane < transferPanelWidth; ++lane)
+            nodes[rows[panel.node + lane]] -= sums[lane];
+    }
+}
 #endif
 
 }  // namespace
@@ -107,18 +143,28 @@ void assignDrivePanels(const DrivePanel* panels, std::size_t count, const int* r
 
 const RuntimeKernels& runtimeKernels() noexcept {
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-    static const auto& selected = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
+    static const auto selected = [] {
+        auto kernels = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
+        if (supportsAvx2Fma()) kernels.subtractRowPanels = subtractRowPanelsAvx;
+        return kernels;
+    }();
     return selected;
 #else
     return baselineKernels;
 #endif
 }
 
-TransferMap::TransferMap(const std::vector<double>& rows, int width) {
+void TransferMap::reserve(int width) {
+    const size_t blocks = size_t(width + transferPanelWidth - 1) / transferPanelWidth, cells = blocks * width;
+    panels.reserve(cells), columns.reserve(cells), values.reserve(cells * transferPanelWidth), out.reserve(blocks * transferPanelWidth);
+}
+
+void TransferMap::assign(const std::vector<double>& rows, int width) {
     // The kernel subtracts, so the panels hold the negated rows. It adds a panel's columns in one chain; short panels let
     // the next chains overlap it.
     constexpr int chain = 12, lanes = transferPanelWidth;
     const int count = int(rows.size()) / width;
+    panels.clear(), columns.clear(), values.clear();
     out.resize((count + lanes - 1) / lanes * lanes);
     for (int r = 0; r < count; r += lanes)
         for (int col = 0; col < width; ++col) {
@@ -133,9 +179,9 @@ TransferMap::TransferMap(const std::vector<double>& rows, int width) {
         }
 }
 
-void TransferMap::apply(const std::vector<double>& x) noexcept {
+void TransferMap::apply(const double* x) noexcept {
     std::ranges::fill(out, 0.0);
-    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x.data(), out.data());
+    runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x, out.data());
 }
 
 bool solveData(double* matrix, double* rhs, int size) {
@@ -148,6 +194,14 @@ bool factorLUData(double* matrix, int* pivots, int size) {
 
 void solveLUData(const double* matrix, const int* pivots, double* rhs, int size) {
     runtimeKernels().solveLU(matrix, pivots, rhs, size);
+}
+
+bool factorPlainData(const double* matrix, double* factors, int size) {
+    return runtimeKernels().factorPlain(matrix, factors, size);
+}
+
+void solvePlainData(const double* factors, double* rhs, int size) {
+    runtimeKernels().solvePlain(factors, rhs, size);
 }
 
 }  // namespace wdf::detail

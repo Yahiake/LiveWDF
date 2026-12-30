@@ -3,6 +3,7 @@
 #include "wdf/solver/PentodePlatePair.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -27,10 +28,34 @@ inline void setPairSolve(bool on) {
 // precision throughout: in float a plate's ulp at power-tube voltages is above Preview's stop.
 class PentodePairSolve {
 public:
+    /// The lab's bound on the Newton steps of one `eliminate`, 0 for none; each solve inside it takes at least one.
+    /// `unfinished`: the last answer stopped there, so the outer step may not call itself converged on it.
+    static inline thread_local int innerBound = 0, innerUsed = 0;
+    /// What all calls of one sample share, 0 for no limit; `innerSteps` counts them. Each call still takes one.
+    static inline thread_local int innerPool = 0, innerMost = 0;
+    /// The limits of one sample; a DC solve on the same thread has none.
+    struct Rounds {
+        Rounds(int pool, int most, bool keep) noexcept { innerPool = pool, innerBound = innerMost = most, keepBest = keep, innerSteps = 0; }
+        ~Rounds() { innerPool = innerBound = innerMost = 0, keepBest = false; }
+    };
+    static inline thread_local long long innerSteps = 0;
+    static inline thread_local bool unfinished = false;
+    /// `innerkeep`: `innerBound` steps for the whole call, and its best iterate as the answer when they run out.
+    static inline thread_local bool keepBest = false;
+    /// What the calls of one engine did; `left` counts unfinished answers by their residual, 2^(bin - 48) V.
+    struct Stats {
+        long long calls = 0, kept = 0, misses = 0;
+        int callMax = 0;
+        double leftMax = 0.;
+        std::array<long long, 64> left{};
+    };
+    static inline thread_local Stats* stats = nullptr;
+    static bool spent(int it) noexcept { return it > 0 && innerBound && innerUsed >= innerBound; }
     /// Warm start across iterates and samples: each tube's emission and plate, and the last case.
     struct Warm {
         double E[2]{-1., -1.}, plate[2]{};
         int pairCase = 0;
+        bool seed = false;  ///< `innerkeep`: Newton on both plates ran out of steps, so the next call starts from each tube alone
     };
     enum Case { Off, OneOff, BothOn, PlateOff, Miss };
     using Tubes = const ReefmanPentode* const (&)[2];
@@ -48,11 +73,15 @@ public:
     /// `evals` counts emission evaluations and on-tests.
     static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], const Warm& ahead, Warm& st, double itol, double* v,
                           double* i, double (&J)[6][6], long long& evals) noexcept {
+        innerUsed = 0, unfinished = false;
+        if (innerPool)
+            innerBound = static_cast<int>(std::clamp<long long>(innerPool - innerSteps, 1, innerMost));
         double vg[2], ig[2], dig[2];
         for (int k = 0; k < 2; ++k)
             vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);
         const bool on0 = on(*t[0], vg[0], q[2], evals), on1 = on(*t[1], vg[1], q[5], evals);
         One s[2];
+        bool seed = false;
         for (int k = 0; k < 2; ++k)
             s[k] = {q[3 * k], q[3 * k + 2], 0., split(*t[k], q[3 * k]), 0., 0.};
         const auto drive = [&](int o, const One& k, int kk) {
@@ -70,6 +99,8 @@ public:
             s[o] = drive(o, s[k], k);
             s[o].s = split(*t[o], s[o].vp);
             c = OneOff;
+        } else if (on0 && keepBest && innerBound) {
+            c = bothOnKept(t, q, Zp, vg, ahead, st, itol, s, evals, seed);
         } else if (on0) {
             c = Miss;
             for (const Warm* w : {&ahead, static_cast<const Warm*>(&st)})
@@ -108,6 +139,19 @@ public:
                 }
             }
         }
+        if (stats) {
+            ++stats->calls, stats->callMax = std::max(stats->callMax, innerUsed);
+            stats->misses += c == Miss || unsettled;
+            if (unfinished && c != Miss && !unsettled) {
+                double left = 0., eg, es;
+                long long uncounted = 0;
+                for (int k = 0; k < 2; ++k)
+                    left = std::max(left, std::abs(s[k].E - emission(*t[k], vg[k], s[k].vs, eg, es, uncounted)) *
+                                              (Zp[3 * k][3 * k] * s[k].s.P + Zp[3 * k + 2][3 * k + 2] * s[k].s.S));
+                ++stats->kept, stats->leftMax = std::max(stats->leftMax, left);
+                ++stats->left[size_t(std::clamp(left > 0. ? std::ilogb(left) + 48 : 0, 0, 63))];
+            }
+        }
         if (c == Miss || unsettled) {
             st.pairCase = Miss;
             return Miss;
@@ -126,7 +170,81 @@ public:
             st.E[k] = s[k].E, st.plate[k] = s[k].vp;
         }
         st.pairCase = c;
+        st.seed = seed;
         return c;
+    }
+
+    /// The impedances `atScreens` solves: each grid's own and the plates'.
+    static bool closed(int a, int b) noexcept { return a % 3 == 0 ? b % 3 == 0 : a % 3 == 1 && a == b; }
+
+    /// One tube, or two on a transformer, at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the
+    /// other, one law evaluation a tube, and nothing iterates to a tolerance. S = di/dq.
+    static bool atScreens(const Pentode* const (&t)[2], const double* q, const double (&Zp)[6][6], double* i, double (&S)[6][6], long long& evals) noexcept {
+        struct Law {
+            double E = 0., eg = 0., es = 0., is = 0., sg = 0., ss = 0.;  // plate emission and a screen current of its own, with slopes
+            DerkDPlate plate{1., 0., 0., 0.};
+        } law[2];
+        double vp[2] = {q[0], q[3]};
+        bool arc = false;
+        for (int k = 0; k < 2 && t[k]; ++k) {
+            const int g = 3 * k + 1;
+            const bool koren = t[k]->modelKind == PentodeModelKind::Koren;
+            auto& w = law[k];
+            double dig;
+            const double vg = koren ? grid(t[k]->koren, q[g], Zp[g][g], i[g], dig) : grid(t[k]->reefman, q[g], Zp[g][g], i[g], dig);
+            const double follows = 1. / (1. + Zp[g][g] * dig);
+            std::fill_n(S[g], 6, 0.);
+            S[g][g] = dig * follows;
+            if (koren) {
+                ++evals;
+                const auto c = t[k]->koren.eval(vg, q[g + 1], t[k]->koren.kvb);
+                const double unit = 1. / std::atan(1.);
+                w = {c.ip * unit, c.dip_dvgk * unit * follows, c.dip_dvsk * unit, c.is, c.dis_dvgk * follows, c.dis_dvsk};
+                vp[k] = q[g - 1] - Zp[g - 1][0] * i[0] - Zp[g - 1][3] * i[3];
+                arc = true;
+            } else {
+                w.E = emission(t[k]->reefman, vg, q[g + 1], w.eg, w.es, evals);
+                w.eg *= follows;
+                const auto& m = *t[k]->reefman.quadric;
+                w.plate = {1. / m.beta, w.E * m.lambda, w.E * m.plate, w.E};
+            }
+        }
+        const double mutual = Zp[0][3];
+        // Koren's arctangent goes through the hyperbola that touches it, which a few rounds make exact.
+        for (int round = 0; round < (arc ? 5 : 1); ++round) {
+            for (int k = 0; k < 2 && t[k]; ++k)
+                if (t[k]->modelKind == PentodeModelKind::Koren && law[k].E > 0.)
+                    law[k].plate = DerkDPlate::through(law[k].E, t[k]->koren.kvb, std::max(vp[k], .05));
+            if (const int on = law[0].E > 0. ? 0 : 1; mutual == 0. || !(law[0].E > 0. && law[1].E > 0.)) {
+                vp[on] = law[on].plate.isolatedVoltage(q[3 * on], Zp[3 * on][3 * on]);
+                vp[1 - on] = law[1 - on].plate.isolatedVoltage(q[3 - 3 * on] - mutual * law[on].plate.current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
+            } else if (!solvePentodePlatePair(law[0].plate, law[1].plate, q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
+                return false;
+        }
+        Split s[2];
+        for (int k = 0; k < 2 && t[k]; ++k)
+            if (t[k]->modelKind != PentodeModelKind::Koren)
+                s[k] = split(t[k]->reefman, vp[k]);
+            else if (const double x = vp[k] / t[k]->koren.kvb; x > 0.)
+                s[k] = {std::atan(x), 0., 1. / (t[k]->koren.kvb * (1. + x * x)), 0.};
+        // The plates' slopes dvp/dq = M^-1 (dq_p - Zpp dIp at fixed plates), M = I + Zpp diag(dIp/dvp).
+        const double g0 = law[0].E * s[0].dP, g1 = law[1].E * s[1].dP, m00 = 1. + Zp[0][0] * g0, m01 = mutual * g1, m10 = mutual * g0, m11 = 1. + Zp[3][3] * g1;
+        const double det = m00 * m11 - m01 * m10;
+        if (!(std::abs(det) > 0.))
+            return false;
+        for (int c = 0; c < 6; ++c) {
+            const int j = c / 3;
+            const double held = c % 3 == 1 ? law[j].eg : c % 3 == 2 ? law[j].es : 0.;  // dE/dq
+            const double r0 = (c == 0) - Zp[0][3 * j] * held * s[j].P, r1 = (c == 3) - Zp[3][3 * j] * held * s[j].P;
+            const double dv[2] = {(m11 * r0 - m01 * r1) / det, (m00 * r1 - m10 * r0) / det};
+            for (int k = 0; k < 2; ++k) {
+                S[3 * k][c] = law[k].E * s[k].dP * dv[k] + (k == j ? held * s[k].P : 0.);
+                S[3 * k + 2][c] = law[k].E * s[k].dS * dv[k] + (k == j ? held * s[k].S + (c % 3 == 1 ? law[k].sg : c % 3 == 2 ? law[k].ss : 0.) : 0.);
+            }
+        }
+        for (int k = 0; k < 2; ++k)
+            i[3 * k] = law[k].E * s[k].P, i[3 * k + 2] = law[k].E * s[k].S + law[k].is;
+        return true;
     }
 
     /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive. J is eliminate's, one block per tube.
@@ -223,7 +341,9 @@ private:
         return false;
     }
 
-    static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
+public:
+    template<class Tube>
+    static double grid(const Tube& t, double qg, double zgg, double& ig, double& dig) noexcept {
         // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
         // w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
         const double is = t.grid_is * t.count, a = zgg * is, vt = t.grid_vt, c = qg + a;
@@ -231,16 +351,18 @@ private:
         if (c < -37. * vt)
             return c;
         const double z = c / vt + std::log(a / vt);
-        double w = z > 1. ? z - std::log(z) + std::log(z) / z : std::exp(z) / (1. + std::exp(z));
+        const double l = z > 1. ? std::log(z) : std::exp(z);
+        double w = z > 1. ? z - l + l / z : l / (1. + l);
         for (int it = 0; it < 8 && w > 0.; ++it) {
             const double r = z - w - std::log(w), w1 = w + 1., u = w1 * (w1 + 2. * r / 3.);
             w *= 1. + r / w1 * (u - .5 * r) / (u - r);
-            if (std::abs(r) < 1e-14)
+            if (std::abs(r) < 1e-4)  // the iteration is of fourth order
                 break;
         }
         ig = vt * w / zgg - is, dig = (ig + is) / vt;
         return c - vt * w;
     }
+private:
 
     static One tube(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp, double zss,
                     double itol, long long& evals, bool& unsettled) noexcept {
@@ -255,6 +377,11 @@ private:
         double E = E0 < 0. ? .5 * hi : std::clamp(E0, lo, hi);
         int it = 0;
         for (; it < 80; ++it) {
+            if (spent(it)) {
+                unfinished = true;
+                break;
+            }
+            ++innerUsed, ++innerSteps;
             const double vp = plate(E);
             const Split s = split(t, vp);
             const double dvp = vp <= 0. ? 0. : -(zpp * s.P) / (1. + E * zpp * s.dP);
@@ -278,9 +405,61 @@ private:
         return {vp, vs0 - E * zss * s.S, E, s, eg, es};
     }
 
+    /// The best iterate of a kept solve and its residual in volts.
+    struct Kept {
+        One s[2];
+        double left = std::numeric_limits<double>::infinity();
+    };
+
+    /// Both drives above cutoff, on one budget: from the estimate, from the last root once the estimate walks a plate below zero, or, when
+    /// neither had both tubes on, the stronger tube alone and then the other at its drive.
+    static Case bothOnKept(Tubes t, const double* q, const double (&Zp)[6][6], const double* vg, const Warm& ahead, const Warm& st,
+                           double itol, One (&s)[2], long long& evals, bool& seed) noexcept {
+        const auto left = [] { return innerUsed < innerBound; };
+        Kept best;
+        for (const Warm* w : {&ahead, &st})
+            if (left() && !st.seed && w->pairCase == BothOn && w->plate[0] > 0. && w->plate[1] > 0. &&
+                both(t, w->plate[0], w->plate[1], q, Zp, vg, itol, s, evals, innerBound, &best, w == &ahead))
+                return BothOn;
+        bool unsettled = false;
+        const auto power = [&](int j) { return ahead.E[j] * split(*t[j], ahead.plate[j]).P; };
+        const int k = power(0) >= power(1) ? 0 : 1, o = 1 - k;
+        const auto alone = [&](int j, double E0, double vp0, double vs0) {
+            return tube(*t[j], E0, vp0, vg[j], vs0, Zp[3 * j][3 * j], Zp[3 * j + 2][3 * j + 2], itol, evals, unsettled);
+        };
+        // A plate below its cathode draws nothing and ties its tube to the other by the screen mutual alone.
+        const auto pull = [&](double E, double vp) { return vp <= 0. ? Zp[3 * k + 2][3 * o + 2] * std::max(E, 0.) * split(*t[o], vp).S : 0.; };
+        double E[2] = {ahead.E[0], ahead.E[1]}, shift = pull(E[o], ahead.plate[o]);
+        while (left()) {
+            unfinished = false;
+            s[k] = alone(k, E[k], q[3 * k], q[3 * k + 2] - shift);
+            s[o] = One{q[3 * o] - Zp[3 * o][3 * k] * s[k].E * s[k].s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * k + 2] * s[k].E * s[k].s.S, 0., {}, 0., 0.};
+            const bool off = !on(*t[o], vg[o], s[o].vs, evals), more = left();
+            if (!off && more)
+                s[o] = alone(o, E[o], s[o].vp, s[o].vs);
+            else {
+                s[o].E = off ? 0. : std::max(E[o], 0.), s[o].s = split(*t[o], s[o].vp);
+                unfinished |= !off;
+            }
+            const double moved = pull(s[o].E, s[o].vp) - shift;
+            if (std::abs(moved) < itol && (off || s[o].vp <= 0.))
+                return off ? OneOff : PlateOff;
+            if (!off && s[o].vp > 0.) {
+                if (more && both(t, std::max(s[0].vp, 1e-3), std::max(s[1].vp, 1e-3), q, Zp, vg, itol, s, evals, innerBound, &best))
+                    return BothOn;
+                break;
+            }
+            shift += moved, E[0] = s[0].E, E[1] = s[1].E;
+        }
+        unfinished = true;
+        if (std::isfinite(best.left))
+            s[0] = best.s[0], s[1] = best.s[1], seed = !st.seed && best.left > .1;
+        return BothOn;
+    }
+
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).
     static bool both(Tubes t, double x0, double x1, const double* q, const double (&Zp)[6][6], const double* vg,
-                     double itol, One (&o)[2], long long& evals, int maxSteps = 40) noexcept {
+                     double itol, One (&o)[2], long long& evals, int maxSteps = 40, Kept* best = nullptr, bool first = false) noexcept {
         const double det = Zp[0][0] * Zp[3][3] - Zp[0][3] * Zp[3][0];
         const double Y[2][2] = {{Zp[3][3] / det, -Zp[0][3] / det}, {-Zp[3][0] / det, Zp[0][0] / det}};
         const double Zs[2][2] = {{Zp[2][2], Zp[2][5]}, {Zp[5][2], Zp[5][5]}};
@@ -297,8 +476,20 @@ private:
         };
         bool ok = false;
         for (int it = 0; it < maxSteps && at(); ++it) {
+            if (best ? innerUsed >= innerBound : spent(it)) {
+                ok = unfinished = !best;
+                break;
+            }
+            ++innerUsed, ++innerSteps;
             for (int k = 0; k < 2; ++k)
                 f[k] = emission(*t[k], vg[k], o[k].vs, o[k].eg, o[k].es, evals);
+            if (best) {
+                double left = 0.;
+                for (int k = 0; k < 2; ++k)
+                    left = std::max(left, std::abs(o[k].E - f[k]) * (Zp[3 * k][3 * k] * o[k].s.P + Zp[3 * k + 2][3 * k + 2] * o[k].s.S));
+                if (left < best->left)
+                    best->left = left, best->s[0] = o[0], best->s[1] = o[1], best->s[0].vp = x[0], best->s[1].vp = x[1];
+            }
             double dE[2][2], dIs[2][2], Jm[2][2];
             for (int k = 0; k < 2; ++k)
                 for (int j = 0; j < 2; ++j)
@@ -318,9 +509,12 @@ private:
             double s = 1.;
             while ((x[0] - s * d0 <= 0. || x[1] - s * d1 <= 0.) && s > 1e-3)
                 s *= .5;
+            if (first && s < 1.)
+                break;
             x[0] = std::max(x[0] - s * d0, 1e-9), x[1] = std::max(x[1] - s * d1, 1e-9);
             if (s == 1. && std::max(std::abs(d0), std::abs(d1)) < itol) {
                 ok = true;
+                unfinished = false;
                 break;
             }
         }

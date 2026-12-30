@@ -30,6 +30,48 @@ public:
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48, kCheapSteps = 4;
+    static constexpr int kMostSolves = 16, kFreeChanges = 4;  ///< a sample's in all; its changes of side or region that take no step from the cap
+    /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
+    /// three times (they price two orders) and once more at a cut, a split once more for each span; triodes alone first try
+    /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
+    /// An output pair folded out of the pass has `kPairRounds` rounds a sample and one a call beyond them, of at most three
+    /// evaluations, and a miss starts the pass once more. A lone op-amp's bracket takes one a step and one to check.
+    /// Placing the junctions of held pieces takes `kPlacing` a device and sample, then three a device and step.
+    /// Before held pieces the cheap solve takes `kCheapSteps`, its start and the evaluation that ends it.
+    int mostEvaluations() const noexcept {
+        if (!capSolves_)
+            return std::numeric_limits<int>::max();
+        const bool pieces = cap8.raw & solver::NewtonContext::Rails, spans = !latches_.empty(), pair = !pieces && pentodes_.size() == 2;
+        const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
+        return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + (pieces ? kCheapSteps + 3 : 0) + (spans ? 8 : 0) + pair +
+                                                        (static_cast<size_t>(nTri_) == rootDevices_.size() ? kSweeps : 0)) +
+               (pieces ? static_cast<int>(rootDevices_.size()) * (solver::NewtonContext::kPlacing + 3 * steps) + 32 : 0) +
+               (K_ == 3 && nOpAmp_ == 1 ? kSolveCap + 1 : 0) + (pair ? 3 * (kPairRounds + steps + 2) : 0);
+    }
+    /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
+    void capSolve(bool on) noexcept {
+        using Raw = solver::NewtonContext;
+        on = on && latches_.size() < 2;  // oscillators that flip each other need more solves than the cap holds
+        if (labSolve_ || on == capSolves_)
+            return;
+        capSolves_ = on;
+        cap8.goesOn = false;
+        cap8.mode = on ? 'L' : 0;
+        cap8.tangentSteps = on ? kSolveCap : 0;
+        cap8.inner = on ? 16 : 0, cap8.innerKeep = on;
+        cap8.raw = !on ? 0 : Raw::KeepBest;
+        cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
+        const bool rails = on && K_ && latches_.empty() && playsPieces();
+        cap8.stock = on && !rails && !(latches_.empty() && exactTrials());
+        if (!on || cap8.stock)
+            return;
+        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides;
+        if (rails)  // held pieces commit the whole step's tangent: `best` keeps a feedback loop where it is cut again
+            cap8.raw += Raw::Rails - Raw::KeepBest;
+        cap8.factors.keep = .03, cap8.factors.plain = cap8.factors.packed = true;
+    }
     route::Mode mode() const noexcept { return mode_; }
     unsigned routes() const noexcept { return routes_; }
 
@@ -173,6 +215,7 @@ public:
                 step(sources);
             settling_ = false;
         }
+        rest_ = {capState_, indState_, vv_, ii_, opAmpVp_};
     }
 
     static constexpr int kDefaultMaxIterations = 60;
@@ -195,6 +238,12 @@ public:
     void prepareCircuitPlan();
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
+    /// Those laws with the ohmic knee, or without.
+    void boundJunctions(bool on) noexcept {
+        boundJunctions_ = on;
+        for (size_t k = 0; k < plainBjts_.size(); ++k)
+            plainBjts_[k].knee = on ? bjts_[k].ohmicKnee() : 0.0f;
+    }
     void prepareSlowLag();
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
@@ -216,6 +265,7 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
+        cap8.goesOn = false;
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
@@ -304,11 +354,15 @@ protected:
             h.total = h.current;
         }
         // Stacked capacitors pass their current on; one pass per capacitor in the deepest stack.
-        for (size_t pass = 1; pass < heldRails_.size(); ++pass)
+        bool moved = true;
+        for (size_t pass = 1; moved && pass < heldRails_.size(); ++pass) {
+            moved = !(gLeanStep & RailStop);
             for (auto& h : heldRails_) {
-                h.total = h.current;
+                const double was = std::exchange(h.total, h.current);
                 for (const auto& [t, sign] : h.rails) h.total += sign * heldRails_[size_t(t)].total;
+                moved |= h.total != was;
             }
+        }
         for (auto& h : heldRails_) h.volts += T_ * h.total / h.farads;
     }
 
@@ -322,6 +376,15 @@ protected:
         affineRootRetry_ = 8;
         circuitPlanRetry_ = 8;
         resetControlledDevices();
+    }
+
+    /// Back to the point the last `reset` settled on; copies only, so the audio thread may.
+    void returnToRest() {
+        resetPreviewState();
+        capState_ = rest_.caps, indState_ = rest_.inductors, ii_ = rest_.currents, opAmpVp_ = rest_.poles;
+        vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
+        std::ranges::fill(keptV_, NAN);
+        resetSolverHistory();
     }
 
     void resetSolverHistory() {
@@ -421,6 +484,7 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
+    bool sweepTriodes(double stop) noexcept;
     bool seedOtherRails() noexcept;
 
     // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
@@ -451,6 +515,10 @@ protected:
         explicit operator bool() const noexcept { return section != nullptr; }
     };
     ExactSectionPtr exact_;
+    struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
+    bool capSolves_ = false;
+    bool boundJunctions_ = false;
+    bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();
@@ -459,6 +527,7 @@ protected:
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
     }
     void setStepLength(double tau);
+    void countWork(const struct ThreadWork& from) noexcept;
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
@@ -484,6 +553,7 @@ protected:
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
     void loadSources(const double* sources, size_t count) noexcept;
+    void writeProblem();
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;

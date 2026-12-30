@@ -231,6 +231,7 @@ private:
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
     friend bool checkPolyphony(const juce::File& voice);
+    friend struct SlotCosts;
     friend bool checkUnison(const juce::File& instrument);
     friend bool checkLfoDelay(const juce::File& synth);
 };

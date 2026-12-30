@@ -22,6 +22,7 @@
 #include "wdf/solver/RootResidual.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/DriveNewton.h"
 #include "wdf/solver/RootNewton.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
@@ -32,6 +33,18 @@ namespace wdf {
 class EngineSolve : public EngineCore {
     friend class engine::DenseDc;
 public:
+    /// Whether the load-line solve has an exact trial for every device here.
+    int reducedPorts() const noexcept { return nRed_; }
+    bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
+    bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
+    /// Tubes keep the load line for every device while it has an exact trial for each; the held pieces take the rest.
+    bool playsPieces() {
+        return railTrials() && !(exactTrials() && std::ranges::any_of(rootDevices_, [](const RootDevice& d) { return d.kind == DeviceKind::Triode || d.kind == DeviceKind::Pentode; }));
+    }
+    void softenRails() {
+        for (auto& amp : opAmps_)
+            amp.softRails = true;
+    }
     /// Root currents and their Jacobian at root-port voltages `v`. Allocates, so
     /// it is for setup only; `currentsInto` is the audio-loop version.
     ///
@@ -180,11 +193,12 @@ protected:
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
-            newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
+            cap8.remaining, newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data()
+            plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data(),
+            cap8.tangentSteps != 0, cap8.raw, cap8.dump ? cap8.trace.data() : nullptr, cap8.dump ? &cap8.events : nullptr
         };
     }
 
@@ -199,7 +213,7 @@ protected:
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             grpDiode_, junctionLimiters_, gridJunctionLimiters_,
             staticMode_, &prof_, profileOn_,
-            newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
+            cap8.remaining, newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
@@ -362,6 +376,40 @@ protected:
                !opAmps_.front().outputResistanceEmbedded && !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
     }
 
+    bool solveMonotoneClassAB(int maxIter, double tol) noexcept {
+        const auto result = solver::RootClosedForms::solveClassABOutput(
+            opAmps_.front(), vOc_[0], vOc_[1], vOc_[2], Z_[0], Z_[3], Z_[6],
+            opAmpVp_[0], opAmpAlpha_[0], opAmpMaxDv_[0], staticMode_, maxIter,
+            std::max(tol, 1e-9), deviceEvals_);
+        if (result.ok)
+            acceptLoneOpAmp(result.loadCurrent, result.modelCurrent, result.residual);
+        return result.ok;
+    }
+    void acceptLoneOpAmp(double load, double current, double residual) noexcept {
+        for (int r = 0; r < 3; ++r)
+            vv_[r] = vOc_[r] - Z_[3 * r] * load;
+        ii_[0] = current;
+        ii_[1] = ii_[2] = 0.0;
+        lastConverged_ = true;
+        lastResidual_ = lastBlockResidual_ = residual;
+        keptBest_ = false;
+        vvPrev2_ = vvPrev_;
+        vvPrev_ = vv_;
+    }
+
+    /// A lone op-amp under negative feedback has one root: the class-AB bracket or the clamped line's closed form finds it.
+    bool solveLoneOpAmp(int maxIter, double tol) noexcept {
+        if (hasMonotoneClassAB())
+            return solveMonotoneClassAB(maxIter, tol);
+        if (K_ != 3 || nOpAmp_ != 1 || opAmps_.front().hasClassABOutput() || opAmps_.front().softRails || !(Z_[0] >= 0.0 && Z_[3] <= Z_[6]))
+            return false;
+        solver::RootClosedForms::solveOpAmpGroup(0, 0, false, 0, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(), opAmps_.data(),
+                                                 opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(), staticMode_, rootDevices_.data(), K_);
+        ++deviceEvals_;
+        acceptLoneOpAmp(ii_[0], ii_[0], 0.0);
+        return true;
+    }
+
     /// Solve the root in block order, using the scalar closed form for a
     /// singleton and the block Newton otherwise.
     ///
@@ -378,27 +426,11 @@ protected:
     /// prediction. Both joint paths retry from the previous sample's root if
     /// their first pass does not converge. The fast path is an optimization only
     /// when the check passes; it is never allowed to define a different circuit.
-    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false) {
+    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false, bool joint = true) {
         if (hasMonotoneClassAB()) {
             lastBlockFallback_ = false;
-            const auto result = solver::RootClosedForms::solveClassABOutput(
-                opAmps_.front(), vOc_[0], vOc_[1], vOc_[2], Z_[0], Z_[3], Z_[6],
-                opAmpVp_[0], opAmpAlpha_[0], opAmpMaxDv_[0], staticMode_, maxIter,
-                std::max(tol, 1e-9), deviceEvals_);
-            if (result.ok) {
-                vv_[0] = vOc_[0] - Z_[0] * result.loadCurrent;
-                vv_[1] = vOc_[1] - Z_[3] * result.loadCurrent;
-                vv_[2] = vOc_[2] - Z_[6] * result.loadCurrent;
-                ii_[0] = result.modelCurrent;
-                ii_[1] = ii_[2] = 0.0;
-                lastConverged_ = true;
-                lastResidual_ = result.residual;
-                lastBlockResidual_ = result.residual;
-                keptBest_ = false;
-                vvPrev2_ = vvPrev_;
-                vvPrev_ = vv_;
+            if (solveMonotoneClassAB(maxIter, tol))
                 return;
-            }
             lastBlockFallback_ = true;
             ++blockFallbacks_;
             solveRootsNewton(maxIter, tol);
@@ -408,6 +440,9 @@ protected:
         // A live transfer update refreshes only the gathered Z, not the affine reductions built from it.
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
+        ctx.joint = joint;
+        if (!joint)
+            ctx.evalCap = (maxIter + 1) * static_cast<long long>(rootDevices_.size());
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag && blockFallbackCooldown_ > 0 ? BlockView{&partBlocks_, &partOrder_, partCount_, lagHeld_.data()}
                        : slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
@@ -570,10 +605,10 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && keptV_ == vv_ ? 12 : 0);
+                                             kept && (cap8.tangentSteps || keptV_ == vv_) ? std::max(12, cap8.tangentSteps) : 0, keptV_ != vv_);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
-            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
+            keptV_[0] = (lastConverged_ && !keptBest_) || cap8.keepTangent ? keptV_[0] : NAN;
         }
     }
 

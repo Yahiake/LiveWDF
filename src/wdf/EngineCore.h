@@ -50,6 +50,10 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/HeldFactors.h"
+#include "wdf/solver/PiecePicks.h"
+#include "wdf/solver/RescueNet.h"
+#include "wdf/solver/PentodePairSolve.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -95,6 +99,7 @@ public:
     // ------------------------------------------------------------------ //
     int nodeCount() const { return N_; }
     int rootCount() const { return K_; }
+    const std::vector<RootDevice>& rootDevices() const { return rootDevices_; }
     int elementCount() const { return P_; }
     int sourceCount() const { return nsrc_; }
     int capCount() const { return nCaps_; }
@@ -256,6 +261,57 @@ public:
         return k < indState_.size() ? indState_[k] : 0.0;
     }
 
+    struct {
+        char mode = 0;
+        bool counts = false;  ///< the bench reads the counters
+        int spans = 0, spanSteps = 0, mostSpans = 0, mostSpanSteps = 0;  ///< a split sample's solves and their Newton steps
+        int splitLeft = 0;  ///< the steps a split of this sample may still take
+        int passes = 0;     ///< the exact section's passes on this sample, its busiest module's
+        bool innerKeep = false;
+        solver::PentodePairSolve::Stats pair;
+        int inner = 0, remaining = std::numeric_limits<int>::max(), budget = 0;
+        bool linearMiss = false;
+        int missedBefore = 0;  ///< the cut samples in a row right before this one
+        long long hits = 0, peak = 0, innerPeak = 0;
+        long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
+        std::array<long long, 6> tail{};
+        unsigned long long hitMask = 0;
+        long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
+        long long driven = 0, softened = 0;  ///< samples the drive pass solved, samples `sharp` softened
+        int tangentSteps = 0, raw = 0;
+        bool repin = false, damp = false, keepTangent = false, roundFirst = false, predict = false;
+        double runaway = 10.;
+        std::vector<double> portV, goV, goI;  ///< goV, goI: the iterate a cut sample left to continue from
+        bool goesOn = false;
+        std::FILE* dump = nullptr;
+        std::FILE* problems = nullptr;  ///< whole solve problems, for replay outside the engine
+        int problemsOver = 5;
+        long long dumpFrom = 0, dumpEnd = 0, dumpOver = 0;
+        std::array<double, 48> trace{};
+        std::vector<double> events;
+        solver::Rescue rescue;
+        solver::HeldFactors factors;
+        solver::PiecePicks picks;
+        long long eliminated = 0;  ///< samples solved with the triodes swept or the pentode pair folded out
+        int rest = 0;  ///< samples until the plain pass is tried again after a miss
+        std::array<long long, 64> stepCount{};
+        std::vector<long long> evalCount = std::vector<long long>(4096);
+        std::vector<long long> nsCount = std::vector<long long>(4096);  ///< the root solve's time in 50 ns bins
+        std::chrono::steady_clock::time_point began;
+        struct Block { double evals, steps, ns; } block{};  ///< this run of 64 samples, its time on the solving thread's CPU clock
+        std::vector<Block> blocks;  ///< the finished ones, as many as the bench reserved
+        /// What 64 calls of `step` cost, in user instructions, and what they did.
+        enum Work { Instructions, Cycles, WorstSample, Evaluations, Steps, Factored, KeptFactors, Solves, Swept, Folded, Cuts, Rebuilds, Works };
+        std::array<long long, Works> work{}, workBefore{};
+        std::vector<std::array<long long, Works>> workBlocks;
+        long long calls = 0, stepSum = 0, sweptSum = 0;
+        bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
+        int used() const {
+            return tangentSteps ? std::min(budget, budget - remaining) + spanSteps + passes : std::numeric_limits<int>::max() - remaining;
+        }
+        bool single() const { return mode == 'L' || mode == 'U'; }
+    } cap8;
+
     /// Diagnostics: how much work the last `step()` did.
     long long newtonIterations() const { return newtonIters_; }
     long long deviceEvaluations() const { return deviceEvals_; }
@@ -318,7 +374,7 @@ public:
         blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
         blockEvals_ = 0;
     }
-    /// Samples that ran past their block's work cap and kept their last iterate.
+    /// Samples that ran past their block's work cap; each still plays its own best iterate.
     long long cappedCount() const { return capped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
@@ -688,6 +744,7 @@ protected:
     std::vector<SparseRow1> xeRows1_;
     std::vector<SparseRow2> xeRows2_;
     std::vector<SparseRowN> xeRowsN_;
+    detail::RowPanels driveRows_, rootRows_;  ///< xeRowsN_ and xrRowsN_ again, under `gLeanStep`
 
     bool packTransferPanel(int node, const std::vector<int>& offsets,
                            const std::vector<int>& columns, const std::vector<double>& values,
@@ -766,6 +823,11 @@ protected:
             }
         }
 
+        if (gLeanStep & DriveRows)
+            driveRows_.assign(xeRowsN_, xeCols_, xeVals_, -1.0);
+        if (gLeanStep & RootRows)
+            rootRows_.assign(xrRowsN_, xrCols_, xrVals_, 1.0);
+
         // Each independent source touches only its own nodes, so the dense
         // N-by-nIsrc multiply in step() is almost entirely zeros. Keep only
         // the nonzero entries; this also leaves the generic dense Xis_ intact
@@ -824,7 +886,8 @@ protected:
         vOc_.assign(K_, 0.0);
         vOcTarget_.assign(K_, 0.0);
         vOcStart_.assign(K_, 0.0);
-        vvStep_.assign(K_, 0.0);
+        for (auto* v : {&vvStep_, &vvOwn_, &iiOwn_})
+            v->assign(K_, 0.0);
         vvHeld_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
@@ -832,6 +895,10 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
+        cap8.goV.assign(K_, 0.0), cap8.goI.assign(K_, 0.0);
+        cap8.picks.reserve(K_);
+        if (rootLayout_.nRed <= 256)
+            cap8.factors.reserve(K_, rootLayout_.nRed, nPent_);
         triodeDomainPin_.assign(K_, 0);
         gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
@@ -844,6 +911,7 @@ protected:
         node_.assign(N_, 0.0);
         nodeSafe_.assign(N_, 0.0);
         F_.assign(K_, 0.0);
+        iiBefore_.assign(K_, 0.0);
         dv_.assign(K_, 0.0);
         A_.assign(static_cast<size_t>(K_) * K_, 0.0);
         {
@@ -1114,7 +1182,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvHeld_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvOwn_, iiOwn_, vvHeld_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad
@@ -1123,6 +1191,7 @@ protected:
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
     std::vector<double> bestV_, bestI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
+    std::vector<double> iiBefore_;  ///< the root currents of the sample before the last
     std::vector<double> Mr_, rN_;
     RootLayout rootLayout_;
     int nRed_ = 0;

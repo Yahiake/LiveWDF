@@ -43,7 +43,7 @@ constexpr double tableVolts = 1e-6;
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && loadedJunction_.revision == linearRebuilds() &&
+    return !loadedJunction_.laws.empty() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
@@ -66,6 +66,7 @@ void EngineStep::preparePlainBjts() {
             const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
             plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
         }
+    boundJunctions(boundJunctions_);
     plainBjtsRevision_ = linearRebuilds();
 }
 
@@ -645,7 +646,12 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.slope[i] = slope;
         }
         if (error <= 1e-7) break;
-        if (iteration >= usualCorrections) {
+        if (cap8.single()) {
+            // The bounded pass shares its steps with this route, which goes past its own only while its error halves.
+            if (iteration >= kRouteSteps && (cap8.remaining <= kRouteSteps || error > .5 * previousError))
+                return false;
+            --cap8.remaining;
+        } else if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
             if (iteration == usualCorrections) {

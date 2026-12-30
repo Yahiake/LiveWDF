@@ -116,6 +116,8 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
+        peer.prepared_->loadedJunction_ = prepared_->loadedJunction_;
+        peer.prepared_->railedJunction_ = prepared_->railedJunction_;
         if (routes & route::packed)
             peer.prepared_->preparePackedDrive();
         peer.routes_ = routes;
@@ -165,9 +167,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & (route::affine | route::motion) &&
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
         return;
-    if (routes & route::bipolar && allowOutputOnly &&
-        prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
-        return;
+    const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
     if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
@@ -177,6 +177,9 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             foldJunctionStates(railedJunction_, outputNode);
         }
     }
+    loadedJunction_.behind = bipolar;
+    if (bipolar)
+        return;
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
@@ -560,6 +563,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     circuitPlanRetry_ = preparedEngine.circuitPlanRetry_;
     const auto installPreview = [&] {
         std::swap(plainBjts_, preparedEngine.plainBjts_);
+        boundJunctions(boundJunctions_);
         plainBjtsRevision_ = plainBjts_.empty() ? -1 : linearRebuilds();
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
         if (setup.routes_ & route::lag || lagPrepared) {
@@ -598,7 +602,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             e.linY_, e.linRhs_, e.linXe_, e.linXr_, e.networkFactors_,
             e.xeRowOffsets_, e.xeCols_, e.xeVals_, e.xeRows1_, e.xeRows2_, e.xeRowsN_,
             e.xrRowOffsets_, e.xrCols_, e.xrVals_, e.xrRows1_, e.xrRows2_, e.xrRowsN_,
-            e.isrcRows_, e.rootPanels_, e.rootPanelValues_, e.adjustableTransfer_,
+            e.driveRows_, e.rootRows_, e.isrcRows_, e.rootPanels_, e.rootPanelValues_, e.adjustableTransfer_,
             e.Zred_, e.Zpanels_, e.newtonBlocks_, e.groupOrder_, e.grpDiode_, e.blockOf_,
             e.blockCount_, e.groupCount_, e.explicitRootsActive_,
             e.allClosedFormBlocks_, e.scalarBlockCount_, e.hasAntiParallelBlock_,
