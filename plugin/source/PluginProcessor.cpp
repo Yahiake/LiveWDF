@@ -1666,8 +1666,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
-        prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
-        if (!settledTransferJob_.valid() && !settledTransferPublished_ &&
+        // Two ticks can run between two blocks after a stall of either thread, so a circuit counts as idle only after a while.
+        const bool heard = audioRevision != noAudioSinceTick, playing = heard || std::chrono::steady_clock::now().time_since_epoch()
+            - std::chrono::steady_clock::duration(playedAt_.load(std::memory_order_relaxed)) < std::chrono::milliseconds(250);
+        prepareSettledLiveTransfer(playing);
+        if ((heard || !playing) && !settledTransferJob_.valid() && !settledTransferPublished_ &&
             captureState_.load(std::memory_order_acquire) == CaptureState::idle &&
             audioRevision != adjustedAudioTransfer)
             prepareFastLiveAffine(audioRevision);
@@ -1991,69 +1994,60 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     }
 
     const bool stereo = *parameters_.stereo > 0.5f;
-    if (!readyAffine_ && audioRevision >= 0 &&
+    if (!affineTrade_ && !readyAffine_ && audioRevision >= 0 &&
         requestedAffineKey_ == AffineKey{engineGeneration_, audioRevision, stereo})
         return;
-    if (!readyAffine_ && (affineWorker().test(std::memory_order_relaxed) ||
+    if (!affineTrade_ && !readyAffine_ && (affineWorker().test(std::memory_order_relaxed) ||
             (*parameters_.solveQuality <= 0.5f && requestedAffineKey_ &&
              requestedAffineKey_->generation == engineGeneration_)))
         return;
 
-    std::optional<AffineResult> completed;
-    std::optional<wdf::Engine::MixedAffineSetup> leftSetup, rightSetup;
-    AffineKey key;
-    {
-        std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
-        if (!lock.owns_lock() || !leftEngine_ || !rightEngine_ || inSourceIndex_ < 0)
-            return;
-        if (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer() ||
-            (stereo && rightEngine_->hasAdjustedLiveTransfer())) {
-            if (readyAffine_) {
-                completed.swap(readyAffine_);
-                requestedAffineKey_.reset();
-            }
-            return;
-        }
-        key = {engineGeneration_, leftEngine_->linearRebuilds(), stereo};
-        if (readyAffine_) {
-            completed.swap(readyAffine_);
-            if (completed->key == key) {
-                leftEngine_->installMixedAffineSetup(completed->left);
-                if (completed->right)
-                    rightEngine_->installMixedAffineSetup(*completed->right);
-            }
-        }
-        // Prepare a newly loaded circuit even before Preview is selected.
-        // Only recalibrate after live control changes while Preview is in use.
-        if (*parameters_.solveQuality <= 0.5f &&
-            requestedAffineKey_ && requestedAffineKey_->generation == key.generation)
-            return;
-        // Wait for the same transfer on two timer ticks.
-        if (observedAffineKey_ != key) {
-            observedAffineKey_ = key;
-            return;
-        }
-        if (requestedAffineKey_ == key)
-            return;
-        if (affineWorker().test(std::memory_order_relaxed))
-            return;
-        const auto input = static_cast<size_t>(inSourceIndex_);
-        leftSetup = leftEngine_->captureMixedAffineSetup(input);
-        if (leftSetup && stereo)
-            rightSetup = rightEngine_->captureMixedAffineSetup(input);
-    }
-    if (!leftSetup) {
-        requestedAffineKey_ = key;
+    const bool audioActive = audioRevision >= 0;
+    std::unique_lock lock(engineMutex_, std::defer_lock);
+    if (!leftEngine_ || !rightEngine_ || inSourceIndex_ < 0 || (!audioActive && !lock.try_lock()))
         return;
+    if (!affineTrade_) {
+        if (!audioActive && !readyAffine_ && (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()))
+            return;
+        const AffineKey key{engineGeneration_, audioActive ? audioRevision : leftEngine_->linearRebuilds(), stereo};
+        if ((affineInstalls_ = readyAffine_.has_value())) {
+            affineTrade_.swap(readyAffine_);
+        } else {
+            // Prepare a newly loaded circuit even before Preview is selected.
+            // Only recalibrate after live control changes while Preview is in use.
+            if (*parameters_.solveQuality <= 0.5f &&
+                requestedAffineKey_ && requestedAffineKey_->generation == key.generation)
+                return;
+            // Wait for the same transfer on two timer ticks.
+            if (observedAffineKey_ != key) {
+                observedAffineKey_ = key;
+                return;
+            }
+            if (requestedAffineKey_ == key)
+                return;
+            affineTrade_ = AffineResult{key, {*leftEngine_, settledControlCircuit_}, std::nullopt};
+            if (stereo)
+                affineTrade_->right.emplace(*rightEngine_, settledRightCircuit_ ? *settledRightCircuit_ : settledControlCircuit_);
+        }
+        affineAsked_.store(true, std::memory_order_release);
+    }
+    if (!audioActive)
+        serveAffine();
+    if (affineAsked_.load(std::memory_order_acquire))
+        return;
+    if (affineInstalls_ || !affineCaptured_) {
+        requestedAffineKey_ = affineTrade_->key;
+        return affineTrade_.reset();
     }
     // Sessions can load several instances together. Give audio priority by
     // allowing one calibration at a time across plugin instances.
     if (affineWorker().test_and_set(std::memory_order_acquire))
         return;
+    requestedAffineKey_ = affineTrade_->key;
     // The worker owns only snapshots. The timer checks the engine revision
     // again before it publishes the resulting plans.
     affineJob_ = std::async(std::launch::async,
-        stoppable([work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
+        stoppable([work = std::move(*affineTrade_),
          document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_, &busy = affineWorker()]() mutable {
             const AffineWorkerSlot slot{busy};
             const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
@@ -2063,7 +2057,27 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         }));
     if (tickSync || waitsForTails())
         affineJob_.wait();
-    requestedAffineKey_ = key;
+    affineTrade_.reset();
+}
+
+// Under the engine lock: the audio thread's own while it plays, as a timer preempted inside it would cost a block.
+void LiveWDFPluginProcessor::serveAffine() noexcept {
+    if (!affineAsked_.load(std::memory_order_acquire))
+        return;
+    auto& [key, left, right] = *affineTrade_;
+    const auto input = static_cast<size_t>(inSourceIndex_);
+    if (!leftEngine_ || !rightEngine_ || inSourceIndex_ < 0 || potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
+        || (right && rightEngine_->hasAdjustedLiveTransfer()) || key.generation != engineGeneration_ || key.revision != leftEngine_->linearRebuilds()) {
+        key.generation = 0; // no circuit's, so the timer asks again
+        affineCaptured_ = false;
+    } else if (affineInstalls_) {
+        leftEngine_->installMixedAffineSetup(left);
+        if (right)
+            rightEngine_->installMixedAffineSetup(*right);
+    } else {
+        affineCaptured_ = leftEngine_->captureMixedAffineSetup(left, input) && (!right || rightEngine_->captureMixedAffineSetup(*right, input));
+    }
+    affineAsked_.store(false, std::memory_order_release);
 }
 
 wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs,
