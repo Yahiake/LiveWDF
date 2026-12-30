@@ -281,7 +281,7 @@ public:
             g.setFont(editor::Fonts::semiBold(12.0f));
             g.drawFittedText(label, text.toNearestInt(), juce::Justification::centred, 1, 0.8f);
         };
-        const bool following = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
+        const bool following = slot_ == ChainView::cab && editor_.processor_.shown().cabinetFollowsSuggestion();
         if (!suggestedCard_.isEmpty()) {
             const auto name = names[suggested()];
             drawCard(suggestedCard_, "Suggested - " + (name.isEmpty() ? "no match for this amp" : name), name, following);
@@ -378,8 +378,8 @@ private:
         return names;
     }
 
-    int current() const { return indexOf(editor_.processor_.outputImpulseId(slot_ == ChainView::reverb)); }
-    int suggested() const { return indexOf(editor_.processor_.suggestedCabinetId()); }
+    int current() const { return indexOf(editor_.processor_.shown().outputImpulseId(slot_ == ChainView::reverb)); }
+    int suggested() const { return indexOf(editor_.processor_.shown().suggestedCabinetId()); }
 
     int indexOf(const juce::String& id) const {
         const auto entries = editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb);
@@ -389,13 +389,13 @@ private:
 
     // An imported impulse is not among the choices; it shows by its own name.
     juce::String pictureName(int index) const {
-        return index >= 0 ? choices()[index] : editor_.processor_.outputImpulseName(slot_ == ChainView::reverb);
+        return index >= 0 ? choices()[index] : editor_.processor_.shown().outputImpulseName(slot_ == ChainView::reverb);
     }
 
     juce::String currentName() const {
         if (slot_ < ChainView::cab)
             return {};
-        const bool suggested = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
+        const bool suggested = slot_ == ChainView::cab && editor_.processor_.shown().cabinetFollowsSuggestion();
         return (suggested ? "Suggested - " : "") + pictureName(current()) + " " + juce::String::charToString(0x25BE);
     }
 
@@ -505,7 +505,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     reloadBtn_.onClick = [this] {
         if (circuit().namStatus() >= LiveWDFPluginProcessor::NamStatus::missing)
             return chooseNamCapture([this](const juce::File& capture) { loadCircuitFile(capture); });
-        if (circuit().reloadCircuit()) {
+        if (processor_.slot(circuitSlot_).reloadCircuit()) {
             refreshCircuitView(" · Reloaded");
         } else {
             // **A reload that went dead says why**, because the usual reason
@@ -584,7 +584,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (!chain::rig)
         addAndMakeVisible(oscilloscope_);
     circuitView_.onUnits = [this](const std::array<wdf::Unit, 2>& units) {
-        circuit().setUnits(units[0], units[1]);
+        processor_.slot(circuitSlot_).setUnits(units[0], units[1]);
         showUnits();
     };
     circuitView_.trial = [this](const wdf::Unit& unit) { return [&circuit = circuit(), unit] { return circuit.unitSolves(unit); }; };
@@ -635,6 +635,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                         "Type a serial, or two for left / right. Calibrate sets the internal trimmers the way the service manual does, "
                         "Service moves them by hand. A Lite plays the Ideal unit.");
     unitBox_.onChange = [this] {
+        processor_.finishSwap();
         auto& circuit = processor_.slot(circuitSlot_);
         auto units = circuit.units();
         const auto reroll = [] { return static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt({1, 1000000})); };
@@ -686,6 +687,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             }
         };
         const auto replug = [this](int slot, int jack, std::optional<int> from) {
+            processor_.finishSwap();
             const auto jacks = processor_.slot(slot).inputJacks();
             if (jack >= static_cast<int>(jacks.size()))
                 return;
@@ -1079,6 +1081,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             }
             auto selector = std::make_unique<SwitchSelector>(rotaryStem(i).toUpperCase(), positions, position,
                 [this, groupIndex, count = static_cast<int>(end - i)](int picked) {
+                    processor_.finishSwap();
                     for (int k = 0; k < count; ++k)
                         if (k + 1 != picked)
                             circuit().setSwitchGroupPosition(groupIndex + k, 0);
@@ -1099,6 +1102,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                 positions.add(juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)));
             auto selector = std::make_unique<SwitchSelector>(dynamicSwitchNames_.back(), positions,
                 circuit().getSwitchGroupPosition(groupIndex), [this, groupIndex](int position) {
+                    processor_.finishSwap();
                     circuit().setSwitchGroupPosition(groupIndex, position);
                     syncSchematicLiveState();
                 });
@@ -1115,6 +1119,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
         auto* raw = button.get();
         button->onClick = [this, groupIndex, raw] {
+            processor_.finishSwap();
             circuit().setSwitchGroupPosition(groupIndex, static_cast<int>(raw->getToggleState()));
             updateSwitchButton(groupIndex, *raw);
             // The canvas would catch up on the next timer tick; repainting it
@@ -1212,7 +1217,7 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
         }
         if (block >= 0)
             return processor_.assignQuickRig(block, file);
-        processor_.loadAsync(processor_.rigPresetLoad(file), [safe = juce::Component::SafePointer(this), file](bool loaded) {
+        processor_.loadRig(file, [safe = juce::Component::SafePointer(this), file](bool loaded) {
             if (safe == nullptr)
                 return;
             safe->refreshCircuitView();
@@ -1303,6 +1308,9 @@ void LiveWDFPluginEditor::showSettings() {
             pairSolveBtn.setTooltip("Preview solves a push-pull output pair with separate grids exactly: closer to Accurate, hard blocks cheaper, "
                                     "typical blocks a little dearer.");
             pairSolveBtn.onClick = [this] { pairSolve::save(pairSolveBtn.getToggleState()); };
+            apartBtn.setToggleState(sectionsApart::on.load(), juce::dontSendNotification);
+            apartBtn.setTooltip("In Preview, run both Full sections separately to save CPU. Accurate keeps the whole circuit.");
+            apartBtn.onClick = [this] { sectionsApart::save(apartBtn.getToggleState()); };
             recalibrate.onClick = [] { Calibration::start(true); };
             audio.onClick = [] { livewdf::StandaloneInput::showSettings(*juce::StandalonePluginHolder::getInstance()); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1321,11 +1329,11 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &pairSolveBtn, &apartBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 6 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
+            const int rows = 7 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1359,6 +1367,7 @@ void LiveWDFPluginEditor::showSettings() {
             noiseHum.setBounds(next());
             liteFallbackBtn.setBounds(next());
             pairSolveBtn.setBounds(next());
+            apartBtn.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
             area.removeFromBottom(Ui::gap);
@@ -1381,7 +1390,7 @@ void LiveWDFPluginEditor::showSettings() {
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
         juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"},
-            pairSolveBtn{"Exact output tube solve (experimental)"};
+            pairSolveBtn{"Exact output tube solve (experimental)"}, apartBtn{"Solve preamp and power amp apart"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;
@@ -1441,7 +1450,8 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     auto& circuit = processor_.slot(circuitSlot_);
     adding_ |= circuit.hasCircuit() ? 0u : 1u << circuitSlot_;
     // Another device starts as its Ideal unit.
-    processor_.loadAsync([&circuit, file] {
+    processor_.changeRig([slot = circuitSlot_, file](LiveWDFPluginProcessor& rig) {
+        auto& circuit = rig.slot(slot);
         return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
     },
                          [safe = juce::Component::SafePointer(this), &circuit, then, slot = circuitSlot_](bool loaded) {
@@ -1462,9 +1472,9 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
                                                           : "Could not open circuit -- " + reason);
             return;
         }
-        safe->processor_.getAPVTS().state.removeProperty("preset", nullptr);
+        safe->processor_.shown().getAPVTS().state.removeProperty("preset", nullptr);
         safe->refreshCircuitView();
-    }, &circuit);
+    }, &circuit, circuit.hasCircuit());
 }
 
 void LiveWDFPluginEditor::chooseNamCapture(std::function<void(const juce::File&)> chosen) {
@@ -1727,19 +1737,19 @@ void LiveWDFPluginEditor::refreshChain() {
             models[static_cast<size_t>(slot)] = blockName(slot);
     }
     for (const int unit : {ChainView::cab, ChainView::reverb})
-        if (!processor_.removed(unit))
-            models[static_cast<size_t>(unit)] = processor_.outputImpulseName(unit == ChainView::reverb);
+        if (!processor_.shown().removed(unit))
+            models[static_cast<size_t>(unit)] = processor_.shown().outputImpulseName(unit == ChainView::reverb);
     chain_.setModels(models, titles, selectedSlot_);
-    const auto order = processor_.chainOrder();
+    const auto order = processor_.shown().chainOrder();
     const auto delay = std::ranges::find_if(order, [&](int unit) {
         return chain::rig && unit < chain::cabUnit && models[static_cast<size_t>(unit)].isNotEmpty() && processor_.shown().slot(unit).kind() == chain::delaySlot;
     });
     chain_.setDelay(delay != order.end() ? &processor_.shown().slot(*delay).getAPVTS() : nullptr);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
     for (int slot = 0; slot < ChainView::cab; ++slot)
-        if (present(slot) && processor_.slot(slot).hasCircuit()) {
-            const auto load = processor_.slot(slot).takeLoad();
-            const auto& circuit = processor_.slot(slot);
+        if (present(slot) && processor_.shown().slot(slot).hasCircuit()) {
+            const auto load = processor_.shown().slot(slot).takeLoad();
+            const auto& circuit = processor_.shown().slot(slot);
             loads[static_cast<size_t>(slot)] = circuit.playsNamCapture()
                 ? ChainView::Load{load.level, load.peak, load.budget, -1, namTag(circuit.namStatus())}
                 : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0), {}};
@@ -1761,7 +1771,7 @@ void LiveWDFPluginEditor::refreshChain() {
     for (const auto& cable : processor_.shown().cables()) {
         const auto& to = jacks[static_cast<size_t>(cable.to)];
         if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
-            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()), processor_.shown().cablePlays(cable, processor_.chainOrder())});
+            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()), processor_.shown().cablePlays(cable, processor_.shown().chainOrder())});
     }
     chain_.setCables(jacks, sends, processor_.shown().sidechainBusEnabled(), cables);
     // The selected device's jacks: a detector's are its sidechain, any other its loop.
@@ -1828,7 +1838,7 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     // A new device takes its kind's own place while that is free, so the names a rig saves stay its kinds where they can.
     const auto place = [this](int kind) {
         const auto& kinds = ChainTypeWall::kinds;
-        const auto empty = [&](int slot) { return !processor_.slot(slot).hasCircuit() && !(adding_ >> slot & 1u); };
+        const auto empty = [&](int slot) { return !processor_.shown().slot(slot).hasCircuit() && !(adding_ >> slot & 1u); };
         const auto free = std::ranges::find_if(kinds, empty);
         return kind >= chain::cabUnit || empty(kind) ? kind : free != kinds.end() ? *free : -1;
     };
@@ -1839,7 +1849,7 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     };
     std::vector<int> tiles;
     for (const int unit : {chain::ampSlot, chain::cabUnit, chain::reverbUnit})
-        if (unit == chain::ampSlot ? !processor_.hasCircuit() : processor_.removed(unit))
+        if (unit == chain::ampSlot ? !processor_.shown().hasCircuit() : processor_.shown().removed(unit))
             tiles.push_back(unit);
     tiles.insert(tiles.end(), ChainTypeWall::kinds.begin(), ChainTypeWall::kinds.end());
     if (LIVEWDF_NAM)
@@ -1848,7 +1858,7 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     for (const int kind : tiles) {
         const int slot = place(kind == ChainTypeWall::nam ? 1 : kind);
         reasons.push_back(kind >= chain::cabUnit ? juce::String() : slot < 0 ? "Every place holds a device"
-            : overloadedThread(slot, juce::String(std::string(lightest(kind))), chain::moved(processor_.chainOrder(), slot, before)));
+            : overloadedThread(slot, juce::String(std::string(lightest(kind))), chain::moved(processor_.shown().chainOrder(), slot, before)));
     }
     typeWall_->setTiles(std::move(tiles), std::move(reasons));
     // Deferred: the wall calls this from its own click, and the device list or the capture's file chooser replaces it.
@@ -1859,10 +1869,10 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
             // The amp comes back with an empty loop; a cab or reverb with what it played.
             if (kind >= chain::cabUnit) {
                 safe->processor_.setRemoved(kind, false);
-                safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), kind, before));
+                safe->processor_.setChainOrder(chain::moved(safe->processor_.shown().chainOrder(), kind, before));
                 return safe->closeBrowser();
             }
-            const auto order = kind == chain::ampSlot ? chain::moved(safe->processor_.chainOrder(), chain::loopEnd, before) : safe->processor_.chainOrder();
+            const auto order = kind == chain::ampSlot ? chain::moved(safe->processor_.shown().chainOrder(), chain::loopEnd, before) : safe->processor_.shown().chainOrder();
             safe->processor_.setChainOrder(chain::moved(order, slot, kind == chain::ampSlot ? chain::loopEnd : before));
             safe->selectedSlot_ = safe->circuitSlot_ = slot;
             if (kind == ChainTypeWall::nam) {
@@ -2015,9 +2025,9 @@ void LiveWDFPluginEditor::refreshOutputSelectors() {
 void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb, juce::Component& target) {
     enum { off = 1, suggested, imported, importWav, credits, firstFactory };
     const auto entries = processor_.factoryOutputImpulses(reverb);
-    const auto current = processor_.outputImpulseId(reverb);
-    const auto recommendation = reverb ? juce::String{} : processor_.suggestedCabinetId();
-    const bool following = !reverb && processor_.cabinetFollowsSuggestion();
+    const auto current = processor_.shown().outputImpulseId(reverb);
+    const auto recommendation = reverb ? juce::String{} : processor_.shown().suggestedCabinetId();
+    const bool following = !reverb && processor_.shown().cabinetFollowsSuggestion();
     const bool enabled = outputEnabled(reverb);
 
     juce::PopupMenu menu;
@@ -2030,7 +2040,7 @@ void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb, juce::Component& ta
     }
     menu.addItem(off, "Off", true, !enabled);
     if (current.isEmpty())
-        menu.addItem(imported, processor_.outputImpulseName(reverb), true, enabled);
+        menu.addItem(imported, processor_.shown().outputImpulseName(reverb), true, enabled);
     menu.addSeparator();
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];

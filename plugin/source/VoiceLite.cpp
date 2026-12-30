@@ -15,6 +15,7 @@
 #include "VoiceLiteProphet.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteSem.h"
+#include "VoiceLiteSh101.h"
 #include "VoiceLiteTb303.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
@@ -33,6 +34,8 @@ std::map<std::string, Factory>& registry() {
         {"cem3310", [] { return std::make_unique<Cem3310>(); }},
         {"cem3320", [] { return std::make_unique<Cem3320>(); }},
         {"prophet-mixer", [] { return std::make_unique<ProphetMixer>(); }},
+        {"prophet-glide", [] { return std::make_unique<ProphetGlide>(); }},
+        {"prophet-wheel", [] { return std::make_unique<ProphetWheel>(); }},
         {"prophet-mod", [] { return std::make_unique<ProphetMod>(); }},
         {"prophet-vca", [] { return std::make_unique<ProphetVca>(); }},
         {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
@@ -77,6 +80,9 @@ std::map<std::string, Factory>& registry() {
         {"ms20-mod", [] { return std::make_unique<Ms20Mod>(); }},
         {"ms20-vco", [] { return std::make_unique<Ms20Vco>(); }},
         {"ms20-vcf", [] { return std::make_unique<Ms20Vcf>(); }},
+        {"sh101-mod", [] { return std::make_unique<Sh101Mod>(); }},
+        {"sh101-vco", [] { return std::make_unique<Sh101Vco>(); }},
+        {"sh101-vca", [] { return std::make_unique<Sh101Vca>(); }},
     };
     return types;
 }
@@ -91,13 +97,13 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
     return values[i - 1] * (1. - w) + values[i] * w;
 }
 
-bool Voice::load(const std::string& json, double sampleRate) {
+bool Voice::load(const std::string& json, double sampleRate, int voice) {
     wdf::json::Value root;
     std::string error;
-    return wdf::json::Value::parse(json, root, error) && load(root, sampleRate);
+    return wdf::json::Value::parse(json, root, error) && load(root, sampleRate, voice);
 }
 
-bool Voice::load(const wdf::json::Value& root, double sampleRate) {
+bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
     if (root["kind"].asString() != "voice")
         return false;
     Voice next;
@@ -127,9 +133,9 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         auto entry = block;
         entry["tables"] = root["tables"];
         // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
-        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() == slot.module->inputs().size()) {
+        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() <= slot.module->inputs().size()) {
             const auto inputs = slot.module->inputs();
-            for (size_t i = 0; i < inputs.size(); ++i)
+            for (size_t i = 0; i < rs.arrVal.size(); ++i)
                 for (const auto& wire : root["wires"].arrVal) {
                     const auto from = wire["from"].asString(), dot = from.substr(0, from.find('.'));
                     if (wire["to"].asString() != block["id"].asString() + "." + inputs[i])
@@ -141,6 +147,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate) {
         }
         if (!slot.module->load(entry, sampleRate))
             return false;
+        slot.module->setVoice(voice);
         slot.out = signals;
         for (const auto& name : slot.module->outputs())
             signal[block["id"].asString() + "." + name] = signals++;
@@ -272,15 +279,19 @@ Voice::Part Voice::part(std::span<const wdf::MidiCv::Port> ports, double* out, i
     for (const auto& port : ports) {
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
-        else if (port.kind == Kind::lfo || port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white)
-            midi[port.kind == Kind::lfo ? 8 : port.kind == Kind::white ? 11 : 9] = port.buffer.data();
+        else if (port.kind == Kind::lfo) {
+            midi[port.wave == wdf::MidiCv::Wave::triangle ? 8 : port.wave == wdf::MidiCv::Wave::saw ? 14 : 15] = port.buffer.data();
+            if (!midi[16]) // the delayed one comes first, and an older sheet has only the other
+                midi[16] = port.buffer.data();
+        } else if (port.kind == Kind::shared || port.kind == Kind::voices || port.kind == Kind::white || port.kind == Kind::noise)
+            midi[port.kind == Kind::white ? 11 : port.kind == Kind::noise ? 13 : 9] = port.buffer.data();
         else if (port.kind == Kind::ext)
             midi[12] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
         const bool accent = port.kind == Kind::accent || (trigger && port.minVelocity > 0);
-        midi[port.kind == Kind::slide ? 13 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
+        midi[port.kind == Kind::slide ? 17 : trigger && choke_ >= 0 && port.note == choke_ ? 10 : accent ? 6 : static_cast<size_t>(port.kind)] = port.buffer.data();
         if (port.kind == Kind::velocity) {
             for (size_t n = static_cast<size_t>(from); n < static_cast<size_t>(from + samples); ++n)
                 velocity_[n] = port.buffer[n] / static_cast<float>(port.volts);
@@ -401,6 +412,32 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
         for (auto& send : sends_)
             send.volts[static_cast<size_t>(n)] = static_cast<float>(signals_[static_cast<size_t>(send.from)]);
     }
+}
+
+void Voice::skip(long long samples) noexcept {
+    std::array<std::array<float, 64>, midiNames.size()> still;
+    std::array<const float*, midiNames.size()> midi{};
+    for (const size_t i : drawn_)
+        still[i].fill(static_cast<float>(signals_[line(midiSignal_[i])])), midi[i] = still[i].data();
+    std::array<float, 64> open;
+    open.fill(1.f);
+    std::array<double, 64> unheard;
+    long long passed = std::max(samples - kCatchUp, 0ll);
+    double least = 1.;
+    for (long long n = passed; n <= samples && samples > kCatchUp; ++n) {
+        double off = 0.;
+        for (const auto& slot : slots_) {
+            const double cycles = static_cast<double>(n) * slot.module->cycles();
+            off = std::max(off, std::abs(cycles - std::round(cycles)));
+        }
+        if (off <= least)
+            least = off, passed = n;
+    }
+    for (auto& slot : slots_)
+        slot.module->skip(passed);
+    long long played = samples - passed;
+    for (; played > 0; played -= 64)
+        process(midi.data(), unheard.data(), static_cast<int>(std::min(played, 64ll)), 0, open.data(), opened_);
 }
 
 } // namespace livewdf::voicelite

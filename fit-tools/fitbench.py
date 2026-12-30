@@ -6,7 +6,7 @@ device's amount knob at maximum (loud quarter of 50 ms frames, attack peak in th
 Lite minus Full in dB, and the clip amount). Fit pools, Full renders and shipped scores are cached per document hash under
 fitbench/cache/<device>/, so a repeat round pays the fits and their scoring only. Writes fitbench/<tag>/table.md, appends LEDGER.md,
 adds a lites.sqlite3 row per fit. Run with the torch venv python (rpi-pedal-buildroot/.venv)."""
-import argparse, glob, hashlib, json, os, re, shutil, subprocess, tempfile, threading, time
+import argparse, functools, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf, torch
 os.environ["XDG_RUNTIME_DIR"] = SCR = tempfile.mkdtemp(prefix="fitbench-")
@@ -91,6 +91,16 @@ def measure(x, y, full):
                 top=float(db(sp(y)[b].sum()) - db(sp(full)[b].sum())), clip=float((np.abs(bins - bins[0]).mean() + ds.mean()) / 2) if len(bins) else float("nan"))
 
 
+@functools.cache
+def profile_folder(bench):
+    """The power-profiles folder this bench reads: its factory folder's version marker is the hash compiled into it."""
+    binary = open(bench, "rb").read()
+    found = [m.parent for m in pathlib.Path(RHOME).rglob(".factory-version") if m.read_bytes().strip() in binary]
+    if len(found) != 1:
+        raise RuntimeError(f"cannot tell which factory folder {bench} reads: {[str(f) for f in found]}")
+    return f"{found[0]}/power-profiles"
+
+
 def render(bench, doc, x, table, reset, flags, out, profiles):
     """One bench render of x in Preview, the knob table's row i from sample i * reset on, the profiles under their factory file names."""
     w = f"{SCR}/r-{sha(out)}"
@@ -106,7 +116,7 @@ def render(bench, doc, x, table, reset, flags, out, profiles):
             subprocess.run([bench, f"{w}/doc.livewdf", "--calibration-render", f"{w}/z.f32", f"{w}/z.out", "--live-preview"], env=dict(os.environ, HOME=RHOME), capture_output=True)
             open(f"{RHOME}/.warm", "w").close()
     for name, text in profiles.items():  # inline models stop at 16 kB
-        fac = glob.glob(f"{RHOME}/**/Factory/power-profiles", recursive=True)[0]
+        fac = profile_folder(bench)
         if not os.path.exists(f"{fac}/{name}"):
             open(f"{fac}/{name}.tmp", "w").write(text); os.replace(f"{fac}/{name}.tmp", f"{fac}/{name}")
     for _ in range(2):  # one retry: the bench has exited 1 without a message on a render that then passed
@@ -174,9 +184,9 @@ def scores(dev, bench, doc, docfile, x, full, text, path, out):
             r = subprocess.run(["livewdf-slot", "render", "env", "OMP_NUM_THREADS=8", f"{HERE}/lite_score.sh", os.path.dirname(bench), docfile, dev["section"], path],
                                capture_output=True, text=True)
         m = re.search(r"mel-band error (\S+) dB, median ESR (\S+), aligned ESR (\S+) ", r.stdout)
-        if not m:
+        if not m or r.returncode not in (0, 2):  # 2: scored, but dirtier than Full on a tone
             raise RuntimeError(f"lite_score.sh {path}: {(r.stdout + r.stderr)[-400:]}")
-        return dict(zip(HELD, map(float, m.groups()))), time.monotonic() - t
+        return dict(zip(HELD, map(float, m.groups())), tone_misses=r.stdout.count(", MISS")), time.monotonic() - t
     with ThreadPoolExecutor(1) as ex:
         fh, t = ex.submit(held), time.monotonic()
         y, _ = di(bench, doc, dev, x, text, out)
@@ -222,7 +232,7 @@ def device(dev, bench, setting, tag, x):
                             "fitter_file=plugin/source/LiteFit.cpp (in-app C++ fitter)", f"fitter_sha1={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"command_or_log={newp[:-5]}.log", f"machine=laptop, {AT_ONCE} fits at once, {THREADS} threads, {' '.join(PREFIX)}", f"note=fitbench {tag}, in-app C++")
             for k, v in new.items():
-                if np.isfinite(v):
+                if k in HELD + DI and np.isfinite(v):
                     litesdb("add-result", fid, "measured_by=agent ledger", "input=held-out pool (lite_score.sh)" if k in HELD else "input=take-214050",
                             f"setting={'held-out' if k in HELD else 'default' if k.startswith('def') else 'amount knob max'}", f"metric={k}", f"value={v}",
                             f"unit={'ratio' if k.endswith('esr') else 'dB'}", f"source={tdir}/results.json")
@@ -261,7 +271,7 @@ def table(res, prev, tag, setting, bench, wall, conc):
             cells.append(" / ".join(f(v) for v in (a, b, p.get(k))).strip(" /"))
             if a is not None and b is not None and np.isfinite(a) and np.isfinite(b):
                 wins[k][1] += 1; wins[k][0] += better(k, a, b)
-        lead = f"no Lite: {r['why']}" if r["why"] else f"{r['fit_s']:.1f} (pool {f(r['fit_pool_s'])})"
+        lead = f"no Lite: {r['why']}" if r["why"] else f"{r['fit_s']:.1f} (pool {f(r['fit_pool_s'])})" + (f", DIRTY on {r['new']['tone_misses']} tones" if r["new"].get("tone_misses") else "")
         L.append(f"| {n} | {r['type']}{'; shipped: ' + r['shipped']['note'] if 'note' in r['shipped'] else ''} | {lead} | {r['score_s']:.1f} | {r['render_s']:.0f} | " + " | ".join(cells) + " |")
     L += ["", "at or better than shipped: " + ", ".join(f"{k} {a}/{b}" for k, (a, b) in wins.items()) + f"; round wall {wall:.0f} s"]
     return "\n".join(L) + "\n"
@@ -296,6 +306,7 @@ def main():
     open(f"{OUT}/LEDGER.md", "a").write(f"\n## {a.tag} ({time.strftime('%F %H:%M')})\n\n" + md.split("\n", 2)[2])
     print(md)
     print(f"round wall {wall:.0f} s", flush=True)
+    raise SystemExit(2 if any(r["new"].get("tone_misses") for r in res.values()) else 0)
 
 
 if __name__ == "__main__":

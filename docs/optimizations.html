@@ -356,6 +356,15 @@
         <tr><th scope="row">Falls back to</th><td>The uncut block for any cut that fails the loop check.</td></tr>
       </table></div>
 
+      <h3 id="open-throws">Parts behind an open switch throw</h3>
+      <p>An open switch throw is a 1 GΩ resistor, so a clipper that is switched out, or a bypassed effects loop, used to stay in one Newton block with the stage it hangs from. Preview now finds the parts that only open throws join. Each solves on its own, and the side with the lower impedance reads the other one sample late, under the same loop check as the slow couplings above and only where the blocks get cheaper to solve. When the stages miss and rest, each part is solved whole instead of the entire circuit at once, starting from the extrapolated voltages. Two zeners in series still become one law only when their midpoint has no drawn 1 GΩ resistor.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Amps with switched diode clippers or a switched tube or FET effects loop.</td></tr>
+        <tr><th scope="row">Time</th><td>A preamp with two switched zener clippers in the plugin, typical time per sample on an efficiency core: 19.8 to 11.6 µs with the clippers out, 22.4 to 11.8 and 22.7 to 12.0 with one in; worst 1% of buffers 35 to 15, 44 to 15 and 43 to 16. A whole amp solved as one engine gains nothing, because it still takes the joint solve.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>−91 to −100 dB against Accurate on that preamp, where it was −148 to −155: about 20 µV, with single samples up to 0.2 mV on fast edges. Accurate is bit-identical.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The merged block when the loop check fails, then the joint solve.</td></tr>
+      </table></div>
+
       <h3>Push-pull power tube pairs</h3>
       <p>Near plate cutoff the two power tubes of a push-pull pair pull hard on each other. The joint solve, in every mode, tries the two loaded plates together as one step and checks the result against the full circuit. In Preview, when a pair's block nearly converges but the joint fallback would be much dearer (30 or more root ports), it gets a longer solve and repair sweeps first, gated by the circuit's cost, and a near miss is kept instead of paying for the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
@@ -405,6 +414,17 @@
         <tr><td>Twin Reverb power section</td><td class="num">1.26</td><td class="num">1.29</td></tr>
       </table></div>
       <p>Played Preview only; Accurate is unchanged. Against Accurate the IIC+ and Twin power halves move from −150 to −155 dB to −171 to −201 dB.</p>
+
+      <h3>Start the output pair from the slope too</h3>
+      <p>That exact pair solve runs its own few Newton steps. They used to start from the pair's last answer. Now they start where the slope at that answer says the plates and screens go next, and fall back to the last answer when that does not settle in ten steps.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, tube laws in the worst 64-sample buffer, normal level / +12 dB</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tr><td>Mark IIC+ power section, normal knobs</td><td class="num">1785 / 1778</td><td class="num">1621 / 1532</td></tr>
+        <tr><td>Mark IIC+ power section, all knobs up</td><td class="num">1841 / 2049</td><td class="num">1806 / 2040</td></tr>
+        <tr><td>Twin Reverb power section, normal knobs</td><td class="num">3276 / 2969</td><td class="num">3107 / 2870</td></tr>
+        <tr><td>Twin Reverb power section, all knobs up</td><td class="num">2719 / 2525</td><td class="num">2600 / 2340</td></tr>
+      </table></div>
+      <p>Played Preview only, on the same amps as above. A typical buffer needs 4 to 20 % fewer tube laws. Against the previous Preview they null at −184 dB or better.</p>
 
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
@@ -514,6 +534,16 @@
         <tr><th scope="row">Status</th><td>Off by default since 29 November 2026: the helper made some amps miss more buffers.</td></tr>
       </table></div>
 
+      <h3>Preamp and power amp as two engines</h3>
+      <p>When an amp in the Rig has its preamp and power amp both on Full in Preview, they run as two engines with only the audio signal between them, pipelined across the helper thread, instead of one joint solve. Auto takes the same route when it holds Full. Accurate stays one joint solve. Plugin hosts and amps with a section on Lite are not covered. Every switch between Full, Lite and Auto still fades: 146 switch cases measured against the previous build lost no fade and had no silent block.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Mode</th><td>Preview in the Rig, since 29 December 2026.</td></tr>
+        <tr><th scope="row">Gains most</th><td>Amps with both sections on Full. Auto now holds Full on the Deluxe Reverb and Twin Reverb, where the joint solve kept them on Lite.</td></tr>
+        <tr><th scope="row">Time</th><td>Hard-picked take, 64-sample buffers: the preamp needs no Newton steps at all (closed forms), and the power amp's tube evaluations in the worst block are 1.2 to 1.55 times the median block on the Deluxe Reverb, Twin Reverb, Mark IIC+ and JCM800.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>About 20 dB under the signal against the joint solve: the two sections no longer load each other through the supply. An export with Accurate export off renders what was heard, split; with it on, the exact joint Accurate render.</td></tr>
+        <tr><th scope="row">Setting</th><td><code>sections_apart</code>, on by default. <code>Split::apart</code> and <code>requestedSplit</code> in <code>plugin/source/PluginProcessor.cpp</code>.</td></tr>
+      </table></div>
+
       <h3>Lite: a fitted power section</h3>
       <p>The power section is where big amps spend their time. Lite replaces it with a profile fitted to that amp's exact power section: three layers, each a filter followed by a clip, the shape of a Marshall plexi profile. Profiles follow the amp's power knobs, such as Presence or Resonance, over their range. 29 profiles cover the factory tube amps; the Peavey Decade, a power chip amp, has none, so its Lite stands in for the whole amp.</p>
       <div class="facts-wrap"><table class="facts">
@@ -588,6 +618,7 @@
       <p>Not every idea paid. These were built, measured and taken out, or never merged.</p>
       <ul>
         <li><strong>A fixed number of Newton steps.</strong> Circuits that barely iterate passed at two steps, but the ones that really iterate needed many: a Fuzz Face needed 20 for −73 dB, and at 8 its peak error reached 891 V. At those counts the mean cost rose 4.2 times.</li>
+        <li><strong>A hard limit of 8 Newton steps per solve</strong>, LiveSPICE's default, measured on the split engines. It is not usable at 1× oversampling: unfinished samples enter the capacitors' memory and the error cascades. LiveSPICE runs that limit at 8× oversampling. Record <code>cap8-2026-12-28</code>.</li>
         <li><strong>A two-step chord method</strong> that reused one factorisation for a second correction. Added, then removed a day later.</li>
         <li><strong>A diode lookup table.</strong> Replaced by the exact Wright omega solve.</li>
         <li><strong>Learned and predicted starting points.</strong> Neural warm starts, learned choice of cached factors, guarded factor reuse in the joint solve, voltage and current seeds, predicted factors and a plate voltage guesser. Each skipped some work, and each still made the Dual Rectifier miss more deadlines.</li>
@@ -641,9 +672,11 @@
         <div><dt>2026-12-16</dt><dd>Preview Full is not slower than before the 12-10 device-list refactor once a rig has played a few seconds: the Fuzz Face, Neve 1073, Twin and Triple Rectifier are faster, and the Twin with a Small Clone is level. What still costs time is designed: a modulation pedal switched to Full plays its Lite while Full warms for two seconds, and while playing live its BBD Lite runs beside Full every sample as the stand-in.</dd></div>
         <div><dt>2026-12-17</dt><dd>Fast goes: you pick Accurate or Preview. A session saved on Fast opens in Preview.</dd></div>
         <div><dt>2026-12-21</dt><dd>A comparator caught between its rails retries from the end of its swing, so a gate's hysteresis snap solves in the sample it happens.</dd></div>
+        <div><dt>2026-12-24</dt><dd>Ten seconds after a synth's last note, the part its voices share and a single voice's Lite hold the volts they settled at. On the next note the oscillator is where it would have been and the filter nearly, after at most 32 samples of catching up. A chorus and a filter that rings by itself keep playing. An idle voice's envelope and LFO move on a block at a time.</dd></div>
         <div><dt>2026-12-24</dt><dd>A pitched synth voice whose wires all run forward plays each module of its Lite over 32 samples before the next. Drums, and voices with a wire back or a cable, keep going sample by sample: many small modules that each wait on their own last sample are faster taking turns. Its summing nodes work out their weights when a knob moves, not every sample.</dd></div>
-        <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters in pairs, two doubles to a vector register, to the bit as each plays alone. Four single-precision lanes took half the time in the loop but were dropped: in the Prophet, and in the Juno at full resonance, they drift further than one rounding error in the input does. The loop divides once per stage instead of twice.</dd></div>
+        <div><dt>2026-12-24</dt><dd>Voices of one synth play their four-pole filters in pairs, two doubles to a vector register, each as it plays alone but for rounding. Four single-precision lanes took half the time in the loop but were dropped: in the Prophet, and in the Juno at full resonance, they drift further than one rounding error in the input does. The loop divides once per stage instead of twice.</dd></div>
         <div><dt>2026-12-24</dt><dd>The Juno-60's voice Lite gets a filter tuned to Full instead of derived from the parts: one pass per sample, each tanh taken as a gain at an argument carried on from the last two samples, in single precision, up to four voices to a register. A filter with one saturator was tried first and followed Full less closely than the derived one.</dd></div>
+        <div><dt>2026-12-26</dt><dd>Tuning an adjusted amp's Lite runs at idle priority like the renders it waits for, with the plans those renders build. The plans of the circuit you load keep their priority.</dd></div>
       </dl>
     </section>
   </main>

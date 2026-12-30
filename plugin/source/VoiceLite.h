@@ -16,6 +16,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace livewdf::voicelite {
@@ -32,12 +33,19 @@ public:
     /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
+    /// Before the first reset: which of an instrument's voices this is, for what differs between them.
+    virtual void setVoice(int) noexcept {}
     /// What only the knobs set, worked out when one has moved and before the first reset.
     virtual void setKnobs(const double*) noexcept {}
     /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
     /// the executor can reset the modules it feeds.
     virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
+    /// An oscillator's cycles per sample, and `samples` of them passed unplayed.
+    virtual double cycles() const noexcept { return 0.; }
+    virtual void skip(long long) noexcept {}
+    /// False while it sounds with still inputs and no oscillator of its own: a filter that rings by itself.
+    virtual bool settles() const noexcept { return true; }
 };
 
 /// Makes a module, and plays it over a run of samples with its step inlined.
@@ -81,9 +89,9 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 /// The wired voice: MIDI CV in, the "out" wire's volts out.
 class Voice {
 public:
-    static constexpr std::array<const char*, 14> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "ext", "slide"};
-    bool load(const std::string& json, double sampleRate);
-    bool load(const wdf::json::Value& root, double sampleRate);
+    static constexpr std::array<const char*, 18> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "accent", "env", "lfo", "shared", "choke", "white", "ext", "noise", "lfo_saw", "lfo_square", "lfo_delayed", "slide"};
+    bool load(const std::string& json, double sampleRate, int voice = 0);
+    bool load(const wdf::json::Value& root, double sampleRate, int voice = 0);
     /// Knobs by the document's control label, 0..1, heard from the next process() on.
     void setKnob(const std::string& label, double position) noexcept;
     /// At rest, with `shared` volts on the shared net.
@@ -99,7 +107,7 @@ public:
     /// `samples` from `from` on, in every buffer; `loudness` opens the lowpass by up to `amount` of its cutoff knob's travel.
     void process(const float* const* midi, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// The same from a voice's MIDI CV ports, velocity as 0..1. A trigger that rises strikes; one only loud notes fire is the accent.
-    /// `env` and `lfo` are the sheet's computed envelope and LFO, `shared` the net its voice set takes from the shared part,
+    /// `env`, `noise` and `lfo` are the sheet's computed envelope, noise and LFO, `shared` the net its voice set takes from the shared part,
     /// or in an instrument's shared part the summed voices, `white` its white noise, `choke` the trigger of the note the profile names in "choke".
     void process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from = 0, const float* loudness = nullptr, double amount = 0.) noexcept;
     /// One voice's share of a block, as `process` takes it.
@@ -111,8 +119,24 @@ public:
         double amount;
     };
     Part part(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept;
-    /// Up to four voices of one profile with their filters side by side: each sounds to the bit as it does alone.
+    /// Up to four voices of one profile with their filters side by side: each sounds as it does alone, but for rounding.
     static void play(std::span<const Part> parts, int samples, int from = 0) noexcept;
+    /// Catches up after `samples` it was not played for, its CV and knobs as they last were. It passes over as near a whole
+    /// number of the oscillator's cycles as the last kCatchUp samples hold, so the filters behind it are about as they were, and
+    /// plays the rest of them unheard.
+    void skip(long long samples) noexcept;
+    /// A block it sleeps through: a glide goes on to the last key.
+    void rest(int samples) noexcept {
+        for (auto& slot : slots_)
+            slot.module->skip(samples);
+    }
+    /// Whether it comes to rest with no key held, so that `skip` leaves it as playing on would have.
+    bool settles() const noexcept {
+        return std::ranges::all_of(slots_, [](const Slot& slot) { return slot.module->settles(); });
+    }
+    bool reads(std::string_view midi) const noexcept {
+        return std::ranges::any_of(drawn_, [&](size_t i) { return midiNames[i] == midi; });
+    }
     /// The panel's name for the knob velocity opens, empty where there is none.
     const std::string& cutoffLabel() const noexcept { return cutoffLabel_; }
     std::string fingerprint;
@@ -126,6 +150,7 @@ public:
 
 private:
     static constexpr int kMaxLag = 16;
+    static constexpr long long kCatchUp = 32; // the most samples `skip` plays, in the block of the note that wakes it
     size_t line(int signal) const noexcept { return static_cast<size_t>(signal) * run_; }
     void turn() noexcept;
     struct Slot {
