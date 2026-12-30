@@ -244,7 +244,8 @@ public:
         cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
         cap_.rest = other.cap_.rest, cap_.missed = other.cap_.missed, cap_.missedBefore = other.cap_.missedBefore;
         cap_.picks.seed = other.cap_.picks.seed;
-        iiBefore_ = other.iiBefore_;
+        iiBefore_ = other.iiBefore_, keptV_ = other.keptV_, J_ = other.J_;
+        cap_.factors.held = other.cap_.factors.held = false;  // both factor anew, to the same bits
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
