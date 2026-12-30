@@ -14,13 +14,16 @@ api-325-line-amplifier.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ds-1a-distortion.json
 boss-ds-2-turbo-distortion-turbo-i-ii-1.json
+boss-ds-2-turbo-distortion.json
 boss-ge-7-equalizer.json
+boss-hm-2-heavy-metal.json
 dallas-rangemaster-treble-booster.json
 diezel-vh4-channel-3-preamp.json
 dod-250-overdrive-preamp-gray.json
 drawmer-mq-2.json
 dunlop-cry-baby-gcb-95.json
 ehx-big-muff-pi-rams-head-violet.json
+engl-e530-lead-hi-gain-preamp.json
 engl-e530-lead-hi-gain-whole.json
 evh-5150-iii-100s-stealth-channel-3.json
 fender-bassman-5f6-a-whole.json
@@ -44,6 +47,7 @@ hiwatt-dr103.json
 laney-gh100l-preamp.json
 maestro-fz-1-fuzz-tone-1962.json
 manley-massive-passive-standard-circuit-model.json
+marshall-2555-silver-jubilee-lead-preamp.json
 marshall-jcm800-2203-preamp.json
 marshall-jtm45-preamp.json
 marshall-jtm45-whole.json
@@ -55,6 +59,7 @@ matchless-dc30-whole.json
 mci-jh-400b-mic-preamp-43e241-pad.json
 mci-jh-400b-mic-preamp-43e241.json
 mesa-boogie-dual-rectifier-preamp.json
+mesa-boogie-dual-rectifier-red-1-preamp.json
 mesa-boogie-dual-rectifier.json
 mesa-boogie-mark-iic-lead-preamp.json
 mesa-boogie-triple-rectifier-preamp.json
@@ -62,6 +67,7 @@ mesa-boogie-triple-rectifier-red-1-preamp.json
 mesa-boogie-triple-rectifier-red-1.json
 mesa-boogie-triple-rectifier.json
 mike-morin-preamp-gain-pull-1.json
+mosrite-fuzzrite-silicon.json
 motown-graphic-eq.json
 musitronics-mu-tron-iii.json
 mxr-distortion-plus.json
@@ -100,6 +106,7 @@ orange-or120-graphic-mkii.json
 orange-rockerverb-50w-dirty-channel-preamp.json
 orange-thunderverb-50w-channel-1.json
 orange-thunderverb-50w.json
+peavey-5150-lead-preamp.json
 peavey-5150-lead.json
 pro-co-rat-lm308.json
 pultec-eqp-1a-program-equalizer.json
@@ -113,6 +120,8 @@ spl-transient-designer-9842-det-model.json
 mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
 mci-jh-400b-channel-summing-amplifier-43e241.json
 ssl-4000-82e26-mix-amplifier.json
+sunn-model-t-input-0-preamp.json
+sunn-model-t-input-2-preamp.json
 sunn-model-t.json
 thermionic-culture-vulture-overdrive-0-triode-low-pass-1.json
 thermionic-culture-vulture.json
