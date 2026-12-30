@@ -7,7 +7,7 @@
 
 namespace wdf {
 /// Exact cuts of the per-sample work around the solve, each off unless the bench names it. Set before the first engine.
-enum LeanStep : unsigned { DriveRows = 1, RootRows = 2, RangeCheck = 4, RailStop = 8, ImpedanceStamp = 16, KnobPairs = 32 };
+enum LeanStep : unsigned { DriveRows = 1, RootRows = 2, RangeCheck = 4, RailStop = 8, ImpedanceStamp = 16, KnobPairs = 32, HoldSide = 64 };
 inline unsigned gLeanStep = 0;
 }  // namespace wdf
 

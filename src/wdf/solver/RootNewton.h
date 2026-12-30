@@ -116,6 +116,7 @@ struct NewtonContext {
         }
     }
     static constexpr int kPlacing = 96;
+    std::uint64_t sample = 0;  ///< seeds the draw between two pieces an op-amp goes round
     mutable int placing = kPlacing * static_cast<int>(rootDevices.size());  ///< law evaluations left for placing the junctions of held pieces
     bool spent() const noexcept {
         return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
@@ -988,7 +989,7 @@ public:
         bool crossed = false;  ///< `moved` holds a step
         const bool mixes = ctx.raw & (NewtonContext::Mix | NewtonContext::MixThree) && ctx.K <= static_cast<int>(std::size(lastStep));
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
-        int swaps = 0;
+        int swaps = 0, freeSwaps = gLeanStep & HoldSide ? OpAmpPieces::kFreeSwaps : 0;
         bool mixed = false;
         OpAmpPieces pieces, held;
         pieces.on = ctx.raw & NewtonContext::Rails;
@@ -1059,12 +1060,14 @@ public:
             const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
             const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             // Josephy's Newton: settle the clamps against the tangents before any junction leaves them.
-            if (pieces.on && pieces.stage == OpAmpPieces::kSharp && !last && swaps < OpAmpPieces::kSwaps) {
+            if (pieces.on && pieces.stage == OpAmpPieces::kSharp && (!last || freeSwaps > 0) && swaps < OpAmpPieces::kSwaps) {
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                 pieces.choose(ctx, all, ctx.vt.data(), it);
                 if (pieces.moved) {
                     ++swaps;
+                    if (freeSwaps-- > 0)
+                        ++ctx.remaining, --it;
                     pieces.swap(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
                     residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                     continue;

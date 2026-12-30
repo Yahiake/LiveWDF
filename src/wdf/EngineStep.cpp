@@ -828,6 +828,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
+            ctx.sample = ++cap8.draws;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {
