@@ -916,7 +916,7 @@ bool checkNoteRests(const juce::File& instrument) {
         return false;
     juce::AudioBuffer<float> block(2, 128);
     int sounding = 0;
-    for (int b = 0; b < 12 * 375; ++b) {
+    for (int b = 0; b < 13 * 375; ++b) {
         juce::MidiBuffer midi;
         if (b == 0)
             midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
