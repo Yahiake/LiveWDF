@@ -19,6 +19,7 @@ struct HeldFactors {
     double keep = -1.;       ///< relative slope change the factors survive; negative: factor every step
     bool plain = false;      ///< no pivot search, checked, with the pivoting factors as the way out
     bool packed = false;     ///< products with Z through the packed vector kernel
+    bool frozen = false;     ///< the factors serve whatever the slopes did
     bool held = false, reused = false, pivoted = false;
     std::vector<double> Z, lu, rows;
     std::vector<double> J, limit;  ///< by device, its ports' block row by row
@@ -94,7 +95,7 @@ struct HeldFactors {
             }
             at += N * N;
         });
-        if (moved)
+        if (moved && !frozen)
             return false;
         at = 0;
         each(devices, [&](const RootDevice& dev, auto N) {

@@ -110,7 +110,7 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
         }
         ++plain;
-        if (moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
+        if (sweep == sweepCap_ || moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
             for (int row = 0; row < K_; ++row) {
                 const double* z = Z_.data() + static_cast<size_t>(row) * K_;
                 vv_[row] = vOc_[row];
@@ -625,6 +625,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 e.countWork(from);
         }
     } count{*this};
+    // Temporary: LIVEWDF_CATCHUP=<cap>[k][b][s<n>] on every sample; k frozen factors, b no best iterate, s sweeps.
+    static const char* const forced = std::getenv("LIVEWDF_CATCHUP");
+    if (forced && capSolves_ && cap8.tangentSteps) {
+        cap8.tangentSteps = std::atoi(forced);
+        cap8.factors.frozen = std::strchr(forced, 'k');
+        if (std::strchr(forced, 'b'))
+            cap8.raw &= ~solver::NewtonContext::KeepBest;
+        if (const char* sweeps = std::strchr(forced, 's'))
+            sweepCap_ = std::atoi(sweeps + 1);
+    }
     modeTol_ = tol;
     if (!heldRails_.empty()) {
         heldSources_.assign(sourceValues, sourceValues + sourceCount);

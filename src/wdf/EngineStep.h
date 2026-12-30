@@ -504,6 +504,7 @@ protected:
     ExactSectionPtr exact_;
     struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
     bool capSolves_ = false;
+    int sweepCap_ = 0;  ///< sweeps after which a catch-up sample takes what it has, 0 for none
     bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;
