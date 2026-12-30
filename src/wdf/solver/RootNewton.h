@@ -589,7 +589,7 @@ public:
         bool again = false;
         for (const auto& dev : ctx.rootDevices) {
             const int o = dev.portBase;
-            if (!ctx.picks || dev.kind == DeviceKind::OpAmp || dev.kind == DeviceKind::ControlledRes || ctx.picks->holds(o))
+            if (!ctx.picks || ctx.picks->ampsOnly || dev.kind == DeviceKind::OpAmp || dev.kind == DeviceKind::ControlledRes || ctx.picks->holds(o))
                 continue;
             const int from = region(ctx, dev, v, i), next = region(ctx, dev, to, now);
             ctx.picks->stand(o, from);
@@ -1505,12 +1505,12 @@ public:
 
         bool kept_best = false;
         const double finalFn = base;
-        if (!reached && !cut && !linear && ctx.keepBestOn && ctx.bestFn < finalFn) {
+        if (!reached && !linear && ctx.keepBestOn && ctx.bestFn < finalFn) {
             ctx.vv = ctx.bestV;
             ctx.ii = ctx.bestI;
             kept_best = true;
         }
-        ctx.keptBest = kept_best || (linear && !reached && !cut && !(finalFn < tol));
+        ctx.keptBest = (kept_best && !cut) || (linear && !reached && !cut && !(finalFn < tol));
         ctx.lastResidual = kept_best || (linear && !reached && !(finalFn < tol)) ? ctx.bestFn : finalFn;
         ctx.lastConverged = reached || ((kept_best ? ctx.bestFn : finalFn) < tol);
         return usedExtraBacktracking;
@@ -1856,7 +1856,7 @@ public:
                     secants(*trial, *cur);
                 }
             }
-            if (!(trial->norm < tol) && ctx.picks) {
+            if (!(trial->norm < tol) && ctx.picks && !ctx.picks->ampsOnly) {
                 bool again = false;
                 for (int t = 0; t < n; t += 2) {
                     if (ctx.picks->holds(pT[t]))

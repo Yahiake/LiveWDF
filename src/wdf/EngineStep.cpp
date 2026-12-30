@@ -930,6 +930,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcStart_[static_cast<size_t>(r)] = start;
         }
         vOcTarget_ = vOc_;
+        vvOwn_ = vv_, iiOwn_ = ii_;
+        const double own = lastResidual_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
         const auto spent = [&] {
@@ -959,7 +961,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
         lastConverged_ = lastConverged_ && walked;
         if (!walked)
-            lastResidual_ = std::numeric_limits<double>::infinity();  // its iterate solves a part of the drive
+            vv_ = vvOwn_, ii_ = iiOwn_, lastResidual_ = own;  // the walk's iterate solves a part of the drive
         if (lastConverged_)
             vvPrev_ = vv_;
     }

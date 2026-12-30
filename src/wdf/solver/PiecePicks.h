@@ -14,7 +14,9 @@ namespace wdf::solver {
 /// to one at a time (Judice and Pires 1994, Kim and Park 2011), which has no bound a sample could pay for.
 struct PiecePicks {
     static constexpr unsigned char kFree = 255;
-    bool on = true, oneByOne = false;
+    bool on = true;
+    bool oneByOne = true;  ///< from the first return one device changes per solve; the draw waits for the last two
+    bool ampsOnly = true;  ///< Newton passes a smooth law's regions twice on its way to a solution; holding one there loses it
     bool returned = false;  ///< with `oneByOne`: a device came back in this sample
     int picks = 0;
 
