@@ -1,4 +1,5 @@
 #include "wdf/EngineStep.h"
+#include "wdf/ThreadInstructions.h"
 
 namespace wdf {
 
@@ -579,8 +580,32 @@ static double threadNs() noexcept {
 #endif
 }
 
+void EngineStep::countWork(long long instructions) noexcept {
+    auto& c = cap8;
+    c.work[c.Instructions] += instructions;
+    c.work[c.WorstSample] = std::max(c.work[c.WorstSample], instructions);
+    if (++c.calls % 64)
+        return;
+    const auto done = std::exchange(c.workBefore, {c.work[c.Instructions], 0, c.evals, c.stepSum, c.factors.factored, c.factors.kept, c.factors.solves,
+                                                   c.sweptSum, c.eliminated, c.hits, linearRebuilds_});
+    auto block = c.workBefore;
+    for (size_t k = 0; k < block.size(); ++k)
+        block[k] -= done[k];
+    block[c.WorstSample] = std::exchange(c.work[c.WorstSample], 0);
+    if (c.workBlocks.size() < c.workBlocks.capacity())
+        c.workBlocks.push_back(block);
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
+    const struct Count {  // a step ends on many paths
+        EngineStep& e;
+        const long long from = e.cap8.counts ? threadInstructions() : 0;
+        ~Count() {
+            if (e.cap8.counts)
+                e.countWork(threadInstructions() - from);
+        }
+    } count{*this};
     modeTol_ = tol;
     if (!heldRails_.empty()) {
         heldSources_.assign(sourceValues, sourceValues + sourceCount);
@@ -981,6 +1006,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 cap8.blocks.push_back(cap8.block);
             cap8.block = {};
         }
+        cap8.stepSum += steps, cap8.sweptSum += cap8.swept;
         const long long evals = deviceEvals_ + std::exchange(cap8.swept, 0);
         cap8.evals += evals;
         ++cap8.stepCount[size_t(std::clamp(steps, 0, 63))];

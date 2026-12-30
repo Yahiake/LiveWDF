@@ -507,6 +507,7 @@ protected:
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
     }
     void setStepLength(double tau);
+    void countWork(long long instructions) noexcept;
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);

@@ -30,6 +30,7 @@ struct HeldFactors {
     detail::TransferMap map;
     int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
     long long factored = 0, kept = 0, unpivotable = 0;
+    mutable long long solves = 0;  ///< right-hand sides sent through the factors
 
     HeldFactors() = default;
     /// A copied engine factors anew, in room of its own: a vector's copy drops what it had reserved.
@@ -110,6 +111,7 @@ struct HeldFactors {
         return to;
     }
     void solve(double* rhs, int n) const noexcept {
+        ++solves;
         if (pivoted)
             detail::solveLUData(lu.data(), pivots.data(), rhs, n);
         else
