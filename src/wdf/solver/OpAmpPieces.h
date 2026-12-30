@@ -7,7 +7,6 @@
 #include <limits>
 
 #include "wdf/DenseTopology.h"
-#include "wdf/RuntimeKernels.h"
 #include "devices/Devices.h"
 
 namespace wdf::solver {
@@ -17,9 +16,7 @@ namespace wdf::solver {
 /// at a time, lowest index first (Murty's least-index rule, finite for P-matrices).
 struct OpAmpPieces {
     static constexpr size_t kAmps = 128;
-    std::array<signed char, kAmps> at, left, was, turns, rested, returns;  // set by the first `choose`, so an unused solve pays nothing
-    std::array<std::array<signed char, 3>, kAmps> visits;  ///< under `HoldSide`: the steps each amp sat on each piece
-    std::array<signed char, kAmps> exits;                  ///< the pieces it left before, bit 3 once it is held
+    std::array<signed char, kAmps> at, left, was, turns, rested;  // set by the first `choose`, so an unused solve pays nothing
     std::array<double, kAmps> drawn, slope;  ///< each amp's output current and conductance where its law was last taken
     /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
     static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
@@ -31,7 +28,6 @@ struct OpAmpPieces {
     template<class Ctx, class Devices>
     void choose(const Ctx& ctx, const Devices& devices, const double* v, int it, bool free = false) noexcept {
         moved = pending = false;
-        const bool holds = gLeanStep & HoldSide;
         was = at;
         devices([&](const RootDevice& dev) {
             if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails)
@@ -44,13 +40,8 @@ struct OpAmpPieces {
             if (free) {
                 p = static_cast<signed char>(want);
                 left[dev.compIndex] = turns[dev.compIndex] = rested[dev.compIndex] = 0;
-                visits[dev.compIndex] = {}, exits[dev.compIndex] = returns[dev.compIndex] = 0;
                 return;
             }
-            auto& sat = visits[dev.compIndex];
-            sat[p + 1] += holds;
-            if (holds && exits[dev.compIndex] & 8)
-                return;
             if (want == p || std::abs(raw - (raw > .5 * (l.lo + l.hi) ? l.hi : l.lo)) < slack) {
                 left[dev.compIndex] = 0;
                 return;
@@ -58,17 +49,6 @@ struct OpAmpPieces {
             if (it >= 8 && moved) {
                 pending = true;
                 return;
-            }
-            // An amp that left a piece for one it was on four times goes round: draw one of the two by the steps it sat on each,
-            // for the rest of the sample.
-            if (const int to = p != 0 ? 0 : want; holds) {
-                if (exits[dev.compIndex] & 1 << (p + 1) && sat[to + 1] && ++returns[dev.compIndex] > 3) {
-                    exits[dev.compIndex] |= 8;
-                    if (dither(ctx.sample, dev.compIndex) * (sat[p + 1] + sat[to + 1]) >= sat[p + 1])
-                        p = static_cast<signed char>(to), moved = true;
-                    return;
-                }
-                exits[dev.compIndex] |= 1 << (p + 1);
             }
             // A clamp that came back to the linear piece goes round for ever while the rest of the loop never settles: stay there two steps.
             if (p == 0 && turns[dev.compIndex] >= 2 && rested[dev.compIndex]++ < 2) {
@@ -131,7 +111,7 @@ struct OpAmpPieces {
             row[o + 2] = -row[o + 1];
         });
     }
-    static constexpr int kSwaps = 3, kFreeSwaps = 4;  ///< a step's; a sample's that take no step from it, under `HoldSide`
+    static constexpr int kSwaps = 3, kFreeSwaps = 4;  ///< in one step; in one sample without taking a step from it, devices' regions included
 
     /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is, and junctions no
     /// higher than their current allows: a cut sample leaves them off their laws.
@@ -273,7 +253,7 @@ struct OpAmpPieces {
                 reordered |= furthest != next;
                 if (furthest)
                     transistor(inOrder ? *next : *furthest);
-            } else if (gLeanStep & HoldSide && (dev.kind == DeviceKind::Jfet || dev.kind == DeviceKind::Mosfet)) {
+            } else if (dev.kind == DeviceKind::Jfet || dev.kind == DeviceKind::Mosfet) {
                 if (std::max(std::abs(vt[o] - v[o]), std::abs(vt[o + 1] - v[o + 1])) <= .1)
                     return;
                 // The drain current where the square law meets the load line both voltages move on: it only falls along it.
@@ -370,13 +350,6 @@ struct OpAmpPieces {
     }
 
 private:
-    /// Uniform in [0, 1), the same for the same sample and amp (splitmix64).
-    static double dither(std::uint64_t sample, std::uint64_t amp) noexcept {
-        std::uint64_t z = (sample * kAmps + amp + 1) * 0x9E3779B97F4A7C15ull;
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-        return static_cast<double>((z ^ (z >> 31)) >> 11) * 0x1p-53;
-    }
     /// Placing junctions shares `placing` law evaluations a sample; spent, each placement still takes two rounds.
     template<class Ctx>
     static int rounds(const Ctx& ctx) noexcept { return ctx.placing > 0 ? 16 : 2; }

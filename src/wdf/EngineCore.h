@@ -278,7 +278,6 @@ public:
         long long samples = 0, evals = 0, over = 0, misses = 0, run = 0, longest = 0, helpers = 0;
         long long driven = 0, softened = 0;  ///< samples the drive pass solved, samples `sharp` softened
         int tangentSteps = 0, raw = 0;
-        std::uint64_t draws = 0;  ///< solves so far: seeds the draw between two op-amp pieces
         bool repin = false, damp = false, keepTangent = false, roundFirst = false, predict = false;
         double runaway = 10.;
         std::vector<double> portV, goV, goI;  ///< goV, goI: the iterate a cut sample left to continue from

@@ -116,7 +116,6 @@ struct NewtonContext {
         }
     }
     static constexpr int kPlacing = 96;
-    std::uint64_t sample = 0;  ///< seeds the draw between two pieces an op-amp goes round
     mutable int placing = kPlacing * static_cast<int>(rootDevices.size());  ///< law evaluations left for placing the junctions of held pieces
     bool spent() const noexcept {
         return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
@@ -521,7 +520,29 @@ public:
         return sum;
     }
 
-    /// Whether the section holds more than tubes, and the held-piece steps cover it. A FET keeps its tangent there.
+    /// The region of its law a device stands in at `v`.
+    static int region(const NewtonContext& ctx, const RootDevice& dev, const double* v) noexcept {
+        const int o = dev.portBase;
+        switch (dev.kind) {
+        case DeviceKind::Bjt: {
+            const auto& m = ctx.bjts[dev.compIndex];
+            const double s = m.pnp ? -1.0 : 1.0;
+            return (s * v[o + 1] > m.diode.vcrit) + 2 * (s * (v[o + 1] - v[o]) > m.diodeBc.vcrit);
+        }
+        case DeviceKind::Diode:
+            return v[o] > ctx.comp.of<DiodeDevice>()[dev.compIndex].model.vcrit;
+        case DeviceKind::Jfet:
+        case DeviceKind::Mosfet:
+            return withFet(ctx.comp, dev.kind, dev.compIndex, [&](const auto& m) { return static_cast<int>(m.evaluate(v[o + 1], v[o]).region); });
+        case DeviceKind::Triode:
+        case DeviceKind::Pentode:
+            return v[o + 1] > 0.0;
+        default:
+            return 0;
+        }
+    }
+
+    /// Whether the section holds more than tubes, and the held-piece steps cover it.
     static bool railTrials(const NewtonContext& ctx) noexcept {
         return ctx.nRed <= static_cast<int>(std::size(pivots)) && ctx.opAmps.size() <= OpAmpPieces::kAmps && std::ranges::none_of(ctx.opAmps, &OpAmpModel::softRails) &&
                std::ranges::any_of(ctx.rootDevices, [](const RootDevice& dev) { return dev.kind != DeviceKind::Triode && dev.kind != DeviceKind::Pentode && dev.kind != DeviceKind::ControlledRes; });
@@ -989,7 +1010,7 @@ public:
         bool crossed = false;  ///< `moved` holds a step
         const bool mixes = ctx.raw & (NewtonContext::Mix | NewtonContext::MixThree) && ctx.K <= static_cast<int>(std::size(lastStep));
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
-        int swaps = 0, freeSwaps = gLeanStep & HoldSide ? OpAmpPieces::kFreeSwaps : 0;
+        int swaps = 0, freeSwaps = OpAmpPieces::kFreeSwaps;
         bool mixed = false;
         OpAmpPieces pieces, held;
         pieces.on = ctx.raw & NewtonContext::Rails;
@@ -998,7 +1019,7 @@ public:
             for (const auto& dev : ctx.rootDevices)
                 f(dev);
         };
-        for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
+        for (int it = 0, extra = 0; it < maxIter + extra && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             const auto evaluate = [&] {
                 tPhase = tick();
@@ -1338,6 +1359,9 @@ public:
                 } else if (ftNorm < ctx.bestFn)
                     ctx.bestFn = ftNorm, ctx.bestI = ctx.iv;
             }
+            if (pieces.on && freeSwaps > 0 && !(ftNorm < tol) &&
+                std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return region(ctx, dev, ctx.vv.data()) != region(ctx, dev, ctx.vt.data()); }))
+                --freeSwaps, ++ctx.remaining, ++extra;
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);

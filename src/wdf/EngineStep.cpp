@@ -828,7 +828,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
-            ctx.sample = ++cap8.draws;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {
@@ -897,14 +896,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8) {
-            // Keep the last sample's currents where every iterate missed by more than those do; a longer run of that would
-            // freeze the circuit.
-            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
-            if (!(lastResidual_ <= solver::RootNewton::maxAbs(F_, K_)))
-                ii_ = iiSafe_, solver::RootNewton::projectCurrents(ctx);
+        if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8)
             solver::OpAmpPieces::intoRails(ctx, vv_.data(), ii_.data());
-        }
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
         else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better

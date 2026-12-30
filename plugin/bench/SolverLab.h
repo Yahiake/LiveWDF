@@ -58,7 +58,7 @@ private:
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
             {"publishedlaws", 0, wdf::solver::PublishedLaws}, {"wideknees", 0, 47},
             {"driverows", 0, 0, wdf::DriveRows}, {"rootrows", 0, 0, wdf::RootRows}, {"rangecheck", 0, 0, wdf::RangeCheck}, {"railstop", 0, 0, wdf::RailStop},
-            {"zstamp", 0, 0, wdf::ImpedanceStamp}, {"knobpairs", 0, 0, wdf::KnobPairs}, {"holdside", 0, 0, wdf::HoldSide}};
+            {"zstamp", 0, 0, wdf::ImpedanceStamp}, {"knobpairs", 0, 0, wdf::KnobPairs}};
         std::vector<std::string> names;
         for (size_t at = 0; at <= lab.text.size();) {
             const size_t end = std::min(lab.text.find(',', at), lab.text.size());
