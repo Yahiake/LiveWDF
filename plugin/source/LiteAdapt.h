@@ -5,7 +5,6 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
-#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -14,66 +13,37 @@
 
 namespace livewdf {
 
-class LiteAdapt;
-
-/// One thread steps the fallback copies of every device in a chain, for at most 4 % of its core: the copy whose error
-/// stands highest over its own settled error first, and a copy passed over four times next.
-class AdaptWorker {
+/// One low-priority thread for a chain's one-off jobs, such as a unit's Lite tuning.
+class TuneWorker {
 public:
-    ~AdaptWorker();
-    void add(LiteAdapt& adapt);
-    void remove(LiteAdapt& adapt);
-    /// A one-off job between two steps, such as a unit's Lite tuning; it runs whole, so it watches its own cancel.
+    ~TuneWorker();
+    /// The job runs whole, so it watches its own cancel.
     void run(std::function<void()> job);
 
 private:
     void loop();
     std::mutex mutex_;
     std::condition_variable wake_;
-    std::vector<LiteAdapt*> adapts_;
     std::vector<std::function<void()>> jobs_;
     std::thread thread_;
     bool stopping_ = false;
 };
 
-/// The fallback's copy of a Lite, fitted on line to the exact circuit it stands in for. While only the exact circuit is
-/// heard, after every 1024 samples one step moves every layer and the shared controls towards it: the layers rerun the
-/// window from the state the copy played it from, scored on the log powers of 512-sample frames plus 30 times the
-/// waveform error, and each parameter moves by 1e-3 over the root of its running mean squared gradient. A copy whose error
-/// has settled steps on every fourth window only. The steps run on a second copy on the chain's worker, so the audio thread
-/// never waits for one; the playing copy takes the parameters of the last finished step. The loaded profile stays as it is.
+/// Tunes a copy of a Lite to an exact circuit: after every 1024 samples one step moves every layer and the shared controls
+/// towards it. The layers rerun the window from the state the copy played it from, scored on the log powers of 512-sample
+/// frames plus 30 times the waveform error, and each parameter moves by 1e-3 over the root of its running mean squared
+/// gradient. The loaded profile stays as it is.
 class LiteAdapt {
-    friend class AdaptWorker;
-
 public:
-    enum class Layers { none, all };
-
     LiteAdapt();
-    ~LiteAdapt();
-    void load(const SuperSimplePowerAmp* base, Layers layers);
-    /// Message thread.
-    void start(AdaptWorker& worker) {
-        if (worker_ == nullptr)
-            worker.add(*this);
-    }
-    bool started() const noexcept { return worker_ != nullptr; }
+    void load(const SuperSimplePowerAmp& base);
     void setKnob(int index, float position) noexcept { played_.setKnob(index, position); }
-    void process(float* samples, int frames) noexcept;
-    void learn(const float* exact, int frames, bool alone, float scale = 1.f) noexcept;
-    /// Before process. A finished step plays only when this block teaches too, so a stretch and its fade in, which
-    /// starts in the block before, play one parameter set. Offline the steps run here, so a render is repeatable.
-    void adapt(bool alone, bool offline) noexcept;
-    void restore() noexcept;
-    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half:
+    /// `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half:
     /// a unit's own Lite from the shipped one.
     void tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
     std::vector<double> values() const;
-    /// The values onto another copy of the same Lite, whose states play on, as a finished step hands over; false for another Lite.
+    /// The values onto another copy of the same Lite, whose states play on; false for another Lite.
     static bool apply(SuperSimplePowerAmp& model, const std::vector<double>& values);
-    void interrupt() noexcept {
-        recorded_ = exactRun_ = 0;
-        pending_ = -1;
-    }
 
 private:
     using Model = SuperSimplePowerAmp;
@@ -110,31 +80,29 @@ private:
         };
         std::array<Layer, Model::maxLayers> layers;
     };
-    enum State { idle, posted, stepping, stepped };
     static char kind(const Model& model, int index) noexcept;
     static int enumerate(Model& model, std::array<Param, maxParams>& into, std::array<int, Model::maxLayers>& offsets) noexcept;
-    void finish(bool keep) noexcept;
+    void process(float* samples, int frames) noexcept;
+    void learn(const float* exact, int frames, bool alone) noexcept;
+    void adapt() noexcept;
+    void restore() noexcept;
     void step() noexcept;
     void forward(int layer) noexcept;
     void backward(int layer, bool input) noexcept;
-    double frameLoss() noexcept;
+    void frameLoss() noexcept;
     void sectionsTo(const Model& model, Sections& sections) const noexcept;
     void sectionsFrom(Model& model, const Sections& sections) const noexcept;
     float* wave(int boundary) noexcept { return waves_[static_cast<size_t>(boundary)].data() + pad; }
 
     Model lite_, played_;
-    AdaptWorker* worker_ = nullptr;
-    std::atomic<int> state_{idle};
-    std::atomic<float> rank_{1.f};
-    int passed_ = 0;
-    bool restored_ = false, fast_ = true;
+    bool restored_ = false;
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0, steps_ = 0;
-    long long written_ = 0, pending_ = -1, jobEnd_ = 0, lastEnd_ = 0, lowAt_ = 0;
-    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1., rateScale_ = 1.;
+    long long written_ = 0, pending_ = -1;
+    double rateScale_ = 1.;
     std::array<int, Model::maxLayers> offsets_{};
     std::array<Param, maxParams> params_{}, plays_{};
-    std::array<double, maxParams> raw_{}, grad_{}, base_{}, baseRaw_{}, keptRaw_{}, kept_{}, meanSquare_{}, keptMeanSquare_{};
-    Sections baseSections_{}, keptSections_{};
+    std::array<double, maxParams> raw_{}, grad_{}, base_{}, baseRaw_{}, meanSquare_{};
+    Sections baseSections_{};
     std::array<std::array<float, 4>, ring> history_{};
     std::array<float, ring> exact_{};
     std::array<Start, ring / window> starts_{};

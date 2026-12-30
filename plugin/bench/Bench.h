@@ -168,15 +168,13 @@ struct WavOptions {
     juce::File wav;
     int blockSize = 128;
     BenchMode mode = BenchMode::CompiledPreview;
-    bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
+    bool powerProfile = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     std::vector<std::tuple<int, juce::String, float>> moves; // from the block that holds the sample
     juce::String seriesPath, expectPath;
     int audioCpu = -1;
     juce::MidiBuffer notes;
-    int forceFallbackEvery = 0;
-    std::set<int> forceFallbackAt; // block starts
 };
 
 int runWav(const juce::File& file, const WavOptions& options);
