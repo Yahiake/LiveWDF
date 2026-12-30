@@ -1832,7 +1832,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             chainWorkers_[static_cast<size_t>(outUnit_)].join();
             chainBack();
         }
-        blockSlots_ = cabled_.load(std::memory_order_relaxed) ? everySlot : loadedSlots_.load(std::memory_order_acquire) | 1u << chain::ampSlot;
+        blockSlots_ = cabled_.load(std::memory_order_relaxed) ? everySlot
+            : loadedSlots_.load(std::memory_order_acquire) | 1u << chain::ampSlot | everySlot << chain::cabUnit;
         for (size_t i = 0; i < slots_.size(); ++i)
             if (slots_[i] && blockSlots_ >> i & 1u && !(chainOut_ >> i & 1u)) {
                 slots_[i]->hostBlock_ = numSamples;

@@ -1242,7 +1242,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     trimBeforeAmp_ = false;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        if (!unitPlaying(unit))
+        if (!(blockSlots_ >> unit & 1u) || !unitPlaying(unit))
             continue;
         trimBeforeAmp_ |= i < ampAt_;
         // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
