@@ -376,6 +376,8 @@ struct OpAmpPieces {
             }
             for (int c = 0; c < n; ++c) {
                 std::swap_ranges(m[c], m[c] + n + 1, *std::max_element(m + c, m + n, [c](const auto& a, const auto& b) { return std::abs(a[c]) < std::abs(b[c]); }));
+                if (!(std::abs(m[c][c]) > 1e-12))
+                    return;
                 for (int r = 0; r < n; ++r)
                     if (const double f = r == c ? 0.0 : m[r][c] / m[c][c]; f != 0.0)
                         for (int k = c; k <= n; ++k)

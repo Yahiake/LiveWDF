@@ -192,7 +192,12 @@ public:
                 step(sources);
             settling_ = false;
         }
-        rest_ = {capState_, indState_, vv_, ii_, opAmpVp_};
+        rest_ = {capState_, indState_, vv_, ii_, opAmpVp_, haveDc ? node : node_};
+        cap_.goesOn = cap_.missed = cap_.factors.held = false;
+        cap_.rest = cap_.missedBefore = 0;
+        cap_.picks.seed = solver::PiecePicks::kSeed;
+        iiBefore_ = ii_;
+        std::ranges::fill(keptV_, NAN);
     }
 
     static constexpr int kDefaultMaxIterations = 60;
@@ -236,7 +241,10 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
-        cap_.goesOn = false;
+        cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
+        cap_.rest = other.cap_.rest, cap_.missed = other.cap_.missed, cap_.missedBefore = other.cap_.missedBefore;
+        cap_.picks.seed = other.cap_.picks.seed;
+        iiBefore_ = other.iiBefore_;
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
@@ -350,7 +358,9 @@ protected:
         resetPreviewState();
         capState_ = rest_.caps, indState_ = rest_.inductors, ii_ = rest_.currents, opAmpVp_ = rest_.poles;
         vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
+        std::copy_n(rest_.nodes.begin(), N_, node_.begin());
         std::ranges::fill(keptV_, NAN);
+        consecutiveStateRejects_ = 0;
         resetSolverHistory();
     }
 
@@ -482,7 +492,7 @@ protected:
         explicit operator bool() const noexcept { return section != nullptr; }
     };
     ExactSectionPtr exact_;
-    struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
+    struct { std::vector<double> caps, inductors, volts, currents, poles, nodes; } rest_;
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();

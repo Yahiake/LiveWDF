@@ -1008,12 +1008,11 @@ public:
             }
             if (!curValid)
                 evaluate();
-            if ((!linear || it == 0) && base < ctx.bestFn) {
+            // Under the cap the start is no candidate: its currents are the last sample's.
+            if (!ctx.tangentEnd && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
-                if (linear)
-                    nearest = base, *ctx.goOn[0] = ctx.vv, *ctx.goOn[1] = ctx.ii;
             }
             // An iterate inside the loose Preview tolerance still carries an error that jumps from sample to
             // sample. Land it with the Newton step its own residual and Jacobian define instead.

@@ -632,11 +632,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     cap_.remaining = std::numeric_limits<int>::max();
     cap_.spanSteps = cap_.passes = 0;
     cap_.missedBefore = std::exchange(cap_.missed, false) ? cap_.missedBefore + 1 : 0;
-    // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.
-    if (consecutiveStateRejects_ >= (capSolves_ ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
+    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
-        capSolves_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
-        cap_.goesOn = false;
+        recoverOperatingPoint();
         ++recoveries_;
         newtonIters_ = 0;
         deviceEvals_ = 0;
@@ -701,7 +699,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
     if (capSolves_ && !latches_.empty()) {  // left to the split, whose first span is this solve
-        cap_.passes = usedSteps();
+        cap_.passes = usedSteps() + 1;
         cap_.remaining = cap_.budget = 0;
     }
     if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
@@ -736,6 +734,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool routed = !folded && (capSolves_ ? (plays(route::junction) && tryLoadedJunctionRoot()) || solveLoneOpAmp(kSolveCap, tol)
                                                : solveRootByRoute(maxIter, tol));
     cap_.goesOn &= !routed;
+    if (capSolves_ && !folded && !routed && hasMonotoneClassAB()) {  // its bracket missed after `kSolveCap` rounds
+        cap_.passes += kSolveCap;
+        cap_.remaining = cap_.budget = kMostSolves - kSolveCap;
+    }
     if (K_ > 0 && !routed) {
         if (capSolves_ && cap_.goesOn)
             vv_ = vvPrev_ = cap_.goV, ii_ = cap_.goI;
@@ -743,7 +745,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         // The cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
         const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
         cap_.rest -= cap_.rest > 0;
-        bool cheap = capSolves_ && cap_.raw & solver::NewtonContext::Rails && !swept && !folded && lamp_.alone.empty() && (stages || !cap_.rest);
+        bool cheap = capSolves_ && cap_.raw & solver::NewtonContext::Rails && !swept && !folded && lamp_.alone.empty() && (stages || !cap_.rest) &&
+                     cap_.remaining >= 2 * kCheapSteps;
         if (cheap) {
             const int left = cap_.remaining;
             if (stages) {
@@ -1001,6 +1004,10 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             ++stateRejections_;
             ++consecutiveStateRejects_;
         }
+        cap_.goesOn = false;
+        // Not the last sample again: the circuit starts over from rest, whose DC solve is a copy here.
+        if (capSolves_ && !lastAborted_ && !settling_)
+            returnToRest();
         tock(prof_.post);
         return node_;
     }

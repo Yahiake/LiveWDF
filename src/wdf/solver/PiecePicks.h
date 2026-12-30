@@ -14,6 +14,8 @@ namespace wdf::solver {
 /// to one at a time (Judice and Pires 1994, Kim and Park 2011), which has no bound a sample could pay for.
 struct PiecePicks {
     static constexpr unsigned char kFree = 255;
+    static constexpr std::uint64_t kSeed = 0x9e3779b97f4a7c15;
+    std::uint64_t seed = kSeed;  ///< a reset starts the draws over, so a second render is the first one again
     bool returned = false;  ///< a device came back in this sample: from then on one changes per solve
 
     void reserve(int ports) {
@@ -48,7 +50,6 @@ struct PiecePicks {
 private:
     std::vector<std::array<unsigned char, 4>> visits;
     std::vector<unsigned char> last, held;
-    std::uint64_t seed = 0x9e3779b97f4a7c15;
 };
 
 } // namespace wdf::solver
