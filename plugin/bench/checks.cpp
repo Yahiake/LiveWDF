@@ -906,6 +906,31 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A second after its key is up a Lite's voice sleeps, and 10 s later so does the part the voices share.
+bool checkNoteRests(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    processor.setBlockLite(false, 2);
+    if (!processor.loadCircuitFromFile(instrument) || !processor.voices_)
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    int sounding = 0;
+    for (int b = 0; b < 13 * 375; ++b) {
+        juce::MidiBuffer midi;
+        if (b == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (b == 200)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        block.clear();
+        processor.processBlock(block, midi);
+        if (b == 200 || b == 575)
+            sounding = 10 * sounding + processor.voices_->sounding();
+    }
+    std::printf("voices sounding at the key's release and a second later: %02d, shared part still for %d samples\n", sounding, processor.sharedQuiet_);
+    return sounding == 10 && processor.sharedQuiet_ >= 10 * kSampleRate;
+}
+
 // A session keeps the knobs its sheet gained later, and one saved before them opens with those as drawn.
 bool checkAddedKnobs(const juce::File& instrument) {
     LiveWDFPluginProcessor source(false);
@@ -5147,6 +5172,7 @@ const BenchCommand commands[] = {
     {"--check-lfo-delay", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLfoDelay(f)); }},
     {"--check-lite-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteRest(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-note-rests", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkNoteRests(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
     {"--check-ext-input", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExtInput(f)); }},
     {"--check-patch-cable", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPatchCable(f)); }},
