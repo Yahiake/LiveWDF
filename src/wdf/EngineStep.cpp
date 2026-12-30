@@ -446,11 +446,33 @@ void EngineStep::assembleDrive() noexcept {
         wData[t] = b - eoffData[lc.portIdx];
     }
 
+    // u = Xe * w via partitioned sparse rows. Degree 0 rows stay 0 from memset.
+    // Degree 1 and 2 rows avoid inner-loop setup and branch checks.
+    std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
     if (networkFactors_.active) {
-        std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
         networkFactors_.apply(wData, uData);
     } else {
-        std::copy_n(driveRows_.sum(wData), N_, uData);
+        for (const auto& e : xeRows1_) {
+            uData[e.node] = e.val * wData[e.col];
+        }
+        for (const auto& e : xeRows2_) {
+            uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
+        }
+        const bool packed = plays(route::packed) && hasPackedDrivePlan();
+        if (packed)
+            detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
+                packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
+        const auto& remaining = packed ? packedDrive_.remaining : xeRowsN_;
+        if (!remaining.empty()) {
+            const int* LIVEWDF_RESTRICT xeCols = xeCols_.data();
+            const double* LIVEWDF_RESTRICT xeVals = xeVals_.data();
+            for (const auto& e : remaining) {
+                double s = 0.0;
+                for (int idx = e.start; idx < e.end; ++idx)
+                    s += xeVals[idx] * wData[xeCols[idx]];
+                uData[e.node] = s;
+            }
+        }
     }
 }
 
@@ -473,21 +495,29 @@ void EngineStep::openCircuitVoltages(bool adjustedTransfer) noexcept {
 
 void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
     double* LIVEWDF_RESTRICT nodeData = node_.data();
+    std::memcpy(nodeData, u_.data(), static_cast<size_t>(N_) * sizeof(double));
     if (K_ > 0) {
         const double* LIVEWDF_RESTRICT iiData = ii_.data();
-        const double* LIVEWDF_RESTRICT drop = rootRows_.sum(iiData);
-        const double* LIVEWDF_RESTRICT open = u_.data();
-        for (int n = 0; n < N_; ++n)
-            nodeData[n] = open[n] - drop[n];
         if (!rootPanels_.empty())
             detail::runtimeKernels().subtractTransferPanels(rootPanels_.data(), rootPanels_.size(),
                 rootPanelValues_.data(), xrCols_.data(), iiData, nodeData);
+        for (const auto& e : xrRows1_) {
+            nodeData[e.node] -= e.val * iiData[e.col];
+        }
         for (const auto& e : xrRows2_) {
             nodeData[e.node] -= e.val0 * iiData[e.col0];
             nodeData[e.node] -= e.val1 * iiData[e.col1];
         }
-    } else {
-        std::copy_n(u_.data(), N_, nodeData);
+        if (!xrRowsN_.empty()) {
+            const int* LIVEWDF_RESTRICT xrCols = xrCols_.data();
+            const double* LIVEWDF_RESTRICT xrVals = xrVals_.data();
+            for (const auto& e : xrRowsN_) {
+                double s = 0.0;
+                for (int idx = e.start; idx < e.end; ++idx)
+                    s += xrVals[idx] * iiData[xrCols[idx]];
+                nodeData[e.node] -= s;
+            }
+        }
     }
     if (adjustedTransfer && K_ > 0)
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
@@ -622,6 +652,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         ++aborts_;
         return node_;
     }
+    lastMaxNodeIndex_ = -1;
+    lastMaxNodeVolts_ = 0.0;
     lastRejectNodeIndex_ = -1;
     lastRejectNodeVolts_ = 0.0;
 
@@ -651,6 +683,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         limitHits_ = 0;
         gridLimitHits_ = 0;
         lastStateRejected_ = false;
+        lastMaxNodeIndex_ = -1;
+        lastMaxNodeVolts_ = 0.0;
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
@@ -992,14 +1026,6 @@ void EngineStep::writeProblem() {
     std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
 }
 
-/// Every |v| at most `limit`, a NaN not. No early exit, so it compiles to packed compares.
-static bool allWithin(const double* v, int count, double limit) noexcept {
-    int outside = 0;
-    for (int n = 0; n < count; ++n)
-        outside += !(std::abs(v[n]) <= limit);
-    return !outside;
-}
-
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
     const auto tock = [&](double& phase) {
@@ -1072,14 +1098,31 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {
-        stateOk = allWithin(nodeData, N_, lim_.maxNodeVolts);
-        if (!stateOk) {
-            lastRejectNodeIndex_ = int(std::find_if_not(nodeData, nodeData + N_, [&](double v) { return std::abs(v) <= lim_.maxNodeVolts; }) - nodeData);
-            lastRejectNodeVolts_ = nodeData[lastRejectNodeIndex_];
+        double maxVolts = 0.0;
+        int maxIndex = -1;
+        for (int n = 0; n < N_; ++n) {
+            const double v = nodeData[n];
+            const double av = std::abs(v);
+            if (av > maxVolts) {
+                maxVolts = av;
+                maxIndex = n;
+            }
+            if (!(av <= lim_.maxNodeVolts)) {
+                lastRejectNodeIndex_ = n;
+                lastRejectNodeVolts_ = v;
+                stateOk = false;
+                break;
+            }
         }
+        lastMaxNodeVolts_ = maxVolts;
+        lastMaxNodeIndex_ = maxIndex;
     }
     constexpr double portLimit = 1e12;
-    stateOk = stateOk && allWithin(vv_.data(), K_, portLimit) && allWithin(ii_.data(), K_, portLimit);
+    for (int k = 0; stateOk && k < K_; ++k) {
+        if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
+            !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
+            stateOk = false;
+    }
     if (stateOk && unsolved) {
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;

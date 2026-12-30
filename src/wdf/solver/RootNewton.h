@@ -115,6 +115,8 @@ struct NewtonContext {
             events->insert(events->end(), v, v + n);
         }
     }
+    static constexpr int kPlacing = 96;
+    mutable int placing = kPlacing * static_cast<int>(rootDevices.size());  ///< law evaluations left for placing the junctions of held pieces
     bool spent() const noexcept {
         return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -817,7 +819,7 @@ public:
     static double sharedCathode(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         const double* z = &ctx.Z[static_cast<size_t>(dev.portBase) * (ctx.K + 1)];
         const double shared = std::min({z[1], z[2], z[ctx.K + 2]});
-        return shared > .01 * z[0] && z[ctx.K + 1] > shared ? shared : 0.;
+        return shared > .01 * z[0] && z[ctx.K + 1] > shared && !plateMate(ctx, dev) ? shared : 0.;
     }
 
     /// Grid, plate and screen together where the cathode current moves all three: the drop over the shared resistance is one
@@ -989,6 +991,8 @@ public:
         int swaps = 0;
         bool mixed = false;
         OpAmpPieces pieces, held;
+        double lowest = 0.0;
+        int lowestAt = 0;
         pieces.on = ctx.raw & NewtonContext::Rails;
         pieces.sharpen = ctx.raw & NewtonContext::SharpRails;
         const auto all = [&](auto&& f) {
@@ -1080,6 +1084,11 @@ public:
                 if (mag * scale > lim)
                     scale = lim / mag;
             }
+            // No lower residual in three steps is a cycle: half a step breaks it (Numerical Recipes, `laguer`). Clamps have their own rule.
+            if (it == 0 || base < lowest)
+                lowest = base, lowestAt = it;
+            else if (pieces.on && ctx.opAmps.empty() && !last && it - lowestAt >= 3)
+                scale = .5, lowestAt = it;
             if (scale < 1.0) {
                 ++ctx.limitHits;
                 for (int r = 0; r < ctx.K; ++r)
@@ -1153,7 +1162,7 @@ public:
                         if (orders)
                             before = pieces, std::copy_n(ctx.vt.data(), ctx.K, full);
                         place(false);
-                        if (pieces.reordered && orders) {
+                        if (pieces.reordered && orders && ctx.placing > 0) {
                             const OpAmpPieces after = pieces;
                             const double furthestFirst = miss();
                             std::copy_n(ctx.vt.data(), ctx.K, best);
@@ -1278,7 +1287,6 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces keep the
                 // tangent of the whole step: committed at their placed laws, a feedback loop is cut again and again.
-                static const int cutRule = std::getenv("LIVEWDF_CUT") ? std::atoi(std::getenv("LIVEWDF_CUT")) : 0;
                 double off = 0.;
                 for (int r = 0; r < ctx.K; ++r)
                     off = std::max(off, std::abs(ctx.vv[r] + ctx.dv[r] - ctx.vt[r]));
@@ -1291,7 +1299,7 @@ public:
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (lines)
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
-                else if (pieces.on && (cutRule == 3 || (cutRule == 4 && !(off <= ftNorm))))
+                else if (pieces.on && !(off <= ftNorm))
                     ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);

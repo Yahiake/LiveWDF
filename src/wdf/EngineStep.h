@@ -37,6 +37,7 @@ public:
     /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
     /// An output pair folded out of the pass has `kPairRounds` rounds a sample and one a call beyond them, of at most three
     /// evaluations, and a miss starts the pass once more. A lone op-amp's bracket takes one a step and one to check.
+    /// Placing the junctions of held pieces takes `kPlacing` a device and sample, then three a device and step.
     /// Before held pieces the cheap solve takes `kCheapSteps`, its start and the evaluation that ends it.
     int mostEvaluations() const noexcept {
         if (!capSolves_)
@@ -45,6 +46,7 @@ public:
         const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
         return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + (pieces ? kCheapSteps + 3 : 0) + (spans ? 8 : 0) + pair +
                                                         (static_cast<size_t>(nTri_) == rootDevices_.size() ? kSweeps : 0)) +
+               (pieces ? static_cast<int>(rootDevices_.size()) * (solver::NewtonContext::kPlacing + 3 * steps) + 32 : 0) +
                (K_ == 3 && nOpAmp_ == 1 ? kSolveCap + 1 : 0) + (pair ? 3 * (kPairRounds + steps + 2) : 0);
     }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
@@ -235,6 +237,12 @@ public:
     void prepareCircuitPlan();
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
+    /// Those laws with the ohmic knee, or without.
+    void boundJunctions(bool on) noexcept {
+        boundJunctions_ = on;
+        for (size_t k = 0; k < plainBjts_.size(); ++k)
+            plainBjts_[k].knee = on ? bjts_[k].ohmicKnee() : 0.0f;
+    }
     void prepareSlowLag();
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
@@ -273,6 +281,9 @@ public:
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
+    bool hasPackedDrivePlan() const noexcept {
+        return packedDrive_.revision == linearRebuilds();
+    }
     bool hasAffineRootPlan() const noexcept {
         return circuitPlanPrepared() && !hasAdjustedLiveTransfer() && !affineRoot_.rows.empty();
     }
@@ -342,15 +353,11 @@ protected:
             h.total = h.current;
         }
         // Stacked capacitors pass their current on; one pass per capacitor in the deepest stack.
-        bool moved = true;
-        for (size_t pass = 1; moved && pass < heldRails_.size(); ++pass) {
-            moved = false;
+        for (size_t pass = 1; pass < heldRails_.size(); ++pass)
             for (auto& h : heldRails_) {
-                const double was = std::exchange(h.total, h.current);
+                h.total = h.current;
                 for (const auto& [t, sign] : h.rails) h.total += sign * heldRails_[size_t(t)].total;
-                moved |= h.total != was;
             }
-        }
         for (auto& h : heldRails_) h.volts += T_ * h.total / h.farads;
     }
 
@@ -505,6 +512,7 @@ protected:
     ExactSectionPtr exact_;
     struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
     bool capSolves_ = false;
+    bool boundJunctions_ = false;
     bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;
@@ -574,6 +582,15 @@ protected:
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
     bool tryCompiledRoot(int maxIter, double tolerance) noexcept;
     bool solveRootByRoute(int maxIter, double tol) noexcept;
+    struct PackedDrive {
+        long long revision = -1;
+        std::vector<detail::DrivePanel> panels;
+        std::vector<int> nodes;
+        std::vector<double> values;
+        std::vector<SparseRowN> remaining;
+    };
+    PackedDrive packedDrive_;
+    void preparePackedDrive();
     std::vector<double> rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
     long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;

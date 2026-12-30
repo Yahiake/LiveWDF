@@ -767,6 +767,7 @@ void Engine::releaseBipolarPreview() noexcept {
         currentsForDevice(dev, vv_.data(), ii_.data(), nullptr);
     vvPrev_ = vv_;
     vvPrev2_ = vv_;
+    loadedJunction_.seed = true;
     for (int n = 0; n < N_; ++n) {
         const double node = dot(p.handoffNodes[n], p.acceptedDrive.data(), p.handoffNodes.width);
         node_[n] = p.biasNodes[n] + (node - p.biasNodes[n]) / p.scale;

@@ -43,7 +43,7 @@ constexpr double tableVolts = 1e-6;
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && loadedJunction_.revision == linearRebuilds() &&
+    return !loadedJunction_.laws.empty() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
@@ -66,6 +66,7 @@ void EngineStep::preparePlainBjts() {
             const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
             plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
         }
+    boundJunctions(boundJunctions_);
     plainBjtsRevision_ = linearRebuilds();
 }
 

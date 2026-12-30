@@ -13,7 +13,7 @@
 /// solver-lab-2026-12-29/FLAGS.md says what each one does.
 struct SolverLab {
     std::string text, net;
-    bool onepass = false, repin = false, damp = false, missStart = false, predict = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false;
+    bool onepass = false, repin = false, damp = false, missStart = false, predict = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false, limexp = false;
     int chord = 0, bound = 0, runaway = 10, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -73,6 +73,7 @@ private:
             else if (name == "chord") lab.chord = number(name, value);
             else if (name == "fixedlu") lab.fixedLu = true;
             else if (name == "panels") lab.panels = true;
+            else if (name == "limexp") lab.limexp = true;
             else if (name == "bound") lab.bound = number(name, value);
             else if (name == "best") lab.raw |= Raw::KeepBest, lab.runaway = word == name ? 10 : number(name, value);
             else if (name == "inner") lab.inner = number(name, value);
