@@ -830,6 +830,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.evalCap = kNoCap;
             const int free = capSolves_ ? std::clamp(kMostSolves - ctx.keepBestOn - cap8.used() - cap8.remaining, 0, kFreeChanges) : 0;  // `best` ends a cut on one step more
             ctx.freeChanges = free;
+            cap8.picks.begin();
+            ctx.picks = capSolves_ && cap8.picks.on ? &cap8.picks : nullptr;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {

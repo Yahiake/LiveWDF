@@ -29,6 +29,19 @@ struct OpAmpPieces {
     void choose(const Ctx& ctx, const Devices& devices, const double* v, int it, bool free = false) noexcept {
         moved = pending = false;
         was = at;
+        // One at a time, the amp furthest past its clamp.
+        const RootDevice* only = nullptr;
+        if (double most = 0.; !free && ctx.picks && ctx.picks->oneByOne && ctx.picks->returned)
+            devices([&](const RootDevice& dev) {
+                if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails || ctx.picks->holds(dev.portBase))
+                    return;
+                const auto l = law(ctx, dev);
+                const double raw = l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]);
+                const int p = at[dev.compIndex];
+                const double past = p > 0 ? l.hi - raw : p < 0 ? raw - l.lo : std::max(raw - l.hi, l.lo - raw);
+                if (past > most)
+                    most = past, only = &dev;
+            });
         devices([&](const RootDevice& dev) {
             if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails)
                 return;
@@ -37,6 +50,12 @@ struct OpAmpPieces {
             const double slack = 1e-9 * (1.0 + std::abs(raw));
             auto& p = at[dev.compIndex];
             const int want = raw > l.hi ? 1 : raw < l.lo ? -1 : 0;
+            const auto held = [&] { return ctx.picks && ctx.picks->holds(dev.portBase); };
+            if (held()) {
+                p = static_cast<signed char>(ctx.picks->piece(dev.portBase) - 1);
+                left[dev.compIndex] = 0;
+                return;
+            }
             if (free) {
                 p = static_cast<signed char>(want);
                 left[dev.compIndex] = turns[dev.compIndex] = rested[dev.compIndex] = 0;
@@ -46,7 +65,7 @@ struct OpAmpPieces {
                 left[dev.compIndex] = 0;
                 return;
             }
-            if (it >= 8 && moved) {
+            if ((it >= 8 && moved) || (only && only != &dev)) {
                 pending = true;
                 return;
             }
@@ -60,11 +79,21 @@ struct OpAmpPieces {
             // gain is positive there, and the piece that holds is the other rail.
             const int from = left[dev.compIndex];
             left[dev.compIndex] = static_cast<signed char>(p);
-            p = static_cast<signed char>(p != 0 ? 0 : want == from ? -want : want);
-            moved = true;
-            pending |= p != want;
+            const int next = p != 0 ? 0 : want == from ? -want : want;
+            const int to = ctx.picks ? ctx.picks->go(dev.portBase, p + 1, next + 1, ctx.remaining) - 1 : next;
+            moved |= to != p;
+            p = static_cast<signed char>(to);
+            pending |= p != want && !held();
         });
         crossed |= moved;
+    }
+
+    template<class Ctx, class Devices>
+    void stand(const Ctx& ctx, const Devices& devices) const noexcept {
+        devices([&](const RootDevice& dev) {
+            if (ctx.picks && dev.kind == DeviceKind::OpAmp && dev.compIndex < at.size() && !ctx.opAmps[dev.compIndex].softRails)
+                ctx.picks->stand(dev.portBase, at[dev.compIndex] + 1);
+        });
     }
 
     /// Replace the op-amps' currents and Jacobian rows by those of the held pieces.
@@ -119,6 +148,8 @@ struct OpAmpPieces {
     void start(const Ctx& ctx, const Devices& devices, double* v, const double* i) const noexcept {
         devices([&](const RootDevice& dev) {
             const int o = dev.portBase;
+            if (dev.kind != DeviceKind::OpAmp && ctx.picks && ctx.picks->holds(o))
+                return;
             if (dev.kind == DeviceKind::Bjt) {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0, current = std::abs(i[o]) + std::abs(i[o + 1]);
@@ -154,6 +185,7 @@ struct OpAmpPieces {
         choose(ctx, devices, vt, it, rounded || begin);
         pending |= stage < kSharp;
         std::bitset<1024> placed;
+        const auto holds = [&](const RootDevice& dev) { return ctx.picks && ctx.picks->holds(dev.portBase); };
         const auto follow = [&](int first, double moved, double r) {
             if (moved != 0.0 && r > 0.0)
                 devices([&](const RootDevice& other) {
@@ -239,7 +271,7 @@ struct OpAmpPieces {
                 const RootDevice *furthest = nullptr, *next = nullptr;
                 double most = .02;
                 devices([&](const RootDevice& other) {
-                    if (other.kind != DeviceKind::Bjt || placed[other.portBase])
+                    if (other.kind != DeviceKind::Bjt || placed[other.portBase] || holds(other))
                         return;
                     const int q = other.portBase;
                     const auto& m = ctx.bjts[other.compIndex];
@@ -254,7 +286,7 @@ struct OpAmpPieces {
                 if (furthest)
                     transistor(inOrder ? *next : *furthest);
             } else if (dev.kind == DeviceKind::Jfet || dev.kind == DeviceKind::Mosfet) {
-                if (std::max(std::abs(vt[o] - v[o]), std::abs(vt[o + 1] - v[o + 1])) <= .1)
+                if (holds(dev) || std::max(std::abs(vt[o] - v[o]), std::abs(vt[o + 1] - v[o + 1])) <= .1)
                     return;
                 // The drain current where the square law meets the load line both voltages move on: it only falls along it.
                 draw(o, 1.0, 0.0);
@@ -289,7 +321,7 @@ struct OpAmpPieces {
                 vt[o] += d0, vt[o + 1] += d1;
             } else if (dev.kind == DeviceKind::Diode) {
                 const auto& m = diode(ctx, dev);
-                if (m.perveance > 0.0)
+                if (m.perveance > 0.0 || holds(dev))
                     return;
                 const RootDevice* twin = nullptr;
                 const auto z = [&](int r, int c) { return ctx.Z[static_cast<size_t>(r) * K + static_cast<size_t>(c)]; };

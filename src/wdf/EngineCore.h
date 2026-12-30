@@ -51,6 +51,7 @@
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
 #include "wdf/solver/HeldFactors.h"
+#include "wdf/solver/PiecePicks.h"
 #include "wdf/solver/RescueNet.h"
 #include "wdf/solver/PentodePairSolve.h"
 #include "wdf/state/DenseDiagnostics.h"
@@ -290,6 +291,7 @@ public:
         std::vector<double> events;
         solver::Rescue rescue;
         solver::HeldFactors factors;
+        solver::PiecePicks picks;
         long long eliminated = 0;  ///< samples solved with the triodes swept or the pentode pair folded out
         int rest = 0;  ///< samples until the plain pass is tried again after a miss
         std::array<long long, 64> stepCount{};
@@ -893,6 +895,7 @@ protected:
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
         cap8.goV.assign(K_, 0.0), cap8.goI.assign(K_, 0.0);
+        cap8.picks.reserve(K_);
         if (rootLayout_.nRed <= 256)
             cap8.factors.reserve(K_, rootLayout_.nRed, nPent_);
         triodeDomainPin_.assign(K_, 0);

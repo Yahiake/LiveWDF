@@ -17,6 +17,7 @@
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
 #include "wdf/solver/OpAmpPieces.h"
+#include "wdf/solver/PiecePicks.h"
 #include "wdf/solver/RescueNet.h"
 
 #if defined(_MSC_VER)
@@ -103,6 +104,7 @@ struct NewtonContext {
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
+    PiecePicks* picks = nullptr;
     int freeChanges = 0;  ///< changes of side or region that take no step from `remaining`
     HeldFactors* factors = nullptr;
     std::vector<double>* goOn[2]{};  ///< with `best`: where a cut leaves the on-law iterate the next sample continues from
@@ -133,17 +135,56 @@ public:
         return m;
     }
 
+    /// A device's law; held on a piece, past that piece's end the tangent there goes on.
+    static void lawInto(NewtonContext& ctx, const RootDevice& dev, const double* v, double* i, double* J) noexcept {
+        const int o = dev.portBase, n = dev.numPorts, K = ctx.K;
+        const bool holds = ctx.picks && dev.kind != DeviceKind::OpAmp && ctx.picks->holds(o);
+        double at[3], *ports = const_cast<double*>(v) + o;
+        if (holds) {
+            std::copy_n(ports, n, at);
+            ontoPiece(ctx, dev, ctx.picks->piece(o), ports);
+            J = J ? J : ctx.picks->slopes.data();
+            if (dev.kind == DeviceKind::Triode)
+                const_cast<unsigned char&>(ctx.triodeDomainPin[o]) = ctx.picks->piece(o) & 2;  // 2: cut off
+        }
+        RootResidual::currentsForDevice(dev, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(), ctx.bjts.data(), ctx.opAmps.data(),
+            ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(), K, v, i, J, ctx.deviceEvals);
+        if (!holds)
+            return;
+        const bool cut = tube(dev) ? ctx.picks->piece(o) & 2 : fet(dev) && ctx.picks->piece(o) == 1;  // cut-off
+        for (int r = 0; r < n; ++r) {
+            double* row = J + static_cast<size_t>(o + r) * K + o;
+            if (cut)
+                i[o + r] = 0., std::fill_n(row, n, 0.);
+            for (int c = 0; c < n; ++c)
+                i[o + r] += row[c] * (at[c] - ports[c]);
+        }
+        std::copy_n(at, n, ports);
+    }
+    static bool tube(const RootDevice& dev) noexcept { return dev.kind == DeviceKind::Triode || dev.kind == DeviceKind::Pentode; }
+    static bool fet(const RootDevice& dev) noexcept { return dev.kind == DeviceKind::Jfet || dev.kind == DeviceKind::Mosfet; }
+    /// Moves a device's own ports to the end of its piece where they are past it.
+    static void ontoPiece(const NewtonContext& ctx, const RootDevice& dev, int piece, double* v) noexcept {
+        const auto side = [](double x, double end, bool above) { return above ? std::max(x, end) : std::min(x, end); };
+        if (dev.kind == DeviceKind::Bjt) {
+            const auto& m = ctx.bjts[dev.compIndex];
+            const double s = m.pnp ? -1. : 1., be = side(s * v[1], m.diode.vcrit, piece & 1), bc = side(s * (v[1] - v[0]), m.diodeBc.vcrit, piece & 2);
+            v[1] = s * be, v[0] = s * (be - bc);
+        } else if (dev.kind == DeviceKind::Diode)
+            v[0] = side(v[0], ctx.comp.of<DiodeDevice>()[dev.compIndex].model.vcrit, piece);
+        else if (tube(dev)) {
+            double& grid = v[dev.kind == DeviceKind::Triode ? 2 : 1];
+            grid = side(grid, 0., piece & 1);
+        }
+    }
+
     static inline void currentsInto(NewtonContext& ctx, const std::vector<double>& v,
                                     std::vector<double>& i, std::vector<double>& J) noexcept {
         const double* LIVEWDF_RESTRICT vData = v.data();
         double* LIVEWDF_RESTRICT iData = i.data();
         double* LIVEWDF_RESTRICT jData = J.data();
         for (const auto& dev : ctx.rootDevices) {
-            RootResidual::currentsForDevice(
-                dev, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(), ctx.bjts.data(),
-                ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(),
-                ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(), ctx.K, vData, iData, jData,
-                ctx.deviceEvals);
+            lawInto(ctx, dev, vData, iData, jData);
         }
     }
 
@@ -152,11 +193,7 @@ public:
         const double* LIVEWDF_RESTRICT vData = v.data();
         double* LIVEWDF_RESTRICT iData = i.data();
         for (const auto& dev : ctx.rootDevices) {
-            RootResidual::currentsForDevice(
-                dev, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(), ctx.bjts.data(),
-                ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(),
-                ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(), ctx.K, vData, iData, nullptr,
-                ctx.deviceEvals);
+            lawInto(ctx, dev, vData, iData, nullptr);
         }
     }
 
@@ -525,6 +562,8 @@ public:
     /// The region of its law a device stands in at `v`, where it draws `i`.
     static int region(const NewtonContext& ctx, const RootDevice& dev, const double* v, const double* i) noexcept {
         const int o = dev.portBase;
+        if (ctx.picks && ctx.picks->holds(o))
+            return ctx.picks->piece(o);
         switch (dev.kind) {
         case DeviceKind::Bjt: {
             const auto& m = ctx.bjts[dev.compIndex];
@@ -538,10 +577,28 @@ public:
             return withFet(ctx.comp, dev.kind, dev.compIndex, [&](const auto& m) { return static_cast<int>(m.evaluate(v[o + 1], v[o]).region); });
         case DeviceKind::Triode:
         case DeviceKind::Pentode:
-            return tubeRegion(v[o + 1], i[o]);
+            return tubeRegion(v[dev.kind == DeviceKind::Triode ? o + 2 : o + 1], i[o]);
         default:
             return 0;
         }
+    }
+
+    /// After a step from `v`, `i` to `to`, `now`: holds the devices that came back to a region they had left, and takes
+    /// the currents of those held where they came from again. True if any were.
+    static bool pickRegions(NewtonContext& ctx, const double* v, const double* i, const double* to, double* now, double* J) noexcept {
+        bool again = false;
+        for (const auto& dev : ctx.rootDevices) {
+            const int o = dev.portBase;
+            if (!ctx.picks || dev.kind == DeviceKind::OpAmp || dev.kind == DeviceKind::ControlledRes || ctx.picks->holds(o))
+                continue;
+            const int from = region(ctx, dev, v, i), next = region(ctx, dev, to, now);
+            ctx.picks->stand(o, from);
+            const int piece = ctx.picks->go(o, from, next, ctx.remaining);
+            ctx.picks->stand(o, piece);
+            if (piece != next)
+                lawInto(ctx, dev, to, now, J), again = true;
+        }
+        return again;
     }
 
     /// Whether the section holds more than tubes, and the held-piece steps cover it.
@@ -565,6 +622,8 @@ public:
     /// tangent currents and the rest of the linearised network define. Quadratic convergence stays, the knees go.
     static void triodeOnLoadLine(NewtonContext& ctx, const RootDevice& dev, double& vp, double& vg, double& ip, double& ig) noexcept {
         const int o = dev.portBase, K = ctx.K;
+        if (ctx.picks && ctx.picks->holds(o))
+            return;
         const auto z = [&](int a, int b) { return ctx.Z[static_cast<size_t>(o + a) * K + o + b]; };
         const double plate = vp + z(0, 0) * ip + z(0, 2) * ig, grid = vg + z(2, 0) * ip + z(2, 2) * ig;
         auto& pin = const_cast<unsigned char&>(ctx.triodeDomainPin[o]);
@@ -1027,6 +1086,7 @@ public:
                 tPhase = tick();
                 if (pieces.on) {
                     pieces.choose(ctx, all, ctx.vv.data(), 0, true);
+                    pieces.stand(ctx, all);
                     pieces.start(ctx, all, ctx.vv.data(), ctx.ii.data());
                 }
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
@@ -1089,6 +1149,7 @@ public:
                 pieces.choose(ctx, all, ctx.vt.data(), it);
                 if (pieces.moved) {
                     ++swaps;
+                    pieces.stand(ctx, all);
                     if (ctx.freeChanges > 0)
                         --ctx.freeChanges, ++ctx.remaining, --it;
                     pieces.swap(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
@@ -1343,6 +1404,12 @@ public:
                 }
             }
 
+            if (pieces.on)
+                pieces.stand(ctx, all);
+            if (!(ftNorm < tol) && pickRegions(ctx, ctx.vv.data(), ctx.ii.data(), ctx.vt.data(), ctx.iv.data(), stepHasJ ? ctx.Jt.data() : nullptr)) {
+                residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+                ftNorm = std::max(maxAbs(ctx.ft, ctx.K), pieces.pending ? 1. : 0.);
+            }
             if (ctx.factors && ctx.factors->reused && ftNorm > .5 * firstBase)
                 ctx.factors->held = false;
             recent[1] = std::exchange(recent[0], firstBase);
@@ -1521,10 +1588,7 @@ public:
                 ctx.vt[pT[t]] = x.v[t];
             for (const auto& d : ctx.rootDevices)
                 if (d.kind == DeviceKind::Triode)
-                    RootResidual::currentsForDevice(d, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
-                        ctx.bjts.data(), ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(),
-                        ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(), K,
-                        ctx.vt.data(), ctx.iv.data(), ctx.Jt.data(), ctx.deviceEvals);
+                    lawInto(ctx, d, ctx.vt.data(), ctx.iv.data(), ctx.Jt.data());
             for (int r = 0; r < n; ++r) {
                 x.i[r] = ctx.iv[pT[r]];
                 for (int c = 0; c < n; ++c)
@@ -1792,10 +1856,24 @@ public:
                     secants(*trial, *cur);
                 }
             }
+            if (!(trial->norm < tol) && ctx.picks) {
+                bool again = false;
+                for (int t = 0; t < n; t += 2) {
+                    if (ctx.picks->holds(pT[t]))
+                        continue;
+                    const int from = tubeRegion(cur->v[t + 1], cur->i[t]), next = tubeRegion(trial->v[t + 1], trial->i[t]);
+                    ctx.picks->stand(pT[t], from);
+                    const int piece = ctx.picks->go(pT[t], from, next, ctx.remaining);
+                    ctx.picks->stand(pT[t], piece);
+                    again |= piece != next;
+                }
+                if (again && !place(*trial))
+                    return false;
+            }
             const auto changed = [&] {
                 bool any = false;
                 for (int t = 0; t < n; t += 2)
-                    any |= tubeRegion(cur->v[t + 1], cur->i[t]) != tubeRegion(trial->v[t + 1], trial->i[t]);
+                    any |= !(ctx.picks && ctx.picks->holds(pT[t])) && tubeRegion(cur->v[t + 1], cur->i[t]) != tubeRegion(trial->v[t + 1], trial->i[t]);
                 for (int c = 0; c < 6; c += 3)
                     any |= tubeRegion(cur->vP[c + 1], cur->iP[c]) != tubeRegion(trial->vP[c + 1], trial->iP[c]);
                 return any;
