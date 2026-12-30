@@ -37,6 +37,7 @@ public:
     /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
     /// An output pair folded out of the pass has `kPairRounds` rounds a sample and one a call beyond them, of at most three
     /// evaluations, and a miss starts the pass once more. A lone op-amp's bracket takes one a step and one to check.
+    /// Held pieces leave the pass `kMostSteps - kCheapSteps` steps once the cheap solve has missed, so the two together stay below it alone.
     int mostEvaluations() const noexcept {
         if (!capSolves_)
             return std::numeric_limits<int>::max();

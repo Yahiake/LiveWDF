@@ -786,10 +786,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
         // Today's cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
-        bool cheap = capSolves_ && cap8.raw & solver::NewtonContext::Rails && !folded && lamp_.alone.empty() && blockFallbackCooldown_ == 0;
+        const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
+        cap8.rest -= cap8.rest > 0;
+        bool cheap = capSolves_ && cap8.raw & solver::NewtonContext::Rails && !swept && !folded && lamp_.alone.empty() && (stages || !cap8.rest);
         if (cheap) {
-            const int budget = cap8.remaining;
-            if (blockRoots()) {
+            const int left = cap8.remaining;
+            if (stages) {
                 cap8.remaining = std::numeric_limits<int>::max();  // each stage has its own steps, their evaluations are capped
                 solveRootBlocks(kCheapSteps, tol, slowLagActive(), adjustedTransfer, false);
             } else {
@@ -802,10 +804,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             }
             cheap = lastConverged_;
             cap8.eliminated += cheap;
-            cap8.passes = cheap ? 0 : kCheapSteps;
-            cap8.remaining = cap8.budget = cheap ? budget : kMostSteps - kCheapSteps;
-            if (!cheap)
-                vv_ = vvSafe_, ii_ = iiSafe_, blockFallbackCooldown_ = blockFallbackCooldownLimit_;
+            cap8.remaining = left;
+            cap8.passes += cheap ? std::min<int>(newtonIters_, kCheapSteps) : kCheapSteps;
+            if (!cheap) {
+                const int over = std::max(0, left - (kMostSteps - cap8.used()));
+                cap8.remaining -= over, cap8.budget -= over;
+                vv_ = vvSafe_, ii_ = iiSafe_, (stages ? blockFallbackCooldown_ : cap8.rest) = blockFallbackCooldownLimit_;
+            }
         }
         if (swept || cheap) {
             vvPrev_ = keptV_ = vv_;
