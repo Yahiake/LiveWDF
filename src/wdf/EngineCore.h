@@ -264,7 +264,8 @@ public:
         char mode = 0;
         bool counts = false;  ///< the bench reads the counters
         int spans = 0, spanSteps = 0, mostSpans = 0, mostSpanSteps = 0;  ///< a split sample's solves and their Newton steps
-        int spanCap = 8;  ///< under the cap, the most solves a split sample may take; 0 keeps timed switches on the unbounded solve
+        int splitLeft = 0;  ///< the steps a split of this sample may still take
+        int passes = 0;     ///< the exact section's passes on this sample, its busiest module's
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max(), budget = 0;
@@ -298,7 +299,7 @@ public:
         std::vector<Block> blocks;  ///< the finished ones, as many as the bench reserved
         bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
-            return tangentSteps ? std::min(budget, budget - remaining) : std::numeric_limits<int>::max() - remaining;
+            return tangentSteps ? std::min(budget, budget - remaining) + spanSteps + passes : std::numeric_limits<int>::max() - remaining;
         }
         bool single() const { return mode == 'L' || mode == 'U'; }
     } cap8;

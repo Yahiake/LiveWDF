@@ -31,11 +31,14 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    static constexpr int kSolveCap = 12, kRouteSteps = 4;
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5;
+    /// The most times one Preview sample evaluates a device's law, over its devices: once a step and once at the start.
+    int mostEvaluations() const noexcept {
+        return static_cast<int>(rootDevices_.size()) * (1 + (latches_.empty() && loadedJunction_.laws.empty() ? kSolveCap : kMostSteps));
+    }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
-        on = on && (latches_.empty() || cap8.spanCap);
         if (labSolve_ || on == capped_)
             return;
         capped_ = on;

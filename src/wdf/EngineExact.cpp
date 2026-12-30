@@ -179,6 +179,7 @@ long long floorPow2(long long v) { return 1LL << (63 - std::countl_zero(static_c
 }  // namespace
 
 struct ExactModule {
+    int passes = 0, windowsAhead = 0;  ///< this sample's remainder passes, and its windows still to come
     struct Diode {
         int port;  // local
         int segs;
@@ -1790,6 +1791,7 @@ struct ExactSection {
         m.ampModeS = m.ampMode0;
         m.segS = m.seg0;
         for (size_t w = 0; w < nWin; ++w) {
+            m.windowsAhead = static_cast<int>(nWin - 1 - w);
             m.rw0 = m.wins[w];
             m.rw1 = m.wins[w + 1];
             if (w > 0) {
@@ -1840,6 +1842,7 @@ struct ExactSection {
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             double lastWorst = 0.0;
             for (int pass = 0; pass < kMaxPasses; ++pass) {
+                ++m.passes;
                 if (fast && !fastPass(e, m))
                     fast = false;
                 if (!fast && (!march(e, m) || !m.midValid))
@@ -1870,7 +1873,11 @@ struct ExactSection {
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
                 }
-                if (settled) {
+                // Preview keeps a pass for each window ahead; out of passes, one that still closes in on the devices stands.
+                const bool out = e.capped_ && m.passes + m.windowsAhead >= EngineStep::kSolveCap;
+                if (out && !(pass == 0 ? std::isfinite(worst) : worst < lastWorst))
+                    return false;
+                if (settled || out) {
                     if (fast)
                         fastRecord(m);
                     for (int p = 0; p < m.K; ++p) {
@@ -2472,7 +2479,10 @@ bool EngineStep::stepExactSection() {
     for (auto& m : x.modules) {
         if (m.na == 0)
             continue;
-        if (!x.stepModule(*this, m)) {
+        m.passes = 0;
+        const bool stepped = x.stepModule(*this, m);
+        cap8.passes = std::max(cap8.passes, m.passes);
+        if (!stepped) {
             // The step it carried led the remainder passes off and would again on every later sample.
             m.dStepValid = false;
             for (auto& md : x.modules) {
