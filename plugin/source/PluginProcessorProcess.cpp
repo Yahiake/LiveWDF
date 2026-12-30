@@ -336,6 +336,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
 // echo and reverb keep ringing, and once its circuits are quiet only its effects run, on silence, for their tail.
 void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
     const auto swap = swap_.load(std::memory_order_acquire);
+    blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     from_->sidechain_ = sidechain_;
     if (swap == Swap::committing)
         return from_->processBlock(buffer, midi);
@@ -1702,12 +1703,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         cpu_.ranLong = true;
         return;
     }
-    if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
-        inSwap_ = true;
-        playSwap(buffer, midiMessages);
+    if (top && swap_.load(std::memory_order_acquire) != Swap::idle && !inSwap_.exchange(true)) {
+        // Read again: without audio the message thread moves a swap on, and may just have ended this one.
+        const bool swapping = swap_.load(std::memory_order_acquire) != Swap::idle;
+        if (swapping)
+            playSwap(buffer, midiMessages);
         inSwap_ = false;
-        cpu_.ranLong = true;
-        return;
+        cpu_.ranLong = swapping;
+        if (swapping)
+            return;
     }
     struct FadeIn {
         juce::AudioBuffer<float>& buffer;

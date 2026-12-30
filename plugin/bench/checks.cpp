@@ -4792,10 +4792,13 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
     playing->assignQuickRig(0, preset);
     int at = 0, handedBack = -1;
     bool swapped = false;
+    juce::MemoryBlock midSwap;
     for (; at < 60 * static_cast<int>(kSampleRate) && (handedBack < 0 || at < handedBack + 10 * static_cast<int>(kSampleRate)); at += 128) {
         play(*playing, at);
         if (at % 4800 < 128)
             LikeApp::tick(*playing);
+        if (!swapped && &playing->shown() != playing.get())
+            playing->getStateInformation(midSwap);
         swapped |= &playing->shown() != playing.get();
         if (handedBack < 0 && swapped && &playing->shown() == playing.get())
             handedBack = at;
@@ -4807,6 +4810,19 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
                 std::printf("%s: %.3f, the preset's %.3f\n", own->getParameterID().toRawUTF8(), theirs, own->getValue());
                 same = false;
             }
+    // A session saved while the old rig still fades out holds the new one, devices and knobs.
+    auto reopened = make();
+    reopened->setStateInformation(midSwap.getData(), static_cast<int>(midSwap.getSize()));
+    for (int slot = 0; slot < static_cast<int>(chain::circuitSlots.size()); ++slot) {
+        const auto &theirs = reopened->slot(slot), &own = alone->slot(slot);
+        bool match = theirs.getCurrentDocument().name == own.getCurrentDocument().name;
+        for (int i = 0; match && i < static_cast<int>(own.getPotGroups().size()) && i < kMaxPotKnobs; ++i)
+            match = std::abs(reopened->slot(slot).knobParameters().getParameter(theirs.potParameterId(i))->getValue()
+                             - alone->slot(slot).knobParameters().getParameter(own.potParameterId(i))->getValue()) < 1e-4f;
+        if (!match)
+            std::printf("saved during the swap, slot %d opens %s, the preset has %s\n", slot, theirs.getCurrentDocument().name.c_str(), own.getCurrentDocument().name.c_str());
+        same &= match;
+    }
     double rigLevel = 0, aloneLevel = 0;
     for (int i = 0; i < 3 * static_cast<int>(kSampleRate); i += 128, at += 128) {
         if (i % 4800 < 128) {
@@ -4833,20 +4849,25 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     std::atomic<bool> run{true}, holding{false};
     std::atomic<int> blocks{0}, held{0};
     std::thread audio([&] {
+#if JUCE_LINUX
+        const sched_param priority{10}; // as the app's, or its helpers take no jobs
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority);
+#endif
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         for (auto next = std::chrono::steady_clock::now(); run; ++blocks, std::this_thread::sleep_until(next += std::chrono::microseconds(2667))) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(blocks * 128 + i)));
-            const auto& misses = rig.cpu_.thread[0].misses;
-            const int before = misses;
+            const auto* beside = rig.swap_ == LiveWDFPluginProcessor::Swap::idle ? nullptr : rig.standIn_;
+            const auto misses = [&] { return rig.cpu_.thread[0].misses + (beside ? beside->cpu_.thread[0].misses.load() : 0); };
+            const int before = misses();
             const auto began = std::chrono::steady_clock::now();
             const bool loads = holding;
             rig.processBlock(block, midi);
             // A late callback counts there too, and a busy machine makes those.
             if (loads && std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2))
-                held += misses - before;
+                held += misses() - before;
         }
     });
     int ticked = 0;

@@ -789,7 +789,12 @@ private:
     int swapSamples_ = 0;
     float tailGain_ = 1.f;
     std::atomic<bool> hurry_{false};
-    bool inSwap_ = false;
+    std::atomic<bool> inSwap_{false}; // the swap is being played, or moved on without audio
+    // This chain holds the rig: its commit's, or a state the host restored meanwhile. Then what else changed it since the click.
+    std::atomic<bool> committed_{true}, changed_{false};
+    bool committing_ = false, presetLoaded_ = false;
+    bool commitStandIn();
+    void startLoad(std::function<bool()> load, std::function<void(bool)> done);
     juce::AudioBuffer<float> swapBuffer_;
     juce::MidiBuffer swapMidi_;
     BlockWorker swapWorker_;
@@ -800,7 +805,6 @@ private:
     void startQuickRig();
     static void copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player);
     void copyRigSettings(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to);
-    juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
     std::future<bool> loading_;
     std::function<void(bool)> loadDone_;
     struct PendingLoad { std::function<bool()> load; std::function<void(bool)> done; const void* target; };
