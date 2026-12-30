@@ -25,8 +25,14 @@ struct OpAmpPieces {
     void choose(const Ctx& ctx, const Devices& devices, const double* v, int it, bool free = false) noexcept {
         moved = pending = false;
         was = at;
-        // One at a time, the amp furthest past its clamp.
+        // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop gain is
+        // positive there, and the piece that holds is the other rail.
+        const auto following = [&](const RootDevice& dev, int want) {
+            return at[dev.compIndex] != 0 ? 0 : want == left[dev.compIndex] ? -want : want;
+        };
+        // Of the amps that go back to a piece one at a time, the furthest past its clamp. The others follow the chain together.
         const RootDevice* only = nullptr;
+        const auto back = [&](const RootDevice& dev, int want) { return ctx.picks->seen(dev.portBase, following(dev, want) + 1); };
         if (double most = 0.; !free && ctx.picks && ctx.picks->returned)
             devices([&](const RootDevice& dev) {
                 if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails || ctx.picks->holds(dev.portBase))
@@ -35,7 +41,7 @@ struct OpAmpPieces {
                 const double raw = l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]);
                 const int p = at[dev.compIndex];
                 const double past = p > 0 ? l.hi - raw : p < 0 ? raw - l.lo : std::max(raw - l.hi, l.lo - raw);
-                if (past > most)
+                if (past > most && back(dev, raw > l.hi ? 1 : raw < l.lo ? -1 : 0))
                     most = past, only = &dev;
             });
         devices([&](const RootDevice& dev) {
@@ -50,6 +56,7 @@ struct OpAmpPieces {
             if (held()) {
                 p = static_cast<signed char>(ctx.picks->piece(dev.portBase) - 1);
                 left[dev.compIndex] = 0;
+                pending |= p == 0 && want != 0;  // no output stands past its rail
                 return;
             }
             if (free) {
@@ -61,7 +68,7 @@ struct OpAmpPieces {
                 left[dev.compIndex] = 0;
                 return;
             }
-            if ((it >= 8 && moved) || (only && only != &dev)) {
+            if ((it >= 8 && moved) || (only && only != &dev && back(dev, want))) {
                 pending = true;
                 return;
             }
@@ -71,15 +78,12 @@ struct OpAmpPieces {
                 return;
             }
             turns[dev.compIndex] += p != 0;
-            // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop
-            // gain is positive there, and the piece that holds is the other rail.
-            const int from = left[dev.compIndex];
+            const int next = following(dev, want);
             left[dev.compIndex] = static_cast<signed char>(p);
-            const int next = p != 0 ? 0 : want == from ? -want : want;
             const int to = ctx.picks ? ctx.picks->go(dev.portBase, p + 1, next + 1, ctx.remaining) - 1 : next;
             moved |= to != p;
             p = static_cast<signed char>(to);
-            pending |= p != want && !held();
+            pending |= p != want && (p == 0 || !held());
         });
     }
 
