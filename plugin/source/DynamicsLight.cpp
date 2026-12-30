@@ -131,11 +131,37 @@ double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
     for (size_t i = 0; i < cells.size(); ++i) {
         auto& cell = cells[i];
         if (i == 0 || cell.part.gamma != cells[i - 1].part.gamma || cell.part.referenceVolts != cells[i - 1].part.referenceVolts)
-            lit = volts > 0. ? cell.part.illumination(volts) : 0.;
+            lit = volts <= 0. ? 0. : cell.part.gamma == 1. ? std::min(volts / cell.part.referenceVolts, 1.) : cell.part.illumination(volts);
         const double target = cell.dark + cell.span * lit;
         sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
     }
     return sum;
+}
+
+void greybox::EnvelopeFilter::prepare(double rate) noexcept {
+    const auto follows = [rate](double seconds) { return -std::expm1(-1. / (rate * seconds)); };
+    range_ = 1. / (2. * rate * p[capacitance]), cut_ = p[inputCut] / rate;
+    attack_ = follows(p[attack]), release_ = follows(p[release]), smoothMix_ = follows(p[smooth]);
+    mixTo_ = {}, mixTo_[p[filterOn] < .5 ? 3 : static_cast<size_t>(p[mode])] = p[output];
+}
+
+double greybox::EnvelopeFilter::operator()(double x, double& led, std::vector<Photocell>& cells, double glide) noexcept {
+    const auto rail = [limit = p[audioLimit]](double v) { return std::clamp(v, -limit, limit); };
+    gain_ += glide * (p[gain] - gain_), damping_ += glide * (p[damping] - damping_);
+    const double g = range_ * (p[shunt] + light(cells, led)), b = damping_ + g;
+    const double coupled = x - dc_;
+    dc_ += cut_ * gain_ * coupled;
+    const double in = rail(-gain_ * coupled);
+    rect_ = lite::follow(rect_, std::clamp((in >= 0. ? p[detectorUp] : -p[detectorDown]) * in - p[detectorOffset], 0., p[detectorMax]), attack_, release_);
+    smooth_ += smoothMix_ * (rect_ - smooth_);
+    led = std::clamp(p[driveOffset] + p[driveDirection] * smooth_, 0., p[ledLimit]);
+    const double high = rail(((2. - damping_) * in + b * band_ - low_) / (1. + b * g));
+    const double band = rail(band_ - g * high), low = rail(low_ - g * band);
+    band_ += 2. * (band - band_), low_ += 2. * (low - low_);
+    double out = 0.;
+    for (size_t i = 0; const double from : {low, band, high, in})
+        mix_[i] += glide * (mixTo_[i] - mix_[i]), out += mix_[i++] * from;
+    return out;
 }
 
 std::pair<double, double> greybox::Cell::at(double control) const noexcept {
@@ -228,6 +254,19 @@ bool DynamicsLight::load(const std::string& json, double) {
             photo.part.gamma = number(cell["gamma"], 1.), photo.part.attackSeconds = number(cell["attack_s"], .002);
             photo.part.releaseSeconds = number(cell["release_s"], .02), photo.dark = 1. / number(cell["dark_ohms"], 1e7);
         }
+        if (const auto& filter = whole["filter"]; filter.isObject()) {
+            auto& laws = next.filter_.emplace().laws;
+            for (size_t p = 0; p < laws.size(); ++p) {
+                const auto& entry = filter[greybox::EnvelopeFilter::names[p]];
+                const auto control = std::ranges::find(next.controls, entry["control"].asString(""), &Control::name);
+                for (const auto& v : entry["values"].arrVal)
+                    laws[p].values.push_back(number(v, 0.));
+                laws[p].control = control == next.controls.end() ? -1 : static_cast<int>(control - next.controls.begin());
+                const size_t values = laws[p].values.size();
+                if (laws[p].control < 0 ? values != 1 : control->throws > 0 ? values != static_cast<size_t>(control->throws) : values < 2)
+                    return false;
+            }
+        }
         for (const auto& table : whole["cells"].arrVal) {
             greybox::Cell cell{number(table["from"], 0.), number(table["step"], 1.), {}, {}};
             for (const auto& v : table["attenuation"].arrVal)
@@ -241,7 +280,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         }
         next.valve_ = number(whole["valve"], 0.);
         next.cellSwitch_ = next.cells_.size() > 1 ? static_cast<int>(std::ranges::find(next.controls, whole["cell_switch"].asString(""), &Control::name) - next.controls.begin()) : -1;
-        if (next.cells_.empty() || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
+        if ((next.cells_.empty() && !next.filter_) || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
                                                               next.controls[static_cast<size_t>(next.cellSwitch_)].throws != static_cast<int>(next.cells_.size()))))
             return false;
         for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.lowShape_, "low"}, {&next.postShape_, "post"}})
@@ -331,6 +370,13 @@ void DynamicsLight::update() noexcept {
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
         outputStage_.set(parameters, clipOrder_, grid_, rate_), tone_.set(parameters, rate_);
         inputClip_ = {std::exp(parameters[inputUp]), std::exp(parameters[inputDown]), inputOrder_};
+        if (filter_) {
+            for (size_t p = 0; p < filter_->laws.size(); ++p) {
+                const auto& [control, values] = filter_->laws[p];
+                filter_->p[p] = control < 0 ? values[0] : curveAt(values, controls[static_cast<size_t>(control)], controls[static_cast<size_t>(control)].position);
+            }
+            filter_->prepare(rate_);
+        }
         dirty_ = false;
         return;
     }
@@ -353,6 +399,8 @@ void DynamicsLight::reset() noexcept {
     update();
     tone_.reset();
     control_ = photocells_.empty() ? parameters[greybox::rest] : greybox::light(photocells_, 0.);
+    if (filter_)
+        filter_->reset(), control_ = filter_->rest();
 }
 
 int DynamicsLight::knobIndex(const std::string& name) const noexcept {
@@ -400,6 +448,8 @@ void DynamicsLight::begin() noexcept {
 }
 
 float DynamicsLight::play(float x) noexcept {
+    if (filter_)
+        return static_cast<float>((*filter_)(x, control_, photocells_, glide_));
     preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
     const double heard = pre_.process(x), in = inputOrder_ <= 0 || inputClipBehind_ ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
     const auto through = [&](const greybox::Cell& cell) {
@@ -485,7 +535,7 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
         }
         return;
     }
-    const double rest = photocells_.empty() ? parameters[greybox::rest] : 0.;
+    const double rest = filter_ ? filter_->rest() : photocells_.empty() ? parameters[greybox::rest] : 0.;
     for (int n = 0; n < frames; ++n) {
         const float mix = static_cast<float>(bypassMix_ = std::clamp(bypassMix_ + (bypass ? glide_ : -glide_), 0., 1.));
         const auto blend = [&](float dry, float wet) { return mix > 0.f ? wet + mix * (dry * static_cast<float>(bypassGain_) - wet) : wet; };
