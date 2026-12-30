@@ -85,39 +85,52 @@ bool EngineStep::tryTriodePreview() noexcept {
 bool EngineStep::sweepTriodes(double stop) noexcept {
     if (static_cast<size_t>(nTri_) != rootDevices_.size())
         return false;
-    // From the trend of the last two samples.
-    for (int k = 0; k < K_; ++k)
-        iv_[k] = 2. * ii_[k] - std::exchange(iiBefore_[k], ii_[k]);
+    // The plates and grids alone, column by column; `drive` is what the others leave each and its own load, kept as they move.
+    const int n = 2 * nTri_;
+    const auto port = [&](int k) { return rootDevices_[static_cast<size_t>(k / 2)].portBase + k % 2 * 2; };
+    double *LIVEWDF_RESTRICT z = A_.data(), *LIVEWDF_RESTRICT drive = F_.data(), *LIVEWDF_RESTRICT i = iv_.data();
+    double *LIVEWDF_RESTRICT was = vt_.data(), *LIVEWDF_RESTRICT step = dv_.data();
+    for (int c = 0; c < n; ++c) {
+        const int from = port(c);
+        // From the trend of the last two samples.
+        i[c] = 2. * ii_[from] - std::exchange(iiBefore_[from], ii_[from]);
+        for (int r = 0; r < n; ++r)
+            z[c * n + r] = Z_[static_cast<size_t>(port(r)) * K_ + from];
+    }
+    const auto drives = [&] {
+        for (int r = 0; r < n; ++r)
+            drive[r] = vOc_[port(r)];
+        for (int c = 0; c < n; ++c)
+            for (int r = 0; r < n; ++r)
+                drive[r] -= z[c * n + r] * i[c];
+    };
+    drives();
     double first = 0., last = std::numeric_limits<double>::infinity();
     int plain = 0;  // sweeps since the last extrapolation
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
-        std::copy(iv_.begin(), iv_.end(), vt_.begin());
+        std::copy_n(i, n, was);
         double moved = 0.;
-        for (const auto& device : rootDevices_) {
-            const int port = device.portBase;
-            double openPlate = vOc_[port], openGrid = vOc_[port + 2];
-            const double *zp = Z_.data() + static_cast<size_t>(port) * K_, *zg = zp + 2 * K_;
-            for (int other = 0; other < K_; other += 3)
-                if (other != port) {
-                    openPlate -= zp[other] * iv_[other] + zp[other + 2] * iv_[other + 2];
-                    openGrid -= zg[other] * iv_[other] + zg[other + 2] * iv_[other + 2];
-                }
-            const double plate = iv_[port], grid = iv_[port + 2];
+        for (int k = 0; k < n; k += 2) {
+            const auto& device = rootDevices_[static_cast<size_t>(k / 2)];
+            const double *zp = z + k * n, *zg = zp + n, plate = i[k], grid = i[k + 1];
             ++cap8.swept;
-            triodeDomainPin_[port] = solver::RootClosedForms::solveTriode(comp_.of<TriodeDevice>()[device.compIndex].model,
-                openPlate, openGrid, Z_.data(), port, K_, iv_[port], iv_[port + 2]);
-            const double dp = iv_[port] - plate, dg = iv_[port + 2] - grid;
-            moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
+            triodeDomainPin_[device.portBase] = solver::RootClosedForms::solveTriode(comp_.of<TriodeDevice>()[device.compIndex].model,
+                drive[k] + zp[k] * plate + zg[k] * grid, drive[k + 1] + zp[k + 1] * plate + zg[k + 1] * grid,
+                Z_.data(), device.portBase, K_, i[k], i[k + 1]);
+            const double dp = i[k] - plate, dg = i[k + 1] - grid;
+            moved = std::max({moved, std::abs(zp[k] * dp + zg[k] * dg), std::abs(zp[k + 1] * dp + zg[k + 1] * dg)});
+            for (int r = 0; r < n; ++r)
+                drive[r] -= zp[r] * dp + zg[r] * dg;
         }
         ++plain;
         if (moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
-            for (int row = 0; row < K_; ++row) {
-                const double* z = Z_.data() + static_cast<size_t>(row) * K_;
-                vv_[row] = vOc_[row];
-                for (int col = 0; col < K_; col += 3)
-                    vv_[row] -= z[col] * iv_[col] + z[col + 2] * iv_[col + 2];
+            std::copy(vOc_.begin(), vOc_.end(), vv_.begin());
+            for (int c = 0; c < n; ++c) {
+                const int from = port(c);
+                ii_[from] = i[c];
+                for (int row = 0; row < K_; ++row)
+                    vv_[row] -= Z_[static_cast<size_t>(row) * K_ + from] * i[c];
             }
-            ii_.swap(iv_);
             lastConverged_ = true;
             lastResidual_ = moved;
             return true;
@@ -128,16 +141,17 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             return false;
         last = moved;
         double along = 0., before = 0.;
-        for (int k = 0; k < K_; ++k) {
-            const double weight = Z_[static_cast<size_t>(k) * (K_ + 1)], now = weight * (iv_[k] - vt_[k]);
-            along += now * dv_[k], before += dv_[k] * dv_[k];
-            dv_[k] = now;
+        for (int k = 0; k < n; ++k) {
+            const double now = z[k * (n + 1)] * (i[k] - was[k]);
+            along += now * step[k], before += step[k] * step[k];
+            step[k] = now;
         }
         const double ratio = plain > 1 && before > 0. ? along / before : 0.;
         if (sweep > 2 && std::abs(ratio) > .02 && std::abs(ratio) < .95) {
-            for (int k = 0; k < K_; ++k)
-                iv_[k] += (iv_[k] - vt_[k]) * ratio / (1. - ratio);
+            for (int k = 0; k < n; ++k)
+                i[k] += (i[k] - was[k]) * ratio / (1. - ratio);
             plain = 0;
+            drives();
         }
     }
     return false;
@@ -778,7 +792,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && (single ? (plays(route::junction) && tryLoadedJunctionRoot()) ||
-                                              (plays(route::plan) && hasAffineRootPlan() && affinePieceHolds() && tryAffinePiece(tol))
+                                              (plays(route::plan) && hasAffineRootPlan() && affinePieceHolds() && tryAffinePiece(tol)) ||
+                                              (capSolves_ && solveLoneOpAmp(kSolveCap, tol))
                                         : solveRootByRoute(maxIter, tol));
     cap8.goesOn &= !routed;
     if (K_ > 0 && !routed) {

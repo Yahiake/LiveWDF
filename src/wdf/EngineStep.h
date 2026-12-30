@@ -31,12 +31,12 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 40;
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48;
     /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
     /// three times (they price two orders) and once more at a cut, once for the trial of their linear piece, a split once more for each span; triodes alone first try
     /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
     /// An output pair folded out of the pass has `kPairRounds` rounds a sample and one a call beyond them, of at most three
-    /// evaluations, and a miss starts the pass once more.
+    /// evaluations, and a miss starts the pass once more. A lone op-amp's bracket takes one a step and one to check.
     int mostEvaluations() const noexcept {
         if (!capSolves_)
             return std::numeric_limits<int>::max();
@@ -44,7 +44,7 @@ public:
         const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
         return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + pieces + !affineRoot_.rows.empty() + (spans ? 8 : 0) + pair +
                                                         (static_cast<size_t>(nTri_) == rootDevices_.size() ? kSweeps : 0)) +
-               (pair ? 3 * (kPairRounds + steps + 2) : 0);
+               (K_ == 3 && nOpAmp_ == 1 ? kSolveCap + 1 : 0) + (pair ? 3 * (kPairRounds + steps + 2) : 0);
     }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
@@ -56,7 +56,7 @@ public:
         cap8.goesOn = false;
         cap8.mode = on ? 'L' : 0;
         cap8.tangentSteps = on ? kSolveCap : 0;
-        cap8.inner = on ? 8 : 0, cap8.innerKeep = on;
+        cap8.inner = on ? 16 : 0, cap8.innerKeep = on;
         cap8.raw = !on ? 0 : Raw::KeepBest;
         cap8.factors.keep = -1., cap8.factors.plain = cap8.factors.packed = cap8.factors.held = false;
         const bool rails = on && K_ && latches_.empty() && playsPieces();

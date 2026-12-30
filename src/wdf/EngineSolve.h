@@ -372,6 +372,40 @@ protected:
                !opAmps_.front().outputResistanceEmbedded && !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
     }
 
+    bool solveMonotoneClassAB(int maxIter, double tol) noexcept {
+        const auto result = solver::RootClosedForms::solveClassABOutput(
+            opAmps_.front(), vOc_[0], vOc_[1], vOc_[2], Z_[0], Z_[3], Z_[6],
+            opAmpVp_[0], opAmpAlpha_[0], opAmpMaxDv_[0], staticMode_, maxIter,
+            std::max(tol, 1e-9), deviceEvals_);
+        if (result.ok)
+            acceptLoneOpAmp(result.loadCurrent, result.modelCurrent, result.residual);
+        return result.ok;
+    }
+    void acceptLoneOpAmp(double load, double current, double residual) noexcept {
+        for (int r = 0; r < 3; ++r)
+            vv_[r] = vOc_[r] - Z_[3 * r] * load;
+        ii_[0] = current;
+        ii_[1] = ii_[2] = 0.0;
+        lastConverged_ = true;
+        lastResidual_ = lastBlockResidual_ = residual;
+        keptBest_ = false;
+        vvPrev2_ = vvPrev_;
+        vvPrev_ = vv_;
+    }
+
+    /// A lone op-amp under negative feedback has one root: the class-AB bracket or the clamped line's closed form finds it.
+    bool solveLoneOpAmp(int maxIter, double tol) noexcept {
+        if (hasMonotoneClassAB())
+            return solveMonotoneClassAB(maxIter, tol);
+        if (K_ != 3 || nOpAmp_ != 1 || opAmps_.front().hasClassABOutput() || opAmps_.front().softRails || !(Z_[0] >= 0.0 && Z_[3] <= Z_[6]))
+            return false;
+        solver::RootClosedForms::solveOpAmpGroup(0, 0, false, 0, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(), opAmps_.data(),
+                                                 opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(), staticMode_, rootDevices_.data(), K_);
+        ++deviceEvals_;
+        acceptLoneOpAmp(ii_[0], ii_[0], 0.0);
+        return true;
+    }
+
     /// Solve the root in block order, using the scalar closed form for a
     /// singleton and the block Newton otherwise.
     ///
@@ -391,24 +425,8 @@ protected:
     void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false) {
         if (hasMonotoneClassAB()) {
             lastBlockFallback_ = false;
-            const auto result = solver::RootClosedForms::solveClassABOutput(
-                opAmps_.front(), vOc_[0], vOc_[1], vOc_[2], Z_[0], Z_[3], Z_[6],
-                opAmpVp_[0], opAmpAlpha_[0], opAmpMaxDv_[0], staticMode_, maxIter,
-                std::max(tol, 1e-9), deviceEvals_);
-            if (result.ok) {
-                vv_[0] = vOc_[0] - Z_[0] * result.loadCurrent;
-                vv_[1] = vOc_[1] - Z_[3] * result.loadCurrent;
-                vv_[2] = vOc_[2] - Z_[6] * result.loadCurrent;
-                ii_[0] = result.modelCurrent;
-                ii_[1] = ii_[2] = 0.0;
-                lastConverged_ = true;
-                lastResidual_ = result.residual;
-                lastBlockResidual_ = result.residual;
-                keptBest_ = false;
-                vvPrev2_ = vvPrev_;
-                vvPrev_ = vv_;
+            if (solveMonotoneClassAB(maxIter, tol))
                 return;
-            }
             lastBlockFallback_ = true;
             ++blockFallbacks_;
             solveRootsNewton(maxIter, tol);
