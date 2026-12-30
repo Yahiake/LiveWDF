@@ -694,6 +694,25 @@ TEST_CASE("A circuit with no start state fails to load instead of searching agai
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
 
+TEST_CASE("A sample without a finite answer starts over from rest, never from the last sample", "[newton][robustness]") {
+    const bool capped = GENERATE(false, true);
+    wdf::Engine engine(lwdf_test::diodeClipper(), kFs), rest(lwdf_test::diodeClipper(), kFs);
+    engine.capSolve(capped);
+    rest.capSolve(capped);
+    auto drive = engine.dcValues();
+    for (int n = 0; n < 40; ++n) {
+        drive[0] = testSine(n, 1.0);
+        engine.step(drive);
+    }
+    drive[0] = NAN;
+    engine.step(drive);
+    REQUIRE(engine.lastStateRejected());
+    drive[0] = 0.5;
+    const auto after = engine.step(drive), fresh = rest.step(drive);
+    for (size_t node = 0; node < fresh.size(); ++node)
+        CHECK(std::abs(after[node] - fresh[node]) < 1e-4);
+}
+
 TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[newton][robustness]") {
     wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
     engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
