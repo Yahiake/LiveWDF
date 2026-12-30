@@ -24,11 +24,13 @@ struct Rescue {
     static constexpr int ports = 10, tubes = 4, each = 12, feats = 3, slice = 3, inputs = each * tubes, in = feats * tubes, mid = slice * tubes;
     static constexpr int first[tubes + 1] = {0, 2, 4, 7, 10};         ///< two triodes (plate, grid), two pentodes (plate, grid, screen)
     static constexpr int target[2][tubes] = {{0, 2, 5, 8}, {1, 3, 6, 9}};  ///< the drives it corrects: a plate pair's needs none
-    enum Gate { Always, Head, Residual, Never, Both };
+    enum Gate { Always, Head, Residual, Never, Both, Guard };
     std::array<int, ports> row{};
     std::vector<std::array<int, 2>> copies;  ///< a further power tube's port and the port it follows
     int after = -1, gate = Head;
-    bool compares() const noexcept { return gate == Residual || gate == Both; }  ///< its trial also has to leave the smaller residual
+    bool compares() const noexcept { return gate == Residual || gate == Both || gate == Guard; }
+    /// How much more residual than the plain trial its own may leave: a good start often leaves some more, a wild one far more.
+    double slack() const noexcept { return gate == Guard ? 4. : 1.; }
     float least = 0.f;  ///< a first residual under this converges by itself
     // Every small piece runs on the four tubes at once, a lane each, the two kinds' weights side by side.
     alignas(32) float scale[inputs], mu[inputs], sd[inputs], wi[each * feats][tubes], bi[feats][tubes], wo[(slice + feats) * 2][tubes], bo[2][tubes], out[2 * tubes];
@@ -193,9 +195,9 @@ struct Rescue {
         ++ran;
         couple(Z, K);
         normalise(x, z);
-        if (gate == Never || ((gate == Head || gate == Both) && !(score(z, state) > 0.f)))
+        if (gate == Never || ((gate == Head || gate == Both || gate == Guard) && !(score(z, state) > 0.f)))
             return false;
-        if (gate != Head && gate != Both)
+        if (gate == Always || gate == Residual)
             score(z, state);
         estimate(state, drive);
         for (int k = 0; k < 2 * tubes; ++k) {

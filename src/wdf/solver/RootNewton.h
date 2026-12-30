@@ -1219,7 +1219,7 @@ public:
                     auto& net = *ctx.rescue;
                     currentsInto(ctx, net.v, net.i, net.J);
                     residualInto(ctx, net.v, ctx.vOc, ctx.Z, net.i, net.F);
-                    if (const double norm = maxAbs(net.F, ctx.K); norm < ftNorm) {
+                    if (const double norm = maxAbs(net.F, ctx.K); norm < net.slack() * ftNorm) {
                         ctx.vt.swap(net.v), ctx.iv.swap(net.i), ctx.Jt.swap(net.J), ctx.ft.swap(net.F);
                         ftNorm = norm;
                         ++net.used, net.took = true;
@@ -1697,7 +1697,7 @@ public:
                     ctx.note(2, steps, h, trial->v, n);
                     return false;
                 }
-                if (Iterate* const x = std::exchange(offer, nullptr); x && place(*x) && x->norm < trial->norm) {
+                if (Iterate* const x = std::exchange(offer, nullptr); x && place(*x) && x->norm < ctx.rescue->slack() * trial->norm) {
                     trial = x;
                     ++ctx.rescue->used, ctx.rescue->took = true;
                 }

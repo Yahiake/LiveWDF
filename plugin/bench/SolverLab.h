@@ -87,10 +87,10 @@ private:
             else if (name == "stockpre") lab.stockPre = true;
             else if (name == "net") lab.net = value;
             else if (name == "netgate") {
-                const std::string gates[] = {"always", "head", "residual", "never", "both"};
-                lab.gate = static_cast<int>(std::find(gates, gates + 5, value) - gates);
-                if (lab.gate == 5)
-                    refuse("netgate is always, head, residual, never or both");
+                const std::string gates[] = {"always", "head", "residual", "never", "both", "guard"};
+                lab.gate = static_cast<int>(std::find(gates, gates + 6, value) - gates);
+                if (lab.gate == 6)
+                    refuse("netgate is always, head, residual, never, both or guard");
             } else if (name != "stock")
                 refuse("unknown name '" + name + "'");
         }
