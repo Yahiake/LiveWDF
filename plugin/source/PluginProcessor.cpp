@@ -794,7 +794,7 @@ bool LiveWDFPluginProcessor::slotPlaying(int index) const noexcept {
     if (index == chain::ampSlot)
         return hasCircuit() && parameters_.circuitBypass->load(std::memory_order_relaxed) < 0.5f;
     const auto& slot = slots_[static_cast<size_t>(index)];
-    return slot && slot->hasCircuit() && slot->slotBypass_->load(std::memory_order_relaxed) < 0.5f;
+    return loadedSlots_.load(std::memory_order_acquire) >> index & 1u && slot->hasCircuit() && slot->slotBypass_->load(std::memory_order_relaxed) < 0.5f;
 }
 
 bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
@@ -1217,7 +1217,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     const auto order = chainOrder();
     const auto crossed = [&](int unit) {
         const auto before = [&](const chain::Order& o) { return std::ranges::find(o, unit) < std::ranges::find(o, chain::ampSlot); };
-        return before(order) != before(order_);
+        return order != order_ && before(order) != before(order_);
     };
     if (crossed(chain::cabUnit))
         outputEffects_.clear(OutputEffects::cabinetPart);
@@ -1266,7 +1266,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     }
     gainAt_ = last > loopEndAt_ ? last : -1;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
-        if (i == chain::ampSlot || slots_[static_cast<size_t>(i)]) {
+        if (blockSlots_ >> i & 1u) {
             auto& unit = slot(i);
             unit.firstInChain_ = at[static_cast<size_t>(i)] == first;
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
@@ -1293,18 +1293,19 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
 // so a source before it has written that chunk, whichever thread played it.
 void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept {
     const int samples = buffer.getNumSamples();
+    const bool cabled = blockSlots_ == everySlot;
     for (int i = from; i < to; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot ? slots_[static_cast<size_t>(unit)].get() : nullptr;
+        auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot && blockSlots_ >> unit & 1u ? slots_[static_cast<size_t>(unit)].get() : nullptr;
         const bool fits = circuit && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {
                 const auto tap = circuit->feeds_.load(std::memory_order_relaxed) >> (8 * j) & 255u;
-                circuit->feed_[j] = fits && tap > 0 && !tapHeld(tap) ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
+                circuit->feed_[j] = cabled && fits && tap > 0 && !tapHeld(tap) ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
             }
             // A send passes its input through until the circuit writes it, as a bypassed or idle device does.
             circuit->send_ = fits ? taps_[2 + chain::circuitSlots.size() + static_cast<size_t>(unit)].data() + circuit->blockAt_ : nullptr;
-            if (fits)
+            if (cabled && fits)
                 std::copy_n(buffer.getReadPointer(0), samples, circuit->send_);
         }
         if (unit == chain::cabUnit || unit == chain::reverbUnit)
@@ -1319,7 +1320,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         if (i == gainAt_)
             buffer.applyGain(postGain_);
         if (circuit) {
-            if (fits)
+            if (cabled && fits)
                 std::copy_n(buffer.getReadPointer(0), samples, taps_[2 + static_cast<size_t>(unit)].data() + circuit->blockAt_);
             circuit->blockAt_ += samples;
         }
@@ -1433,11 +1434,21 @@ void LiveWDFPluginProcessor::dropCurves() {
     compressorLite_.reset();
 }
 
+void LiveWDFPluginProcessor::setHasCircuit(bool on) noexcept {
+    hasCircuit_.store(on, std::memory_order_release);
+    if (!host_ || host_->slots_[static_cast<size_t>(slotIndex_)].get() != this) // a hand-over copy is not the slot's device
+        return;
+    if (const unsigned bit = 1u << slotIndex_; on)
+        host_->loadedSlots_.fetch_or(bit, std::memory_order_release);
+    else
+        host_->loadedSlots_.fetch_and(~bit, std::memory_order_release);
+}
+
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
     const auto engineLock = lockEngines();
     const std::lock_guard controlLock(controlMutex_);
-    hasCircuit_.store(false, std::memory_order_release);
+    setHasCircuit(false);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
     nam_.reset();
     dropCurves();
@@ -2652,7 +2663,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             setCost(doc.name);
             processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
-            hasCircuit_.store(true, std::memory_order_release);
+            setHasCircuit(true);
         }
         if (initializePotParameters)
             syncPotParametersFromDocument(doc);
@@ -3351,7 +3362,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();
-        hasCircuit_.store(true, std::memory_order_release);
+        setHasCircuit(true);
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         std::swap(midiCv_, midiCv);
@@ -3809,6 +3820,7 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
     const auto cables = this->cables();
+    cabled_.store(!cables.empty(), std::memory_order_relaxed);
     const auto plugged = [&](int to, const juce::String& jack) {
         const auto cable = std::ranges::find_if(cables, [&](const Cable& c) { return c.to == to && c.jack == jack && cablePlays(c, order); });
         return cable == cables.end() ? 0u : static_cast<std::uint32_t>(cable->from == rigInput ? 1 : cable->from == hostSidechain ? 2

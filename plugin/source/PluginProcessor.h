@@ -668,6 +668,13 @@ private:
     float* send_ = nullptr;
     double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
+    void setHasCircuit(bool on) noexcept;
+    // The slots with a circuit, and whether a cable is plugged. A block passes the empty slots by, as each costs a dozen
+    // cache misses, unless a cable may read one's tap: then blockSlots_ is all of them.
+    std::atomic<unsigned> loadedSlots_{0};
+    std::atomic<bool> cabled_{false};
+    static constexpr unsigned everySlot = ~0u;
+    unsigned blockSlots_ = everySlot, publishedSlots_ = everySlot;
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
     enum class Dsp { none, leslie, gate, nam, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};
