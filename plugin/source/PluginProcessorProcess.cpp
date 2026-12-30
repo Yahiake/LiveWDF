@@ -214,7 +214,7 @@ void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexce
 void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept {
     auto& at = send ? blockAt_ : slots_[chain::ampSlot]->blockAt_;
     const int samples = buffer.getNumSamples();
-    const auto tap = slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u;
+    const auto tap = blockSlots_.load(std::memory_order_relaxed) == everySlot ? slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u : 0u;
     if (at + samples <= static_cast<int>(taps_.front().size())) {
         if (send) {
             std::copy_n(buffer.getReadPointer(0), samples, taps_[2 + chain::circuitSlots.size() + chain::ampSlot].data() + at);
@@ -313,7 +313,7 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
     };
     add(*this, chain::ampSlot);
     for (int unit = 0; unit < static_cast<int>(slots_.size()); ++unit)
-        if (slots_[static_cast<size_t>(unit)])
+        if (slots_[static_cast<size_t>(unit)] && blockSlots_.load(std::memory_order_relaxed) >> unit & 1u)
             add(*slots_[static_cast<size_t>(unit)], unit);
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     for (int i = 0; i < active; ++i)
@@ -324,9 +324,12 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
 void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
+    const double factor = Calibration::factor();
     long long circuitsNs = 0;
+    // A slot emptied since the last block publishes its zero, once no helper has it.
+    const unsigned filled = blockSlots_.load(std::memory_order_relaxed), slots = filled | std::exchange(publishedSlots_, filled | chainOut_);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
-        if (i != chain::ampSlot && slots_[static_cast<size_t>(i)] && !(chainOut_ >> i & 1u))
+        if (i != chain::ampSlot && slots >> i & 1u && !(chainOut_ >> i & 1u))
             circuitsNs += slots_[static_cast<size_t>(i)]->busyNs_;
     if (!pipelinedBlock_)
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
@@ -335,16 +338,16 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_,
                          static_cast<float>(hostBlock_ / sampleRate_));
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
-        if ((i != chain::ampSlot && !slots_[static_cast<size_t>(i)]) || chainOut_ >> i & 1u)
+        if (!(slots >> i & 1u) || chainOut_ >> i & 1u)
             continue;
         auto& circuit = slot(i);
         const auto level = static_cast<float>(circuit.busyNs_ / blockNs);
         circuit.liveLoad_.store(level, std::memory_order_relaxed);
-        circuit.recentPeak_.store(std::max(level, circuit.recentPeak_.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+        circuit.recentPeak_.store(filled >> i & 1u ? std::max(level, circuit.recentPeak_.load(std::memory_order_relaxed) * decay) : 0.f, std::memory_order_relaxed);
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
-        circuit.liveBudget_.store(static_cast<float>((circuit.costUs_.load(std::memory_order_relaxed) + powerUs) * Calibration::factor() / blockMicros()),
+        circuit.liveBudget_.store(static_cast<float>((circuit.costUs_.load(std::memory_order_relaxed) + powerUs) * factor / blockMicros()),
                                   std::memory_order_relaxed);
         circuit.busyNs_ = 0;
     }
@@ -1288,6 +1291,35 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         return potsDue;
     }
+    // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
+    bool eqAlone() const {
+        return p.eqLight_ && !p.useHalfBand_ && oversampling == 1 && !setup.route.linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
+    }
+    // With no control moving either, one scale does for the block and stereo's lanes play together; returns where it stopped.
+    int playStillEq(int from, int to, float& peak) {
+        const bool both = setup.route.processStereo, still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing() && eqAlone();
+        const double scale = paddedInputScale, gainMakeup = makeup;
+        const float outputScale = setup.outputScale;
+        for (int n = 0; still && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
+            std::array<std::array<double, EqLight::chunk>, 2> volts;
+            for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane)
+                for (int i = 0; i < n; ++i)
+                    volts[lane][static_cast<size_t>(i)] = (lane ? rightData : leftData)[from + i] * scale;
+            if (both)
+                p.eqLeft_.playBoth(volts[0].data(), p.eqRight_, volts[1].data(), n);
+            else
+                p.eqLeft_.play(volts[0].data(), n);
+            for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane) {
+                float* const out = (lane ? rightData : leftData) + from;
+                for (int i = 0; i < n; ++i)
+                    out[i] = static_cast<float>(compensate(volts[lane][static_cast<size_t>(i)], gainMakeup)) * outputScale;
+                const auto range = juce::FloatVectorOperations::findMinAndMax(out, n);
+                peak = std::max({peak, -range.getStart(), range.getEnd()});
+            }
+            lastLeft = {volts[0][static_cast<size_t>(n - 1)], nullptr};
+        }
+        return from;
+    }
     // Only amplify the signal above the circuit's quiescent output voltage.
     double compensate(double volts, double gainMakeup) const {
         return gainMakeup == 1. ? volts : p.previewPadOutputBias_ + (volts - p.previewPadOutputBias_) * gainMakeup;
@@ -1622,10 +1654,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             }
             return peak;
         }
-        // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
         auto& eq = right ? p.eqRight_ : p.eqLeft_;
-        const bool eqAlone = p.eqLight_ && oversampling == 1 && !linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
-        for (int n = 0; eqAlone && from < to && (n = eq.ready(to - from)) > 0; from += n) {
+        for (int n = 0; eqAlone() && from < to && (n = eq.ready(to - from)) > 0; from += n) {
             std::array<double, EqLight::chunk> volts, makeups;
             for (int i = 0; i < n; ++i) {
                 controls(from + i);
@@ -1658,6 +1688,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
         return peak;
     }
     float runStereoChunk(int from, int to) {
+        float leftPeak = 0.0f, rightPeak = 0.0f;
+        if ((from = playStillEq(from, to, leftPeak)) == to)
+            return leftPeak;
         int potRows = 0;
         for (int s = from; s < to; ++s) {
             const int row = advanceControls(false) ? potRows++ : -1;
@@ -1669,8 +1702,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
-        float leftPeak = 0.0f, rightPeak = 0.0f;
-        p.rightWorker_.runBeside([&] { leftPeak = runChannel(false, from, to); }, [&] { rightPeak = runChannel(true, from, to); });
+        p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
         return std::max(leftPeak, rightPeak);
     }
 };
@@ -1800,12 +1832,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             chainWorkers_[static_cast<size_t>(outUnit_)].join();
             chainBack();
         }
+        const unsigned filled = cabled_.load(std::memory_order_relaxed) ? everySlot
+            : loadedSlots_.load(std::memory_order_acquire) | 1u << chain::ampSlot | everySlot << chain::cabUnit;
+        blockSlots_.store(filled, std::memory_order_relaxed);
         for (size_t i = 0; i < slots_.size(); ++i)
-            if (slots_[i] && !(chainOut_ >> i & 1u)) {
+            if (slots_[i] && filled >> i & 1u && !(chainOut_ >> i & 1u)) {
                 slots_[i]->hostBlock_ = numSamples;
                 slots_[i]->blockAt_ = 0;
             }
-        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && taken <= taps_.front().size()) {
+        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && filled == everySlot && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
             if (sidechain_)
                 std::copy_n(sidechain_, taken, taps_[1].begin());
@@ -1821,6 +1856,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     ChunkRun run{*this, setup, numSamples};
     const bool twoLanes = wantStereo && !route.lanesShared;
     const bool side = takeSideInput(buffer);
+    // A Lite's quiet input rests it once its output and a compressor's detector have stood still as long as a synth's shared parts do.
+    const bool canRest = (route.lightOnly || (eqLight_ && eqLeft_.loaded())) && !tremolo_ && !side && cabledCount == 0 && liteByChoice()
+        && ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true);
+    const bool silent = canRest && buffer.getMagnitude(0, numSamples) == 0.f;
+    if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
+        sharedQuiet_ = 0;
+    if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        easeReload(buffer);
+        if (!(pipelineChunk_ && loopStaged_))
+            playUnits(buffer, ampAt_ + 1, loopEndAt_);
+        return processOutputEffects(buffer);
+    }
     const int sideState = sideState_.load(std::memory_order_relaxed);
     run.targetPad = compiledPreview && *parameters_.previewPad > 0.5f ? previewPadScale_ : 1.;
     if (isNonRealtime() || !compiledPreview) {
@@ -2025,7 +2072,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         lfoRight_->setDeadline(cutoff);
     if (!route.processStereo && !route.lightOnly) {
         run.rightLite = route.modulationPlays && lfoEngine_ && wantStereo && rightEngine_ ? rightData : nullptr;
-        maxAbsOut = run.runChannel(false, 0, numSamples);
+        const int from = run.playStillEq(0, numSamples, maxAbsOut);
+        maxAbsOut = std::max(maxAbsOut, run.runChannel(false, from, numSamples));
         if (route.modulationPlays) {
             modulationLanes_[1] = {modulationLanes_[0].mix, modulationLanes_[0].resume, modulationLanes_[1].held, modulationLanes_[0].warm,
                                    modulationLanes_[0].hold, modulationLanes_[0].paused};
@@ -2218,6 +2266,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
                 buffer.getWritePointer(ch, at)[i] += dry * (throwOld_[static_cast<size_t>(ch)][static_cast<size_t>(i)] - buffer.getSample(ch, at + i));
         }
+    }
+    if (canRest) {
+        const double recovery = dynamicsWhole_ ? lightLeft_->sidechain()->recovery() + lightRight_->sidechain()->recovery() : 0.;
+        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(recovery - sharedRest_) >= kQuietVolts)
+            sharedQuiet_ = 0, sharedRest_ = recovery;
+        else
+            sharedQuiet_ += numSamples;
+    } else if (!voices_) {
+        sharedQuiet_ = 0;
     }
     easeReload(buffer, toLite);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
