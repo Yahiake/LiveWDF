@@ -498,6 +498,14 @@ void EngineStep::openCircuitVoltages(bool adjustedTransfer) noexcept {
     }
 }
 
+/// Every |v| at most `limit`, a NaN not. No early exit, so it compiles to packed compares.
+static bool allWithin(const double* v, int count, double limit) noexcept {
+    int outside = 0;
+    for (int n = 0; n < count; ++n)
+        outside += !(std::abs(v[n]) <= limit);
+    return !outside;
+}
+
 void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
     double* LIVEWDF_RESTRICT nodeData = node_.data();
     std::memcpy(nodeData, u_.data(), static_cast<size_t>(N_) * sizeof(double));
@@ -997,6 +1005,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
+    // The tangents a cut ends on can leave the range; the currents its nearest iterate draws by the device laws do not.
+    if (cap8.goesOn && !allWithin(node_.data(), N_, lim_.maxNodeVolts)) {
+        vv_ = cap8.goV, ii_ = cap8.goI;
+        reconstructNodes(adjustedTransfer);
+    }
     if (!latches_.empty() && (lastConverged_ || capSolves_) && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
@@ -1025,14 +1038,6 @@ void EngineStep::writeProblem() {
     const double size = double(out.size());
     std::fwrite(&size, sizeof(double), 1, cap8.problems);
     std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
-}
-
-/// Every |v| at most `limit`, a NaN not. No early exit, so it compiles to packed compares.
-static bool allWithin(const double* v, int count, double limit) noexcept {
-    int outside = 0;
-    for (int n = 0; n < count; ++n)
-        outside += !(std::abs(v[n]) <= limit);
-    return !outside;
 }
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
