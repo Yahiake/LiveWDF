@@ -785,18 +785,29 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vv_ = vvPrev_ = cap8.goV, ii_ = cap8.goI;
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
-        static const int blockSteps = std::getenv("LIVEWDF_BLOCK_STEPS") ? std::atoi(std::getenv("LIVEWDF_BLOCK_STEPS")) : kBlockSteps;
-        bool staged = capSolves_ && blockSteps && cap8.raw & solver::NewtonContext::Rails && !folded && lamp_.alone.empty() && blockFallbackCooldown_ == 0 && blockRoots();
-        if (staged) {
-            cap8.remaining = std::numeric_limits<int>::max();  // each stage has `kBlockSteps` of its own, the evaluations are capped
-            solveRootBlocks(blockSteps, tol, slowLagActive(), adjustedTransfer, false);
-            staged = lastConverged_;
-            cap8.remaining = cap8.budget = std::min(kSolveCap, kMostSteps - blockSteps);
-            cap8.eliminated += staged;
-            if (!staged)
+        // Today's cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
+        bool cheap = capSolves_ && cap8.raw & solver::NewtonContext::Rails && !folded && lamp_.alone.empty() && blockFallbackCooldown_ == 0;
+        if (cheap) {
+            const int budget = cap8.remaining;
+            if (blockRoots()) {
+                cap8.remaining = std::numeric_limits<int>::max();  // each stage has its own steps, their evaluations are capped
+                solveRootBlocks(kCheapSteps, tol, slowLagActive(), adjustedTransfer, false);
+            } else {
+                auto ctx = makeNewtonContext();
+                ctx.raw = solver::NewtonContext::NoLineSearch;
+                ctx.tangentEnd = false;
+                cap8.remaining = kCheapSteps;
+                solver::RootNewton::pinDomains(ctx, staticBlockView());
+                solver::RootNewton::solveRootsNewtonPass(ctx, kCheapSteps + 1, tol, false, true);
+            }
+            cheap = lastConverged_;
+            cap8.eliminated += cheap;
+            cap8.passes = cheap ? 0 : kCheapSteps;
+            cap8.remaining = cap8.budget = cheap ? budget : kMostSteps - kCheapSteps;
+            if (!cheap)
                 vv_ = vvSafe_, ii_ = iiSafe_, blockFallbackCooldown_ = blockFallbackCooldownLimit_;
         }
-        if (swept || staged) {
+        if (swept || cheap) {
             vvPrev_ = keptV_ = vv_;
             cap8.goesOn = false;
             keptV_[0] = NAN;  // its slopes were never taken
