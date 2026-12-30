@@ -14,7 +14,6 @@ api-325-line-amplifier.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ds-1a-distortion.json
 boss-ds-2-turbo-distortion-turbo-i-ii-1.json
-boss-ds-2-turbo-distortion.json
 boss-ge-7-equalizer.json
 dallas-rangemaster-treble-booster.json
 diezel-vh4-channel-3-preamp.json
@@ -58,7 +57,6 @@ matchless-dc30-whole.json
 mci-jh-400b-mic-preamp-43e241-pad.json
 mci-jh-400b-mic-preamp-43e241.json
 mesa-boogie-dual-rectifier-preamp.json
-mesa-boogie-dual-rectifier-red-1-preamp.json
 mesa-boogie-dual-rectifier.json
 mesa-boogie-mark-iic-lead-preamp.json
 mesa-boogie-triple-rectifier-preamp.json
@@ -105,7 +103,6 @@ orange-or120-graphic-mkii.json
 orange-rockerverb-50w-dirty-channel-preamp.json
 orange-thunderverb-50w-channel-1.json
 orange-thunderverb-50w.json
-peavey-5150-lead-preamp.json
 peavey-5150-lead.json
 pro-co-rat-lm308.json
 pultec-eqp-1a-program-equalizer.json
