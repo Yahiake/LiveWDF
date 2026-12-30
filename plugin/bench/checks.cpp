@@ -1157,7 +1157,7 @@ bool checkPatchCable(const juce::File& synth) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
         std::vector<float> out;
-        if (!p.loadCircuitFromFile(synth))
+        if (!p.loadCircuitFromFile(synth) || !p.voices_->whole()) // a stale fingerprint puts the shared part on Full
             return std::pair(1e9, out);
         LikeApp::tick(p);
         if (auto* jack = p.getAPVTS().getParameter("jack_3"); cable && jack) {

@@ -529,6 +529,7 @@ private:
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
     friend bool checkVoiceRest(const juce::File& instrument);
+    friend bool checkPatchCable(const juce::File& synth);
     friend bool checkStereoDefault(const juce::File& device);
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
