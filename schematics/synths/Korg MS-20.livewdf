@@ -15876,7 +15876,7 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 120,
         "y": 358,
@@ -15918,7 +15918,7 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 134,
         "y": 358,
@@ -15962,6 +15962,7 @@
         "pos": 1.0
       },
       "properties": {
+        "section": "shared",
         "label": "VOLUME",
         "taper": "Linear"
       },
@@ -16274,7 +16275,7 @@
       "values": {
         "value": 4700.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 8,
         "y": 378,
@@ -16316,7 +16317,7 @@
       "values": {
         "value": 27000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 22,
         "y": 378,
@@ -16357,6 +16358,7 @@
       "type": "opamp",
       "values": {},
       "properties": {
+        "section": "shared",
         "model": "RC4558",
         "part": "4558"
       },
@@ -16445,7 +16447,7 @@
       "values": {
         "value": 220.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 50,
         "y": 378,
@@ -16487,7 +16489,7 @@
       "values": {
         "value": 4700.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 64,
         "y": 378,
@@ -16529,7 +16531,7 @@
       "values": {
         "value": 27000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 78,
         "y": 378,
@@ -16570,6 +16572,7 @@
       "type": "opamp",
       "values": {},
       "properties": {
+        "section": "shared",
         "model": "RC4558",
         "part": "4558"
       },
@@ -16658,7 +16661,7 @@
       "values": {
         "value": 220.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 106,
         "y": 378,
@@ -16741,7 +16744,7 @@
       "values": {
         "value": 1000000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 134,
         "y": 378,
@@ -34000,6 +34003,14 @@
       "model": {
         "file": "korg-ms-20-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "korg-ms-20-shared-lite.json"
+      },
+      "fingerprint": "f02a2d7131631dfd"
     }
   ]
 }

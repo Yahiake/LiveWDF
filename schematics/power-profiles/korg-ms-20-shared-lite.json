@@ -1,0 +1,13 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "modules": [
+    {"id": "output", "type": "network", "params": {"parts": [{"c": 1e-06, "a": "in1", "b": "n33"}, {"r": 1000.0, "a": "n33", "b": "top"}, {"pot": 0, "side": "upper", "a": "top", "b": "out", "ohms": 10000.0, "taper": "Linear", "least": 0.1}, {"pot": 0, "side": "lower", "a": "out", "b": "", "ohms": 10000.0, "taper": "Linear", "least": 0.1}, {"r": 4700.0, "a": "out", "b": ""}, {"r": 4700.0, "a": "out", "b": ""}], "out": "out"}, "knobs": {"knob1": "VOLUME"}}
+  ],
+  "wires": [
+    {"from": "midi.shared", "to": "output.in1"}
+  ]
+}
