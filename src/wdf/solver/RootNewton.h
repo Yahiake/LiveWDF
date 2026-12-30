@@ -1278,6 +1278,10 @@ public:
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces keep the
                 // tangent of the whole step: committed at their placed laws, a feedback loop is cut again and again.
+                static const int cutRule = std::getenv("LIVEWDF_CUT") ? std::atoi(std::getenv("LIVEWDF_CUT")) : 0;
+                double off = 0.;
+                for (int r = 0; r < ctx.K; ++r)
+                    off = std::max(off, std::abs(ctx.vv[r] + ctx.dv[r] - ctx.vt[r]));
                 const bool lines = ctx.raw & NewtonContext::LoadLine && !(smoothLaws() & WideJoins) &&
                                    (!pieces.on || std::ranges::any_of(ctx.rootDevices, [](const RootDevice& dev) { return dev.kind == DeviceKind::Triode || dev.kind == DeviceKind::Pentode; }));
                 for (int r = 0; r < ctx.K; ++r)
@@ -1287,6 +1291,8 @@ public:
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (lines)
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
+                else if (pieces.on && (cutRule == 3 || (cutRule == 4 && !(off <= ftNorm))))
+                    ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);

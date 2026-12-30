@@ -35,6 +35,16 @@ struct SlotCosts {
                 if (!out) {
                     c.counts = true;
                     c.blocks.reserve(1 << 16), c.workBlocks.reserve(1 << 16);
+                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && (section != &p || !p.loopSplit_)) {
+                        c.dump = std::fopen(dump, "wb");
+                        c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
+                        c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
+                        c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
+                    }
+                    if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
+                        c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
+                        c.problemsOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 5;
+                    }
                     if (!lab)
                         continue;
                     c.mode = lab.onepass ? lab.bound ? 'L' : 'U' : lab.bound ? 'K' : 'H';
@@ -66,12 +76,6 @@ struct SlotCosts {
                         r.factors.keep = c.factors.keep, r.factors.plain = c.factors.plain, r.factors.packed = c.factors.packed;
                     }
                     wdf::solver::gSmoothLaws = lab.laws;
-                    if (const char* dump = std::getenv("LIVEWDF_CAP8_DUMP"); dump && (section != &p || !p.loopSplit_)) {
-                        c.dump = std::fopen(dump, "wb");
-                        c.dumpFrom = std::atoll(std::getenv("LIVEWDF_CAP8_FROM"));
-                        c.dumpEnd = c.dumpFrom + std::atoll(std::getenv("LIVEWDF_CAP8_COUNT"));
-                        c.dumpOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 0;
-                    }
                     // LIVEWDF_RESCUE_LOG=<path> writes <path>.rows (off with a net) and <path>.cost.
                     const bool net = !lab.net.empty(), power = section != &p;
                     const char* log = std::getenv("LIVEWDF_RESCUE_LOG");
@@ -91,10 +95,6 @@ struct SlotCosts {
                         static std::FILE* ports = log && !net ? std::fopen((std::string(log) + ".z").c_str(), "wb") : nullptr;
                         static int piece = 0;
                         c.rescue.log.cost = cost, c.rescue.log.rows = rows, c.rescue.log.Z = ports, c.rescue.log.piece = piece++;
-                    }
-                    if (const char* problems = std::getenv("LIVEWDF_CAP8_PROBLEMS")) {
-                        c.problems = std::fopen((std::string(problems) + (section == &p ? ".pre" : ".power")).c_str(), "wb");
-                        c.problemsOver = std::getenv("LIVEWDF_CAP8_OVER") ? std::atoi(std::getenv("LIVEWDF_CAP8_OVER")) : 5;
                     }
                 } else {
                     for (auto v : {c.samples, c.evals, c.over, c.misses, c.longest, c.helpers,
