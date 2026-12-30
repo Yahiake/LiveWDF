@@ -264,7 +264,7 @@ public:
         char mode = 0;
         bool counts = false;  ///< the bench reads the counters
         int spans = 0, spanSteps = 0, mostSpans = 0, mostSpanSteps = 0;  ///< a split sample's solves and their Newton steps
-        int spanCap = 0;  ///< the most solves a split sample may take; 0 keeps timed switches on the unbounded solve
+        int spanCap = 8;  ///< under the cap, the most solves a split sample may take; 0 keeps timed switches on the unbounded solve
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
         int inner = 0, remaining = std::numeric_limits<int>::max(), budget = 0;
