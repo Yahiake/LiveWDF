@@ -104,3 +104,24 @@ TEST_CASE("A noise source holds the share of each sample its shift register's ou
         reference.clock();
     }
 }
+
+TEST_CASE("A key priority switch thrown with keys held plays the key it now picks") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent pitch;
+    pitch.id = "KEY";
+    pitch.type = "src";
+    pitch.properties = {{"cv", "pitch"}, {"lastKeyAt", "Trigger"}};
+    doc.components = {pitch};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "KEY";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t low[] = {0x90, 60, 100}, high[] = {0x90, 72, 100};
+    cv.play(0, low, 3);
+    cv.play(0, high, 3);
+    cv.finish(1);
+    CHECK(cv.ports()[0].buffer[0] == 1.f);
+    cv.setKnob("Trigger", .5);
+    cv.finish(1);
+    CHECK(cv.ports()[0].buffer[0] == 0.f);
+}

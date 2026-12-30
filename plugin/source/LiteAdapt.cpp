@@ -1,4 +1,5 @@
 #include "LiteAdapt.h"
+#include "LiteFit.h"
 
 #include <algorithm>
 #include <chrono>
@@ -95,7 +96,11 @@ void AdaptWorker::loop() {
             auto job = std::move(jobs_.front());
             jobs_.erase(jobs_.begin());
             lock.unlock();
-            job();
+            // A thread of its own: Linux does not let this one back up, and add, remove and run wait for its steps.
+            std::thread([&] {
+                litefit::lowerThreadPriority();
+                job();
+            }).join();
             lock.lock();
             continue;
         }
@@ -173,7 +178,7 @@ int LiteAdapt::enumerate(Model& model, std::array<Param, maxParams>& into, std::
         } else if (kind(model, index) == 't') {
             for (auto& knot : std::span(layer.clipTable).first(static_cast<size_t>(layer.clipTableSize)))
                 add(&knot, nullptr, Kind::direct);
-            add(&layer.inputGain, nullptr, Kind::log, 1e-3, 1e3);
+            add(&layer.inputGain, nullptr, Kind::log, 1e-3, 64e3);
             add(&layer.clipBias, nullptr, Kind::direct);
             add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
         } else {

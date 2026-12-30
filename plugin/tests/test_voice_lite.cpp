@@ -126,10 +126,76 @@ bool semiModularPlays(const char* path) {
     return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
 }
 
+// Two voices played side by side sound as each does alone.
+bool lanesMatch(const char* path) {
+    using livewdf::voicelite::Voice;
+    std::ifstream file(path);
+    const std::string profile{std::istreambuf_iterator<char>(file), {}};
+    const std::vector<float> gate(24000, 5.f), velocity(24000, .8f);
+    std::array<std::vector<float>, 2> pitch;
+    std::array<std::vector<double>, 2> together, alone;
+    std::array<Voice, 2> chord, single;
+    std::vector<Voice::Part> parts;
+    for (size_t v = 0; v < 2; ++v) {
+        if (!chord[v].load(profile, 48000.) || !single[v].load(profile, 48000.))
+            return false;
+        for (auto* voice : {&chord[v], &single[v]})
+            voice->setKnob("Sawtooth", 1.), voice->setKnob("VCA mode", 1.);
+        pitch[v].assign(24000, .25f * static_cast<float>(v)), together[v].resize(24000), alone[v].resize(24000);
+        parts.push_back({&chord[v], {pitch[v].data(), gate.data(), nullptr, velocity.data()}, together[v].data(), nullptr, 0.});
+        single[v].process(parts[v].midi.data(), alone[v].data(), 24000);
+    }
+    Voice::play(parts, 24000);
+    double off = 0., level = 0.;
+    for (size_t v = 0; v < 2; ++v)
+        for (size_t n = 0; n < 24000; ++n)
+            off += std::pow(together[v][n] - alone[v][n], 2.), level += std::pow(alone[v][n] - alone[v].back(), 2.);
+    return level > 0. && off < 1e-20 * level; // a compiler may fuse the two forms' multiplies differently
+}
+
+// Every throw of every SH-101 switch sounds, and no two throws of a switch sound the same.
+bool switchesDiffer(const char* path) {
+    std::ifstream file(path);
+    const std::string profile{std::istreambuf_iterator<char>(file), {}};
+    constexpr size_t total = 48000, apart = 12000, bound = 24000, up = 40000;
+    // The first note is at the volts a voice starts from, so nothing glides; the second is detached, the third bound.
+    std::vector<float> pitch(total), gate(total, 12.f);
+    std::fill(pitch.begin() + apart, pitch.end(), 1.f);
+    std::fill(pitch.begin() + bound, pitch.end(), .5f);
+    std::fill(gate.begin() + apart - 1200, gate.begin() + apart, 0.f);
+    std::fill(gate.begin() + up, gate.end(), 0.f);
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data(), gate.data()};
+    constexpr std::pair<const char*, int> switches[] = {{"Waveform", 4}, {"Range", 4}, {"Pulse Width source", 3}, {"Sub Osc wave", 3},
+        {"VCA", 2}, {"Trigger", 3}, {"Portamento mode", 3}, {"Transpose", 3}};
+    for (const auto& [name, throws] : switches) {
+        std::vector<std::vector<double>> takes;
+        for (int at = 0; at < throws; ++at) {
+            livewdf::voicelite::Voice voice;
+            if (!voice.load(profile, 48000.))
+                return false;
+            for (const auto& [knob, value] : {std::pair{"VCO Mod", .4}, {"Pulse", .7}, {"Pulse Width", .5}, {"Sub Osc", .7}, {"Portamento", .5}, {"Sustain", .2}})
+                voice.setKnob(knob, value);
+            voice.setKnob(name, at / (throws - 1.));
+            voice.process(midi, takes.emplace_back(total).data(), static_cast<int>(total));
+            const auto difference = [&](const std::vector<double>& other) {
+                double sum = 0.;
+                for (size_t n = 0; n < total; ++n)
+                    sum += std::pow(takes.back()[n] - other[n], 2.);
+                return std::sqrt(sum / total);
+            };
+            if (difference(std::vector<double>(total)) < .1 || std::any_of(takes.begin(), takes.end() - 1, [&](const auto& take) { return difference(take) < .05; })) {
+                std::printf("SH-101 %s position %d is silent or the same as another\n", name, at);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !switchesDiffer(argv[4]) || !lanesMatch(argv[5]) || !lanesMatch(argv[6]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

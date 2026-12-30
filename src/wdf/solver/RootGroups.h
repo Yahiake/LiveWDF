@@ -108,7 +108,8 @@ public:
 
     /// Build the Newton blocks and their dependency order.
     static bool buildRootOrder(RootGroupsContext& ctx, bool allowSignalFlowPruning = true,
-                               const std::vector<double>* slope = nullptr, std::vector<uint8_t>* lag = nullptr) {
+                               const std::vector<double>* slope = nullptr, std::vector<uint8_t>* lag = nullptr,
+                               const std::vector<int>& part = {}, bool wholeParts = false) {
         ctx.hasAntiParallelBlock = false;
         ctx.blockCount = 0;
         ctx.scalarBlockCount = 0;
@@ -207,11 +208,20 @@ public:
             }
             return m;
         };
+        // What only open switch throws join is late whichever way the signal flows: the side with the lower
+        // impedance hardly feels the other, which reads it on time.
+        std::vector<double> highest(part.empty() ? 0 : *std::ranges::max_element(part) + 1, 0.0);
+        for (int g = 0; slope && g < nGroups; ++g)
+            for (int r = ctx.rootDevices[g].portBase; part[g] >= 0 && r < ctx.rootDevices[g].portBase + ctx.rootDevices[g].numPorts; ++r)
+                highest[part[g]] = std::max(highest[part[g]], z[static_cast<size_t>(r) * ctx.K + r]);
         // Preview reads the weaker direction of a weak loop (supply, screen and
         // bias nodes) one sample late. Delayed, a loop rings at Nyquist unless the
         // gain around it, bounded by Z and the steepest device slopes, is below 1;
         // the margin is far lower because the late coupling also carries signal.
         const auto lagged = [&](int g, int h) {
+            if (slope && part[g] != part[h] && part[g] >= 0 && part[h] >= 0)
+                return std::pair(highest[part[g]], part[g]) < std::pair(highest[part[h]], part[h]) &&
+                       gain(g, h) * gain(h, g) < 1e-2 && gain(g, h, true) < 0.05;
             if (!slope || (useSignalFlow && flowReach[static_cast<size_t>(h) * nGroups + g]))
                 return false;
             const double back = gain(g, h), forward = gain(h, g);
@@ -232,7 +242,7 @@ public:
         };
 
         const auto coupled = [&](int g, int h) -> bool {
-            if (slope && gridOnPlate(g, h))
+            if (slope && ((wholeParts && part[g] == part[h]) || gridOnPlate(g, h)))
                 return true;
             if (lagged(g, h))
                 return false;
@@ -438,7 +448,7 @@ public:
                 everyPrunedCouplingLagged = g == h || !zCoupled(g, h) || coupled(g, h) || lagged(g, h);
         if (allowSignalFlowPruning &&
             (!ctx.allClosedFormBlocks || cutCouplingIntoPair) && !(useSignalFlow && everyPrunedCouplingLagged))
-            return buildRootOrder(ctx, false, slope, lag);
+            return buildRootOrder(ctx, false, slope, lag, part, wholeParts);
 
         compileBlockZAndPredFold(ctx.newtonBlocks, ctx.groupOrder.data(), nb, ctx.rootDevices.data(), ctx.Z.data(), ctx.K,
                                  lag ? lag->data() : nullptr, nGroups);

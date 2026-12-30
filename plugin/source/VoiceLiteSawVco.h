@@ -81,6 +81,9 @@ public:
         ++at_;
     }
 
+    double cycles() const noexcept override { return inc_; }
+    void skip(long long samples) noexcept override { phase_ += static_cast<double>(samples) * inc_, phase_ -= std::floor(phase_); }
+
 private:
     static constexpr int kRing = 64;
     static constexpr size_t kMask = kRing - 1;

@@ -9,7 +9,7 @@
 
 namespace livewdf::voicelite {
 
-/// offset + rf * the sum of its `terms`. A term's volts, the input `in` or the constant `volts`, sit over a pot
+/// offset + rf * the sum of its `terms`, held between `least` and `most`. A term's volts, the input `in` or the constant `volts`, sit over a pot
 /// (`ohms`, `taper`, `mid`, turned by the knob `pot`) whose other end is at `low`, and reach the summing point through `r`.
 /// `on` is a switch that passes the term at `throw`, 0 for its first position and 1 for its last, `invert` one that turns its sign, `tau_s` an RC before the pot.
 class Sum final : public Module {
@@ -20,7 +20,7 @@ public:
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        offset_ = p["offset"].asDouble(0.), rf_ = p["rf"].asDouble(1.);
+        offset_ = p["offset"].asDouble(0.), rf_ = p["rf"].asDouble(1.), least_ = p["least"].asDouble(-1e9), most_ = p["most"].asDouble(1e9);
         const auto index = [](std::vector<std::string>& names, const std::string& name) {
             if (name.empty())
                 return -1;
@@ -40,8 +40,11 @@ public:
                 term.charge = 1. - std::exp(-1. / (tau * sampleRate));
             if (term.r <= 0. || (term.pot >= 0 && term.track.ohms <= 0.))
                 return false;
+            if (term.charge < 1.)
+                slow_.push_back(terms_.size());
             terms_.push_back(term);
         }
+        flat_.resize(terms_.size());
         return !terms_.empty();
     }
 
@@ -54,6 +57,15 @@ public:
                 term.share = lower / term.track.ohms, term.series = lower * (1. - term.share);
             }
         }
+        count_ = 0, still_ = offset_;
+        for (const auto& term : terms_) {
+            const double g = term.passes ? rf_ / (term.r + term.series) : 0., gain = g * term.share, sign = term.turned ? -1. : 1.;
+            still_ += (g - gain) * term.low;
+            if (term.in < 0 || term.charge < 1.)
+                still_ += term.charge < 1. ? 0. : gain * sign * term.volts;
+            else if (gain != 0.)
+                flat_[count_++] = {term.in, gain * sign};
+        }
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
@@ -63,13 +75,16 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        double sum = 0.;
-        for (auto& term : terms_) {
+        double sum = still_;
+        for (size_t i = 0; i < count_; ++i)
+            sum += flat_[i].second * in[flat_[i].first];
+        for (const size_t slow : slow_) {
+            auto& term = terms_[slow];
             term.held += (term.source(in) - term.held) * term.charge;
             if (term.passes)
-                sum += (term.low + (term.held - term.low) * term.share) / (term.r + term.series);
+                sum += rf_ * term.held * term.share / (term.r + term.series);
         }
-        out[0] = offset_ + rf_ * sum;
+        out[0] = std::clamp(sum, least_, most_);
     }
 
 private:
@@ -85,11 +100,16 @@ private:
     };
     std::vector<std::string> inputs_, knobs_;
     std::vector<Term> terms_;
-    double offset_ = 0., rf_ = 1.;
+    std::vector<size_t> slow_;                  // the terms with an RC
+    std::vector<std::pair<int, double>> flat_;  // the others that hear an input: which, and its gain at these knobs
+    size_t count_ = 0;
+    double offset_ = 0., rf_ = 1., least_ = -1e9, most_ = 1e9;
+    double still_ = 0.;                         // what no input moves
 };
 
 /// The ramp falls from 0 to `volts` over a period. The saw reaches the node through `r_saw` (`r_saw_off` to ground when
-/// switched off); while the ramp is past the pulse width's volts a switch lets `pulse_volts` draw through `r_pulse`, and
+/// switched off); while the ramp is past the pulse width's volts a switch lets `pulse_volts` draw through `r_pulse`, before it
+/// `low_volts` hold the node through `r_low` where there is one, and
 /// every other period one lets the sub level's volts draw through `r_sub`, each behind a diode's `drop`. The output is
 /// the current the node sends through `c_out` into `r_out`.
 class Dco final : public Module {
@@ -101,6 +121,7 @@ public:
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         rate_ = sampleRate, hz_ = p["hz"].asDouble(), volts_ = p["volts"].asDouble(), pulseVolts_ = p["pulse_volts"].asDouble(), subVolts_ = p["sub_volts"].asDouble();
+        gLow_ = drum::conductance(p["r_low"].asDouble()), lowVolts_ = p["low_volts"].asDouble();
         drop_ = p["drop"].asDouble(), rOut_ = p["r_out"].asDouble();
         gSaw_ = 1. / p["r_saw"].asDouble(), gSawOff_ = 1. / p["r_saw_off"].asDouble(), gPulse_ = 1. / p["r_pulse"].asDouble();
         gSub_ = 1. / p["r_sub"].asDouble(), gNoise_ = 1. / p["r_noise"].asDouble(), gGround_ = 1. / p["r_ground"].asDouble();
@@ -111,10 +132,10 @@ public:
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        phase_ = 0., at_ = 0, wide_ = high_ = false;
         read(in, knob);
+        phase_ = 0., at_ = 0, wide_ = 0. > threshold_, high_ = false;
         double slope;
-        held_ = level(.5, slope);
+        held_ = level(0., slope); // as Full starts, its ramp at rest
         std::ranges::fill(ring_, 0.);
         std::fill_n(ring_.begin(), static_cast<int>(blep_.delay), held_); // what plays until the first delayed sample
         out[0] = 0.;
@@ -152,7 +173,8 @@ private:
     }
     double level(double phase, double& slope) const noexcept {
         const double ramp = saw_ ? gSaw_ * volts_ : 0.;
-        double sum = ramp * phase + gNoise_ * noise_, through = gNoise_ + gGround_ + (saw_ ? gSaw_ : gSawOff_);
+        const double low = pulse_ && !wide_ ? gLow_ : 0.;
+        double sum = ramp * phase + gNoise_ * noise_ + low * lowVolts_, through = gNoise_ + gGround_ + (saw_ ? gSaw_ : gSawOff_) + low;
         const auto draw = [&](bool on, double volts, double g) {
             if (on && sum > through * volts)
                 sum += g * volts, through += g;
@@ -174,7 +196,7 @@ private:
     Blep blep_;
     std::vector<double> ring_;
     double rate_ = 48000., hz_ = 0., volts_ = 0., pulseVolts_ = 0., subVolts_ = 0., drop_ = 0., rOut_ = 0., couple_ = 0.;
-    double gSaw_ = 0., gSawOff_ = 0., gPulse_ = 0., gSub_ = 0., gNoise_ = 0., gGround_ = 0.;
+    double gSaw_ = 0., gSawOff_ = 0., gPulse_ = 0., gSub_ = 0., gNoise_ = 0., gGround_ = 0., gLow_ = 0., lowVolts_ = 0.;
     double phase_ = 0., held_ = 0., threshold_ = 0., noise_ = 0., sub_ = 0.;
     Held speed_;
     bool saw_ = false, pulse_ = false, wide_ = false, high_ = false;

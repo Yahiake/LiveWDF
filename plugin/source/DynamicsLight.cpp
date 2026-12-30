@@ -391,18 +391,27 @@ bool DynamicsLight::bypassed() const noexcept {
 void DynamicsLight::begin() noexcept {
     if (dirty_)
         update();
-    if (preGain_ <= 0. && !bypassed())
-        preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
+    const size_t cell = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
+    if (preGain_ <= 0.)
+        cell_ = cell, cellMix_ = 1., bypassMix_ = bypassed() ? 1. : 0., preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
     glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
-    cell_ = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
+    if (cell != cell_ && cellMix_ >= 1.)  // a throw during the glide waits for its end
+        cellFrom_ = cell_, cell_ = cell, cellMix_ = 0.;
 }
 
 float DynamicsLight::play(float x) noexcept {
     preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
-    const auto& cell = cells_[cell_];
-    const auto [attenuation, senseShare] = cell.at(control_);
     const double heard = pre_.process(x), in = inputOrder_ <= 0 || inputClipBehind_ ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-    const double handed = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
+    const auto through = [&](const greybox::Cell& cell) {
+        const auto [attenuation, share] = cell.at(control_);
+        return std::pair{in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.), share};
+    };
+    auto [handed, senseShare] = through(cells_[cell_]);
+    if (cellMix_ < 1.) {
+        cellMix_ = std::min(cellMix_ + glide_, 1.);
+        const auto [handedBefore, shareBefore] = through(cells_[cellFrom_]);
+        handed += (1. - cellMix_) * (handedBefore - handed), senseShare += (1. - cellMix_) * (shareBefore - senseShare);
+    }
     const double out = inputClipBehind_ ? inputClip_(handed) : handed;
     control_ = detector_(out * senseShare);
     if (twoSidechains_) {
@@ -467,7 +476,8 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
     begin();
     if (twin != nullptr)
         twin->begin();
-    if (bypassed()) {
+    const bool bypass = bypassed();
+    if (bypass && bypassMix_ >= 1.) {
         for (int n = 0; n < frames; ++n) {
             samples[n] *= static_cast<float>(bypassGain_);
             if (twin != nullptr)
@@ -477,9 +487,12 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
     }
     const double rest = photocells_.empty() ? parameters[greybox::rest] : 0.;
     for (int n = 0; n < frames; ++n) {
-        samples[n] = play(samples[n]);
+        const float mix = static_cast<float>(bypassMix_ = std::clamp(bypassMix_ + (bypass ? glide_ : -glide_), 0., 1.));
+        const auto blend = [&](float dry, float wet) { return mix > 0.f ? wet + mix * (dry * static_cast<float>(bypassGain_) - wet) : wet; };
+        samples[n] = blend(samples[n], play(samples[n]));
         if (twin != nullptr) {
-            twinSamples[n] = twin->play(twinSamples[n]);
+            twinSamples[n] = blend(twinSamples[n], twin->play(twinSamples[n]));
+            twin->bypassMix_ = bypassMix_;
             control_ = twin->control_ = std::abs(twin->control_ - rest) > std::abs(control_ - rest) ? twin->control_ : control_;
         }
     }

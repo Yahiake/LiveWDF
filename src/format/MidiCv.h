@@ -2,6 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
+// A pitch source's `lastKeyAt` names the switch whose first throw plays the last key and whose others play the lowest.
 // A `noise` source is a drum machine's digital noise generator, which plays on its own; an `ext` source is an audio input jack.
 
 #include "Document.h"
@@ -22,12 +23,18 @@ class MidiCv {
 public:
     // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
     // exact time between samples (a timer resetting an integrator), bent by up to `bendCents` at the knob labelled by its
-    // `bend` property (a log slider); sub, a flip-flop the same restart toggles; adsr, an
+    // `bend` property (a log slider, or linear with `linearBend`) and by the lfo up to `lfoCents` at its `lfo` knob, its pitch
+    // times the one of `ranges` its `range` switch picks; sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
-    // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
-    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
-    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts`, or by its `wave` property a
+    // saw or a square from 0 to `volts`, whose rate a knob sets between `minHz` and `maxHz` exponentially, or a switch
+    // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob, or over an exponential time from
+    // `delayMinMs`, shut for the first `delayShut` of it. Filled by the voice pool, not by MIDI:
+    // voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
+    // in `glideMs` to `glideMaxMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
+    enum class Wave { triangle, saw, square };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -60,12 +67,20 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
+        std::string lastKeyAt{}; // pitch: the switch that picks the key priority
         double hz = 0., phase = 0., bendCents = 0., bendRatio = 1.;
         bool high = false, gated = false, attacking = false;
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
-        std::vector<double> steps{};             // lfo: Hz per switch throw
+        std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; pitch, dco and sub: pitch ratios
+        double range = 1.;                       // pitch, dco and sub: the ratio now
+        bool linearBend = false;
+        double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
+        double shut = 0.;                            // lfo: the share of its delay it is silent for
+        double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
+        double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
+        Wave wave = Wave::triangle;
         int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
         ShiftRegister shift;
     };
@@ -97,6 +112,8 @@ public:
                 port.hzPerVolt = value("hzPerVolt", 0.);
                 port.refNote = value("refNote", 60.);
                 port.low = value("refVolts", 0.);
+                if (const auto last = part.properties.find("lastKeyAt"); last != part.properties.end())
+                    port.lastKeyAt = last->second;
             } else if (port.kind == Kind::gate || port.kind == Kind::trigger || port.kind == Kind::slide || port.kind == Kind::accent) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
@@ -123,15 +140,31 @@ public:
             port.value = at->dc;
             if (port.kind == Kind::lfo) {
                 port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
-                port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
-                if (const auto rates = part.properties.find("rates"); rates != part.properties.end())
-                    for (std::istringstream in(rates->second); in >> port.times[2];)
-                        port.steps.push_back(port.times[2]);
+                port.knobs[1] = part.properties.contains("delay") ? part.properties.at("delay") : "";
+                port.shut = value("delayShut", 0.), port.potOhms = value("potOhms", 50e3), port.pullOhms = value("pullOhms", 0.);
+                for (auto [key, to] : {std::pair{"rates", &port.steps}, std::pair{"depths", &port.depths}})
+                    if (const auto list = part.properties.find(key); list != part.properties.end())
+                        for (std::istringstream in(list->second); in >> port.times[2];)
+                            to->push_back(port.times[2]);
+                if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
+                    port.wave = wave->second == "saw" ? Wave::saw : wave->second == "square" ? Wave::square : Wave::triangle;
+                port.times = {value("minHz", 1.), value("maxHz", 1.), value("delayMinMs", 0.) * 1e-3, value("delayMs", 0.) * 1e-3};
                 port.hz = port.times[0];
             }
             if (port.kind == Kind::dco || port.kind == Kind::sub) {
                 port.knobs[0] = part.properties.contains("bend") ? part.properties.at("bend") : "";
+                port.knobs[1] = part.properties.contains("lfo") ? part.properties.at("lfo") : "";
                 port.times[0] = value("bendCents", 0.);
+                port.lfoCents = value("lfoCents", 0.), port.linearBend = value("linearBend", 0.) > 0.;
+            }
+            if (const auto ranges = part.properties.find("ranges"); ranges != part.properties.end()) {
+                port.knobs[2] = part.properties.at("range");
+                for (std::istringstream in(ranges->second); in >> port.range;)
+                    port.steps.push_back(port.range);
+            }
+            if (port.kind == Kind::pitch && part.properties.contains("glide")) {
+                port.knobs[0] = part.properties.at("glide"), port.knobs[1] = part.properties.at("glideOn");
+                port.times = {value("glideMs", 1.) * 1e-3, value("glideMaxMs", 3000.) * 1e-3, 0., 0.};
             }
             if (port.kind == Kind::adsr) {
                 static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
@@ -139,12 +172,15 @@ public:
                     if (const auto label = part.properties.find(stages[k]); label != part.properties.end())
                         port.knobs[k] = label->second;
                 port.times = {value("attackMs", 1.) * 1e-3, value("attackMaxMs", 3000.) * 1e-3, value("decayMs", 2.) * 1e-3, value("decayMaxMs", 12000.) * 1e-3};
+                port.potOhms = value("potOhms", 50e3), port.pullOhms = value("pullOhms", 0.), port.footOhms = value("footOhms", 0.);
                 port.value = 0.;
             }
             ports_.push_back(std::move(port));
             for (const auto& label : ports_.back().knobs)
                 setKnob(label, .5);
         }
+        // A block's vibrato reads the first port: the delayed lfo, or else the lfo.
+        std::ranges::stable_sort(ports_, {}, [](const Port& port) { return port.kind != Kind::lfo ? 2 : port.knobs[1].empty() ? 1 : 0; });
         ownBend_ = std::ranges::any_of(ports_, [](const Port& port) { return port.kind == Kind::bend || port.kind == Kind::dco; });
     }
 
@@ -153,27 +189,53 @@ public:
         if (std::exchange(bendRange_, semitones) != semitones)
             tune();
     }
+    /// The lowest held note sounds, struck only from silence, whatever the document's keyboard does.
+    void setUnison(bool on) noexcept { unison_ = on; }
     /// The last struck note's velocity, 0..1 per sample, for synths that have none.
     const float* loudness() const noexcept { return loudness_.data(); }
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        const int was = held();
+        for (const auto& port : ports_)
+            if (!label.empty() && port.lastKeyAt == label)
+                priority_ = position < .5 ? Priority::last : Priority::low;
+        if (held() != was)
+            sound(*active(), false);
+        const auto at = [&](const std::vector<double>& list) { return list[std::min(static_cast<size_t>(std::max(position, 0.)), list.size() - 1)]; };
+        for (auto& port : ports_) {
+            if (!port.steps.empty() && port.knobs[2] == label)
+                port.range = at(port.steps), tune();
+            if (port.kind != Kind::pitch || port.times[0] <= 0.)
+                continue;
+            if (port.knobs[0] == label)
+                glide_ = 12. / (port.times[0] * std::pow(port.times[1] / port.times[0], position) * fs_);
+            if (port.knobs[1] == label && !(glides_ = position >= 1.))
+                behind_ = 0.;
+        }
+        for (auto& port : ports_)
+            if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[1] == label)
+                port.vibratoCents = port.lfoCents * position;
         for (auto& port : ports_)
             if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
-                port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
+                port.bendCents = port.times[0] * (port.linearBend ? position : (std::pow(10., position) - 1.) / 9.);
                 port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
             }
         for (auto& port : ports_)
-            if (port.kind == Kind::lfo && port.knobs[0] == label)
-                port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position)
-                                             : port.steps[std::min(static_cast<size_t>(std::max(position, 0.)), port.steps.size() - 1)];
+            if (port.kind == Kind::lfo && port.knobs[0] == label) {
+                port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position) : at(port.steps);
+                port.depth = port.depths.empty() ? 1. : at(port.depths);
+            }
+        for (auto& port : ports_)
+            if (port.kind == Kind::lfo && port.knobs[1] == label)
+                port.opens = 1. / std::max((port.times[2] > 0. ? port.times[2] * std::pow(port.times[3] / port.times[2], bent(port, position, 0.)) : position * port.times[3]) * fs_, 1.);
         for (auto& port : ports_)
             for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
                 if (port.knobs[k] == label) {
                     // A segment's time is reaching within 1 % of its target, about 4.6 time constants; the attack
                     // charges towards 1.2 times the peak and turns at the peak, as an RC envelope chip does.
                     const double shortest = port.times[k == 0 ? 0 : 2], longest = port.times[k == 0 ? 1 : 3];
-                    const double seconds = shortest * std::pow(longest / shortest, position) / (k == 0 ? std::log(6.) : std::log(100.));
+                    const double seconds = shortest * std::pow(longest / shortest, bent(port, position, k == 0 ? port.footOhms : 0.)) / (k == 0 ? std::log(6.) : std::log(100.));
                     if (k == 2)
                         port.sustain = position;
                     else
@@ -210,10 +272,34 @@ public:
         }
     }
 
+    /// The first key after none starts the lfo's delay, in every voice.
+    void delayLfo(int offset) noexcept {
+        fill(offset);
+        for (auto& port : ports_)
+            port.opening = 0.;
+    }
+
     /// Fills the rest of the block; the buffers then hold `samples` values each.
     void finish(int samples) noexcept {
         fill(samples);
         at_ = 0;
+    }
+
+    /// A block nobody reads: what runs on by itself moves on, and the buffers stay as they are.
+    void rest(int samples) noexcept {
+        const int n = samples - at_;
+        behind_ = behind(samples);
+        at_ = 0;
+        for (auto& port : ports_) {
+            port.pulse = std::max(port.pulse - n, 0);
+            if (port.kind == Kind::lfo)
+                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase), port.opening = std::min(port.opening + n * port.opens, 1.);
+            else if (port.kind == Kind::noise) // every voice hears the one generator
+                for (int s = 0; s < n; ++s)
+                    port.shift.sample();
+            else if (port.kind == Kind::adsr) // no key: whatever is left of an attack goes unheard too
+                port.attacking = false, port.value *= std::pow(1. - port.rates[3], n);
+        }
     }
 
     /// The ext jacks' block, full scale at their `volts`: the device's audio input, or white noise for nullptr.
@@ -232,6 +318,20 @@ public:
 private:
     struct Held { int note, velocity; };
 
+    /// The share of its travel a time slider's wiper volts have made.
+    static double bent(const Port& port, double position, double foot) noexcept {
+        if (port.pullOhms <= 0.)
+            return position;
+        const auto share = [&](double x) {
+            const double lower = port.potOhms * x + foot, upper = port.potOhms * (1. - x);
+            return lower / (lower + upper * port.pullOhms / (upper + port.pullOhms));
+        };
+        return (share(position) - share(0.)) / (1. - share(0.));
+    }
+
+    /// The semitones the pitch still has to slide at sample `s`.
+    double behind(int s) const noexcept { return std::copysign(std::max(std::abs(behind_) - glide_ * (s - at_), 0.), behind_); }
+
     /// Evenly spread over +-1.
     double white() noexcept {
         noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
@@ -241,6 +341,11 @@ private:
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
         for (auto& port : ports_) {
+            if (port.kind == Kind::pitch && behind_ != 0.) {
+                for (int s = at_; s < to; ++s)
+                    port.buffer[static_cast<size_t>(s)] = static_cast<float>(port.hzPerVolt > 0. ? port.value * std::exp2(behind(s) / 12.) : port.value + behind(s) / 12. * port.perOctave);
+                continue;
+            }
             if (port.kind < Kind::noise && port.pulse == 0) {
                 std::fill(port.buffer.begin() + at_, port.buffer.begin() + to, static_cast<float>(port.kind == Kind::trigger ? port.low : port.value));
                 continue;
@@ -249,16 +354,17 @@ private:
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
                     port.kind == Kind::noise ? port.low + (port.volts - port.low) * port.shift.sample()
-                    : port.kind >= Kind::dco ? advance(port)
+                    : port.kind >= Kind::dco ? advance(port, s)
                     : port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
         }
         std::fill(loudness_.begin() + at_, loudness_.begin() + to, struck_);
+        behind_ = behind(to);
         at_ = to;
     }
 
-    double advance(Port& port) noexcept {
+    double advance(Port& port, int s) noexcept {
         if (port.kind == Kind::white)
             return port.volts * std::sqrt(3.) * white();
         if (port.kind == Kind::adsr) {
@@ -270,9 +376,12 @@ private:
         }
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
-            return port.volts * (4. * std::abs(port.phase - .5) - 1.);
+            port.opening = std::min(port.opening + port.opens, 1.);
+            return port.volts * port.depth * std::max((port.opening - port.shut) / (1. - port.shut), 0.) * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
         }
-        if ((port.phase += port.hz * port.bendRatio / fs_) >= 1.) {
+        const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
+        const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
+        if ((port.phase += port.hz * port.range * port.bendRatio * vibrato * slide / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
             port.high = !port.high;
         }
@@ -289,19 +398,22 @@ private:
         if (held_.empty())
             return nullptr;
         const auto byNote = [](const Held& a, const Held& b) { return a.note < b.note; };
-        return priority_ == Priority::last ? &held_.back()
-             : priority_ == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
+        const auto priority = unison_ ? Priority::low : priority_;
+        return priority == Priority::last ? &held_.back()
+             : priority == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
     }
 
     void tune() noexcept {
         const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
         for (auto& port : ports_)
             if (port.kind == Kind::pitch && sounding_ >= 0)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) / port.hzPerVolt
-                                                 : port.low + (note - port.refNote) / 12. * port.perOctave;
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * port.range / port.hzPerVolt
+                                                 : port.low + ((note - port.refNote) / 12. + std::log2(port.range)) * port.perOctave;
     }
 
     void sound(const Held& note, bool strike) noexcept {
+        if (glides_ && sounding_ >= 0)
+            behind_ += sounding_ - note.note;
         sounding_ = note.note;
         tune();
         if (strike)
@@ -336,8 +448,9 @@ private:
         const int was = before ? before->note : -1;
         if (held_.size() < 128)
             held_.push_back({note, velocity});
-        if (const auto* now = active(); now->note != was || retrigger_)
-            sound(*now, was < 0 || retrigger_);
+        const bool again = retrigger_ && !unison_;
+        if (const auto* now = active(); now->note != was || again)
+            sound(*now, was < 0 || again);
     }
 
     void noteOff(int note) noexcept {
@@ -366,11 +479,13 @@ private:
     std::vector<float> loudness_ = std::vector<float>(kMaxBlock, 1.f);
     float struck_ = 1.f;
     int sounding_ = -1;
+    double behind_ = 0., glide_ = 0.;
+    bool glides_ = false;
     bool ownBend_ = false;
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
-    bool retrigger_ = true;
+    bool retrigger_ = true, unison_ = false;
     int at_ = 0;
 };
 

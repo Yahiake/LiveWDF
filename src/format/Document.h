@@ -316,6 +316,7 @@ struct LiveWDFDocument {
         struct Voices {
             int count = 1;
             bool rotate = false;             // assign "rotate": the next voice in turn; "oldest": the one released longest ago
+            std::string unison;              // the switch that puts every voice on the lowest held note, struck only from silence
             std::vector<int> notes;          // the notes this circuit plays; empty: every note no other one claims
             std::string out;                 // net label where the summed voices enter the shared part
             std::vector<std::string> in;     // net labels the voices take from the shared part, one block late
