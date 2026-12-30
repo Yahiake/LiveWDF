@@ -198,7 +198,7 @@ double greybox::EnvelopeFilter::operator()(double x, double& led, std::vector<Ph
 
 std::pair<double, double> greybox::Cell::at(double control) const noexcept {
     const double scaled = std::clamp((control - from) * perStep, 0., static_cast<double>(last));
-    const int i = std::min(static_cast<int>(scaled), last - 1);
+    const int i = std::clamp(static_cast<int>(scaled), 0, last - 1);
     const double t = scaled - i;
     return {attenuation[i] + t * (attenuation[i + 1] - attenuation[i]), sense[i] + t * (sense[i + 1] - sense[i])};
 }
