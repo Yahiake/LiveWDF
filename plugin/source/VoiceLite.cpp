@@ -49,6 +49,7 @@ std::map<std::string, Factory>& registry() {
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
         {"ota4", [] { return std::make_unique<Ota4>(); }},
         {"ota4-fast", [] { return std::make_unique<Ota4Fast>(); }},
+        {"ota4-one", [] { return std::make_unique<Ota4One>(); }},
         {"ladder4-fast", [] { return std::make_unique<Ladder4Fast>(); }},
         {"svf2", [] { return std::make_unique<Svf2>(); }},
         {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
@@ -214,10 +215,12 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
     const bool forward = std::ranges::none_of(next.slots_, [&](const Slot& slot) {
         return std::ranges::any_of(slot.in, [&](int from) { return from >= slot.out && from < played; });
     });
-    const bool pitched = std::ranges::any_of(next.slots_, [&](const Slot& slot) {
-        return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[0] || from == next.midiDelayed_[0]; });
-    });
-    if (forward && pitched && next.jacks_.empty())
+    const auto hears = [&](size_t midi) {
+        return std::ranges::any_of(next.slots_, [&](const Slot& slot) {
+            return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[midi] || from == next.midiDelayed_[midi]; });
+        });
+    };
+    if (forward && (hears(0) || hears(9)) && next.jacks_.empty())
         next.run_ = Factory::kRun;
     else if (std::ranges::any_of(next.slots_, [](const Slot& slot) { return slot.every > 1; }))
         return false;
@@ -230,9 +233,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
     }
     next.inScratch_.assign(widest, 0.);
     for (size_t i = 0; i < midiNames.size(); ++i)
-        if (std::ranges::any_of(next.slots_, [&](const Slot& slot) {
-                return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[i] || from == next.midiDelayed_[i]; });
-            }))
+        if (hears(i))
             next.drawn_.push_back(i);
     *this = std::move(next);
     reset();

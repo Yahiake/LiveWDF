@@ -678,6 +678,7 @@
         <div><dt>2026-12-24</dt><dd>The Juno-60's voice Lite gets a filter tuned to Full instead of derived from the parts: one pass per sample, each tanh taken as a gain at an argument carried on from the last two samples, in single precision, up to four voices to a register. A filter with one saturator was tried first and followed Full less closely than the derived one.</dd></div>
         <div><dt>2026-12-26</dt><dd>Tuning an adjusted amp's Lite runs at idle priority like the renders it waits for, with the plans those renders build. The plans of the circuit you load keep their priority.</dd></div>
         <div><dt>2026-12-30</dt><dd>The Minimoog's voice Lite costs about a fifth. Its ladder is one pass tuned to Full with the input pair as the only saturator, an oscillator makes the one wave its selector picks and nothing while nobody hears it, contours and glide step every eighth sample with straight lines between, and the panel sums run over whole runs. Its third oscillator used to modulate itself over a wire back through the panel, which kept the whole voice sample by sample; the oscillator now does that itself.</dd></div>
+        <div><dt>2026-12-31</dt><dd>The Juno-60 Lite: its filter keeps a saturator at the first stage and one in the feedback instead of five, its control sums step every eighth sample, and its chorus is one delay read between samples through a fitted kernel instead of the chip simulated clock by clock.</dd></div>
       </dl>
     </section>
   </main>
