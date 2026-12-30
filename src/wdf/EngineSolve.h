@@ -183,7 +183,7 @@ protected:
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
-            bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
+            bestV_, bestI_, startI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,

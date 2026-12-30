@@ -55,6 +55,7 @@ struct NewtonContext {
     std::vector<double>& iv;
     std::vector<double>& bestV;
     std::vector<double>& bestI;
+    std::vector<double>& startI;  ///< the currents the pass started from
     const std::vector<GridJunctionLimiter>& gridJunctionLimiters;
     const std::vector<JunctionLimiter>& junctionLimiters;
     const RootLayout& rootLayout;
@@ -960,6 +961,14 @@ public:
         // next sample continues from the point with the smallest residual.
         const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
         double nearest = std::numeric_limits<double>::infinity();
+        double startFn = std::numeric_limits<double>::infinity();
+        // A cut may not play the start, whose currents are the last sample's. Where every computed point fits worse than it
+        // did, the step towards the best one is damped by how much worse.
+        const auto damp = [&](double fn) {
+            if (startFn < fn && std::isfinite(fn))
+                for (int r = 0; r < ctx.K; ++r)
+                    ctx.ii[r] = ctx.startI[r] + startFn / fn * (ctx.ii[r] - ctx.startI[r]);
+        };
         const auto keepLinear = [&] {
             if (newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
                 advanceCurrents(ctx);
@@ -967,6 +976,7 @@ public:
                 ctx.ii = ctx.bestI;
             else
                 return;
+            damp(std::min(ctx.bestFn, maxAbs(ctx.dv, ctx.K)));
             if (!std::isfinite(nearest))
                 (*ctx.goOn[1])[0] = NAN;  // nothing to go on from
             projectCurrents(ctx);
@@ -1008,7 +1018,8 @@ public:
             }
             if (!curValid)
                 evaluate();
-            // Under the cap the start is no candidate: its currents are the last sample's.
+            if (ctx.tangentEnd && it == 0)
+                startFn = base, ctx.startI = ctx.ii;
             if ((!ctx.tangentEnd || (!linear && it > 0)) && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
@@ -1197,6 +1208,7 @@ public:
                     ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
+                damp(pieces.on ? std::min({off, ftNorm, ctx.bestFn}) : ftNorm);
                 projectCurrents(ctx);
                 ctx.remaining = -1;
                 base = pieces.on ? std::max(tol, std::min({off, ftNorm, ctx.bestFn})) : ftNorm;

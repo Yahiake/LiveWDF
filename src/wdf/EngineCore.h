@@ -847,6 +847,7 @@ protected:
         iiSafe_.assign(K_, 0.0);
         bestV_.assign(K_, 0.0);
         bestI_.assign(K_, 0.0);
+        startI_.assign(K_, 0.0);
         J_.assign(static_cast<size_t>(K_) * K_, 0.0);
         node_.assign(N_, 0.0);
         nodeSafe_.assign(N_, 0.0);
@@ -1129,7 +1130,7 @@ protected:
     // topology-switch transient cannot accumulate in the reactive state.
     std::vector<double> vvSafe_, iiSafe_;
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
-    std::vector<double> bestV_, bestI_;
+    std::vector<double> bestV_, bestI_, startI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
     bool capSolves_ = false;
     /// The steps this sample took under the cap.
