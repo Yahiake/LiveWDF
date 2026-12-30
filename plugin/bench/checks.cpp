@@ -4881,6 +4881,11 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
                 std::printf("%s: %.3f, the preset's %.3f\n", own->getParameterID().toRawUTF8(), theirs, own->getValue());
                 same = false;
             }
+    for (int i = 0; i < static_cast<int>(alone->getSwitchGroups().size()); ++i)
+        if (const int theirs = playing->getSwitchGroupPosition(i), own = alone->getSwitchGroupPosition(i); theirs != own) {
+            std::printf("%s: throw %d, the preset's %d\n", alone->getSwitchGroups()[static_cast<size_t>(i)].name.c_str(), theirs, own);
+            same = false;
+        }
     // A session saved while the old rig still fades out holds the new one, devices and knobs.
     auto reopened = make();
     reopened->setStateInformation(midSwap.getData(), static_cast<int>(midSwap.getSize()));

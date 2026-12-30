@@ -5046,7 +5046,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
 namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
-        || id.startsWith("pot_") || id.startsWith("jack_") || id.startsWith("velocity_") || id == "ext_noise" || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+        || id.startsWith("pot_") || id.startsWith("switch_") || id.startsWith("jack_") || id.startsWith("velocity_") || id == "ext_noise" || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 } // namespace
