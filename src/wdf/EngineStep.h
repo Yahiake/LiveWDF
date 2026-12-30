@@ -243,9 +243,11 @@ public:
         opAmpVp_ = other.opAmpVp_;
         cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
         cap_.rest = other.cap_.rest, cap_.missed = other.cap_.missed, cap_.missedBefore = other.cap_.missedBefore;
-        cap_.picks.seed = other.cap_.picks.seed;
+        cap_.picks.seed = other.cap_.picks.seed, blockFallbackCooldown_ = other.blockFallbackCooldown_;
         iiBefore_ = other.iiBefore_, keptV_ = other.keptV_, J_ = other.J_;
-        cap_.factors.held = other.cap_.factors.held = false;  // both factor anew, to the same bits
+        loadedJunction_.cooldown = other.loadedJunction_.cooldown, loadedJunction_.misses = other.loadedJunction_.misses;
+        // Both start from the copied state alone, so they land on the same bits.
+        cap_.factors.held = other.cap_.factors.held = false, loadedJunction_.seed = other.loadedJunction_.seed = true;
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
