@@ -1425,6 +1425,7 @@ std::string quoted(const std::string& s) {
 
 }  // namespace
 
+#ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
 void ClipAmountError::add(const float* input, const float* full, const float* lite, int length) {
     static_assert(bands == amountBands);
     static thread_local Work w;
@@ -1449,7 +1450,6 @@ void ClipAmountError::add(const float* input, const float* full, const float* li
     }
 }
 
-#ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
 Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table, bool pairs)
     : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table), knobPairs(pairs) {
     for (const auto& name : shape)
