@@ -4326,10 +4326,10 @@ LiveWDFPluginProcessor::KeptEq LiveWDFPluginProcessor::deriveEq(EqKey key, const
         return {std::move(key), std::move(kept)};
     const auto derive = [&, rate = std::get<1>(key)](const wdf::Circuit& unit, const EqNetwork* network) {
         EqDerivation result;
-        if (eq)
-            result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error, network);
         if (warp)
             result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError, nullptr, network);
+        if (eq)
+            result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error, network, result.warp.get());
         return result;
     };
     auto result = std::make_shared<EqDerivation>(derive(circuit, networks[0].get()));
@@ -4397,7 +4397,10 @@ void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
     if (eqLight_ && !leftEngine_ && !(result.model && right.model))
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     eqTaken_ = std::move(taken); // keeps `result`
-    if (warpCorrected_ && result.warp && right.warp) {
+    if (eqLight_ && result.model && right.model) { // the correction is in its own FIR
+        warpLeft_.drop();
+        warpRight_.drop();
+    } else if (warpCorrected_ && result.warp && right.warp) {
         warpLeft_.offer(*result.warp);
         warpRight_.offer(*right.warp);
     } else if (warpCorrected_) {
@@ -4600,7 +4603,7 @@ bool LiveWDFPluginProcessor::measureStaticGain() {
 void LiveWDFPluginProcessor::measureEqCurve() {
     if (!eqCurve_.due() || !showsEqCurve() || inSourceIndex_ < 0 || outNodeIndex_ < 0 || !acSources_.empty())
         return;
-    const bool warped = warpCorrected_ && *parameters_.cardOversampling < .5f;
+    const bool warped = warpCorrected_ && (eqDerived_ || *parameters_.cardOversampling < .5f);
     std::vector<double> key{static_cast<double>(engineGeneration_), warped ? 1. : 0.};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));

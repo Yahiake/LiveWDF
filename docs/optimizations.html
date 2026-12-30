@@ -566,6 +566,13 @@
         <tr><th scope="row">Accuracy</th><td>Exact, bit-identical to the sample-by-sample player.</td></tr>
       </table></div>
 
+      <h3>An EQ's Lite cut to its bands</h3>
+      <p>An EQ's Lite is worked out from the circuit, so it had a filter for every capacitor and op-amp. Most of those cancel each other or sit far outside the audible range. The cut removes them cheapest first, puts all coupling capacitors into one high-pass, and leaves the rest to the short filter that already corrected the top end. It tries the coarsest cut first and keeps the first one that plays the full set within the limits below. The bands stay ahead of the op-amps' rails, so a boost clips where it did.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Filter sections, median over knob settings: SSL 4000 E Black EQ 26 to 4, Sontec 28 to 5, Neve 1073 line preamp 13 to 4. The API 560 keeps 21 of 41.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Within 0.05 dB and 1 degree of the full set from 20 Hz to 20 kHz. Where no cut holds that, the full set plays.</td></tr>
+      </table></div>
+
       <h3>Full, with the profile as a safety net</h3>
       <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>
       <div class="facts-wrap"><table class="facts">

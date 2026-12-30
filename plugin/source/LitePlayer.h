@@ -520,13 +520,18 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::processBoth(float* samples, LitePlayer& twin, float* twinSamples, int frames) noexcept {
 #ifdef __GNUC__ // MSVC has no vector types; there each lane plays alone
-    // Sections with a rail or a level behind them, which is all an EQ derives to.
+    // Sections with a rail or a level behind them, or an FIR, which is all an EQ derives to.
     const bool paired = loaded_ && twin.loaded_ && !bandLimited_ && !twin.bandLimited_ && knobCount_ + twin.knobCount_ == 0
         && std::equal(layers_.begin(), layers_.begin() + layerCount_, twin.layers_.begin(), twin.layers_.begin() + twin.layerCount_,
-                      [](const Layer& a, const Layer& b) { return a.biquad && b.biquad && a.biquadCount == b.biquadCount && !a.clip && !a.rect && !a.fir; });
+                      [](const Layer& a, const Layer& b) { return a.fir == b.fir && a.biquad == b.biquad && a.biquad != a.fir && a.biquadCount == b.biquadCount && !a.clip && !b.clip && !a.rect; });
     for (; paired && frames > 0; samples += chunk, twinSamples += chunk, frames -= chunk) {
         const int count = std::min(chunk, frames);
         for (size_t layer = 0; layer < static_cast<size_t>(layerCount_); ++layer) {
+            if (layers_[layer].fir) {
+                for (auto [player, played] : {std::pair{this, samples}, {&twin, twinSamples}})
+                    player->layers_[layer].process(played, count, {}, player->control_.knobs, 0.f, 0.f, 0.f);
+                continue;
+            }
             typedef double Lanes __attribute__((vector_size(16)));
             std::array<Lanes, chunk> wide;
             for (int frame = 0; frame < count; ++frame)
