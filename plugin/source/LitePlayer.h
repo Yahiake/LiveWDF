@@ -5,6 +5,7 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "wdf/RuntimeKernelsX86.h"
 
 #include <algorithm>
 #include <array>
@@ -179,7 +180,7 @@ struct LitePlayer {
 
     void reset() noexcept;
     void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
-    /// `process` on this lane and on `twin`, up to a chunk.
+    /// `process` on this lane and on `twin`.
     void processBoth(float* samples, LitePlayer& twin, float* twinSamples, int frames) noexcept;
     bool loaded() const noexcept { return loaded_; }
     /// `position` is on the pot the profile was fitted with.
@@ -341,7 +342,12 @@ void LitePlayer<Real, limits>::Layer::process(
         line[0] = 0.f;
         std::copy_n(history.begin(), kept, line.begin() + 1);
         std::copy_n(samples, frames, line.begin() + 1 + static_cast<std::ptrdiff_t>(kept));
-        lite::fir(taps[0].data(), kernelSize, branchGain[0], line.data() + 1 + kept, samples, frames);
+#ifdef LIVEWDF_HAS_AVX2_KERNELS
+        if (const auto fast = wdf::detail::runtimeKernels().fir)
+            fast(taps[0].data(), kernelSize, branchGain[0], line.data() + 1 + kept, samples, frames);
+        else
+#endif
+            lite::fir(taps[0].data(), kernelSize, branchGain[0], line.data() + 1 + kept, samples, frames);
         std::copy_n(line.begin() + 1 + frames, kept, history.begin());
     }
     if (biquad) {
@@ -517,23 +523,25 @@ void LitePlayer<Real, limits>::processBoth(float* samples, LitePlayer& twin, flo
     // Sections with a rail or a level behind them, which is all an EQ derives to.
     const bool paired = loaded_ && twin.loaded_ && !bandLimited_ && !twin.bandLimited_ && knobCount_ + twin.knobCount_ == 0
         && std::equal(layers_.begin(), layers_.begin() + layerCount_, twin.layers_.begin(), twin.layers_.begin() + twin.layerCount_,
-                      [](const Layer& a, const Layer& b) { return a.biquad && b.biquad && a.biquadCount == b.biquadCount; });
-    if (paired) {
+                      [](const Layer& a, const Layer& b) { return a.biquad && b.biquad && a.biquadCount == b.biquadCount && !a.clip && !a.rect && !a.fir; });
+    for (; paired && frames > 0; samples += chunk, twinSamples += chunk, frames -= chunk) {
+        const int count = std::min(chunk, frames);
         for (size_t layer = 0; layer < static_cast<size_t>(layerCount_); ++layer) {
             typedef double Lanes __attribute__((vector_size(16)));
             std::array<Lanes, chunk> wide;
-            for (int frame = 0; frame < frames; ++frame)
+            for (int frame = 0; frame < count; ++frame)
                 wide[static_cast<size_t>(frame)] = Lanes{samples[frame], twinSamples[frame]};
-            layers_[layer].playBiquads(&twin.layers_[layer], wide.data(), frames);
-            for (int frame = 0; frame < frames; ++frame)
+            layers_[layer].playBiquads(&twin.layers_[layer], wide.data(), count);
+            for (int frame = 0; frame < count; ++frame)
                 samples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)][0]), twinSamples[frame] = static_cast<float>(wide[static_cast<size_t>(frame)][1]);
-            layers_[layer].playLevel(samples, frames);
-            twin.layers_[layer].playLevel(twinSamples, frames);
+            layers_[layer].playLevel(samples, count);
+            twin.layers_[layer].playLevel(twinSamples, count);
         }
-        for (int frame = 0; frame < frames; ++frame)
+        for (int frame = 0; frame < count; ++frame)
             samples[frame] = samples[frame] * gainScale_ * zeroFade_, twinSamples[frame] = twinSamples[frame] * twin.gainScale_ * twin.zeroFade_;
-        return;
     }
+    if (paired)
+        return;
 #endif
     process(samples, frames);
     twin.process(twinSamples, frames);
