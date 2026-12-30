@@ -3151,6 +3151,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
+    // So does a rig built beside, whose Full would be silent until then with the old rig already faded.
+    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_;
     bool previewReady = false, refineLamp = false;
     if (readyBeforeSwap && newLeft && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
         SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
@@ -5525,6 +5527,7 @@ void LiveWDFPluginProcessor::startQuickRig() {
     if (swap == Swap::idle)
         from_ = this;
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
+    arriving_.clear(); // a change this switch cut short, whose rig may be gone
     changing_ = change && std::ranges::all_of(changes_, [this](const auto& next) { return next.target == &changes_; });
     if (change)
         exchangeSettings();
