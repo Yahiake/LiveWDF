@@ -463,7 +463,7 @@ public:
     static bool heldStep(NewtonContext& ctx, const double* z, const int* colOf, Mark&& assembled) noexcept {
         auto& f = *ctx.factors;
         const int n = ctx.nRed;
-        f.reused = f.fits(ctx.rootDevices, ctx.J, ctx.K) || (f.changeSides(ctx.rootDevices, ctx.J, ctx.K, z, colOf, n) && f.fits(ctx.rootDevices, ctx.J, ctx.K));
+        f.reused = f.fits(ctx.rootDevices, ctx.J, ctx.K);
         if (f.reused) {
             for (const auto& dev : ctx.rootDevices)
                 for (int k = 0; k < dev.numActiveRows; ++k) {
@@ -473,7 +473,7 @@ public:
                     ctx.rN[dev.activeRowBase + k] = sum;
                 }
         } else {
-            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K), f.answers.resize(static_cast<size_t>(n) * n), f.asked.assign(static_cast<size_t>(n), 0), f.updates.resize(static_cast<size_t>(2 * f.kSides) * n), f.sides = 0;
+            f.lu.resize(detail::plainFactorsSize(n)), f.pivots.resize(n), f.columns.resize(ctx.pentodes.size() * ctx.K), f.answers.resize(static_cast<size_t>(n) * n), f.asked.assign(static_cast<size_t>(n), 0);
             RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K, ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
             f.pivoted = !(f.plain && n <= 64 && detail::factorPlainData(ctx.Mr.data(), f.lu.data(), n));
             if (f.pivoted) {
