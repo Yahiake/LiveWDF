@@ -379,11 +379,8 @@ public:
     long long abortCount() const { return aborts_; }
     long long recoveryCount() const { return recoveries_; }
 
-    /// The largest node voltage magnitude seen by the last `step()` and which
-    /// node it was. Recorded by the state guard's own scan, so this is free at
-    /// the call site. An index of -1 means the sample was not reconstructed.
-    int lastMaxNodeIndex() const { return lastMaxNodeIndex_; }
-    double lastMaxNodeVolts() const { return lastMaxNodeVolts_; }
+    /// The largest node voltage magnitude the last `step()` left.
+    double lastMaxNodeVolts() const { return maxAbs(node_, N_); }
 
     /// When `lastStateRejected()` is true, the first node that failed the
     /// guard. Diagnostic only: a rejected solve is restored rather than used.
@@ -1185,8 +1182,6 @@ protected:
     bool ownDcStartOnly_ = false;
     mutable engine::DcStart ownDcStart_;
     double lastResidual_ = 0.0;
-    int lastMaxNodeIndex_ = -1;
-    double lastMaxNodeVolts_ = 0.0;
     int lastRejectNodeIndex_ = -1;
     double lastRejectNodeVolts_ = 0.0;
     bool keptBest_ = false;

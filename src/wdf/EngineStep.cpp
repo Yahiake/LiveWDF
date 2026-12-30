@@ -622,8 +622,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         ++aborts_;
         return node_;
     }
-    lastMaxNodeIndex_ = -1;
-    lastMaxNodeVolts_ = 0.0;
     lastRejectNodeIndex_ = -1;
     lastRejectNodeVolts_ = 0.0;
 
@@ -653,8 +651,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         limitHits_ = 0;
         gridLimitHits_ = 0;
         lastStateRejected_ = false;
-        lastMaxNodeIndex_ = -1;
-        lastMaxNodeVolts_ = 0.0;
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
@@ -996,6 +992,14 @@ void EngineStep::writeProblem() {
     std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
 }
 
+/// Every |v| at most `limit`, a NaN not. No early exit, so it compiles to packed compares.
+static bool allWithin(const double* v, int count, double limit) noexcept {
+    int outside = 0;
+    for (int n = 0; n < count; ++n)
+        outside += !(std::abs(v[n]) <= limit);
+    return !outside;
+}
+
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
     const auto tock = [&](double& phase) {
@@ -1068,31 +1072,14 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {
-        double maxVolts = 0.0;
-        int maxIndex = -1;
-        for (int n = 0; n < N_; ++n) {
-            const double v = nodeData[n];
-            const double av = std::abs(v);
-            if (av > maxVolts) {
-                maxVolts = av;
-                maxIndex = n;
-            }
-            if (!(av <= lim_.maxNodeVolts)) {
-                lastRejectNodeIndex_ = n;
-                lastRejectNodeVolts_ = v;
-                stateOk = false;
-                break;
-            }
+        stateOk = allWithin(nodeData, N_, lim_.maxNodeVolts);
+        if (!stateOk) {
+            lastRejectNodeIndex_ = int(std::find_if_not(nodeData, nodeData + N_, [&](double v) { return std::abs(v) <= lim_.maxNodeVolts; }) - nodeData);
+            lastRejectNodeVolts_ = nodeData[lastRejectNodeIndex_];
         }
-        lastMaxNodeVolts_ = maxVolts;
-        lastMaxNodeIndex_ = maxIndex;
     }
     constexpr double portLimit = 1e12;
-    for (int k = 0; stateOk && k < K_; ++k) {
-        if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
-            !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
-            stateOk = false;
-    }
+    stateOk = stateOk && allWithin(vv_.data(), K_, portLimit) && allWithin(ii_.data(), K_, portLimit);
     if (stateOk && unsolved) {
         // As in ACME, the warm start does not extrapolate from a missed sample.
         vvPrev_ = vv_;
