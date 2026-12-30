@@ -1821,7 +1821,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     ChunkRun run{*this, setup, numSamples};
     const bool twoLanes = wantStereo && !route.lanesShared;
     const bool side = takeSideInput(buffer);
-    // A Lite's quiet input rests it once its output and a compressor's gain have stood still as long as a synth's shared parts do.
+    // A Lite's quiet input rests it once its output and a compressor's detector have stood still as long as a synth's shared parts do.
     const bool canRest = (route.lightOnly || (eqLight_ && eqLeft_.loaded())) && !tremolo_ && !side && cabledCount == 0 && liteByChoice()
         && ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true);
     const bool silent = canRest && buffer.getMagnitude(0, numSamples) == 0.f;
@@ -2231,9 +2231,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
     if (canRest) {
-        const double gain = dynamicsWhole_ ? lightLeft_->sidechain()->attenuation() + lightRight_->sidechain()->attenuation() : 0.;
-        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(gain - sharedRest_) >= kQuietVolts)
-            sharedQuiet_ = 0, sharedRest_ = gain;
+        const double recovery = dynamicsWhole_ ? lightLeft_->sidechain()->recovery() + lightRight_->sidechain()->recovery() : 0.;
+        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(recovery - sharedRest_) >= kQuietVolts)
+            sharedQuiet_ = 0, sharedRest_ = recovery;
         else
             sharedQuiet_ += numSamples;
     }

@@ -199,7 +199,8 @@ public:
     /// The control volts with the detector full: a gate wide open.
     double openVolts() const noexcept { return controlAt(clip_ - diode_); }
     bool whole() const noexcept { return whole_; }
-    double attenuation() const noexcept { return cells_[cell_].at(control_).first; }
+    /// Stands still once the detector has recovered: its volts, or the attenuation of photocells, whose control is a tiny conductance.
+    double recovery() const noexcept { return photocells_.empty() ? control_ : cells_[cell_].at(control_).first; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
