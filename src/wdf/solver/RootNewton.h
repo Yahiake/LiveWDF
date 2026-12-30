@@ -926,26 +926,10 @@ public:
         // next sample continues from the point with the smallest residual.
         const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
         double nearest = std::numeric_limits<double>::infinity();
-        // The step's linearised solution as a candidate: how far it is from the point `v`, `i` on the laws, its current through
-        // the port's own impedance. A junction a millivolt off its law can be amperes off it.
-        const auto offer = [&](const std::vector<double>& v, const std::vector<double>& i) {
-            ctx.bestV = ctx.ii;
-            ctx.bestV.swap(ctx.ii);
-            advanceCurrents(ctx);
-            ctx.bestV.swap(ctx.ii);
-            double off = 0.;
-            for (size_t r = 0; r < static_cast<size_t>(ctx.K); ++r) {
-                const double here = std::abs(ctx.vv[r] + ctx.dv[r] - v[r]) + std::abs(ctx.Z[r * static_cast<size_t>(ctx.K + 1)] * (ctx.bestV[r] - i[r]));
-                if (!(here < ctx.bestFn))
-                    return;
-                off = std::max(off, here);
-            }
-            ctx.bestFn = off, ctx.bestI = ctx.bestV;
-        };
         const auto keepLinear = [&] {
-            if (newtonStep(ctx, [] {}))
-                offer(ctx.vv, ctx.ii);
-            if (std::isfinite(ctx.bestFn))
+            if (newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
+                advanceCurrents(ctx);
+            else if (std::isfinite(ctx.bestFn))
                 ctx.ii = ctx.bestI;
             else
                 return;
@@ -1286,8 +1270,16 @@ public:
             if (linear && !(ftNorm < tol)) {
                 if (ftNorm < nearest)
                     nearest = ftNorm, *ctx.goOn[0] = ctx.vt, *ctx.goOn[1] = ctx.iv;
-                offer(ctx.vt, ctx.iv);
-                if (ftNorm < ctx.bestFn)
+                double off = 0.;  // the linearised solution from the point the laws moved it to; `ftNorm` is theirs from the network
+                for (int r = 0; r < ctx.K; ++r)
+                    off = std::max(off, std::abs(ctx.vv[r] + ctx.dv[r] - ctx.vt[r]));
+                if (std::isfinite(off) && off <= ftNorm && off < ctx.bestFn) {
+                    ctx.bestFn = off;
+                    ctx.bestI = ctx.ii;
+                    ctx.bestI.swap(ctx.ii);
+                    advanceCurrents(ctx);
+                    ctx.bestI.swap(ctx.ii);
+                } else if (ftNorm < ctx.bestFn)
                     ctx.bestFn = ftNorm, ctx.bestI = ctx.iv;
             }
             double maxDelta = 0.0, maxV = 0.0;
