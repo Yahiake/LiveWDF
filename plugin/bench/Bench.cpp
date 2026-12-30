@@ -82,6 +82,10 @@ double setOversampling(livewdf::LiveWDFPluginProcessor& processor, int choice) {
 }
 
 void setParameter(livewdf::LiveWDFPluginProcessor& processor, const char* id, float value) {
+    if (std::string_view(id) == "sections_apart") {
+        livewdf::sectionsApart::on = value > 0.5f;
+        return;
+    }
     if (std::string_view(id).starts_with("switch_"))
         return processor.setSwitchGroupPosition(std::atoi(id + 7), static_cast<int>(value));
     auto* p = processor.getAPVTS().getParameter(id);

@@ -136,7 +136,6 @@ mci-jh-400b-line-amplifier-43e241.json
 trident-a-range-1038-four-band-eq-ed3001.json
 trident-series-80b-four-band-eq-s800.json
 umi-buzz-tone-volume-expander-buzz-1.json
-vox-ac15-no-3-ef86-normal-preamp.json
 vox-ac15-no-3-ef86-normal-whole.json
 vox-ac30-top-boost-whole.json
 drawmer-mq-2-bypass.json

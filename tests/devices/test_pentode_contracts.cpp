@@ -206,7 +206,7 @@ TEST_CASE("an eliminated pentode pair lands on the joint Newton root", "[pentode
         Pair::Warm warm;
         double v[6], i[6], J[6][6]{};
         long long evals = 0;
-        REQUIRE(Pair::eliminate(tubes, d.q, Zp, warm, 1e-12, v, i, J, evals) == d.c);
+        REQUIRE(Pair::eliminate(tubes, d.q, Zp, warm, warm, 1e-12, v, i, J, evals) == d.c);
         double x[6], f[6];
         std::copy(d.q, d.q + 6, x);
         x[1] = std::min(x[1], 0.), x[4] = std::min(x[4], 0.);

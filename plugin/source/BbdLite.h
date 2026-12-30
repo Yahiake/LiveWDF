@@ -26,6 +26,8 @@ public:
     double process(double x, double clock) noexcept;
     /// The chips' lines move from the full engine (toLite) or back to it, so a switch keeps what is in them.
     void exchange(wdf::Engine& full, bool toLite) noexcept;
+    /// The filters and companders start over; the lines stay.
+    void settle() noexcept;
     bool loaded() const noexcept { return !steps_.empty(); }
 
     std::vector<std::string> lfoParts;

@@ -120,8 +120,9 @@ void BbdLite::exchange(wdf::Engine& full, bool toLite) noexcept {
         chip.line = line;
         chip.held = line.outputCurrent() * chip.ohms;
     }
-    if (!toLite)
-        return;
+}
+
+void BbdLite::settle() noexcept {
     for (auto& step : steps_)
         for (auto& layer : step.layers)
             layer.z1 = layer.z2 = 0.;

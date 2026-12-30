@@ -24,8 +24,10 @@ using Objective = std::function<double(const Vec& x, Vec& gradient)>;
 // jobs 0..count-1 on `threads` threads at idle priority with denormals off; false once a job returns false or cancel is set
 bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const std::function<bool(size_t thread, size_t job)>& job);
 
-// fastfit.lbfgs with torch's strong-Wolfe search; at most 1.25 evaluations per iteration
-Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress);
+// fastfit.lbfgs with torch's strong-Wolfe search; at most 1.25 evaluations per iteration; untilSettled stops once 20 steps gained under
+// 1 % and starts over from steepest descent after a failed search
+Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress,
+          bool untilSettled = false);
 // Levenberg and Marquardt's least squares, the Jacobian by forward differences, every point a job on idle threads; each parameter
 // stays in [low, high]. For a model of a few parameters whose residuals are cheap to play.
 Vec leastSquares(const std::function<void(const Vec& x, Vec& residuals)>& residuals, Vec x, const Vec& low, const Vec& high, int iterations, int threads,

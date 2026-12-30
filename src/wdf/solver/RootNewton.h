@@ -617,7 +617,8 @@ public:
     /// only, whose Jacobian takes the pair's sensitivity, I + (Z_TT - Z_TP Y Z_PT) J_T with Y = J_P (I + Z_PP J_P)^-1.
     /// Grid limiter, four halvings and stop as solveRootsNewtonPass, but every powered stop lands and no per-row step limits:
     /// they cut the output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps.
-    /// The pair's warm start comes from the root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop
+    /// The pair's own solve starts from the outer step's tangent at its last root; the first one's is at `root` with ii and J,
+    /// where vv is the linearised start. A pair miss or `maxIter` steps without the stop
     /// leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
         constexpr int nMax = kPairOuterRows;
@@ -648,7 +649,7 @@ public:
         } first, second;
         Iterate *cur = &first, *trial = &second;
         // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
-        const auto evaluate = [&](Iterate& x) {
+        const auto evaluate = [&](Iterate& x, const PentodePairSolve::Warm& ahead) {
             for (int t = 0; t < n; ++t)
                 ctx.vt[pT[t]] = x.v[t];
             for (const auto& d : ctx.rootDevices)
@@ -668,7 +669,7 @@ public:
                 for (int t = 0; t < n; ++t)
                     q[c] -= Zpt[c][t] * x.i[t];
             }
-            if (PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
+            if (PentodePairSolve::eliminate(tubes, q, Zpp, ahead, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
                     PentodePairSolve::Miss)
                 return false;
             x.norm = 0.;
@@ -709,6 +710,16 @@ public:
             }
             return true;
         };
+        // The pair's warm start at ports `to`, its currents by the laws' tangent at `v`.
+        const auto tangent = [&](const double* to, const double* v, const double* i, const auto& law) {
+            double iTo[6];
+            for (int c = 0; c < 6; ++c) {
+                iTo[c] = i[c];
+                for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                    iTo[c] += law(c, e) * (to[e] - v[e]);
+            }
+            return PentodePairSolve::warmAt(tubes, to, iTo);
+        };
         const auto limitGrids = [&](double* v, const auto& from) {
             for (const auto& gl : ctx.gridJunctionLimiters)
                 for (int t = 1; t < n; t += 2)
@@ -723,7 +734,10 @@ public:
             cur->v[t] = ctx.vv[pT[t]];
         limitGrids(cur->v, [&](int t) { return ctx.vvPrev[pT[t]]; });
         cur->warm = PentodePairSolve::warmAt(tubes, vRoot, iRoot);
-        if (!evaluate(*cur))
+        double to[6];
+        for (int c = 0; c < 6; ++c)
+            to[c] = ctx.vv[pP[c]];
+        if (!evaluate(*cur, tangent(to, vRoot, iRoot, [&](int r, int c) { return ctx.J[at(pP[r], pP[c])]; })))
             return false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         bool reached = false;
@@ -773,7 +787,13 @@ public:
                     trial->v[t] = cur->v[t] + s * dv[t];
                 limitGrids(trial->v, [&](int t) { return cur->v[t]; });
                 trial->warm = cur->warm;
-                if (!evaluate(*trial))
+                for (int c = 0; c < 6; ++c) {
+                    to[c] = cur->vP[c];
+                    for (int u = 0; u < n; ++u)
+                        for (int t = u / 2 * 2; t < u / 2 * 2 + 2; ++t)
+                            to[c] -= W[c * n + u] * cur->J[u][t] * (trial->v[t] - cur->v[t]);
+                }
+                if (!evaluate(*trial, tangent(to, cur->vP, cur->iP, [&](int r, int c) { return cur->JP[r][c]; })))
                     return false;
                 if (trial->norm <= cur->norm)
                     break;

@@ -1060,7 +1060,8 @@
       },
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "added": "true"
       },
       "visual": {
         "x": 164,
