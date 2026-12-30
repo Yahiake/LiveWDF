@@ -63,9 +63,9 @@ struct Blep {
 class WaveShapers final : public Module {
 public:
     static constexpr int kBins = 512;
-    std::vector<std::string> inputs() const override { return {"pitch", "width"}; }
-    std::vector<std::string> knobs() const override { return {"range"}; }
-    std::vector<std::string> outputs() const override { return {"saw", "tri", "pulse", "shark"}; }
+    std::vector<std::string> inputs() const override { return {"pitch", "width", "self"}; }
+    std::vector<std::string> knobs() const override { return {"range", "wave", "on", "mix", "wheel", "to_osc", "to_filter"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
@@ -84,78 +84,103 @@ public:
             for (const auto& row : p[k].arrVal)
                 for (const auto& x : row.arrVal) dst->push_back(x.asDouble());
         }
-        sharkTri = p["shark_tri"].asDouble(), sharkSaw = p["shark_saw"].asDouble(), rangeStep = p["range_step"].asDouble(1.);
-        if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size())
+        for (const auto& row : p["select"].arrVal)
+            for (const auto& x : row.arrVal) select.push_back(x.asDouble());
+        modulates = p["modulates"].asBool(), rangeStep = p["range_step"].asDouble(1.);
+        if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size() || select.size() < 6 || select.size() % 3)
             return false;
-        ring.assign(3 * static_cast<size_t>(blep.taps), 0.);
+        ring.assign(static_cast<size_t>(blep.taps), 0.), waveU.resize(sawU.size());
         gridIndex.resize(grid.size());
         for (size_t i = 0; i < grid.size(); ++i) gridIndex[i] = static_cast<double>(i);
         return true;
     }
 
+    /// The selector's throw makes one wave of the core's, and an oscillator nobody hears only keeps its phase.
+    void setKnobs(const double* knob) noexcept override {
+        static constexpr double kRanges[] = {-6.3, -2., -1., 0., 1., 2.};
+        range = kRanges[std::clamp(static_cast<int>(std::lround(knob[0] * 5)), 0, 5)] * rangeStep;
+        const auto throws = static_cast<double>(select.size() / 3 - 1);
+        const double* const to = &select[3 * static_cast<size_t>(std::lround(std::clamp(knob[1], 0., 1.) * throws))];
+        if (to != wave) {
+            wave = to, shape.vt = NAN;
+            for (size_t i = 0; i < waveU.size(); ++i)
+                waveU[i] = to[0] * sawU[i] + to[1] * triU[i];
+        }
+        heard = knob[2] > 0. || (modulates && std::min(1. - knob[3], knob[4]) > 1e-3 && knob[5] + knob[6] > 0.);
+        if (!heard)
+            core.width = -1., std::fill(ring.begin(), ring.end(), 0.);
+    }
+
     void reset(const double*, const double*, double* out) noexcept override {
-        std::fill(out, out + 4, 0.);
-        phase = 0., pos = 0, prevW = -1.;
+        out[0] = 0., core = {};
         std::fill(ring.begin(), ring.end(), 0.);
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        static constexpr double kRanges[] = {-6.3, -2., -1., 0., 1., 2.};
-        const double vt = in[0] + kRanges[std::clamp(static_cast<int>(std::lround(knob[0] * 5)), 0, 5)] * rangeStep;
-        if (vt != shape.vt)
-            shape = shapeAt(vt);
-        const auto [last, inc, row, w0, w1, sj, sk, tj, tk, h, l] = shape;
-        const double w = std::clamp(w0 + w1 * in[1], 0.02, 0.98);
-        const int T = blep.taps;
-        double* rs = ring.data();
-        double* rt = rs + T;
-        double* rp = rt + T;
-        const double a = phase - (prevW < 0 ? w : prevW);
-        double p = phase + inc;
-        if (p >= 1.) {
-            const double d = (1. - phase) / inc;
-            blep.add(rs, pos, d, sj, 0.);
-            blep.add(rt, pos, d, tj, tk * inc);
-            blep.add(rp, pos, d, h - l, 0.);
+    double cycles() const noexcept override { return heard ? shape.inc : 0.; }
+    void skip(long long samples) noexcept override { core.phase += static_cast<double>(samples) * shape.inc, core.phase -= std::floor(core.phase); }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double* const each[] = {in, in + 1, in + 2};
+        block(each, out, 1);
+    }
+
+    void block(const double* const* in, double* out, int samples) noexcept {
+        if (!heard)
+            return skip(samples), void(std::fill_n(out, samples, 0.));
+        auto z = core;
+        auto s = shape;
+        double* const r = ring.data();
+        for (int n = 0; n < samples; ++n) {
+            const double vt = in[0][n] + range + in[2][n] * z.last;
+            if (vt != s.vt)
+                s = shapeAt(vt);
+            double p = z.phase + s.inc, pd = p - blep.delay * s.inc;
+            pd -= pd >= 1. ? 1. : pd < 0. ? -1. : 0.;
+            const double turn = p >= 1. ? (1. - z.phase) / s.inc : 0.;
+            double y;
+            if (wave[2] != 0.) {
+                const double w = std::clamp(s.w0 + s.w1 * in[1][n], 0.02, 0.98), a = z.phase - (z.width < 0 ? w : z.width), b = p - w;
+                if (p >= 1.) blep.add(r, z.pos, turn, s.h - s.l, 0.);
+                if (std::floor(b) > std::floor(a)) blep.add(r, z.pos, std::clamp((std::floor(b) - a) / (b - a), 1e-9, 1.), s.l - s.h, 0.);
+                z.width = w, y = pd < w ? s.h : s.l;
+            } else {
+                if (p >= 1.) blep.add(r, z.pos, turn, s.j, s.m * s.inc);
+                y = s.j * (0.5 - pd) - s.k / 2 * (pd * pd - pd + 1. / 6) + res(s.row, pd);
+            }
+            z.phase = p >= 1. ? p - 1. : p;
+            out[n] = z.last = y + std::exchange(r[z.pos], 0.);
+            z.pos = z.pos + 1 < blep.taps ? z.pos + 1 : 0;
         }
-        const double b = p - w;
-        if (std::floor(b) > std::floor(a)) blep.add(rp, pos, std::clamp((std::floor(b) - a) / (b - a), 1e-9, 1.), l - h, 0.);
-        prevW = w;
-        double pd = p - blep.delay * inc;
-        pd -= std::floor(pd);
-        if (p >= 1.) p -= 1.;
-        phase = p;
-        const double saw = sj * (0.5 - pd) - sk / 2 * (pd * pd - pd + 1. / 6) + res(sawU, row, pd) + rs[pos];
-        const double tri = tj * (0.5 - pd) - tk / 2 * (pd * pd - pd + 1. / 6) + res(triU, row, pd) + rt[pos];
-        out[0] = saw, out[1] = tri, out[2] = (pd < w ? h : l) + rp[pos], out[3] = sharkTri * tri + sharkSaw * saw;
-        rs[pos] = rt[pos] = rp[pos] = 0.;
-        pos = (pos + 1) % T;
+        core = z, shape = s;
     }
 
 private:
     /// What the tables give at a pitch voltage, looked up again only when it moves; `row` is the residuals' fractional row.
-    struct Shape { double vt = NAN, inc = 0., row = 0., w0 = 0., w1 = 0., sj = 0., sk = 0., tj = 0., tk = 0., h = 0., l = 0.; };
+    struct Shape { double vt = NAN, inc = 0., row = 0., w0 = 0., w1 = 0., j = 0., k = 0., m = 0., h = 0., l = 0.; }; // m: the slope's jump
     Shape shapeAt(double vt) const noexcept {
         const auto at = [&](const std::vector<double>& values) { return table(grid, values, vt); };
-        return {vt, std::exp2(table(lawV, lawL, vt)) / fs, at(gridIndex), at(pw0), at(pw1), at(sawJ), at(sawK), at(triJ), at(triK), at(hi), at(lo)};
+        const double slope = wave[1] * at(triK);
+        return {vt, std::exp2(table(lawV, lawL, vt)) / fs, at(gridIndex), at(pw0), at(pw1), wave[0] * at(sawJ) + wave[1] * at(triJ), wave[0] * at(sawK) + slope, slope, wave[2] * at(hi), wave[2] * at(lo)};
     }
 
-    double res(const std::vector<double>& tab, double x, double ph) const noexcept {
-        const int gi = std::clamp(static_cast<int>(std::floor(x)), 0, static_cast<int>(grid.size()) - 2);
-        const double gw = std::clamp(x - gi, 0., 1.);
-        const double q = ph * kBins - 0.5;
-        const int pi = static_cast<int>(std::floor(q));
-        const double pw = q - pi;
-        const int i0 = (pi % kBins + kBins) % kBins, i1 = (i0 + 1) % kBins;
-        auto at = [&](int g) { return tab[g * kBins + i0] * (1 - pw) + tab[g * kBins + i1] * pw; };
-        return at(gi) * (1 - gw) + at(gi + 1) * gw;
+    double res(double x, double ph) const noexcept {
+        const auto gi = static_cast<size_t>(std::min(x, static_cast<double>(grid.size()) - 2.));
+        const double gw = x - static_cast<double>(gi), q = ph * kBins + kBins - 0.5;
+        const auto pi = static_cast<size_t>(q);
+        const double pw = q - static_cast<double>(pi);
+        const double *const a = &waveU[gi * kBins], *const b = a + kBins;
+        const size_t i0 = pi % kBins, i1 = (i0 + 1) % kBins;
+        return (a[i0] * (1 - pw) + a[i1] * pw) * (1 - gw) + (b[i0] * (1 - pw) + b[i1] * pw) * gw;
     }
 
     Blep blep;
-    std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, ring;
+    std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, waveU, select, ring;
     Shape shape;
-    double fs = 48000., rangeStep = 1., sharkTri = 0., sharkSaw = 0., phase = 0., prevW = -1.;
-    int pos = 0;
+    double fs = 48000., rangeStep = 1., range = 0.;
+    const double* wave = nullptr; // how much of saw, triangle and pulse
+    bool modulates = false, heard = true;
+    struct Core { double phase = 0., width = -1., last = 0.; int pos = 0; }; // width: the pulse's a sample ago, -1 for none
+    Core core;
 };
 
 } // namespace livewdf::voicelite
