@@ -458,6 +458,10 @@ void EngineStep::assembleDrive() noexcept {
         for (const auto& e : xeRows2_) {
             uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
         }
+        if (gLeanStep & DriveRows) {
+            driveRows_.subtract(wData, uData);
+            return;
+        }
         const bool packed = plays(route::packed) && hasPackedDrivePlan();
         if (packed)
             detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
@@ -508,7 +512,9 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
             nodeData[e.node] -= e.val0 * iiData[e.col0];
             nodeData[e.node] -= e.val1 * iiData[e.col1];
         }
-        if (!xrRowsN_.empty()) {
+        if (gLeanStep & RootRows) {
+            rootRows_.subtract(iiData, nodeData);
+        } else if (!xrRowsN_.empty()) {
             const int* LIVEWDF_RESTRICT xrCols = xrCols_.data();
             const double* LIVEWDF_RESTRICT xrVals = xrVals_.data();
             for (const auto& e : xrRowsN_) {
@@ -824,7 +830,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {
-                f.network(ctx.Z, ctx.redCol, K_);
+                f.network(ctx.Z, ctx.redCol, K_, gLeanStep & ImpedanceStamp && latches_.empty() && !lamp_.length ? std::array{linearRebuilds_, liveControlRevision_} : std::array{-1LL, -1LL});
                 ctx.factors = &f;
             }
             if (!ctx.keptStart && ctx.keepBestOn)
@@ -1026,6 +1032,14 @@ void EngineStep::writeProblem() {
     std::fwrite(out.data(), sizeof(double), out.size(), cap8.problems);
 }
 
+/// Every |v| at most `limit`, a NaN not. No early exit, so it compiles to packed compares.
+static bool allWithin(const double* v, int count, double limit) noexcept {
+    int outside = 0;
+    for (int n = 0; n < count; ++n)
+        outside += !(std::abs(v[n]) <= limit);
+    return !outside;
+}
+
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
     const auto tock = [&](double& phase) {
@@ -1096,8 +1110,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
     const bool unsolved = !cap8.linearMiss && !cap8.single() && !lastAborted_ && !capped && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
+    constexpr double portLimit = 1e12;
     bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
-    if (stateOk) {
+    const bool packedChecks = gLeanStep & RangeCheck;
+    if (packedChecks)
+        stateOk = stateOk && allWithin(nodeData, N_, lim_.maxNodeVolts) && allWithin(vv_.data(), K_, portLimit) && allWithin(ii_.data(), K_, portLimit);
+    else if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
         for (int n = 0; n < N_; ++n) {
@@ -1117,8 +1135,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastMaxNodeVolts_ = maxVolts;
         lastMaxNodeIndex_ = maxIndex;
     }
-    constexpr double portLimit = 1e12;
-    for (int k = 0; stateOk && k < K_; ++k) {
+    for (int k = 0; !packedChecks && stateOk && k < K_; ++k) {
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= portLimit) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= portLimit))
             stateOk = false;

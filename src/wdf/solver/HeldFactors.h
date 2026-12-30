@@ -5,6 +5,7 @@
 #include "wdf/RuntimeKernels.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <type_traits>
@@ -28,6 +29,7 @@ struct HeldFactors {
     std::vector<double> answers;  ///< the reduced system's answer to a unit at each row
     std::vector<char> asked;      ///< the rows `answers` is right for
     std::vector<int> pivots;
+    std::array<long long, 2> known{-1, -1};
     detail::TransferMap map;
     int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
     long long factored = 0, kept = 0, unpivotable = 0;
@@ -40,7 +42,10 @@ struct HeldFactors {
     HeldFactors& operator=(HeldFactors&&) = default;
     HeldFactors& operator=(const HeldFactors& other) { return *this = HeldFactors(other); }
 
-    void network(const std::vector<double>& z, const std::vector<int>& active, int K) {
+    /// A `stamp` other than -1 names the matrix: the same one again needs no comparison.
+    void network(const std::vector<double>& z, const std::vector<int>& active, int K, std::array<long long, 2> stamp) {
+        if (std::exchange(known, stamp) == stamp && stamp[0] >= 0)
+            return;
         if (z.size() == Z.size() && !std::memcmp(z.data(), Z.data(), z.size() * sizeof(double)))
             return;
         Z = z, held = false;

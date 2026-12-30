@@ -77,7 +77,7 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    SolverLab::get();  // refuses a bad LIVEWDF_SOLVER before anything runs
+    wdf::gLeanStep = SolverLab::get().lean;  // refuses a bad LIVEWDF_SOLVER before anything runs
     juce::ScopedJuceInitialiser_GUI init;
     livewdf::CpuMeter::keepLog = false;
     // The checks run with the Lite fallback and the exact output tube solve on, whatever this machine's app settings say.

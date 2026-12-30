@@ -353,11 +353,15 @@ protected:
             h.total = h.current;
         }
         // Stacked capacitors pass their current on; one pass per capacitor in the deepest stack.
-        for (size_t pass = 1; pass < heldRails_.size(); ++pass)
+        bool moved = true;
+        for (size_t pass = 1; moved && pass < heldRails_.size(); ++pass) {
+            moved = !(gLeanStep & RailStop);
             for (auto& h : heldRails_) {
-                h.total = h.current;
+                const double was = std::exchange(h.total, h.current);
                 for (const auto& [t, sign] : h.rails) h.total += sign * heldRails_[size_t(t)].total;
+                moved |= h.total != was;
             }
+        }
         for (auto& h : heldRails_) h.volts += T_ * h.total / h.farads;
     }
 

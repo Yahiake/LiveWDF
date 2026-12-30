@@ -14,6 +14,7 @@
 struct SolverLab {
     std::string text, net;
     bool onepass = false, repin = false, damp = false, missStart = false, predict = false, wideFirst = false, softRails = false, stockPre = false, innerKeep = false, fixedLu = false, panels = false, limexp = false;
+    unsigned lean = 0;
     int chord = 0, bound = 0, runaway = 10, inner = 0, raw = 0, laws = 0, gate = 1;
 
     /// The environment's choice; exits with a message on an unknown name or a combination that cannot act.
@@ -46,7 +47,7 @@ private:
         if (!env)
             return lab;
         lab.text = env;
-        static const struct { const char* name; int raw, laws; } bits[] = {
+        static const struct { const char* name; int raw, laws; unsigned lean = 0; } bits[] = {
             {"nosteplimit", Raw::NoStepLimit, 0}, {"nogridlimit", Raw::NoJunctionLimit, 0}, {"nolinesearch", Raw::NoLineSearch, 0},
             {"noplates", Raw::NoPlates, 0}, {"noplatepair", Raw::NoPlatePair, 0}, {"platesides", Raw::PlateSides, 0}, {"norestart", Raw::NoRestart, 0}, {"nodomain", Raw::NoDomainResolve, 0},
             {"nonmonotone", Raw::Nonmonotone, 0}, {"loadline", Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit, 0},
@@ -55,7 +56,9 @@ private:
             {"drive", Raw::DriveSteps, 0}, {"sharp", Raw::DriveSteps | Raw::Sharpen, 0}, {"fulllast", Raw::FullLastStep, 0}, {"lawend", Raw::LawEnd, 0}, {"pairend", Raw::ExactPair, 0},
             {"roundpentodegrid", 0, wdf::solver::SmoothPentodeGrid}, {"roundtriodegrid", 0, wdf::solver::SmoothTriodeGrid},
             {"roundcutoff", 0, wdf::solver::SmoothCutoff}, {"roundplate", 0, wdf::solver::SmoothPlateZero},
-            {"publishedlaws", 0, wdf::solver::PublishedLaws}, {"wideknees", 0, 47}};
+            {"publishedlaws", 0, wdf::solver::PublishedLaws}, {"wideknees", 0, 47},
+            {"driverows", 0, 0, wdf::DriveRows}, {"rootrows", 0, 0, wdf::RootRows}, {"rangecheck", 0, 0, wdf::RangeCheck}, {"railstop", 0, 0, wdf::RailStop},
+            {"zstamp", 0, 0, wdf::ImpedanceStamp}, {"knobpairs", 0, 0, wdf::KnobPairs}};
         std::vector<std::string> names;
         for (size_t at = 0; at <= lab.text.size();) {
             const size_t end = std::min(lab.text.find(',', at), lab.text.size());
@@ -69,7 +72,7 @@ private:
             if (!valued && word != name)
                 refuse(name + " takes no value");
             if (const auto bit = std::find_if(std::begin(bits), std::end(bits), [&](const auto& b) { return name == b.name; }); bit != std::end(bits))
-                lab.raw |= bit->raw, lab.laws |= bit->laws;
+                lab.raw |= bit->raw, lab.laws |= bit->laws, lab.lean |= bit->lean;
             else if (name == "chord") lab.chord = number(name, value);
             else if (name == "fixedlu") lab.fixedLu = true;
             else if (name == "panels") lab.panels = true;

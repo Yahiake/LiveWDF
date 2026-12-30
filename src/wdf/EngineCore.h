@@ -742,6 +742,7 @@ protected:
     std::vector<SparseRow1> xeRows1_;
     std::vector<SparseRow2> xeRows2_;
     std::vector<SparseRowN> xeRowsN_;
+    detail::RowPanels driveRows_, rootRows_;  ///< xeRowsN_ and xrRowsN_ again, under `gLeanStep`
 
     bool packTransferPanel(int node, const std::vector<int>& offsets,
                            const std::vector<int>& columns, const std::vector<double>& values,
@@ -819,6 +820,11 @@ protected:
                 }
             }
         }
+
+        if (gLeanStep & DriveRows)
+            driveRows_.assign(xeRowsN_, xeCols_, xeVals_, -1.0);
+        if (gLeanStep & RootRows)
+            rootRows_.assign(xrRowsN_, xrCols_, xrVals_, 1.0);
 
         // Each independent source touches only its own nodes, so the dense
         // N-by-nIsrc multiply in step() is almost entirely zeros. Keep only

@@ -2,6 +2,7 @@
 
 #include "circuit/Network.h"
 #include "wdf/DenseSolve.h"
+#include "wdf/RuntimeKernels.h"
 
 namespace wdf::engine {
 
@@ -137,7 +138,15 @@ private:
     }
 
     void addResponse(double* nodes) const noexcept {
-        for (size_t i = 0; i < active_.size(); ++i) {
+        size_t i = 0;
+        for (; gLeanStep & KnobPairs && i + 1 < active_.size(); i += 2) {
+            const double* u = response_.data() + active_[i] * nodes_;
+            const double* v = response_.data() + active_[i + 1] * nodes_;
+            const double x = rhs_[i], y = rhs_[i + 1];
+            for (int n = 0; n < nodes_; ++n)
+                nodes[n] = (nodes[n] + u[n] * x) + v[n] * y;
+        }
+        for (; i < active_.size(); ++i) {
             const double* u = response_.data() + active_[i] * nodes_;
             for (int n = 0; n < nodes_; ++n)
                 nodes[n] += u[n] * rhs_[i];
