@@ -1009,7 +1009,7 @@ public:
             if (!curValid)
                 evaluate();
             // Under the cap the start is no candidate: its currents are the last sample's.
-            if (!ctx.tangentEnd && base < ctx.bestFn) {
+            if ((!ctx.tangentEnd || (!linear && it > 0)) && base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
