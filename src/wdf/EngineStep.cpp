@@ -1005,9 +1005,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
-    // The tangents a cut ends on can leave the range; the currents its nearest iterate draws by the device laws do not.
-    if (cap8.goesOn && !allWithin(node_.data(), N_, lim_.maxNodeVolts)) {
-        vv_ = cap8.goV, ii_ = cap8.goI;
+    // Tangents, or an op-amp held on a drawn piece, can leave the range. The rails bound the op-amps, the device laws the rest.
+    if (cap8.single() && !allWithin(node_.data(), N_, lim_.maxNodeVolts)) {
+        if (cap8.goesOn)
+            vv_ = cap8.goV, ii_ = cap8.goI;
+        else if (cap8.raw & solver::NewtonContext::Rails)
+            solver::OpAmpPieces::intoRails(makeNewtonContext(), vv_.data(), ii_.data());
         reconstructNodes(adjustedTransfer);
     }
     if (!latches_.empty() && (lastConverged_ || capSolves_) && !folded)

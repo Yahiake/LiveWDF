@@ -361,24 +361,47 @@ struct OpAmpPieces {
         });
     }
 
-    /// A saturated output is a voltage, and a cut commits currents: bring the outputs past a rail back to it through the network.
+    /// A saturated output is a voltage, and a cut commits currents: bring the outputs past a rail back to it through the
+    /// network, all at once, for they drive each other.
     template<class Ctx>
     static void intoRails(const Ctx& ctx, double* v, double* i) noexcept {
+        constexpr int most = 16;
         const auto K = static_cast<size_t>(ctx.K);
-        for (int sweep = 0; sweep < 3; ++sweep)
+        const RootDevice* set[most];
+        double rail[most], m[most][most + 1];
+        const auto source = [&](const RootDevice& dev) { return ctx.opAmps[dev.compIndex].sourceVoltageFromSolverCurrent(v[dev.portBase], i[dev.portBase]); };
+        for (int round = 0, n = 0; round < 3; ++round) {
+            const int before = n;
             for (const auto& dev : ctx.rootDevices) {
-                if (dev.kind != DeviceKind::OpAmp || ctx.opAmps[dev.compIndex].softRails)
+                if (dev.kind != DeviceKind::OpAmp || ctx.opAmps[dev.compIndex].softRails || n == most || std::find(set, set + before, &dev) != set + before)
                     continue;
                 const auto l = law(ctx, dev);
-                const auto o = static_cast<size_t>(dev.portBase);
-                const auto& oa = ctx.opAmps[dev.compIndex];
-                const double source = oa.sourceVoltageFromSolverCurrent(v[o], i[o]);
-                const double amps = (source - std::clamp(source, l.lo, l.hi)) /
-                                    (oa.outputVoltageWeight() * ctx.Z[o * (K + 1)] + oa.outputImpedance);
+                if (const double at = source(dev), to = std::clamp(at, l.lo, l.hi); at != to)
+                    set[n] = &dev, rail[n++] = to;
+            }
+            if (n == before)
+                return;
+            for (int r = 0; r < n; ++r) {
+                const auto& oa = ctx.opAmps[set[r]->compIndex];
+                for (int c = 0; c < n; ++c)
+                    m[r][c] = oa.outputVoltageWeight() * ctx.Z[static_cast<size_t>(set[r]->portBase) * K + set[c]->portBase] + (r == c ? oa.outputImpedance : 0.0);
+                m[r][n] = source(*set[r]) - rail[r];
+            }
+            for (int c = 0; c < n; ++c) {
+                std::swap_ranges(m[c], m[c] + n + 1, *std::max_element(m + c, m + n, [c](const auto& a, const auto& b) { return std::abs(a[c]) < std::abs(b[c]); }));
+                for (int r = 0; r < n; ++r)
+                    if (const double f = r == c ? 0.0 : m[r][c] / m[c][c]; f != 0.0)
+                        for (int k = c; k <= n; ++k)
+                            m[r][k] -= f * m[c][k];
+            }
+            for (int c = 0; c < n; ++c) {
+                const auto o = static_cast<size_t>(set[c]->portBase);
+                const double amps = m[c][n] / m[c][c];
                 i[o] += amps;
-                for (size_t r = 0; amps != 0.0 && r < K; ++r)
+                for (size_t r = 0; r < K; ++r)
                     v[r] -= ctx.Z[r * K + o] * amps;
             }
+        }
     }
 
 private:
