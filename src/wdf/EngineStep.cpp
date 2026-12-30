@@ -79,14 +79,17 @@ bool EngineStep::tryTriodePreview() noexcept {
 }
 
 // The triodes folded into each other's load lines, one after the other in signal order (nonlinear block Gauss-Seidel), until
-// what the measured contraction leaves is under `stop`. False, with the last root untouched, where the coupling is too strong.
+// what the measured contraction leaves is under `stop`. A loop through several stages shrinks by the same ratio each sweep, so
+// two sweeps give its end (Aitken's extrapolation for vectors, Irons and Tuck 1969). False, with the last root untouched, where
+// the coupling is too strong.
 bool EngineStep::sweepTriodes(double stop) noexcept {
     if (static_cast<size_t>(nTri_) != rootDevices_.size())
         return false;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
-    double last = std::numeric_limits<double>::infinity();
-    constexpr int kSweeps = 16;  // together as dear as two Newton steps
+    double first = 0., last = std::numeric_limits<double>::infinity();
+    int plain = 0;  // sweeps since the last extrapolation
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
+        std::copy(iv_.begin(), iv_.end(), vt_.begin());
         double moved = 0.;
         for (const auto& device : rootDevices_) {
             const int port = device.portBase;
@@ -104,7 +107,8 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             const double dp = iv_[port] - plate, dg = iv_[port + 2] - grid;
             moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
         }
-        if (moved <= stop || (sweep > 1 && moved < last && moved * moved <= stop * (last - moved))) {
+        ++plain;
+        if (moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
             for (int row = 0; row < K_; ++row) {
                 const double* z = Z_.data() + static_cast<size_t>(row) * K_;
                 vv_[row] = vOc_[row];
@@ -116,14 +120,23 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             lastResidual_ = moved;
             return true;
         }
-        // At this contraction the last sweep has to be under the stop, or the one pass takes over now. The second sweep says
-        // nothing yet: a stage's move reaches the ones before it only then.
-        double ahead = moved;
-        for (int next = sweep; next < kSweeps; ++next)
-            ahead *= moved / last;
-        if (sweep > 2 && !(moved < last && ahead * moved <= stop * (last - moved)))
+        if (sweep == 1)
+            first = moved;
+        else if (sweep == kSweeps / 2 && !(moved < .1 * first))
             return false;
         last = moved;
+        double along = 0., before = 0.;
+        for (int k = 0; k < K_; ++k) {
+            const double weight = Z_[static_cast<size_t>(k) * (K_ + 1)], now = weight * (iv_[k] - vt_[k]);
+            along += now * dv_[k], before += dv_[k] * dv_[k];
+            dv_[k] = now;
+        }
+        const double ratio = plain > 1 && before > 0. ? along / before : 0.;
+        if (sweep > 2 && std::abs(ratio) > .02 && std::abs(ratio) < .95) {
+            for (int k = 0; k < K_; ++k)
+                iv_[k] += (iv_[k] - vt_[k]) * ratio / (1. - ratio);
+            plain = 0;
+        }
     }
     return false;
 }
