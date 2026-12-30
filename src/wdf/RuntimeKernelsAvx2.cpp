@@ -57,7 +57,7 @@ void fir(const float* taps, int size, float gain, const float* x, float* y, int 
 }  // namespace
 
 constinit const RuntimeKernels avx2Kernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, subtractTransferPanels, fir
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, fir
 };
 
 }  // namespace wdf::detail

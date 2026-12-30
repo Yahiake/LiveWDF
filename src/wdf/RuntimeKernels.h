@@ -30,6 +30,8 @@ struct RuntimeKernels {
     bool (*solve)(double*, double*, int);
     bool (*factorLU)(double*, int*, int);
     void (*solveLU)(const double*, const int*, double*, int);
+    bool (*factorPlain)(const double*, double*, int);
+    void (*solvePlain)(const double*, double*, int);
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
     /// y[t] = gain * sum taps[k] x[t - k] over n outputs; none where the caller's own loop is the fastest.
@@ -45,8 +47,12 @@ struct TransferMap {
     std::vector<double> values, out;
 
     TransferMap() = default;
-    TransferMap(const std::vector<double>& rows, int width);
-    void apply(const std::vector<double>& x) noexcept;
+    TransferMap(const std::vector<double>& rows, int width) { assign(rows, width); }
+    void assign(const std::vector<double>& rows, int width);
+    /// Room for any `width` square map, so `assign` allocates nothing.
+    void reserve(int width);
+    void apply(const double* x) noexcept;
+    void apply(const std::vector<double>& x) noexcept { apply(x.data()); }
 };
 
 }  // namespace wdf::detail
