@@ -116,6 +116,8 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
+        peer.prepared_->loadedJunction_ = prepared_->loadedJunction_;
+        peer.prepared_->railedJunction_ = prepared_->railedJunction_;
         if (routes & route::packed)
             peer.prepared_->preparePackedDrive();
         peer.routes_ = routes;
@@ -165,9 +167,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & (route::affine | route::motion) &&
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
         return;
-    if (routes & route::bipolar && allowOutputOnly &&
-        prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
-        return;
+    const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
     if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
@@ -177,6 +177,9 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             foldJunctionStates(railedJunction_, outputNode);
         }
     }
+    loadedJunction_.behind = bipolar;
+    if (bipolar)
+        return;
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)

@@ -43,7 +43,7 @@ constexpr double tableVolts = 1e-6;
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && loadedJunction_.revision == linearRebuilds() &&
+    return !loadedJunction_.laws.empty() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
