@@ -165,6 +165,33 @@ struct Cell {
     std::vector<double> gain{}, area{};
 };
 
+/// An envelope filter (the Mu-Tron III), the GP-50's model (mod_player.h, mod_envelope_filter): a preamp, a rectifier with a gain per
+/// polarity charging a follower, the LED it lights over two equal photocells, and the state-variable filter those tune.
+struct EnvelopeFilter {
+    enum Param : size_t { gain, damping, capacitance, mode, filterOn, detectorUp, detectorDown, detectorOffset, detectorMax, attack, release, smooth,
+                 driveOffset, driveDirection, ledLimit, inputCut, audioLimit, shunt, output, count };
+    static constexpr const char* names[count] = {"gain", "damping", "capacitance", "mode", "filter_on", "detector_up", "detector_down", "detector_offset",
+                                                 "detector_max", "attack_s", "release_s", "smooth_s", "drive_offset", "drive_direction", "led_limit",
+                                                 "input_cut", "audio_limit", "shunt", "output"};
+    struct Law {
+        int control = -1;
+        std::vector<double> values;  // one that no control moves, else as a Curve's
+    };
+    std::array<Law, count> laws;
+    std::array<double, count> p{};
+    void prepare(double rate) noexcept;
+    /// The LED's volts in silence.
+    double rest() const noexcept { return std::clamp(p[driveOffset], 0., p[ledLimit]); }
+    void reset() noexcept { dc_ = rect_ = smooth_ = band_ = low_ = 0., gain_ = p[gain], damping_ = p[damping], mix_ = mixTo_; }
+    /// One sample; `led` holds the LED's volts from the last one and takes the next.
+    double operator()(double x, double& led, std::vector<Photocell>& cells, double glide) noexcept;
+
+private:
+    std::array<double, 4> mix_{}, mixTo_{};  // of the low, band and high pass and the preamp
+    double range_ = 0., cut_ = 0., attack_ = 1., release_ = 1., smoothMix_ = 1., gain_ = 0., damping_ = 1.;
+    double dc_ = 0., rect_ = 0., smooth_ = 0., band_ = 0., low_ = 0.;
+};
+
 /// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
 lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, double rate);
 }  // namespace greybox
@@ -180,6 +207,7 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 /// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element (one in
 /// front of it is a sense share that undoes the attenuation). A mix knob adds the dry input; a bypass throw plays it alone.
 /// A second sidechain (the 33609's limiter) hears the same net, and the element follows whichever of the two asks for more.
+/// With a "filter" the photocells tune an envelope filter instead of a gain element.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -200,7 +228,7 @@ public:
     double openVolts() const noexcept { return controlAt(clip_ - diode_); }
     bool whole() const noexcept { return whole_; }
     /// Stands still once the detector has recovered: its volts, or the attenuation of photocells, whose control is a tiny conductance.
-    double recovery() const noexcept { return photocells_.empty() ? control_ : cells_[cell_].at(control_).first; }
+    double recovery() const noexcept { return cells_.empty() || photocells_.empty() ? control_ : cells_[cell_].at(control_).first; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
@@ -276,6 +304,7 @@ private:
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
     int cellSwitch_ = -1;
+    std::optional<greybox::EnvelopeFilter> filter_;
     greybox::OutputStage outputStage_;
     int clipOrder_ = 0, grid_ = 0;
     greybox::Tone tone_;
