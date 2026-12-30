@@ -3165,6 +3165,7 @@ bool checkEqSweep(const juce::File& eq) {
 // On Lite a throw the fitted Lite does not have is heard within half a second, whatever the switch for an amp's preamp is on.
 bool checkSwitchHeard(const juce::File& eq) {
     LiveWDFPluginProcessor p(false);
+    p.quickRig_ = true; // reloads in place, as LiveWDF and the Synth do; a playing Rig builds the throw beside it
     p.timedFallback_ = false;
     setParameter(p, "lite_eqs", 2.f);
     p.prepareToPlay(kSampleRate, 128);
