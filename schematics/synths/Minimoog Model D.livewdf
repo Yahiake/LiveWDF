@@ -17965,6 +17965,7 @@
         "value": 1e-05
       },
       "properties": {
+        "section": "shared",
         "tol": "20% gauss3"
       },
       "visual": {
@@ -18008,7 +18009,7 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 36,
         "y": 500,
@@ -18052,6 +18053,7 @@
         "pos": 0.8
       },
       "properties": {
+        "section": "shared",
         "label": "Main Volume",
         "taper": "Linear"
       },
@@ -29773,6 +29775,14 @@
       "model": {
         "file": "minimoog-model-d-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "minimoog-model-d-shared-lite.json"
+      },
+      "fingerprint": "a98f4f00aa6c8de1"
     }
   ],
   "tolerances": {
