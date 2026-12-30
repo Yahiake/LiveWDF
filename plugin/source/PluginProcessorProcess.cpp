@@ -2206,13 +2206,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     applyAmpMakeUp(buffer);
     // A host mutes the whole track on a single NaN/inf sample, so none leaves here, not even a bad host input on the dry path.
-    // By value, so that the loop vectorises: a sample written could otherwise be one of the gains.
-    const float outGain = outputGain, wetGain = wetMix, dryGain = dryMix;
     for (int ch = 0; ch < numChannels; ++ch) {
         float* channelData = buffer.getWritePointer(ch);
         const float* dryData = dryAvailable ? dryBuffer_.getReadPointer(ch) : nullptr;
         for (int i = 0; i < numSamples; ++i) {
-            const float outSample = dryData ? dryData[i] * dryGain + channelData[i] * outGain * wetGain : channelData[i] * outGain;
+            const float outSample = dryData ? dryData[i] * dryMix + channelData[i] * outputGain * wetMix : channelData[i] * outputGain;
             channelData[i] = std::isfinite(outSample) ? outSample : 0.f;
         }
     }
