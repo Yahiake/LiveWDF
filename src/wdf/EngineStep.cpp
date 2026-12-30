@@ -267,7 +267,7 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
         }
     }
     const int used = capped_ ? std::min(steps, steps - cap8.remaining) : static_cast<int>(newtonIters_ - before);
-    if (cap8.kTry[4])
+    if (kSplitTry[4])
         std::fprintf(stderr, "SPAN %lld tau %.4f passes %d left %d steps %d used %d conv %d res %.3g moving %d\n", static_cast<long long>(cap8.samples), tau / T_, cap8.passes, cap8.splitLeft, steps,
                      used, lastConverged_, lastResidual_, int(std::ranges::any_of(latches_, [](const auto& l) { return l.moving; })));
     ++cap8.spans, cap8.spanSteps += used, cap8.splitLeft -= used;
