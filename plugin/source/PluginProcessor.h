@@ -675,7 +675,8 @@ private:
     std::atomic<unsigned> loadedSlots_{0};
     std::atomic<bool> cabled_{false};
     static constexpr unsigned everySlot = ~0u;
-    unsigned blockSlots_ = everySlot, publishedSlots_ = everySlot;
+    std::atomic<unsigned> blockSlots_{everySlot}; // a helper still out reads it too
+    unsigned publishedSlots_ = everySlot;
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
     enum class Dsp { none, leslie, gate, nam, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};

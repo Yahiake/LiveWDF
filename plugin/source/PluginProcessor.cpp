@@ -1242,7 +1242,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     trimBeforeAmp_ = false;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        if (!(blockSlots_ >> unit & 1u) || !unitPlaying(unit))
+        if (!(blockSlots_.load(std::memory_order_relaxed) >> unit & 1u) || !unitPlaying(unit))
             continue;
         trimBeforeAmp_ |= i < ampAt_;
         // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
@@ -1266,7 +1266,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     }
     gainAt_ = last > loopEndAt_ ? last : -1;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
-        if (blockSlots_ >> i & 1u) {
+        if (blockSlots_.load(std::memory_order_relaxed) >> i & 1u) {
             auto& unit = slot(i);
             unit.firstInChain_ = at[static_cast<size_t>(i)] == first;
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
@@ -1293,10 +1293,11 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
 // so a source before it has written that chunk, whichever thread played it.
 void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept {
     const int samples = buffer.getNumSamples();
-    const bool cabled = blockSlots_ == everySlot;
+    const unsigned slots = blockSlots_.load(std::memory_order_relaxed);
+    const bool cabled = slots == everySlot;
     for (int i = from; i < to; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot && blockSlots_ >> unit & 1u ? slots_[static_cast<size_t>(unit)].get() : nullptr;
+        auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot && slots >> unit & 1u ? slots_[static_cast<size_t>(unit)].get() : nullptr;
         const bool fits = circuit && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {

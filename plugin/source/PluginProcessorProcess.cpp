@@ -214,7 +214,7 @@ void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexce
 void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept {
     auto& at = send ? blockAt_ : slots_[chain::ampSlot]->blockAt_;
     const int samples = buffer.getNumSamples();
-    const auto tap = blockSlots_ == everySlot ? slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u : 0u;
+    const auto tap = blockSlots_.load(std::memory_order_relaxed) == everySlot ? slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u : 0u;
     if (at + samples <= static_cast<int>(taps_.front().size())) {
         if (send) {
             std::copy_n(buffer.getReadPointer(0), samples, taps_[2 + chain::circuitSlots.size() + chain::ampSlot].data() + at);
@@ -313,7 +313,7 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
     };
     add(*this, chain::ampSlot);
     for (int unit = 0; unit < static_cast<int>(slots_.size()); ++unit)
-        if (slots_[static_cast<size_t>(unit)] && blockSlots_ >> unit & 1u)
+        if (slots_[static_cast<size_t>(unit)] && blockSlots_.load(std::memory_order_relaxed) >> unit & 1u)
             add(*slots_[static_cast<size_t>(unit)], unit);
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     for (int i = 0; i < active; ++i)
@@ -326,8 +326,8 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
     const double factor = Calibration::factor();
     long long circuitsNs = 0;
-    // A slot emptied since the last block publishes its zero.
-    const unsigned slots = blockSlots_ | std::exchange(publishedSlots_, blockSlots_);
+    // A slot emptied since the last block publishes its zero, once no helper has it.
+    const unsigned filled = blockSlots_.load(std::memory_order_relaxed), slots = filled | std::exchange(publishedSlots_, filled | chainOut_);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i != chain::ampSlot && slots >> i & 1u && !(chainOut_ >> i & 1u))
             circuitsNs += slots_[static_cast<size_t>(i)]->busyNs_;
@@ -343,7 +343,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         auto& circuit = slot(i);
         const auto level = static_cast<float>(circuit.busyNs_ / blockNs);
         circuit.liveLoad_.store(level, std::memory_order_relaxed);
-        circuit.recentPeak_.store(std::max(level, circuit.recentPeak_.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+        circuit.recentPeak_.store(filled >> i & 1u ? std::max(level, circuit.recentPeak_.load(std::memory_order_relaxed) * decay) : 0.f, std::memory_order_relaxed);
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
@@ -1832,14 +1832,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             chainWorkers_[static_cast<size_t>(outUnit_)].join();
             chainBack();
         }
-        blockSlots_ = cabled_.load(std::memory_order_relaxed) ? everySlot
+        const unsigned filled = cabled_.load(std::memory_order_relaxed) ? everySlot
             : loadedSlots_.load(std::memory_order_acquire) | 1u << chain::ampSlot | everySlot << chain::cabUnit;
+        blockSlots_.store(filled, std::memory_order_relaxed);
         for (size_t i = 0; i < slots_.size(); ++i)
-            if (slots_[i] && blockSlots_ >> i & 1u && !(chainOut_ >> i & 1u)) {
+            if (slots_[i] && filled >> i & 1u && !(chainOut_ >> i & 1u)) {
                 slots_[i]->hostBlock_ = numSamples;
                 slots_[i]->blockAt_ = 0;
             }
-        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && blockSlots_ == everySlot && taken <= taps_.front().size()) {
+        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && filled == everySlot && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
             if (sidechain_)
                 std::copy_n(sidechain_, taken, taps_[1].begin());
