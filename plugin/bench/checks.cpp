@@ -906,6 +906,31 @@ bool checkVoiceRest(const juce::File& instrument) {
     return same;
 }
 
+// A second after its key is up a Lite's voice sleeps, and 10 s later so does the part the voices share.
+bool checkNoteRests(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    processor.setBlockLite(false, 2);
+    if (!processor.loadCircuitFromFile(instrument) || !processor.voices_)
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    int sounding = 0;
+    for (int b = 0; b < 13 * 375; ++b) {
+        juce::MidiBuffer midi;
+        if (b == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (b == 200)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        block.clear();
+        processor.processBlock(block, midi);
+        if (b == 200 || b == 575)
+            sounding = 10 * sounding + processor.voices_->sounding();
+    }
+    std::printf("voices sounding at the key's release and a second later: %02d, shared part still for %d samples\n", sounding, processor.sharedQuiet_);
+    return sounding == 10 && processor.sharedQuiet_ >= 10 * kSampleRate;
+}
+
 // A session keeps the knobs its sheet gained later, and one saved before them opens with those as drawn.
 bool checkAddedKnobs(const juce::File& instrument) {
     LiveWDFPluginProcessor source(false);
@@ -1157,7 +1182,7 @@ bool checkPatchCable(const juce::File& synth) {
         LiveWDFPluginProcessor p(false);
         p.prepareToPlay(kSampleRate, 128);
         std::vector<float> out;
-        if (!p.loadCircuitFromFile(synth))
+        if (!p.loadCircuitFromFile(synth) || !p.voices_->whole()) // a stale fingerprint puts the shared part on Full
             return std::pair(1e9, out);
         LikeApp::tick(p);
         if (auto* jack = p.getAPVTS().getParameter("jack_3"); cable && jack) {
@@ -2359,14 +2384,18 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     LiveWDFPluginProcessor trying, lite;
     juce::AudioBuffer<float> block(2, 128), alone(2, 128);
     juce::MidiBuffer midi;
-    for (auto [processor, choice] : {std::pair(&trying, 2.f), {&lite, 3.f}}) {
+    const auto choose = [](LiveWDFPluginProcessor& processor, float choice) {
+        for (const auto* id : {"lite_block", "lite_block_preamp"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(choice));
+    };
+    for (auto* processor : {&trying, &lite}) {
         selectMode(*processor, BenchMode::CompiledPreview);
         processor->prepareToPlay(kSampleRate, 128);
-        for (const auto* id : {"lite_block", "lite_block_preamp"})
-            processor->getAPVTS().getParameter(id)->setValueNotifyingHost(processor->getAPVTS().getParameter(id)->convertTo0to1(choice));
+        choose(*processor, 3.f);
         if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
             return false;
     }
+    choose(trying, 2.f); // only now, or a fast machine takes Full during the load
     int warming = 0, late = 0;
     double error = 0., signal = 0.;
     for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
@@ -3139,6 +3168,44 @@ bool checkEqLiteFollows(const juce::File& eq) {
         juce::Thread::sleep(ms);
     }
     return follows;
+}
+
+// A Lite that rested on silence goes on as one that never did, after a block missed or a knob turned meanwhile too.
+bool checkLiteRest(const juce::File& device) {
+    LiveWDFPluginProcessor rests(false), plays(false);
+    for (auto* p : {&rests, &plays}) {
+        p->setBlockLite(false, 2);
+        p->timedFallback_ = false;
+        p->prepareToPlay(kSampleRate, 128);
+        if (!p->loadCircuitFromFile(device))
+            return false;
+        p->deriveEqLight(true);
+    }
+    constexpr int second = 375, silence = 60 * second; // blocks: a slow release needs most of them
+    juce::Random random(1);
+    juce::MidiBuffer midi;
+    float worst = 0.f;
+    bool rested = false;
+    for (int b = 0; b < 2 * silence + 3 * second; ++b) {
+        const int at = b % (silence + second);
+        juce::AudioBuffer<float> heard(2, 128), expected(2, 128);
+        for (int i = 0; i < 256; ++i)
+            heard.setSample(i / 128, i % 128, at < second ? random.nextFloat() - .5f : 0.f);
+        expected.makeCopyOf(heard);
+        if (b == 2 * silence + second)
+            for (auto* p : {&rests, &plays})
+                setParameter(*p, "pot_0", .3f), p->deriveEqLight(true);
+        plays.sharedQuiet_ = 0;
+        const auto held = b == silence ? rests.lockEngines() : std::unique_lock<std::mutex>(); // a block missed while it rests
+        std::async(held ? std::launch::async : std::launch::deferred, [&] { rests.processBlock(heard, midi); }).wait();
+        plays.processBlock(expected, midi);
+        rested |= b == silence + second - 1 && rests.sharedQuiet_ >= LiveWDFPluginProcessor::kSettleSeconds * kSampleRate;
+        for (int ch = 0; ch < 2; ++ch)
+            expected.addFrom(ch, 0, heard, ch, 0, 128, -1.f);
+        worst = std::max(worst, expected.getMagnitude(0, 128));
+    }
+    std::printf("rested %d, at most %.2e off\n", rested, worst);
+    return rested && worst < 1e-6f;
 }
 
 // The reduced matrix a sweep solves gives the step's own response at every frequency.
@@ -5107,7 +5174,9 @@ const BenchCommand commands[] = {
     {"--check-voice-tune", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceTune(f)); }},
     {"--check-first-note", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFirstNote(f)); }},
     {"--check-lfo-delay", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLfoDelay(f)); }},
+    {"--check-lite-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteRest(f)); }},
     {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
+    {"--check-note-rests", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkNoteRests(f)); }},
     {"--check-bend-velocity", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBendAndVelocity(f)); }},
     {"--check-ext-input", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkExtInput(f)); }},
     {"--check-patch-cable", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPatchCable(f)); }},

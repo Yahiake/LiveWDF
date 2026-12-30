@@ -52,6 +52,7 @@ public:
 struct Factory {
     using Run = void(Module&, const double* const*, double*, const double*, double*, double*, size_t, size_t, int);
     using Two = void(const std::array<Module*, 2>&, const std::array<const double* const*, 2>&, const std::array<const double*, 2>&, const std::array<double*, 2>&, int);
+    using Four = void(Module* const*, const double* const* const*, double* const*, int);
     template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int samples) {
         auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
         for (int n = 0; n < samples; ++n) {
@@ -64,11 +65,14 @@ struct Factory {
     }) {
         if constexpr (requires { std::remove_cvref_t<decltype(*m())>::two; })
             two = std::remove_cvref_t<decltype(*m())>::two;
+        if constexpr (requires { std::remove_cvref_t<decltype(*m())>::four; })
+            four = std::remove_cvref_t<decltype(*m())>::four;
     }
     static constexpr size_t kRun = 32;
     std::function<std::unique_ptr<Module>()> make;
     Run* run;
     Two* two = nullptr; // a run of the module in two voices at once
+    Four* four = nullptr; // in up to four, a null module where there is none
 };
 /// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
 std::map<std::string, Factory>& registry();
@@ -115,7 +119,7 @@ public:
         double amount;
     };
     Part part(std::span<const wdf::MidiCv::Port> ports, double* out, int samples, int from, const float* loudness, double amount) noexcept;
-    /// One voice, or two of one profile with their filters side by side: each sounds as it does alone, but for rounding.
+    /// Up to four voices of one profile with their filters side by side: each sounds as it does alone, but for rounding.
     static void play(std::span<const Part> parts, int samples, int from = 0) noexcept;
     /// Catches up after `samples` it was not played for, its CV and knobs as they last were. It passes over as near a whole
     /// number of the oscillator's cycles as the last kCatchUp samples hold, so the filters behind it are about as they were, and
@@ -157,6 +161,7 @@ private:
         int out = 0;               // first output's index in signals_
         Factory::Run* run = nullptr;
         Factory::Two* two = nullptr;
+        Factory::Four* four = nullptr;
         std::vector<const double*> from; // where in signals_ its inputs' runs start
         std::vector<double> now;         // its outputs at the last sample of a run
     };

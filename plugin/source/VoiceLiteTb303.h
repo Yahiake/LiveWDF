@@ -188,7 +188,7 @@ public:
     }
 
 private:
-    static constexpr int kEvery = 4;
+    static constexpr int kEvery = 8;
     static constexpr std::array<size_t, 3> kLog{0, 2, 3}; // Cut Off Freq, Env Mod, Decay
 
     void advance(bool gate, bool accented, const double* knob) noexcept {
@@ -302,7 +302,7 @@ public:
         for (auto* filter : {&in_, &pair_, &output_, &wiper_, &return_, &vca_[0], &vca_[1]})
             filter->s = 0.;
         in_.s = in[0];
-        state_ = {}, last_ = {}, out[0] = tb303::kRef, resonance_ = NAN;
+        state_ = {}, last_ = before_ = {}, out[0] = tb303::kRef, resonance_ = NAN;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -315,37 +315,39 @@ public:
         const double warp = (15. - bent * bent) / (15. - 6. * bent * bent); // tan(x) / x
         const double x = in_.process(in[0]) * inGain_;
         std::array<double, 4> w{};
-        double pair = 0., driven = 0.;
-        for (int pass = 0; pass < 2; ++pass) {
-            const double unit = tail / (2. * tb303::kVt);
-            // each level from the one above: w[k] = a[k] + b[k] * (current drawn at the bottom) + e[k] * w[k + 1]
-            std::array<double, 4> a{}, b{}, e{};
-            double aBelow = 0., bBelow = 1., eBelow = 0.;
-            for (size_t k = 0; k < 4; ++k) {
-                const double h = step_[k] * warp, g = unit * gain(last_[k + 1]), gBelow = k ? unit * gain(last_[k]) : 0.;
-                // C dw/dt = (g (w[k+1] - w[k]) - below) / 2, below = gBelow (w[k] - w[k-1]) or the input pair's current
-                // and Q21's input takes its share from the top
-                const double taken = k == 3 ? drain_ * warp * pair_.gain() : 0.;
-                const double d = 1. / (1. + h * g + h * gBelow * (1. - eBelow) + taken);
-                a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) * d;
-                b[k] = (k ? h * gBelow * bBelow : -h) * d;
-                e[k] = h * g * d;
-                aBelow = a[k], bBelow = b[k], eBelow = e[k];
-            }
-            // w[3] = a + b * tail * tanh(x - fed back); the loop's high-passes are each gain * input - what they hold
-            const double g0 = unit * gain(last_[0]);
-            const double through = -amp_ / (2. * tb303::kVt) * gain(last_[5]);
-            const double lift = through * output_.gain() * wiperGain_ * wiper_.gain() * returnGain_ * return_.gain() * pair_.gain();
-            const double held = -(((through * pair_.gain() * pair_.s + output_.s) * output_.gain() * wiperGain_ + wiper_.s) * wiper_.gain() * returnGain_
-                                  + returnGain_ * return_.s) * return_.gain();
-            w[3] = (a[3] + b[3] * g0 * (x - held)) / (1. + b[3] * g0 * lift);
-            const double input = x - lift * w[3] - held, drawn = g0 * input;
-            for (int k = 2; k >= 0; --k)
-                w[static_cast<size_t>(k)] = a[static_cast<size_t>(k)] + b[static_cast<size_t>(k)] * drawn + e[static_cast<size_t>(k)] * w[static_cast<size_t>(k) + 1];
-            pair = pair_.gain() * (w[3] - pair_.s), driven = through * pair;
-            constexpr double unit2 = 1. / (2. * tb303::kVt);
-            last_ = {input * unit2, (w[1] - w[0]) * unit2, (w[2] - w[1]) * unit2, (w[3] - w[2]) * unit2, -w[3] * unit2, pair * unit2};
+        // one pass, each tanh's slope taken where the last two samples lead
+        std::array<double, 6> bend;
+        for (size_t k = 0; k < bend.size(); ++k)
+            bend[k] = gain(2. * last_[k] - before_[k]);
+        before_ = last_;
+        const double unit = tail / (2. * tb303::kVt);
+        // each level from the one above: w[k] = a[k] + b[k] * (current drawn at the bottom) + e[k] * w[k + 1]
+        std::array<double, 4> a{}, b{}, e{};
+        double aBelow = 0., bBelow = 1., eBelow = 0.;
+        for (size_t k = 0; k < 4; ++k) {
+            const double h = step_[k] * warp, g = unit * bend[k + 1], gBelow = k ? unit * bend[k] : 0.;
+            // C dw/dt = (g (w[k+1] - w[k]) - below) / 2, below = gBelow (w[k] - w[k-1]) or the input pair's current
+            // and Q21's input takes its share from the top
+            const double taken = k == 3 ? drain_ * warp * pair_.gain() : 0.;
+            const double d = 1. / (1. + h * g + h * gBelow * (1. - eBelow) + taken);
+            a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) * d;
+            b[k] = (k ? h * gBelow * bBelow : -h) * d;
+            e[k] = h * g * d;
+            aBelow = a[k], bBelow = b[k], eBelow = e[k];
         }
+        // w[3] = a + b * tail * tanh(x - fed back); the loop's high-passes are each gain * input - what they hold
+        const double g0 = unit * bend[0];
+        const double through = -amp_ / (2. * tb303::kVt) * bend[5];
+        const double lift = through * output_.gain() * wiperGain_ * wiper_.gain() * returnGain_ * return_.gain() * pair_.gain();
+        const double held = -(((through * pair_.gain() * pair_.s + output_.s) * output_.gain() * wiperGain_ + wiper_.s) * wiper_.gain() * returnGain_
+                              + returnGain_ * return_.s) * return_.gain();
+        w[3] = (a[3] + b[3] * g0 * (x - held)) / (1. + b[3] * g0 * lift);
+        const double input = x - lift * w[3] - held, drawn = g0 * input;
+        for (int k = 2; k >= 0; --k)
+            w[static_cast<size_t>(k)] = a[static_cast<size_t>(k)] + b[static_cast<size_t>(k)] * drawn + e[static_cast<size_t>(k)] * w[static_cast<size_t>(k) + 1];
+        const double pair = pair_.gain() * (w[3] - pair_.s), driven = through * pair;
+        constexpr double unit2 = 1. / (2. * tb303::kVt);
+        last_ = {input * unit2, (w[1] - w[0]) * unit2, (w[2] - w[1]) * unit2, (w[3] - w[2]) * unit2, -w[3] * unit2, pair * unit2};
         for (size_t k = 0; k < 4; ++k)
             state_[k] = 2. * w[k] - state_[k];
         pair_.process(w[3]);
@@ -377,7 +379,7 @@ private:
     std::array<Highpass, 2> vca_;
     std::array<double, 2> vcaGain_{};
     std::array<double, 4> step_{}, state_{};
-    std::array<double, 6> last_{};
+    std::array<double, 6> last_{}, before_{};
     double rate_ = 48000., scale_ = 1., inGain_ = 0., amp_ = 0., vr4_ = 0., c15_ = 0., r67_ = 0., r99_ = 0., returnGain_ = 0., load_ = 0., drain_ = 0.;
     double resonance_ = NAN, wiperGain_ = 0.;
 };

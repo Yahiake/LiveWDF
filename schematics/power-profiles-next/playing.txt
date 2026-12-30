@@ -13,14 +13,12 @@ api-2520-lossless-combining-amplifier.json
 api-325-line-amplifier.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ds-1a-distortion.json
-boss-ds-2-turbo-distortion-turbo-i-ii-1.json
 boss-ge-7-equalizer.json
 dallas-rangemaster-treble-booster.json
 diezel-vh4-channel-3-preamp.json
 dod-250-overdrive-preamp-gray.json
 drawmer-mq-2.json
 dunlop-cry-baby-gcb-95.json
-ehx-big-muff-pi-rams-head-violet.json
 engl-e530-lead-hi-gain-preamp.json
 engl-e530-lead-hi-gain-whole.json
 evh-5150-iii-100s-stealth-channel-3.json
@@ -69,6 +67,7 @@ motown-graphic-eq.json
 musitronics-mu-tron-iii.json
 mxr-distortion-plus.json
 mxr-m108s-ten-band-eq-rev-e-reference.json
+neve-1073-line-preamp-eh10023.json
 neve-1073-mic-preamp-eh10023-mic-gain-0.json
 neve-1073-mic-preamp-eh10023-mic-gain-1.json
 neve-1073-mic-preamp-eh10023-mic-gain-10.json
@@ -104,7 +103,6 @@ orange-rockerverb-50w-dirty-channel-preamp.json
 orange-thunderverb-50w-channel-1.json
 orange-thunderverb-50w.json
 peavey-5150-lead.json
-pro-co-rat-lm308.json
 pultec-eqp-1a-program-equalizer.json
 pultec-meq-5-mid-range-equalizer.json
 roland-jc-120-preamp.json

@@ -13,7 +13,7 @@
  "features": [
   "bias_env"
  ],
- "gain_scale": -1.0,
+ "gain_scale": -1.31749811,
  "control": {
   "low_input_gain": 0.27214542031288147,
   "low_alpha": 0.9913979172706604,

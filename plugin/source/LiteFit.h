@@ -62,6 +62,12 @@ constexpr double toneLevels[] = {-36, -18, -12, -6, 0};  // dBFS
 // dB of the 2nd to 19th harmonic of a 1 kHz tone against its fundamental, over the piece's last 8192 samples; the fundamental's dBFS goes to `level`,
 // the dB's derivative by each of those samples to `gradient`
 double toneHarmonics(const float* piece, int length, double& level, double* gradient = nullptr);
+// the fit's clip-amount term of a Lite against Full, both against the input: squared dB errors summed over the pieces added
+struct ClipAmountError {
+    static constexpr int bands = 7;
+    double gain = 0, gainMean = 0, frames = 0, kurtosis = 0, kurtosisFrames = 0, share[bands] = {}, shareMean[bands] = {}, chunks = 0;
+    void add(const float* input, const float* full, const float* lite, int length);
+};
 // a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones, no pieces for a shape without a clip
 bool poolFile(const std::string& path, Pool& pool, bool write);
 
