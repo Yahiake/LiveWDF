@@ -305,8 +305,10 @@ struct OpAmpPieces {
                     continue;
                 const auto l = law(ctx, dev);
                 const auto o = static_cast<size_t>(dev.portBase);
-                const double weight = ctx.opAmps[dev.compIndex].outputVoltageWeight(), z = ctx.Z[o * (K + 1)];
-                const double amps = z > 0.0 ? (v[o] - std::clamp(v[o], l.lo / weight, l.hi / weight)) / z : 0.0;
+                const auto& oa = ctx.opAmps[dev.compIndex];
+                const double source = oa.sourceVoltageFromSolverCurrent(v[o], i[o]);
+                const double amps = (source - std::clamp(source, l.lo, l.hi)) /
+                                    (oa.outputVoltageWeight() * ctx.Z[o * (K + 1)] + oa.outputImpedance);
                 i[o] += amps;
                 for (size_t r = 0; amps != 0.0 && r < K; ++r)
                     v[r] -= ctx.Z[r * K + o] * amps;
