@@ -852,6 +852,25 @@ void EqLight::play(double* volts, int frames) noexcept {
         volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
 }
 
+void EqLight::playBoth(double* volts, EqLight& twin, double* twinVolts, int frames) noexcept {
+    if (fade_ > 0 || twin.fade_ > 0) {
+        play(volts, frames);
+        twin.play(twinVolts, frames);
+        return;
+    }
+    std::array<float, chunk> played, twinPlayed;
+    for (int i = 0; i < frames; ++i) {
+        played[static_cast<size_t>(i)] = static_cast<float>(volts[i] - current_->inputDc);
+        twinPlayed[static_cast<size_t>(i)] = static_cast<float>(twinVolts[i] - twin.current_->inputDc);
+    }
+    current_->layers.processBoth(played.data(), twin.current_->layers, twinPlayed.data(), frames);
+    for (int i = 0; i < frames; ++i) {
+        volts[i] = current_->outputDc + played[static_cast<size_t>(i)];
+        twinVolts[i] = twin.current_->outputDc + twinPlayed[static_cast<size_t>(i)];
+    }
+    fullShare_ = twin.fullShare_ = 0.;
+}
+
 void EqLight::idle(int frames, const EqLight& heard) noexcept {
     for (int n = 0; frames > 0 && (n = ready(frames, &heard)) > 0; frames -= n)
         if (fade_ > 0 && (fade_ -= n) == 0)
