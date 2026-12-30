@@ -791,10 +791,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !folded && (single ? (plays(route::junction) && tryLoadedJunctionRoot()) ||
-                                              (plays(route::plan) && hasAffineRootPlan() && affinePieceHolds() && tryAffinePiece(tol)) ||
-                                              (capSolves_ && solveLoneOpAmp(kSolveCap, tol))
-                                        : solveRootByRoute(maxIter, tol));
+    const bool routed = !folded && (single ? (plays(route::junction) && tryLoadedJunctionRoot()) || (capSolves_ && solveLoneOpAmp(kSolveCap, tol))
+                                           : solveRootByRoute(maxIter, tol));
     cap8.goesOn &= !routed;
     if (K_ > 0 && !routed) {
         if (single && cap8.goesOn)
