@@ -521,8 +521,10 @@ inline bool factorPlainFixed(const double* matrix, double* LIVEWDF_KERNEL_RESTRI
             l[b] = column[b] * inv * below[b];
             column[b] -= column[b] * from[b];
         }
+        // Stages in signal order hardly feed back: their entries right of the diagonal block are zero.
         for (int c = k + 1; c < n; ++c)
-            subtractBlocks(upper + c * p, l, upper[c * p + k], k + 1, p);
+            if (const double u = upper[c * p + k]; pivotMagnitude(u) > 1e-14)
+                subtractBlocks(upper + c * p, l, u, k + 1, p);
     }
     return true;
 }
