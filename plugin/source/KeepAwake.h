@@ -41,6 +41,7 @@ private:
     static void loop() noexcept {
         sched_param lowest{};
         pthread_setschedparam(pthread_self(), SCHED_IDLE, &lowest);
+        volatile uint64_t work = 1;
         for (int pinned = -1; users_ > 0;) {
             if (idle()) {
                 awake_ = false;
@@ -49,7 +50,10 @@ private:
             } else if (const int cpu = cpu_.load(std::memory_order_relaxed); cpu != pinned) {
                 Calibration::pin(pthread_self(), pinned = cpu);
             } else {
-                for (int i = 0; i < 64; ++i) cpuRelax();
+                // Integer work, not cpuRelax: hybrid Intel in a power-saving setting clocks a core down while it mostly executes PAUSE (measured).
+                uint64_t x = work;
+                for (int i = 0; i < 2048; ++i) x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+                work = x;
             }
         }
     }
