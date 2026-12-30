@@ -362,17 +362,17 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
         return from_->processBlock(buffer, midi);
     standIn_->sidechain_ = sidechain_;
     swapStartNs = wdf::blockBound() ? std::chrono::steady_clock::now().time_since_epoch().count() : 0;
-    const bool toStandIn = swap == Swap::toStandIn;
+    const bool toStandIn = swap == Swap::toStandIn, preset = toStandIn && !changing_;
     auto& incoming = toStandIn ? *standIn_ : *this;
     auto& outgoing = toStandIn ? *from_ : *standIn_;
     const int channels = buffer.getNumChannels(), samples = buffer.getNumSamples();
     swapBuffer_.setSize(channels, samples, false, false, true);
     for (int ch = 0; ch < channels; ++ch)
         swapBuffer_.copyFrom(ch, 0, buffer, ch, 0, samples);
-    // Two different rigs fade at equal power; the hand back is the same rig on both sides, so equal gain.
-    const int warm = static_cast<int>(sampleRate_ * (toStandIn ? .015 : .25)), fade = static_cast<int>(sampleRate_ * .03);
+    // Two different rigs fade at equal power; a changed one and the hand back are the same rig on both sides, so equal gain.
+    const int warm = static_cast<int>(sampleRate_ * (preset ? .015 : .25)), fade = static_cast<int>(sampleRate_ * .03);
     const auto progress = [&](int sample) { return juce::jlimit(0.f, 1.f, static_cast<float>(swapSamples_ + sample - warm) / static_cast<float>(fade)); };
-    const auto gain = [&](float x) { return toStandIn ? std::sin(x * juce::MathConstants<float>::halfPi) : x; };
+    const auto gain = [&](float x) { return preset ? std::sin(x * juce::MathConstants<float>::halfPi) : x; };
     const auto playOutgoing = [&] {
         if (swapSamples_ < warm + 2 * fade) {
             for (int ch = 0; ch < channels; ++ch)

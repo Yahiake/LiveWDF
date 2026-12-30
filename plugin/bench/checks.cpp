@@ -4929,6 +4929,15 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     bool picked = false, swapped = false;
     rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
     play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    // A device loaded into one slot swaps in the same way, and a knob turned while it builds stays turned.
+    bool changed = false;
+    auto* knob = rig.knobParameters().getParameter(rig.potParameterId(0));
+    rig.changeRig([](LiveWDFPluginProcessor& copy) {
+        return copy.slot(1).loadCircuitFromFile(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
+    }, [&](bool loaded) { changed = loaded; }, &rig.slot(1));
+    knob->setValueNotifyingHost(.9f);
+    play(60 * 375, [&] { return changed && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && std::abs(knob->getValue() - .9f) < 1e-3f;
     // A device removed while the next pick still fades in stays removed.
     rig.loadRig(preset, {});
     play(60 * 375, [&] { return &rig.shown() != &rig; });
@@ -4938,8 +4947,8 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     const bool removed = there && !rig.slot(1).hasCircuit();
     run = false;
     audio.join();
-    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d, device removed mid swap stays removed %d\n", picked, swapped, held.load(), removed);
-    return picked && swapped && held == 0 && removed;
+    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d, device removed mid swap stays removed %d, device and knob changed %d\n", picked, swapped, held.load(), removed, changed);
+    return picked && swapped && held == 0 && removed && changed;
 }
 } // namespace livewdf
 

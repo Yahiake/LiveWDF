@@ -331,7 +331,7 @@ public:
     /// on the audio thread. Message thread only.
     static constexpr int kQuickRigs = 4;
     juce::File quickRigFile(int index) const { return quickRigs_[static_cast<size_t>(index)].file; }
-    int activeQuickRig() const noexcept { return activeRig_; }
+    int activeQuickRig() const noexcept { return activeRig_ == kPickedRig ? restingRig_ : activeRig_; }
     /// The rig the editor shows: a quick switch's stand-in until this chain has loaded it. Message thread only.
     LiveWDFPluginProcessor& shown() noexcept { return committed_ ? *this : *standIn_; }
     /// Every edit of the rig starts here: a rig still on its way in is loaded into this chain first, so it cannot undo
@@ -342,6 +342,9 @@ public:
     /// Loads a preset picked from the list. While audio plays it switches as a quick rig does, since a load into the
     /// chain holds its locks for as long as the scheduler keeps this thread off its core.
     void loadRig(const juce::File& file, std::function<void(bool)> done);
+    /// Changes the playing rig: a copy of it is built beside it with the change loaded and switched to as a picked preset
+    /// is. A newer change replaces one still building for the same `target`. In place while nothing plays what changes.
+    void changeRig(std::function<bool(LiveWDFPluginProcessor&)> load, std::function<void(bool)> done, const void* target, bool playing = true);
     std::function<bool()> rigPresetLoad(const juce::File& file) {
         return [this, file] {
             const auto preset = juce::parseXML(file);
@@ -780,7 +783,21 @@ private:
     void pickedLoaded(bool loaded) {
         if (const auto done = std::exchange(pickedDone_, {}))
             done(loaded);
+        for (const auto& change : std::exchange(changes_, {}))
+            if (change.done)
+                change.done(loaded);
     }
+    struct RigChange { std::function<bool(LiveWDFPluginProcessor&)> load; std::function<void(bool)> done; const void* target; };
+    std::vector<RigChange> changes_; // what the picked rig changes on this one, none when it is a preset
+    std::vector<float> before_;      // this chain's settings when that build began
+    enum class Edited { no, changed, replaced };
+    std::atomic<Edited> rigEdited_{Edited::no}; // since the last tick
+    int changed_ = 0, restingRig_ = -1;         // the quick rig a change was made on
+    bool changing_ = false, reloadInPlace_ = false;
+    bool buildsBeside() const;
+    void dropChanges();
+    void exchangeSettings();
+    std::vector<juce::AudioProcessorParameter*> rigParameters() const;
     bool heard() const;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
     bool quickRig_ = false;
