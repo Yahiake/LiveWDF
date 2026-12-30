@@ -786,7 +786,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
         // Today's cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
-        static const int cheapSteps = std::getenv("LIVEWDF_CHEAP") ? std::atoi(std::getenv("LIVEWDF_CHEAP")) : kCheapSteps;
         const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
         cap8.rest -= cap8.rest > 0;
         bool cheap = capSolves_ && cap8.raw & solver::NewtonContext::Rails && !swept && !folded && lamp_.alone.empty() && (stages || !cap8.rest);
@@ -794,20 +793,20 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             const int left = cap8.remaining;
             if (stages) {
                 cap8.remaining = std::numeric_limits<int>::max();  // each stage has its own steps, their evaluations are capped
-                solveRootBlocks(cheapSteps, tol, slowLagActive(), adjustedTransfer, false);
+                solveRootBlocks(kCheapSteps, tol, slowLagActive(), adjustedTransfer, false);
             } else {
                 auto ctx = makeNewtonContext();
                 ctx.raw = solver::NewtonContext::LoadLine;
                 ctx.tangentEnd = false;
-                ctx.evalCap = (cheapSteps + 1) * static_cast<long long>(rootDevices_.size());
-                cap8.remaining = cheapSteps;
+                ctx.evalCap = (kCheapSteps + 1) * static_cast<long long>(rootDevices_.size());
+                cap8.remaining = kCheapSteps;
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
-                solver::RootNewton::solveRootsNewtonPass(ctx, cheapSteps + 1, tol, false, true);
+                solver::RootNewton::solveRootsNewtonPass(ctx, kCheapSteps + 1, tol, false, true);
             }
             cheap = lastConverged_;
             cap8.eliminated += cheap;
             cap8.remaining = left;
-            cap8.passes += cheap ? std::min<int>(newtonIters_, cheapSteps) : cheapSteps;
+            cap8.passes += cheap ? std::min<int>(newtonIters_, kCheapSteps) : kCheapSteps;
             if (!cheap) {
                 const int over = std::max(0, left - (kMostSteps - cap8.used()));
                 cap8.remaining -= over, cap8.budget -= over;

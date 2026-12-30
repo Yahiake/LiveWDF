@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vector>
-#include <cstdlib>
 #include <cmath>
 #include <algorithm>
 #include <chrono>
@@ -1056,8 +1055,7 @@ public:
             }
 
             const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
-            static const int cutRule = std::getenv("LIVEWDF_CUT") ? std::atoi(std::getenv("LIVEWDF_CUT")) : 0;
-            const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : last && pieces.on && cutRule & 2 ? ctx.raw & ~NewtonContext::NoStepLimit : ctx.raw;
+            const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             // Josephy's Newton: settle the clamps against the tangents before any junction leaves them.
             if (pieces.on && pieces.stage == OpAmpPieces::kSharp && !last && swaps < OpAmpPieces::kSwaps) {
                 for (int r = 0; r < ctx.K; ++r)
@@ -1289,8 +1287,6 @@ public:
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (lines)
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
-                else if (pieces.on && cutRule & 1 && ctx.bestFn < ftNorm)
-                    ctx.ii = ctx.bestI;
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);
