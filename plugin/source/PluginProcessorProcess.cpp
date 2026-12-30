@@ -1288,6 +1288,35 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         return potsDue;
     }
+    // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
+    bool eqAlone() const {
+        return p.eqLight_ && !p.useHalfBand_ && oversampling == 1 && !setup.route.linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
+    }
+    // With no control moving either, one scale does for the block and stereo's lanes play together; returns where it stopped.
+    int playStillEq(int from, int to, float& peak) {
+        const bool both = setup.route.processStereo, still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing() && eqAlone();
+        const double scale = paddedInputScale, gainMakeup = makeup;
+        const float outputScale = setup.outputScale;
+        for (int n = 0; still && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
+            std::array<std::array<double, EqLight::chunk>, 2> volts;
+            for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane)
+                for (int i = 0; i < n; ++i)
+                    volts[lane][static_cast<size_t>(i)] = (lane ? rightData : leftData)[from + i] * scale;
+            if (both)
+                p.eqLeft_.playBoth(volts[0].data(), p.eqRight_, volts[1].data(), n);
+            else
+                p.eqLeft_.play(volts[0].data(), n);
+            for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane) {
+                float* const out = (lane ? rightData : leftData) + from;
+                for (int i = 0; i < n; ++i)
+                    out[i] = static_cast<float>(compensate(volts[lane][static_cast<size_t>(i)], gainMakeup)) * outputScale;
+                const auto range = juce::FloatVectorOperations::findMinAndMax(out, n);
+                peak = std::max({peak, -range.getStart(), range.getEnd()});
+            }
+            lastLeft = {volts[0][static_cast<size_t>(n - 1)], nullptr};
+        }
+        return from;
+    }
     // Only amplify the signal above the circuit's quiescent output voltage.
     double compensate(double volts, double gainMakeup) const {
         return gainMakeup == 1. ? volts : p.previewPadOutputBias_ + (volts - p.previewPadOutputBias_) * gainMakeup;
@@ -1622,10 +1651,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             }
             return peak;
         }
-        // Nothing in the engine steps while an EQ Lite plays alone, so its layers take the samples a chunk at a time.
         auto& eq = right ? p.eqRight_ : p.eqLeft_;
-        const bool eqAlone = p.eqLight_ && oversampling == 1 && !linked && !setup.route.modulationPlays && !fallbackTap && !rightFlag && !rightShadowTap;
-        for (int n = 0; eqAlone && from < to && (n = eq.ready(to - from)) > 0; from += n) {
+        for (int n = 0; eqAlone() && from < to && (n = eq.ready(to - from)) > 0; from += n) {
             std::array<double, EqLight::chunk> volts, makeups;
             for (int i = 0; i < n; ++i) {
                 controls(from + i);
@@ -1658,6 +1685,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
         return peak;
     }
     float runStereoChunk(int from, int to) {
+        float leftPeak = 0.0f, rightPeak = 0.0f;
+        if ((from = playStillEq(from, to, leftPeak)) == to)
+            return leftPeak;
         int potRows = 0;
         for (int s = from; s < to; ++s) {
             const int row = advanceControls(false) ? potRows++ : -1;
@@ -1669,8 +1699,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
-        float leftPeak = 0.0f, rightPeak = 0.0f;
-        p.rightWorker_.runBeside([&] { leftPeak = runChannel(false, from, to); }, [&] { rightPeak = runChannel(true, from, to); });
+        p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
         return std::max(leftPeak, rightPeak);
     }
 };
@@ -2025,7 +2054,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         lfoRight_->setDeadline(cutoff);
     if (!route.processStereo && !route.lightOnly) {
         run.rightLite = route.modulationPlays && lfoEngine_ && wantStereo && rightEngine_ ? rightData : nullptr;
-        maxAbsOut = run.runChannel(false, 0, numSamples);
+        const int from = run.playStillEq(0, numSamples, maxAbsOut);
+        maxAbsOut = std::max(maxAbsOut, run.runChannel(false, from, numSamples));
         if (route.modulationPlays) {
             modulationLanes_[1] = {modulationLanes_[0].mix, modulationLanes_[0].resume, modulationLanes_[1].held, modulationLanes_[0].warm,
                                    modulationLanes_[0].hold, modulationLanes_[0].paused};
