@@ -4467,8 +4467,8 @@ void LiveWDFPluginProcessor::swapThrowLite() {
 void LiveWDFPluginProcessor::followSwitchParameters() {
     if (loading() || handoverCopy_) // a copy shares the slot's parameters and hears of a move from the slot
         return;
-    // Fading out, the old device still plays while the parameters are the new rig's already.
-    if ((host_ ? host_ : this)->swap_.load(std::memory_order_acquire) == Swap::toStandIn)
+    // Until the commit this chain has the old device while the parameters are the new rig's already.
+    if (auto& top = host_ ? *host_ : *this; !top.committing_ && &top.shown() != &top)
         return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
@@ -5192,8 +5192,6 @@ std::vector<juce::AudioProcessorParameter*> LiveWDFPluginProcessor::rigParameter
 
 // What was moved here while the change built goes to the stand-in, and what the change moved comes to this chain.
 void LiveWDFPluginProcessor::exchangeSettings() {
-    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
-        standIn_->slot(i).followSwitchParameters(); // its own timer may not have run yet
     const auto own = rigParameters(), theirs = standIn_->rigParameters();
     for (size_t i = 0; i < own.size(); ++i) {
         const auto id = static_cast<juce::RangedAudioParameter*>(own[i])->getParameterID();
@@ -5528,6 +5526,8 @@ void LiveWDFPluginProcessor::startQuickRig() {
         from_ = this;
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
     arriving_.clear(); // a change this switch cut short, whose rig may be gone
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+        standIn_->slot(i).followSwitchParameters(); // its own timer may not have run yet
     changing_ = change && std::ranges::all_of(changes_, [this](const auto& next) { return next.target == &changes_; });
     if (change)
         exchangeSettings();

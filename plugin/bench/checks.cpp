@@ -4866,8 +4866,11 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
     juce::MemoryBlock midSwap;
     for (; at < 60 * static_cast<int>(kSampleRate) && (handedBack < 0 || at < handedBack + 10 * static_cast<int>(kSampleRate)); at += 128) {
         play(*playing, at);
-        if (at % 4800 < 128)
+        if (at % 4800 < 128) {
             LikeApp::tick(*playing);
+            if (&playing->shown() != playing.get())
+                LikeApp::tick(playing->shown()); // in the app its own timer runs
+        }
         if (!swapped && &playing->shown() != playing.get())
             playing->getStateInformation(midSwap);
         swapped |= &playing->shown() != playing.get();
