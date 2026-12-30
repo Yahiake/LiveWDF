@@ -39,16 +39,27 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const double h = in_.process(in[0]);
-        const double cv = std::clamp(in[1], knots_.front(), knots_.back());
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+
+    void block(const double* const* in, double* out, int samples) noexcept {
+        auto first = in_, last = out_; // on the stack: the core need not wait for memory between samples
+        for (int n = 0; n < samples; ++n)
+            out[n] = last.process(rest_ + heard(first.process(in[0][n]), in[1][n]));
+        in_ = first, out_ = last;
+    }
+
+private:
+    double heard(double h, double volts) noexcept {
+        const double cv = std::clamp(volts, knots_.front(), knots_.back());
         while (cv < knots_[at_]) --at_;
         while (cv > knots_[at_ + 1]) ++at_;
         const double w = (cv - knots_[at_]) / (knots_[at_ + 1] - knots_[at_]);
         const auto of = [&](const std::vector<double>& t) { return t[at_] * (1. - w) + t[at_ + 1] * w; };
-        out[0] = out_.process(rest_ + of(gain_) * h * filters::gain(h / limit_) + of(bleed_));
+        return of(gain_) * h * filters::gain(h / limit_) + of(bleed_);
     }
 
-private:
     struct Highpass {
         double b0 = 1., a1 = 0., start = 0., z = 0.;
         void set(double tau, double rate) noexcept {

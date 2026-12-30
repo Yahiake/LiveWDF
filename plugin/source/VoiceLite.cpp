@@ -333,7 +333,7 @@ int Voice::hear(const Part& part, int at, int samples) noexcept {
 
 void Voice::glide(Slot& slot, int count) noexcept {
     double* const out = &signals_[line(slot.out)];
-    for (int n = 0; n < count; ++n) {
+    for (int n = 0, run; n < count; n += run) {
         if (slot.left == 0) {
             for (size_t i = 0; i < slot.in.size(); ++i)
                 inScratch_[i] = slot.from[i][n];
@@ -342,9 +342,12 @@ void Voice::glide(Slot& slot, int count) noexcept {
                 slot.rise[o] = (slot.now[o] - slot.last[o]) / slot.every;
             slot.left = slot.every;
         }
-        --slot.left;
+        run = std::min(slot.left, count - n), slot.left -= run;
         for (size_t o = 0; o < slot.now.size(); ++o)
-            out[o * Factory::kRun + static_cast<size_t>(n)] = slot.last[o] += slot.rise[o];
+            for (int k = 0; k < run; ++k)
+                out[o * Factory::kRun + static_cast<size_t>(n + k)] = slot.last[o] + (k + 1) * slot.rise[o];
+        for (size_t o = 0; o < slot.now.size(); ++o)
+            slot.last[o] += run * slot.rise[o];
     }
 }
 

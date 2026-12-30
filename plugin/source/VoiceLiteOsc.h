@@ -108,42 +108,50 @@ public:
         }
         heard = knob[2] > 0. || (modulates && std::min(1. - knob[3], knob[4]) > 1e-3 && knob[5] + knob[6] > 0.);
         if (!heard)
-            prevW = -1., std::fill(ring.begin(), ring.end(), 0.);
+            core.width = -1., std::fill(ring.begin(), ring.end(), 0.);
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
-        out[0] = out_ = 0.;
-        phase = 0., pos = 0, prevW = -1.;
+        out[0] = 0., core = {};
         std::fill(ring.begin(), ring.end(), 0.);
     }
 
-    void skip(long long samples) noexcept override { phase += static_cast<double>(samples) * shape.inc, phase -= std::floor(phase); }
+    void skip(long long samples) noexcept override { core.phase += static_cast<double>(samples) * shape.inc, core.phase -= std::floor(core.phase); }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const double vt = in[0] + range + in[2] * out_;
-        if (vt != shape.vt)
-            shape = shapeAt(vt);
-        const auto [last, inc, row, w0, w1, j, k, m, h, l] = shape;
-        double* const r = ring.data();
-        double p = phase + inc, pd = p - blep.delay * inc;
-        pd -= pd >= 1. ? 1. : pd < 0. ? -1. : 0.;
-        const double turn = p >= 1. ? (1. - phase) / inc : 0.;
-        double y;
-        if (wave[2] != 0.) {
-            const double w = std::clamp(w0 + w1 * in[1], 0.02, 0.98), a = phase - (prevW < 0 ? w : prevW), b = p - w;
-            if (p >= 1.) blep.add(r, pos, turn, h - l, 0.);
-            if (std::floor(b) > std::floor(a)) blep.add(r, pos, std::clamp((std::floor(b) - a) / (b - a), 1e-9, 1.), l - h, 0.);
-            prevW = w, y = pd < w ? h : l;
-        } else {
-            if (p >= 1.) blep.add(r, pos, turn, j, m * inc);
-            y = j * (0.5 - pd) - k / 2 * (pd * pd - pd + 1. / 6) + res(row, pd);
-        }
-        phase = p >= 1. ? p - 1. : p;
-        out[0] = out_ = y + std::exchange(r[pos], 0.);
-        pos = pos + 1 < blep.taps ? pos + 1 : 0;
+        const double* const each[] = {in, in + 1, in + 2};
+        block(each, out, 1);
     }
 
-    bool heard = true;
+    void block(const double* const* in, double* out, int samples) noexcept {
+        if (!heard)
+            return skip(samples), void(std::fill_n(out, samples, 0.));
+        auto z = core;
+        auto s = shape;
+        double* const r = ring.data();
+        for (int n = 0; n < samples; ++n) {
+            const double vt = in[0][n] + range + in[2][n] * z.last;
+            if (vt != s.vt)
+                s = shapeAt(vt);
+            double p = z.phase + s.inc, pd = p - blep.delay * s.inc;
+            pd -= pd >= 1. ? 1. : pd < 0. ? -1. : 0.;
+            const double turn = p >= 1. ? (1. - z.phase) / s.inc : 0.;
+            double y;
+            if (wave[2] != 0.) {
+                const double w = std::clamp(s.w0 + s.w1 * in[1][n], 0.02, 0.98), a = z.phase - (z.width < 0 ? w : z.width), b = p - w;
+                if (p >= 1.) blep.add(r, z.pos, turn, s.h - s.l, 0.);
+                if (std::floor(b) > std::floor(a)) blep.add(r, z.pos, std::clamp((std::floor(b) - a) / (b - a), 1e-9, 1.), s.l - s.h, 0.);
+                z.width = w, y = pd < w ? s.h : s.l;
+            } else {
+                if (p >= 1.) blep.add(r, z.pos, turn, s.j, s.m * s.inc);
+                y = s.j * (0.5 - pd) - s.k / 2 * (pd * pd - pd + 1. / 6) + res(s.row, pd);
+            }
+            z.phase = p >= 1. ? p - 1. : p;
+            out[n] = z.last = y + std::exchange(r[z.pos], 0.);
+            z.pos = z.pos + 1 < blep.taps ? z.pos + 1 : 0;
+        }
+        core = z, shape = s;
+    }
 
 private:
     /// What the tables give at a pitch voltage, looked up again only when it moves; `row` is the residuals' fractional row.
@@ -167,10 +175,11 @@ private:
     Blep blep;
     std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, waveU, select, ring;
     Shape shape;
-    double fs = 48000., rangeStep = 1., range = 0., phase = 0., prevW = -1., out_ = 0.;
+    double fs = 48000., rangeStep = 1., range = 0.;
     const double* wave = nullptr; // how much of saw, triangle and pulse
-    bool modulates = false;
-    int pos = 0;
+    bool modulates = false, heard = true;
+    struct Core { double phase = 0., width = -1., last = 0.; int pos = 0; }; // width: the pulse's a sample ago, -1 for none
+    Core core;
 };
 
 } // namespace livewdf::voicelite

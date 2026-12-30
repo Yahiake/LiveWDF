@@ -7,6 +7,7 @@
 #include "VoiceLiteFilters.h"
 
 #include <bit>
+#include <tuple>
 
 namespace livewdf::voicelite {
 
@@ -204,23 +205,24 @@ public:
     /// The cutoff in straight lines over eight samples.
     void block(const double* const* in, double* out, int samples) noexcept {
         auto z = state_;
+        const float open = 1.f / (1.f + gh_);
         for (int from = 0, count; from < samples; from += count) {
             count = std::min(samples - from, 8);
             const auto to = at(in[1][from + count - 1]);
             const float per = 1.f / static_cast<float>(count), riseG = per * (to.g - now_.g), riseK = per * (to.k - now_.k);
             for (int n = from; n < from + count; ++n) {
-                const float g = now_.g += riseG, k = now_.k += riseK, open = 1.f / (1.f + gh_);
+                const float g = now_.g += riseG, k = now_.k += riseK, back = k * open;
                 const auto x = static_cast<float>(in[0][n]);
                 z.in = hp_ * (x - z.x) + (2.f * hp_ - 1.f) * z.in, z.x = x;
                 const float v = (z.d + law_.lead * (z.d - z.was)) * law_.vs, q = v * v;
                 const float over = q > 9.f ? 1.f : 27.f + q, under = q > 9.f ? std::abs(v) : 27.f + 9.f * q; // tanh(v) / v, near enough to tune in
-                const float a = g * g * g * g * over, b = (((z.s[0] * g + z.s[1]) * g + z.s[2]) * g + z.s[3]) * (1.f - g);
+                const float a = g * g * g * g * over, b = (1.f - g) * ((z.s[0] * (g * g * g) + z.s[1] * (g * g)) + (z.s[2] * g + z.s[3]));
                 // 1e-6 V: from exact silence no loop would start to whistle
-                const float drive = z.in + 1e-6f - k * open * z.fed, loop = under + k * open * a, one = 1.f / (under * loop);
-                const float last = (a * drive + b * under) * under * one, u = drive - k * open * last;
-                float y = u * over * loop * one;
+                const float drive = z.in + 1e-6f - back * z.fed, loop = under + back * a, one = 1.f / (under * loop);
+                const float last = (a * drive + b * under) * (under * one), u = drive - back * last;
+                float y = u * (over * loop * one);
                 for (int i = 0; i < 4; ++i)
-                    y = i < 3 ? g * y + (1.f - g) * z.s[i] : last, z.s[i] = 2.f * y - z.s[i];
+                    std::tie(y, z.s[i]) = std::pair(g * y + (1.f - g) * z.s[i], 2.f * g * y + (1.f - 2.f * g) * z.s[i]);
                 z.was = z.d, z.d = u;
                 z.fed = z.fed * (1.f - gh_) * open + 2.f * open * gh_ * last;
                 out[n] = numbers_.gout * (last + zero_ * (last - z.last));
