@@ -267,7 +267,7 @@ public:
         int spanCap = 0;  ///< the most solves a split sample may take; 0 keeps timed switches on the unbounded solve
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
-        int inner = 0, remaining = std::numeric_limits<int>::max();
+        int inner = 0, remaining = std::numeric_limits<int>::max(), budget = 0;
         bool linearMiss = false;
         long long hits = 0, peak = 0, innerPeak = 0;
         long long swept = 0;  ///< this sample's closed-form triode solves outside Newton
@@ -297,7 +297,7 @@ public:
         std::vector<Block> blocks;  ///< the finished ones, as many as the bench reserved
         bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
-            return tangentSteps ? std::min(tangentSteps, tangentSteps - remaining) : std::numeric_limits<int>::max() - remaining;
+            return tangentSteps ? std::min(budget, budget - remaining) : std::numeric_limits<int>::max() - remaining;
         }
         bool single() const { return mode == 'L' || mode == 'U'; }
     } cap8;

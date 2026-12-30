@@ -617,8 +617,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
-    // A cut sample is no stall: with `best` the reset waits for a tenth of a second of rejects in a row.
-    if (consecutiveStateRejects_ >= (cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
+    // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.
+    if (consecutiveStateRejects_ >= (capped_ || cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
         capped_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
@@ -638,7 +638,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeVolts_ = 0.0;
     }
     if (cap8.tangentSteps && K_)
-        cap8.remaining = cap8.tangentSteps;
+        cap8.remaining = cap8.budget = cap8.tangentSteps + (loadedJunction_.laws.empty() ? 0 : kRouteSteps);
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
     if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
@@ -748,7 +748,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
             const bool start = cap8.keepTangent && !consecutiveStateRejects_ && solver::RootNewton::linearisedStart(ctx);
             cap8.helpers += start;
-            const int steps = cap8.tangentSteps ? cap8.tangentSteps : maxIter;
+            const int steps = cap8.tangentSteps ? cap8.remaining : maxIter;
             if (ctx.keepBestOn)
                 ctx.goOn[0] = &cap8.goV, ctx.goOn[1] = &cap8.goI, ctx.runaway = cap8.runaway;
             if (cap8.roundFirst)

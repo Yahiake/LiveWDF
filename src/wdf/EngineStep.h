@@ -31,8 +31,8 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    static constexpr int kSolveCap = 12;
-    /// Preview's solve: one Newton pass of at most `kSolveCap` steps, the junction route's included, which keeps its last linearised solution at the cut.
+    static constexpr int kSolveCap = 12, kRouteSteps = 4;
+    /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
         on = on && (latches_.empty() || cap8.spanCap);
@@ -48,7 +48,9 @@ public:
         cap8.stock = on && !rails && !(latches_.empty() && exactTrials());
         if (!on || cap8.stock)
             return;
-        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides | (rails ? Raw::Rails : 0);
+        cap8.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides;
+        if (rails)  // held pieces commit the whole step's tangent: `best` keeps a feedback loop where it is cut again
+            cap8.raw += Raw::Rails - Raw::KeepBest;
         cap8.factors.keep = .03, cap8.factors.plain = cap8.factors.packed = true;
     }
     route::Mode mode() const noexcept { return mode_; }
