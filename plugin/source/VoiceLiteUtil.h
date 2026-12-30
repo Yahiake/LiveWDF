@@ -185,7 +185,7 @@ public:
 
     /// Heard through the mixer's switch or the modulation path; a drum's noise names no knobs and always runs.
     void setKnobs(const double* knob) noexcept override {
-        heard = knob[0] > 0. || (std::min(knob[1], knob[2]) > 1e-3 && knob[3] + knob[4] > 0.);
+        audible = knob[0] > 0. || (std::min(knob[1], knob[2]) > 1e-3 && knob[3] + knob[4] > 0.);
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
@@ -198,7 +198,7 @@ public:
     }
 
     void step(const double*, const double*, double* out) noexcept override {
-        if (!heard) {
+        if (!audible) {
             std::fill(out, out + 3, 0.);
             return;
         }
@@ -219,7 +219,7 @@ public:
         }
     }
 
-    bool heard = true;
+    bool audible = true;
 
 private:
     double uniform() noexcept {
