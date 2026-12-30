@@ -828,6 +828,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             auto ctx = makeNewtonContext();
             ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
+            const int free = capSolves_ ? std::clamp(kMostSolves - cap8.used() - cap8.remaining, 0, kFreeChanges) : 0;
+            ctx.freeChanges = free;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {
@@ -851,6 +853,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             cap8.eliminated += folds;
             if (!drive && !folds)
                 solver::RootNewton::solveRootsNewtonPass(ctx, steps + ctx.keepBestOn, tol, cap8.predict && !ctx.keptStart, start);
+            cap8.budget += free - ctx.freeChanges;
             cap8.driven += drive;
             cap8.goesOn = ctx.keepBestOn && !drive && !lastConverged_ && std::isfinite(cap8.goV.empty() ? NAN : std::accumulate(cap8.goI.begin(), cap8.goI.end(), 0.));
             cap8.softened += ctx.softened > 0;

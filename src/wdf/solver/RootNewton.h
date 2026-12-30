@@ -103,6 +103,7 @@ struct NewtonContext {
     double* trace = nullptr;
     std::vector<double>* events = nullptr;  ///< a dump's log: kind, values
     Rescue* rescue = nullptr;
+    int freeChanges = 0;  ///< changes of side or region that take no step from `remaining`
     HeldFactors* factors = nullptr;
     std::vector<double>* goOn[2]{};  ///< with `best`: where a cut leaves the on-law iterate the next sample continues from
     double runaway = 10.;            ///< a cut keeps its last tangents unless the residual grew more than this in the sample
@@ -1010,7 +1011,7 @@ public:
         bool crossed = false;  ///< `moved` holds a step
         const bool mixes = ctx.raw & (NewtonContext::Mix | NewtonContext::MixThree) && ctx.K <= static_cast<int>(std::size(lastStep));
         const bool soften = ctx.raw & NewtonContext::Sharpen && ctx.K <= static_cast<int>(std::size(moved));
-        int swaps = 0, freeSwaps = OpAmpPieces::kFreeSwaps;
+        int swaps = 0;
         bool mixed = false;
         OpAmpPieces pieces, held;
         pieces.on = ctx.raw & NewtonContext::Rails;
@@ -1081,14 +1082,14 @@ public:
             const bool last = ctx.tangentEnd && ctx.remaining == 0 && !(ctx.raw & (NewtonContext::LawEnd | NewtonContext::KeepBest));
             const int raw = last && ctx.raw & NewtonContext::FullLastStep ? ~0 : ctx.raw;
             // Josephy's Newton: settle the clamps against the tangents before any junction leaves them.
-            if (pieces.on && pieces.stage == OpAmpPieces::kSharp && (!last || freeSwaps > 0) && swaps < OpAmpPieces::kSwaps) {
+            if (pieces.on && pieces.stage == OpAmpPieces::kSharp && (!last || ctx.freeChanges > 0) && swaps < OpAmpPieces::kSwaps) {
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.vt[r] = ctx.vv[r] + ctx.dv[r];
                 pieces.choose(ctx, all, ctx.vt.data(), it);
                 if (pieces.moved) {
                     ++swaps;
-                    if (freeSwaps-- > 0)
-                        ++ctx.remaining, --it;
+                    if (ctx.freeChanges > 0)
+                        --ctx.freeChanges, ++ctx.remaining, --it;
                     pieces.swap(ctx, all, ctx.vv.data(), ctx.ii.data(), ctx.J.data());
                     residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                     continue;
@@ -1359,9 +1360,9 @@ public:
                 } else if (ftNorm < ctx.bestFn)
                     ctx.bestFn = ftNorm, ctx.bestI = ctx.iv;
             }
-            if (pieces.on && freeSwaps > 0 && !(ftNorm < tol) &&
+            if (pieces.on && ctx.freeChanges > 0 && !(ftNorm < tol) &&
                 std::ranges::any_of(ctx.rootDevices, [&](const RootDevice& dev) { return region(ctx, dev, ctx.vv.data()) != region(ctx, dev, ctx.vt.data()); }))
-                --freeSwaps, ++ctx.remaining, ++extra;
+                --ctx.freeChanges, ++ctx.remaining, ++extra;
             double maxDelta = 0.0, maxV = 0.0;
             for (int r = 0; r < ctx.K; ++r) {
                 const size_t rs = static_cast<size_t>(r);

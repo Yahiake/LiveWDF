@@ -111,7 +111,7 @@ struct OpAmpPieces {
             row[o + 2] = -row[o + 1];
         });
     }
-    static constexpr int kSwaps = 3, kFreeSwaps = 4;  ///< in one step; in one sample without taking a step from it, devices' regions included
+    static constexpr int kSwaps = 3;
 
     /// Class-AB outputs start at the current of the last sample, whatever the new source voltage is, and junctions no
     /// higher than their current allows: a cut sample leaves them off their laws.
