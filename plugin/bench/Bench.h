@@ -84,7 +84,7 @@ struct LikeApp {
     static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
-    LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
+    LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced, int audioCpu = -1) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -114,7 +114,7 @@ struct LikeApp {
             std::fprintf(stderr, "--like-app needs real-time priority: start the bench under chrt -f 83\n");
             return;
         }
-        Calibration::noteAudioCpu(true);
+        Calibration::noteAudioCpu(true, audioCpu);
         juce::String helpers;
         for (int i = 0; Calibration::helperCpu(i) >= 0; ++i)
             helpers << " " << Calibration::helperCpu(i);
@@ -173,9 +173,11 @@ struct WavOptions {
     std::vector<std::pair<juce::String, float>> settings;
     std::vector<std::tuple<int, juce::String, float>> moves; // from the block that holds the sample
     juce::String seriesPath, expectPath;
+    int audioCpu = -1;
     juce::MidiBuffer notes;
     int forceFallbackEvery = 0;
     std::set<int> forceFallbackAt; // block starts
 };
 
 int runWav(const juce::File& file, const WavOptions& options);
+void setCap8(livewdf::LiveWDFPluginProcessor& processor);  ///< LIVEWDF_SOLVER on the engines the processor has now
