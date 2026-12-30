@@ -4935,6 +4935,7 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     rig.changeRig([](LiveWDFPluginProcessor& copy) {
         return copy.slot(1).loadCircuitFromFile(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
     }, [&](bool loaded) { changed = loaded; }, &rig.slot(1));
+    play(375, [&] { return rig.quickRigs_[LiveWDFPluginProcessor::kPickedRig].building.valid(); });
     knob->setValueNotifyingHost(.9f);
     play(60 * 375, [&] { return changed && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
     changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && std::abs(knob->getValue() - .9f) < 1e-3f;

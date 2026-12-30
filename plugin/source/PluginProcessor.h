@@ -797,6 +797,9 @@ private:
     bool buildsBeside() const;
     void dropChanges();
     void exchangeSettings();
+    void takeArriving();
+    std::vector<std::pair<juce::AudioProcessorParameter*, juce::AudioProcessorParameter*>> arriving_; // the change's own settings, which the old device must not play
+    std::atomic<bool> oldPlays_{false};
     std::vector<juce::AudioProcessorParameter*> rigParameters() const;
     bool heard() const;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
