@@ -80,7 +80,8 @@ bool EngineStep::tryTriodePreview() noexcept {
 
 // The triodes folded into each other's load lines, one after the other in signal order (nonlinear block Gauss-Seidel), until
 // what the measured contraction leaves is under `stop`. A loop through several stages shrinks by the same ratio each sweep, so
-// two sweeps give its end (Aitken's extrapolation for vectors, Irons and Tuck 1969). False, with the last root untouched, where
+// two sweeps give its end (Aitken's extrapolation for vectors, Irons and Tuck 1969). The second half of the sweeps stops at
+// the 3 mV of `tryTriodePreview`. False, with the last root untouched, where
 // the coupling is too strong.
 bool EngineStep::sweepTriodes(double stop) noexcept {
     if (static_cast<size_t>(nTri_) != rootDevices_.size())
@@ -110,7 +111,7 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
         }
         ++plain;
-        if (moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
+        if (moved <= (sweep < kSweeps / 2 ? stop : std::max(stop, 3e-3)) || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
             for (int row = 0; row < K_; ++row) {
                 const double* z = Z_.data() + static_cast<size_t>(row) * K_;
                 vv_[row] = vOc_[row];
