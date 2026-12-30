@@ -1003,7 +1003,7 @@
       "type": "varres",
       "values": {
         "maxR": 4700.0,
-        "pos": 0.737
+        "pos": 0.74945
       },
       "properties": {
         "label": "Width Trim",
@@ -1565,7 +1565,7 @@
       "type": "pot",
       "values": {
         "totalR": 47000.0,
-        "pos": 0.4565
+        "pos": 0.45344
       },
       "properties": {
         "label": "Tune Trim",

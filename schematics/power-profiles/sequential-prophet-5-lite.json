@@ -100,8 +100,8 @@
    "id": "osc_b",
    "type": "cem3340",
    "params": {
-    "hz0": 9.609,
-    "octaves_per_volt": 1.00045,
+    "hz0": 9.62478,
+    "octaves_per_volt": 1.0,
     "supply": 10.67,
     "pot": 10.0,
     "r_freq": 16.675,
@@ -177,8 +177,8 @@
    "id": "osc_a",
    "type": "cem3340",
    "params": {
-    "hz0": 9.609,
-    "octaves_per_volt": 1.00045,
+    "hz0": 9.62478,
+    "octaves_per_volt": 1.0,
     "supply": 10.67,
     "pot": 10.0,
     "r_freq": 16.675,
