@@ -673,6 +673,7 @@
         <div><dt>2026-12-30</dt><dd>Preview's Full solve takes at most 16 steps a sample, and a sample cut there plays its own best point instead of the last one.</dd></div>
         <div><dt>2026-12-26</dt><dd>Tuning an adjusted amp's Lite runs at idle priority like the renders it waits for, with the plans those renders build. The plans of the circuit you load keep their priority.</dd></div>
         <div><dt>2026-12-30</dt><dd>The Minimoog's voice Lite costs about a fifth. Its ladder is one pass tuned to Full with the input pair as the only saturator, an oscillator makes the one wave its selector picks and nothing while nobody hears it, contours and glide step every eighth sample with straight lines between, and the panel sums run over whole runs. Its third oscillator used to modulate itself over a wire back through the panel, which kept the whole voice sample by sample; the oscillator now does that itself.</dd></div>
+        <div><dt>2026-12-30</dt><dd>The desk Lites play the same sound in fewer cycles: the FIR runs on AVX2 where the processor has it, a Lite of sections alone plays both sides together, and a compressor's detector uses short exp, ln and tanh series. Its cost is the wait for its own last sample, so playing the parts around the detector a block at a time gained nothing and was dropped.</dd></div>
       </dl>
     </section>
   </main>
