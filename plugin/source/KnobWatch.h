@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -11,6 +10,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include "BlockWorker.h"
+
 namespace livewdf {
 
 /// The process's one thread that follows moving knobs. It sleeps until `wake`, then looks every few milliseconds until
@@ -18,21 +19,15 @@ namespace livewdf {
 class KnobThread {
 public:
     ~KnobThread() {
-        {
-            const std::lock_guard lock(mutex_);
-            stop_ = true;
-        }
-        wake_.notify_one();
+        stop_ = true;
+        wake();
         if (thread_.joinable())
             thread_.join();
     }
-    /// From the message thread; it never waits for a look.
-    void wake() {
-        {
-            const std::lock_guard lock(mutex_);
-            woken_ = true;
-        }
-        wake_.notify_one();
+    /// From any thread, the audio thread too: it never locks, and only the first call since the last look wakes the thread.
+    void wake() noexcept {
+        if (woken_.exchange(1, std::memory_order_acq_rel) == 0)
+            wakeOne(woken_);
     }
     std::uint32_t wakes() const noexcept { return wakes_.load(std::memory_order_relaxed); }
 
@@ -50,19 +45,14 @@ private:
     }
     void run() {
         using Clock = std::chrono::steady_clock;
-        const auto called = [this] { return stop_ || woken_; };
         for (auto until = Clock::time_point{};;) {
-            bool moving;
-            {
-                std::unique_lock lock(mutex_);
-                if (Clock::now() < until)
-                    wake_.wait_for(lock, std::chrono::milliseconds(4), called);
-                else
-                    wake_.wait(lock, called);
-                if (stop_)
-                    return;
-                moving = std::exchange(woken_, false);
-            }
+            if (Clock::now() < until)
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            else
+                sleepWhile(woken_, 0);
+            bool moving = woken_.exchange(0, std::memory_order_acq_rel) != 0;
+            if (stop_)
+                return;
             wakes_.fetch_add(1, std::memory_order_relaxed);
             const std::lock_guard lock(looksMutex_);
             for (const auto* look : looks_)
@@ -71,10 +61,10 @@ private:
                 until = Clock::now() + std::chrono::milliseconds(200);
         }
     }
-    std::mutex mutex_, looksMutex_;
-    std::condition_variable wake_;
+    std::mutex looksMutex_;
     std::vector<const std::function<bool()>*> looks_;
-    bool woken_ = false, stop_ = false;
+    std::atomic<int> woken_{0};
+    std::atomic<bool> stop_{false};
     std::atomic<std::uint32_t> wakes_{0};
     std::thread thread_;
 };
