@@ -654,8 +654,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     }
     currentFile_ = circuitFile;
     // No audio runs here, so a switch that has not loaded its rig yet finishes at once.
-    if (const auto swap = swap_.exchange(Swap::idle); swap == Swap::toStandIn || (swap == Swap::committing && commitTicks_ == 0))
-        rigPresetLoad(activeRigFile())();
+    if (const auto swap = swap_.exchange(Swap::idle); swap == Swap::toStandIn || swap == Swap::committing)
+        commitStandIn();
     commitTicks_ = 0;
     updateReportedLatency();
 }
@@ -689,6 +689,7 @@ double LiveWDFPluginProcessor::getTailLengthSeconds() const {
 }
 
 bool LiveWDFPluginProcessor::loadOutputImpulse(bool reverb, const juce::File& file) {
+    finishSwap();
     const std::lock_guard lock(loadMutex_);
     if (!outputEffects_.loadImpulse(reverb, file))
         return false;
@@ -698,6 +699,7 @@ bool LiveWDFPluginProcessor::loadOutputImpulse(bool reverb, const juce::File& fi
 }
 
 bool LiveWDFPluginProcessor::selectFactoryOutputImpulse(bool reverb, juce::StringRef id) {
+    finishSwap();
     const std::lock_guard lock(loadMutex_);
     if (!outputEffects_.selectFactoryImpulse(reverb, id))
         return false;
@@ -707,6 +709,7 @@ bool LiveWDFPluginProcessor::selectFactoryOutputImpulse(bool reverb, juce::Strin
 }
 
 void LiveWDFPluginProcessor::resetOutputImpulse(bool reverb) {
+    finishSwap();
     const std::lock_guard lock(loadMutex_);
     outputEffects_.resetImpulse(reverb);
     if (!reverb)
@@ -720,6 +723,7 @@ void LiveWDFPluginProcessor::applyCabinetShape() {
 }
 
 bool LiveWDFPluginProcessor::selectSuggestedCabinet() {
+    finishSwap();
     const std::lock_guard lock(loadMutex_);
     const auto id = OutputEffects::suggestedCabinet(currentDoc_.name);
     if (id.isEmpty() || (id != outputEffects_.impulseId(false) && !outputEffects_.selectFactoryImpulse(false, id)))
@@ -1445,6 +1449,7 @@ void LiveWDFPluginProcessor::clearCircuit() {
 }
 
 void LiveWDFPluginProcessor::clearSlot(int slot) {
+    finishSwap();
     if (slot >= chain::cabUnit)
         return setRemoved(slot, true);
     // Without its amp the loop's devices play where they are, before the amp's place.
@@ -1648,13 +1653,13 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
-    if (chain::rig && !host_ && !isNonRealtime() && &shown() == this)
+    if (const auto swap = swap_.load(std::memory_order_relaxed); chain::rig && !host_ && !isNonRealtime() && swap != Swap::toStandIn && swap != Swap::committing)
         planAutoFull();
     if (chain::rig && !host_)
         routeCables();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
-    // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway.
+    // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway; what it leaves reloads before the hand back is heard.
     if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
         applyPendingCircuitOptions();
     measureStaticGain();
@@ -3665,6 +3670,7 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
 }
 
 bool LiveWDFPluginProcessor::reloadCircuit() {
+    finishSwap();
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (!canReload())
         return false;
@@ -3716,6 +3722,7 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
 }
 
 void LiveWDFPluginProcessor::setUnits(const wdf::Unit& left, const wdf::Unit& right) {
+    finishSwap();
     const std::lock_guard lock(unitsMutex_);
     units_ = {left, right};
     unitsChanged_ = true;
@@ -3858,6 +3865,7 @@ std::vector<LiveWDFPluginProcessor::Cable> LiveWDFPluginProcessor::loopCables() 
 }
 
 void LiveWDFPluginProcessor::plug(int to, const juce::String& jack, std::optional<int> from) {
+    finishSwap();
     auto order = chainOrder();
     auto cables = this->cables();
     const auto drawn = loopCables();
@@ -4436,6 +4444,9 @@ void LiveWDFPluginProcessor::swapThrowLite() {
 void LiveWDFPluginProcessor::followSwitchParameters() {
     if (loading() || handoverCopy_) // a copy shares the slot's parameters and hears of a move from the slot
         return;
+    // Fading out, the old device still plays while the parameters are the new rig's already.
+    if ((host_ ? host_ : this)->swap_.load(std::memory_order_acquire) == Swap::toStandIn)
+        return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
     std::vector<std::string> names{currentDoc_.name};
@@ -4650,6 +4661,20 @@ static juce::File factorySheet(const juce::File& file) {
 
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    const auto saveQuickRigs = [this](juce::XmlElement& xml) {
+        juce::StringArray files;
+        for (int i = 0; i < kQuickRigs; ++i)
+            files.add(quickRigFile(i).getFullPathName());
+        xml.setAttribute("quick_rigs", files.joinIntoString("\n"));
+        xml.setAttribute("quick_rig", activeRig_ == kPickedRig ? -1 : activeRig_);
+    };
+    // Until its commit this chain has the old devices and already the new rig's knobs.
+    if (auto& rig = shown(); &rig != this) {
+        rig.getStateInformation(destData);
+        const auto xml = getXmlFromBinary(destData.getData(), static_cast<int>(destData.getSize()));
+        saveQuickRigs(*xml);
+        return copyXmlToBinary(*xml, destData);
+    }
     auto state = apvts_.copyState();
     state.removeChild(state.getChildWithProperty("id", "can_play"), nullptr);
     // A slot's quality is its lite_block, saved in the slot's own state; a switch's throw is in its device's document.
@@ -4688,13 +4713,8 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         if (unitsDiffer(unit))
             xml->setAttribute("unit_right", juce::String(unit[1].toJson()));
     }
-    if (chain::rig && !host_) {
-        juce::StringArray files;
-        for (const auto& rig : quickRigs_)
-            files.add(rig.file.getFullPathName());
-        xml->setAttribute("quick_rigs", files.joinIntoString("\n"));
-        xml->setAttribute("quick_rig", activeRig_);
-    }
+    if (chain::rig && !host_)
+        saveQuickRigs(*xml);
     for (const auto& cable : cables()) {
         auto* saved = xml->createNewChildElement("CABLE");
         saved->setAttribute("from", cableEnd(cable.from) + (cable.from >= sendSource ? ":" + slot(cable.from - sendSource).sendJack() : ""));
@@ -4773,6 +4793,7 @@ std::unique_ptr<juce::XmlElement> LiveWDFPluginProcessor::readState(const void* 
 void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
     const auto xmlState = readState(data, sizeInBytes);
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
+        finishSwap();
         std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
         // Reloading an earlier session into an existing instance must restore the settings it predates.
         auto state = juce::ValueTree::fromXml(*xmlState);
@@ -5090,6 +5111,19 @@ void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
     requestedRig_ = file == juce::File() ? activeRig_ : index;
 }
 
+bool LiveWDFPluginProcessor::heard() const {
+    return std::chrono::steady_clock::now().time_since_epoch()
+        - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)) <= std::chrono::milliseconds(500);
+}
+
+void LiveWDFPluginProcessor::loadRig(const juce::File& file, std::function<void(bool)> done) {
+    if (!chain::rig || isNonRealtime() || !oversamplersPrepared_ || !heard())
+        return loadAsync(rigPresetLoad(file), std::move(done));
+    pickedDone_ = std::move(done);
+    quickRigs_[kPickedRig].built = juce::File(); // the same preset again starts from its own knobs
+    assignQuickRig(kPickedRig, file);
+}
+
 void LiveWDFPluginProcessor::copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player) {
     const auto &own = from.getParameters(), &theirs = to.getParameters();
     // Two rigs have the same layout, so a parameter keeps its index and what it sets; a slot is copied whole.
@@ -5126,7 +5160,10 @@ void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function
         return;
     }
     loadDone_ = std::move(done);
-    loading_ = std::async(std::launch::async, stoppable(std::move(load)));
+    loading_ = std::async(std::launch::async, stoppable([this, load = std::move(load)] {
+        finishSwap();
+        return load();
+    }));
 }
 
 bool LiveWDFPluginProcessor::finishLoad() {
@@ -5196,27 +5233,64 @@ bool LiveWDFPluginProcessor::canPlay() const {
     return !loopSplit_ || !waits(*slots_[chain::ampSlot]);
 }
 
+// The stand-in's state, so whatever was changed on it since the click is kept; its files keep Reload working.
+bool LiveWDFPluginProcessor::commitStandIn() {
+    const std::lock_guard loadLock(loadMutex_);
+    if (committed_ || committing_)
+        return false;
+    const juce::ScopedValueSetter<bool> committing(committing_, true);
+    copyRigSettings(*this, *standIn_);
+    juce::MemoryBlock state;
+    standIn_->getStateInformation(state);
+    const auto xml = getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    const bool loaded = xml != nullptr && loadRigPreset(*xml);
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+        slot(i).currentFile_ = standIn_->slot(i).currentFile_;
+    committed_ = true;
+    return loaded;
+}
+
+void LiveWDFPluginProcessor::finishSwap() {
+    if (host_)
+        return host_->finishSwap();
+    while (swap_.load(std::memory_order_acquire) == Swap::toStandIn) {
+        hurry_.store(true, std::memory_order_relaxed);
+        swapWithoutAudio();
+        juce::Thread::sleep(1);
+    }
+    if (swap_.load(std::memory_order_acquire) != Swap::committing)
+        return;
+    const std::lock_guard loadLock(loadMutex_);
+    commitStandIn();
+    edited_ = edited_ || !committing_;
+}
+
+// Without audio nothing fades, so the swap moves on here.
+void LiveWDFPluginProcessor::swapWithoutAudio() {
+    if (heard() || inSwap_.exchange(true))
+        return;
+    if (const auto swap = swap_.load(std::memory_order_acquire); swap == Swap::toStandIn) {
+        from_ = standIn_;
+        swap_.store(Swap::committing, std::memory_order_release);
+    } else if (swap == Swap::toHost)
+        swap_.store(Swap::idle, std::memory_order_release);
+    inSwap_ = false;
+}
+
 void LiveWDFPluginProcessor::serviceQuickRigs() {
     startQuickRig();
+    swapWithoutAudio();
     const auto swap = swap_.load(std::memory_order_acquire);
-    if (&shown() != this) {
+    if (swap == Swap::toStandIn || swap == Swap::committing) {
         copyParameters(*this, *standIn_, false, true);
-        copyRigSettings(*this, *standIn_);
+        if (!edited_)
+            copyRigSettings(*this, *standIn_);
     }
     if (swap == Swap::committing) {
         // The live plans are built while this chain is idle, so the hand back plays them from its first block.
-        // The stand-in's state, so whatever was changed on it since the click is kept; its files keep Reload working.
-        if (commitTicks_++ == 0) {
-            juce::MemoryBlock state;
-            standIn_->getStateInformation(state);
-            loadAsync([this, state] {
-                const auto xml = getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
-                return xml != nullptr && loadRigPreset(*xml);
-            }, [this, rig = standIn_](bool) {
-                for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
-                    slot(i).currentFile_ = rig->slot(i).currentFile_;
-            });
-        }
+        // Not while a load runs: replacing its future waits for it, and it may want a lock held here.
+        if (!loading() && commitTicks_++ == 0)
+            loading_ = std::async(std::launch::async, stoppable([this] { return commitStandIn(); }));
         else if ((commitTicks_ > 5 && !settling()) || commitTicks_ > 100) {
             commitTicks_ = 0;
             swapSamples_ = 0;
@@ -5227,12 +5301,21 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     }
     if (swap != Swap::idle || !oversamplersPrepared_)
         return;
+    if (activeRig_ == kPickedRig)
+        requestedRig_ = std::exchange(activeRig_, -1) == requestedRig_ ? -1 : requestedRig_;
+    if (requestedRig_ != kPickedRig)
+        quickRigs_[kPickedRig].file = juce::File();
     bool building = false;
     for (auto& rig : quickRigs_) {
         if (rig.building.valid() && rig.building.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             rig.processor = rig.building.get();
-            rig.processor->setNonRealtime(isNonRealtime());
-            rig.processor->runTimers(true);
+            if (&rig != &quickRigs_[kPickedRig] || rig.processor->presetLoaded_) {
+                rig.processor->setNonRealtime(isNonRealtime());
+                rig.processor->runTimers(true);
+            } else if (rig.built == rig.file) {
+                assignQuickRig(kPickedRig, {});
+                pickedLoaded(false);
+            }
         }
         building |= rig.building.valid();
     }
@@ -5255,10 +5338,12 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             rig.built = rig.file;
             rig.building = std::async(std::launch::async, stoppable([built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
                 built->prepareToPlay(rate, block);
-                built->rigPresetLoad(file)();
+                built->presetLoaded_ = built->rigPresetLoad(file)();
                 return std::move(built);
             }));
             building = true;
+            swapMidi_.ensureSize(4096);
+            swapWorker_.start();
         }
     }
 }
@@ -5279,22 +5364,24 @@ void LiveWDFPluginProcessor::selectQuickRig(int index) {
 // A switch during a switch: the tail still ringing fades out, then the rig playing alone hands over to the latest one.
 // The commit's load holds this chain, so the hand-over waits for it.
 void LiveWDFPluginProcessor::startQuickRig() {
+    // A state saved meanwhile must not meet the new knobs on the old devices, and a load under way comes first.
+    const std::unique_lock lock(loadMutex_, std::try_to_lock);
     const auto swap = swap_.load(std::memory_order_acquire);
-    if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !oversamplersPrepared_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
+    if (!lock || requestedRig_ < 0 || requestedRig_ == activeRig_ || !oversamplersPrepared_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
         return;
     if (swap == Swap::toStandIn || swap == Swap::toHost)
         return hurry_.store(true, std::memory_order_relaxed);
     if (swap == Swap::committing && loading())
         return;
-    const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
-        - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-    if (swap == Swap::idle && sinceBlock > std::chrono::milliseconds(500)) {
+    if (swap == Swap::idle && !heard()) {
         if (!loading())
             loadAsync(rigPresetLoad(quickRigFile(requestedRig_)), [this, rig = requestedRig_](bool loaded) {
                 if (loaded)
                     activeRig_ = rig;
                 else if (requestedRig_ == rig)
                     requestedRig_ = activeRig_;
+                if (rig == kPickedRig)
+                    pickedLoaded(loaded);
             });
         return;
     }
@@ -5307,7 +5394,10 @@ void LiveWDFPluginProcessor::startQuickRig() {
     commitTicks_ = 0;
     tailGain_ = 1.f;
     hurry_.store(false, std::memory_order_relaxed);
+    committed_ = edited_ = false;
     swap_.store(Swap::toStandIn, std::memory_order_release);
+    if (activeRig_ == kPickedRig)
+        pickedLoaded(true);
 }
 
 juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
