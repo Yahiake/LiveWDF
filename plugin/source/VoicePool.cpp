@@ -56,6 +56,7 @@ void VoicePool::Voice::turn() noexcept {
 void VoicePool::Voice::run() noexcept {
     turn();
     engine->useRoutes(mode);
+    engine->capSolve(mode != wdf::route::Mode::accurate);
     engine->capBlockWork(capSteps);
     const auto n = static_cast<size_t>(samples);
     for (int s = 0; s < samples; ++s) {
@@ -342,7 +343,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter
         if (!posted[w])
             own_.share.insert(own_.share.end(), jobs_[w].share.begin(), jobs_[w].share.end()), jobs_[w].share.clear();
     // Every Lite plays here while the helpers solve.
-    std::array<voicelite::Voice::Part, 2> parts;
+    std::array<voicelite::Voice::Part, 4> parts;
     size_t count = 0;
     const auto play = [&] { voicelite::Voice::play(std::span(parts).first(std::exchange(count, 0)), samples); };
     for (int set = -1; auto& voice : voices_)

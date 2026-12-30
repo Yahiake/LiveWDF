@@ -17965,6 +17965,7 @@
         "value": 1e-05
       },
       "properties": {
+        "section": "shared",
         "tol": "20% gauss3"
       },
       "visual": {
@@ -18008,7 +18009,7 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 36,
         "y": 500,
@@ -18052,6 +18053,7 @@
         "pos": 0.8
       },
       "properties": {
+        "section": "shared",
         "label": "Main Volume",
         "taper": "Linear"
       },
@@ -19561,7 +19563,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.0,
+        "taperMid": 0.1
       },
       "properties": {
         "label": "Filter Attack",
@@ -19608,7 +19611,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.5,
+        "taperMid": 0.1
       },
       "properties": {
         "label": "Filter Decay",
@@ -21265,7 +21269,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.0,
+        "taperMid": 0.1
       },
       "properties": {
         "label": "Loudness Attack",
@@ -21312,7 +21317,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.5,
+        "taperMid": 0.1
       },
       "properties": {
         "label": "Loudness Decay",
@@ -29769,6 +29775,14 @@
       "model": {
         "file": "minimoog-model-d-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "minimoog-model-d-shared-lite.json"
+      },
+      "fingerprint": "a98f4f00aa6c8de1"
     }
   ],
   "tolerances": {

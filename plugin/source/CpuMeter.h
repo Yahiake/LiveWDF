@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <utility>
 
 namespace livewdf {
 
@@ -39,8 +40,9 @@ struct CpuMeter {
     struct Late {
         double gapNs, ranNs, cycleNs;
         long long capped;
+        bool locked;
         const char* cause() const noexcept {
-            return ranNs <= cycleNs ? "started late" : capped > 0 ? "work cap" : "ran long";
+            return locked ? "skipped a circuit the control side held" : ranNs <= cycleNs ? "started late" : capped > 0 ? "work cap" : "ran long";
         }
     };
     std::array<Late, 64> late{};
@@ -49,6 +51,8 @@ struct CpuMeter {
     static inline bool keepLog = true; // off in the bench, whose late blocks are not the user's
     // This callback's, from every thread playing it.
     std::atomic<long long> capped{0};
+    std::atomic<int> locked{0}; // so far: blocks, or chunks of one, a circuit was skipped in for the control side's lock
+    int lockedBefore = 0;
     std::chrono::steady_clock::time_point entered{};
     bool ranLong = true; // the callback before, or it never reached the meter
     double lastLagNs = 0, lastCycleNs = 0;
@@ -62,8 +66,10 @@ struct CpuMeter {
         lastLagNs = std::min(0., .9 * lastLagNs) + lagNs;
         ranLong = ranNs > cycleNs;
         const unsigned at = lateWritten.load(std::memory_order_relaxed);
-        if (std::max(0., lastLagNs) + ranNs > cycleNs && at - lateRead.load(std::memory_order_acquire) < late.size()) {
-            late[at % late.size()] = {gapNs, ranNs, cycleNs, capped};
+        const int lockedNow = locked.load(std::memory_order_relaxed);
+        const bool skipped = std::exchange(lockedBefore, lockedNow) != lockedNow;
+        if ((skipped || std::max(0., lastLagNs) + ranNs > cycleNs) && at - lateRead.load(std::memory_order_acquire) < late.size()) {
+            late[at % late.size()] = {gapNs, ranNs, cycleNs, capped, skipped};
             lateWritten.store(at + 1, std::memory_order_release);
         }
         entered = start;

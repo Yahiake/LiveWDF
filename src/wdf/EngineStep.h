@@ -30,6 +30,25 @@ public:
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48, kPairCall = 16, kCheapSteps = 4;
+    static constexpr int kMostSolves = 16, kFreeChanges = 4;  ///< a sample's in all; its changes of side or region that take no step from the cap
+    /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
+    void capSolve(bool on) noexcept {
+        using Raw = solver::NewtonContext;
+        on = on && latches_.size() < 2;  // oscillators that flip each other need more solves than the cap holds
+        if (on == capSolves_)
+            return;
+        capSolves_ = on;
+        cap_.goesOn = false;
+        cap_.raw = !on ? 0 : Raw::KeepBest;
+        cap_.factors.held = false;
+        const bool rails = on && K_ && latches_.empty() && playsPieces();
+        if (!on || (!rails && !(latches_.empty() && exactTrials())))
+            return;
+        cap_.raw |= Raw::LoadLine | Raw::NoLineSearch | Raw::NoStepLimit | Raw::NetworkGrids | Raw::KeptStart | Raw::Eliminate | Raw::Sharpen | Raw::PlateSides;
+        if (rails)  // held pieces commit the whole step's tangent: `best` keeps a feedback loop where it is cut again
+            cap_.raw += Raw::Rails - Raw::KeepBest;
+    }
     route::Mode mode() const noexcept { return mode_; }
     unsigned routes() const noexcept { return routes_; }
 
@@ -163,6 +182,11 @@ public:
         resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
+        cap_.goesOn = cap_.missed = cap_.factors.held = false;
+        cap_.rest = cap_.missedBefore = 0;
+        cap_.picks.seed = solver::PiecePicks::kSeed;
+        iiBefore_ = ii_;
+        std::ranges::fill(keptV_, NAN);
         if (!haveDc) {
             // An oscillator has no stable DC point. Run it silently for two
             // seconds so its coupling capacitors start where the running circuit has them.
@@ -173,6 +197,7 @@ public:
                 step(sources);
             settling_ = false;
         }
+        rest_ = {capState_, indState_, vv_, ii_, opAmpVp_, haveDc ? node : node_};
     }
 
     static constexpr int kDefaultMaxIterations = 60;
@@ -216,6 +241,13 @@ public:
         gridLag_ = other.gridLag_;
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
+        cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
+        cap_.rest = other.cap_.rest, cap_.missed = other.cap_.missed, cap_.missedBefore = other.cap_.missedBefore;
+        cap_.picks.seed = other.cap_.picks.seed, blockFallbackCooldown_ = other.blockFallbackCooldown_;
+        iiBefore_ = other.iiBefore_, keptV_ = other.keptV_, J_ = other.J_;
+        loadedJunction_.cooldown = other.loadedJunction_.cooldown, loadedJunction_.misses = other.loadedJunction_.misses;
+        // Both start from the copied state alone, so they land on the same bits.
+        cap_.factors.held = other.cap_.factors.held = false, loadedJunction_.seed = other.loadedJunction_.seed = true;
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
@@ -324,6 +356,20 @@ protected:
         resetControlledDevices();
     }
 
+    /// Back to the point the last `reset` settled on; copies only, so the audio thread may.
+    void returnToRest() {
+        resetPreviewState();
+        capState_ = rest_.caps, indState_ = rest_.inductors, ii_ = rest_.currents, opAmpVp_ = rest_.poles;
+        vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
+        std::copy_n(rest_.nodes.begin(), N_, node_.begin());
+        std::ranges::fill(keptV_, NAN);
+        consecutiveStateRejects_ = 0;
+        resetSolverHistory();
+        resetSwitchLatches();
+    }
+    /// A rejected sample went back to rest, whole.
+    bool restarted() const noexcept { return capSolves_ && lastStateRejected_ && !lastAborted_ && !settling_; }
+
     void resetSolverHistory() {
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
@@ -421,6 +467,7 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
+    bool sweepTriodes(double stop) noexcept;
     bool seedOtherRails() noexcept;
 
     // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
@@ -451,6 +498,7 @@ protected:
         explicit operator bool() const noexcept { return section != nullptr; }
     };
     ExactSectionPtr exact_;
+    struct { std::vector<double> caps, inductors, volts, currents, poles, nodes; } rest_;
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();

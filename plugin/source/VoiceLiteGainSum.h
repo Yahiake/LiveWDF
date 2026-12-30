@@ -71,6 +71,13 @@ public:
         for (const auto& [to, from, gain] : flat_)
             out[to] += gain * in[from];
     }
+    void block(const double* const* in, double* out, int samples) const noexcept {
+        for (size_t o = 0; o < still_.size(); ++o)
+            std::fill_n(out + o * Factory::kRun, samples, still_[o]);
+        for (const auto& [to, from, gain] : flat_)
+            for (int n = 0; n < samples; ++n)
+                out[to * Factory::kRun + static_cast<size_t>(n)] += gain * in[from][n];
+    }
 
 private:
     struct Term {

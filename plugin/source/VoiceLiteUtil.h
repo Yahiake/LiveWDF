@@ -4,7 +4,10 @@
 
 #include "VoiceLiteOsc.h"
 
+#include "spice/Circuit.h"
+
 #include <cstdint>
+#include <numeric>
 
 namespace livewdf::voicelite {
 
@@ -14,8 +17,8 @@ inline std::vector<double> vec(const wdf::json::Value& v) {
     for (const auto& x : v.arrVal) out.push_back(x.asDouble());
     return out;
 }
-inline double logRheostat(double pos, double maxR) noexcept {
-    return maxR * std::clamp((std::pow(10., pos) - 1.) / 9., 1e-4, 1.);
+inline double logRheostat(double pos, double maxR, double mid = 0.) noexcept {
+    return maxR * std::clamp(wdf::taperFraction(pos, wdf::PotTaper::Log, mid), 1e-4, 1.);
 }
 } // namespace detail
 
@@ -29,7 +32,7 @@ public:
         const auto& p = block["params"];
         fs = sampleRate;
         for (auto [k, dst] : {std::pair{"ca", &ca}, {"ra", &ra}, {"va", &va}, {"vth", &vth}, {"cd", &cd}, {"rd", &rd}, {"cr", &cr}, {"rr", &rr},
-                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
+                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"taper_mid", &mid}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
             *dst = p[k].asDouble();
         vr = detail::vec(p["vr"]), map = detail::vec(p["map"]);
         return vr.size() == 4 && map.size() == 4 && ca > 0 && cd > 0 && cr > 0;
@@ -37,7 +40,7 @@ public:
 
     void reset(const double*, const double* knob, double* out) noexcept override {
         c = rest(knob), stage = 0, gate = 0., timer = -1., target = 0;
-        out[0] = c;
+        out[0] = volts();
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -49,29 +52,30 @@ public:
             if (timer < 0 && (target == 1 || stage != 0)) stage = target;
         }
         if (stage == 1) {
-            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6) + ra) * fs)); });
+            c = va + (c - va) * up(knob[0], [&](double k) { return std::exp(-1. / (ca * (detail::logRheostat(k, 1e6, mid) + ra) * fs)); });
             if (c >= vth) stage = 2;
         } else if (stage == 2) {
             const double tgt = s0 + s1 * knob[2] + s2 * knob[2] * knob[2];
-            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6) + rd) * fs)); });
+            c = tgt + (c - tgt) * down(knob[1], [&](double k) { return std::exp(-1. / (cd * (detail::logRheostat(k, 1e6, mid) + rd) * fs)); });
         } else if (stage == 3) {
             const double r = rest(knob);
-            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6) + rr)) * fs)); });
+            c = r + (c - r) * off(knob[3] > 0.5 ? knob[1] : -1., [&](double k) { return std::exp(-1. / ((k < 0. ? tauOff : cr * (detail::logRheostat(k, 1e6, mid) + rr)) * fs)); });
         } else {
             c = rest(knob);
         }
-        out[0] = map[0] + c * (map[1] + c * (map[2] + c * map[3]));
+        out[0] = volts();
     }
 
 private:
+    double volts() const noexcept { return map[0] + c * (map[1] + c * (map[2] + c * map[3])); }
     double rest(const double* knob) noexcept {
-        const auto decades = [](double k) { return std::log10(detail::logRheostat(k, 1e6)); };
+        const auto decades = [this](double k) { return std::log10(detail::logRheostat(k, 1e6, mid)); };
         return vr[0] + vr[1] * knob[2] + vr[2] * attackLog(knob[0], decades) + vr[3] * decayLog(knob[1], decades);
     }
     Held up, down, off, attackLog, decayLog;
     std::vector<double> vr, map;
     double fs = 48000., ca = 0., ra = 0., va = 0., vth = 0., cd = 0., rd = 0., cr = 0., rr = 0., s0 = 0., s1 = 0., s2 = 0.;
-    double onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
+    double mid = 0., onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
     int stage = 0, target = 0;
 };
 
@@ -116,7 +120,7 @@ private:
     Held rheostat, up, down;
 };
 
-/// Millman sum of up to five sources through their VOLUME pots and mix resistors into the filter input, then the odd curve.
+/// Millman sum of up to five sources through their VOLUME pots and mix resistors into the filter input.
 class Mixer final : public Module {
 public:
     static constexpr double kPot = 25e3;
@@ -128,34 +132,34 @@ public:
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
         rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]);
-        rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
+        rload = p["rload"].asDouble();
         return rs.size() <= kSources && rm.size() == rs.size() && rload > 0;
     }
     void setKnobs(const double* knob) noexcept override {
-        den = 1. / rload;
+        double den = 1. / rload;
         for (size_t i = 0; i < rs.size(); ++i) {
             const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
-            const double ra = rs[i] + kPot * (1 - p);
-            rb[i] = kPot * p, total[i] = ra + rb[i];
-            rth[i] = ra * rb[i] / total[i] + rm[i];
-            den += knob[kSources + i] / rth[i];
+            const double ra = rs[i] + kPot * (1 - p), rb = kPot * p, total = ra + rb;
+            const double on = knob[kSources + i] / (ra * rb / total + rm[i]);
+            den += on, share[i] = on * rb / total;
         }
+        for (double& each : share)
+            each /= den;
     }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        double num = 0.;
-        for (size_t i = 0; i < rs.size(); ++i)
-            if (knob[kSources + i] != 0.)
-                num += knob[kSources + i] * in[i] * rb[i] / total[i] / rth[i];
-        const double x = num / den;
-        out[0] = vk <= 0 ? x : x / std::pow(1 + std::pow(std::abs(x / vk), a), 1 / a);
+    void step(const double* in, const double*, double* out) noexcept override {
+        out[0] = std::inner_product(share, share + kSources, in, 0.);
+    }
+    void block(const double* const* in, double* out, int samples) const noexcept {
+        for (int n = 0; n < samples; ++n)
+            out[n] = share[0] * in[0][n] + share[1] * in[1][n] + share[2] * in[2][n] + share[3] * in[3][n] + share[4] * in[4][n];
     }
 
 private:
     std::vector<double> rs, rm;
-    double rload = 1., vk = 0., a = 2., den = 1.;
-    double rb[kSources]{}, total[kSources]{}, rth[kSources]{};
+    double rload = 1.;
+    double share[kSources]{}; // of each source's volts at the output
 };
 
 /// The noise source contract's generator through one SOS cascade per output.
@@ -214,6 +218,8 @@ public:
         }
     }
 
+    bool heard = true;
+
 private:
     double uniform() noexcept {
         state ^= state >> 12;
@@ -224,7 +230,7 @@ private:
     std::vector<std::vector<double>> sos[3];
     std::vector<double> z[3];
     double sigma = 0.;
-    bool flat = false, heard = true;
+    bool flat = false;
     uint64_t seed = 1, state = 1;
 };
 

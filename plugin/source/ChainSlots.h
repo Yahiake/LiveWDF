@@ -169,7 +169,7 @@ inline constexpr Option amps[] = {
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
     {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
     {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
-    {"Ceriatone Molecular 100", 2868, 662, 43}, // laptop E cores at nice 19, where the 2203 reads 420, 1265, 84
+    {"Ceriatone Molecular 100", 1842, 712, 40}, // median of three on one busy P core, where the 2203 reads 345, 474, 51
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
@@ -358,10 +358,8 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
-/// An all-Lite chain within this share of a block plays on the audio thread alone.
-inline constexpr double liteShare = .4;
 
-/// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
+/// An all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
 /// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
 /// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
 /// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time

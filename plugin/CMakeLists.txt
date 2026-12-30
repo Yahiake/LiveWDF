@@ -311,6 +311,7 @@ if(LIVEWDF_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/NAM Capture (DSP).livewdf" --check-nam-rig)
     endif()
     add_test(NAME livewdf_quick_rig_knobs COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Santana.rig" --check-quick-rig-knobs)
+    add_test(NAME livewdf_preset_load_held COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Santana.rig" --check-preset-load-held)
     add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
@@ -342,6 +343,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_latency COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-lite-latency
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_held_power_section COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Mark IIC+.livewdf" --check-held-power-section)
     add_test(NAME livewdf_held_lite_stage COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-held-lite-stage
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
@@ -378,6 +381,12 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_eq_sweep_${eq}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/${eq}.livewdf" --check-eq-sweep)
     endforeach()
+    foreach(device "eq/SSL 4000 E 82E242 Black EQ" "dynamics/SSL-G-Comp-500")
+        add_test(NAME "livewdf_lite_rest ${device}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/${device}.livewdf" --check-lite-rest)
+    endforeach()
+    add_test(NAME livewdf_switch_heard COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Helios Type 69 Musicland EQ.livewdf" --check-switch-heard)
     add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
@@ -509,6 +518,10 @@ if(LIVEWDF_BUILD_TESTS)
     foreach(synth TR-808 "Mono Voice" "Roland Juno-106" "Roland Juno-60")
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
+    endforeach()
+    foreach(synth "Roland Juno-60" "Minimoog Model D")
+        add_test(NAME "livewdf_note_rests ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-note-rests)
     endforeach()
     foreach(kit TR-808 TR-909)
         add_test(NAME "livewdf_kit_lite ${kit}" COMMAND LiveWDF_PluginBench

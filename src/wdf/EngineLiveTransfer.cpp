@@ -11,19 +11,23 @@
 
 namespace wdf {
 
+bool Engine::copyLiveValues(Circuit& to) const noexcept {
+    if (to.res.size() != circuit_.res.size() || to.pots.size() != circuit_.pots.size() || to.varRes.size() != circuit_.varRes.size())
+        return false;
+    for (size_t i = 0; i < circuit_.res.size(); ++i)
+        to.res[i].value = circuit_.res[i].value;
+    for (size_t i = 0; i < circuit_.pots.size(); ++i)
+        to.pots[i].position = circuit_.pots[i].position;
+    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
+        to.varRes[i].position = circuit_.varRes[i].position;
+    return true;
+}
+
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
     if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !plays(route::closed) || powerSagEnabled_ ||
-        setup.circuit_.res.size() != circuit_.res.size() ||
-        setup.circuit_.pots.size() != circuit_.pots.size() ||
-        setup.circuit_.varRes.size() != circuit_.varRes.size())
+        !copyLiveValues(setup.circuit_))
         return false;
 
-    for (size_t i = 0; i < circuit_.res.size(); ++i)
-        setup.circuit_.res[i].value = circuit_.res[i].value;
-    for (size_t i = 0; i < circuit_.pots.size(); ++i)
-        setup.circuit_.pots[i].position = circuit_.pots[i].position;
-    for (size_t i = 0; i < circuit_.varRes.size(); ++i)
-        setup.circuit_.varRes[i].position = circuit_.varRes[i].position;
     setup.owner_ = this;
     setup.planOnly_ = planOnly;
     setup.maskCount_ = 0;
@@ -112,6 +116,8 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
+        peer.prepared_->loadedJunction_ = prepared_->loadedJunction_;
+        peer.prepared_->railedJunction_ = prepared_->railedJunction_;
         if (routes & route::packed)
             peer.prepared_->preparePackedDrive();
         peer.routes_ = routes;
@@ -161,9 +167,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & (route::affine | route::motion) &&
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
         return;
-    if (routes & route::bipolar && allowOutputOnly &&
-        prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
-        return;
+    const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
     if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
@@ -173,6 +177,9 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             foldJunctionStates(railedJunction_, outputNode);
         }
     }
+    loadedJunction_.behind = bipolar;
+    if (bipolar)
+        return;
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
