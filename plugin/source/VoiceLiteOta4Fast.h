@@ -116,7 +116,7 @@ struct Numbers {
         const double k0 = table(resKnots, k, knob), r = k0 / k.back();
         const auto f = [](double v) { return static_cast<float>(v); };
         return {f(std::numbers::pi * hz / fs), f(1. + gMap[2] * r), f(gMap[0] + r * (gMap[3] + (gMap.size() > 4 ? r * gMap[4] : 0.))), f(gMap[1]), f(k0 * (1. + r * (kMap[0] + r * kMap[1]))), f(k0 * kMap[2]), f(limit),
-                f(1. / vs), f(1. / kVs), f(c1), f(1. + .5 / (leak * fs)), f(rail), f(lead), f(kLead), 1.41f};
+                f(1. / vs), f(1. / kVs), f(c1), f(1. + .5 / (leak * fs)), f(rail), f(lead), f(kLead)};
     }
 };
 } // namespace fast
