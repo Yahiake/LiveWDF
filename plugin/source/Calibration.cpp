@@ -195,7 +195,7 @@ bool Calibration::notedHere() noexcept {
     return noted;
 }
 
-void Calibration::noteAudioCpu(bool ownApp) noexcept {
+void Calibration::noteAudioCpu(bool ownApp, int wanted) noexcept {
     noted = true;
     int cpu = currentCpu();
     // One core, not the fast class: helpers are pinned to the other fast cores, and an audio thread the scheduler
@@ -204,6 +204,8 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
     for (int own = 0; own < static_cast<int>(factors_.size()); ++own)
         if (factors_[static_cast<size_t>(own)].load(std::memory_order_relaxed) > 0. && (best < 0 || before(own, best)))
             best = own;
+    if (wanted >= 0)
+        best = wanted;
     if (ownApp && pin(selfHandle(), best))
         cpu = best;
     audioCpu_.store(cpu, std::memory_order_relaxed);

@@ -18,6 +18,7 @@ const WavFlag wavFlags[] = {
     {"--right-channel", 0, [](WavOptions& o, char**) { o.rightChannel = true; }},
     {"--paced", 0, [](WavOptions& o, char**) { o.paced = true; }},
     {"--like-app", 0, [](WavOptions& o, char**) { o.likeApp = true; }},
+    {"--audio-cpu", 1, [](WavOptions& o, char** v) { o.audioCpu = std::stoi(v[0]); }},
     {"--slot-costs", 0, [](WavOptions& o, char**) { o.slotCosts = true; }},
     {"--set", 2, [](WavOptions& o, char** v) { o.settings.emplace_back(v[0], std::stof(v[1])); }},
     {"--set-at", 3, [](WavOptions& o, char** v) { o.moves.emplace_back(std::stoi(v[0]), v[1], std::stof(v[2])); }},
@@ -56,7 +57,7 @@ const BenchCommand* findCommand(bool circuit, int argc, char** argv) {
 
 int usage() {
     std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --live-preview] "
-                "[--no-power-profile] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]... "
+                "[--no-power-profile] [--paced] [--like-app [--audio-cpu <n>]] [--slot-costs] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]... "
                 "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--bend-at <sample> <0..16383>]... [--series <csv> [--expect <f32>] [--right-channel]]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--unit <serial or unit json>] [--calibrate] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"

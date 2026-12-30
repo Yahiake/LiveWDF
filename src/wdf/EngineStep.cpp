@@ -1,4 +1,5 @@
 #include "wdf/EngineStep.h"
+#include "wdf/ThreadWork.h"
 
 namespace wdf {
 
@@ -78,14 +79,17 @@ bool EngineStep::tryTriodePreview() noexcept {
 }
 
 // The triodes folded into each other's load lines, one after the other in signal order (nonlinear block Gauss-Seidel), until
-// what the measured contraction leaves is under `stop`. False, with the last root untouched, where the coupling is too strong.
+// what the measured contraction leaves is under `stop`. A loop through several stages shrinks by the same ratio each sweep, so
+// two sweeps give its end (Aitken's extrapolation for vectors, Irons and Tuck 1969). False, with the last root untouched, where
+// the coupling is too strong.
 bool EngineStep::sweepTriodes(double stop) noexcept {
     if (static_cast<size_t>(nTri_) != rootDevices_.size())
         return false;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
-    double last = std::numeric_limits<double>::infinity();
-    constexpr int kSweeps = 4;
+    double first = 0., last = std::numeric_limits<double>::infinity();
+    int plain = 0;  // sweeps since the last extrapolation
     for (int sweep = 1; sweep <= kSweeps; ++sweep) {
+        std::copy(iv_.begin(), iv_.end(), vt_.begin());
         double moved = 0.;
         for (const auto& device : rootDevices_) {
             const int port = device.portBase;
@@ -103,7 +107,8 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             const double dp = iv_[port] - plate, dg = iv_[port + 2] - grid;
             moved = std::max({moved, std::abs(zp[port] * dp + zp[port + 2] * dg), std::abs(zg[port] * dp + zg[port + 2] * dg)});
         }
-        if (moved <= stop || (sweep > 1 && moved < last && moved * moved <= stop * (last - moved))) {
+        ++plain;
+        if (moved <= stop || (plain > 1 && moved < last && moved * moved <= stop * (last - moved))) {
             for (int row = 0; row < K_; ++row) {
                 const double* z = Z_.data() + static_cast<size_t>(row) * K_;
                 vv_[row] = vOc_[row];
@@ -115,13 +120,23 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
             lastResidual_ = moved;
             return true;
         }
-        // At this contraction the last sweep has to be under the stop, or the one pass takes over now.
-        double ahead = moved;
-        for (int next = sweep; next < kSweeps; ++next)
-            ahead *= moved / last;
-        if (sweep > 1 && !(moved < last && ahead * moved <= stop * (last - moved)))
+        if (sweep == 1)
+            first = moved;
+        else if (sweep == kSweeps / 2 && !(moved < .1 * first))
             return false;
         last = moved;
+        double along = 0., before = 0.;
+        for (int k = 0; k < K_; ++k) {
+            const double weight = Z_[static_cast<size_t>(k) * (K_ + 1)], now = weight * (iv_[k] - vt_[k]);
+            along += now * dv_[k], before += dv_[k] * dv_[k];
+            dv_[k] = now;
+        }
+        const double ratio = plain > 1 && before > 0. ? along / before : 0.;
+        if (sweep > 2 && std::abs(ratio) > .02 && std::abs(ratio) < .95) {
+            for (int k = 0; k < K_; ++k)
+                iv_[k] += (iv_[k] - vt_[k]) * ratio / (1. - ratio);
+            plain = 0;
+        }
     }
     return false;
 }
@@ -579,8 +594,35 @@ static double threadNs() noexcept {
 #endif
 }
 
+void EngineStep::countWork(const ThreadWork& from) noexcept {
+    auto& c = cap8;
+    const ThreadWork now = threadWork();
+    const long long instructions = now.instructions - from.instructions;
+    c.work[c.Cycles] += now.cycles - from.cycles;
+    c.work[c.Instructions] += instructions;
+    c.work[c.WorstSample] = std::max(c.work[c.WorstSample], instructions);
+    if (++c.calls % 64)
+        return;
+    const auto done = std::exchange(c.workBefore, {c.work[c.Instructions], c.work[c.Cycles], 0, c.evals, c.stepSum, c.factors.factored, c.factors.kept, c.factors.solves,
+                                                   c.sweptSum, c.eliminated, c.hits, linearRebuilds_});
+    auto block = c.workBefore;
+    for (size_t k = 0; k < block.size(); ++k)
+        block[k] -= done[k];
+    block[c.WorstSample] = std::exchange(c.work[c.WorstSample], 0);
+    if (c.workBlocks.size() < c.workBlocks.capacity())
+        c.workBlocks.push_back(block);
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
+    const struct Count {  // a step ends on many paths
+        EngineStep& e;
+        const ThreadWork from = e.cap8.counts ? threadWork() : ThreadWork{};
+        ~Count() {
+            if (e.cap8.counts)
+                e.countWork(from);
+        }
+    } count{*this};
     modeTol_ = tol;
     if (!heldRails_.empty()) {
         heldSources_.assign(sourceValues, sourceValues + sourceCount);
@@ -982,6 +1024,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
                 cap8.blocks.push_back(cap8.block);
             cap8.block = {};
         }
+        cap8.stepSum += steps, cap8.sweptSum += cap8.swept;
         const long long evals = deviceEvals_ + std::exchange(cap8.swept, 0);
         cap8.evals += evals;
         ++cap8.stepCount[size_t(std::clamp(steps, 0, 63))];

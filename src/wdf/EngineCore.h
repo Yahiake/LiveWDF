@@ -297,6 +297,11 @@ public:
         std::chrono::steady_clock::time_point began;
         struct Block { double evals, steps, ns; } block{};  ///< this run of 64 samples, its time on the solving thread's CPU clock
         std::vector<Block> blocks;  ///< the finished ones, as many as the bench reserved
+        /// What 64 calls of `step` cost, in user instructions, and what they did.
+        enum Work { Instructions, Cycles, WorstSample, Evaluations, Steps, Factored, KeptFactors, Solves, Swept, Folded, Cuts, Rebuilds, Works };
+        std::array<long long, Works> work{}, workBefore{};
+        std::vector<std::array<long long, Works>> workBlocks;
+        long long calls = 0, stepSum = 0, sweptSum = 0;
         bool stock = false;  ///< asked for `loadline`, but a device here has no exact trial
         int used() const {
             return tangentSteps ? std::min(budget, budget - remaining) + spanSteps + passes : std::numeric_limits<int>::max() - remaining;

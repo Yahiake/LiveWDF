@@ -486,6 +486,17 @@ inline void subtractBlocks(double* LIVEWDF_KERNEL_RESTRICT x, const double* LIVE
             x[b + l] -= f * y[b + l];
 }
 
+// Ones from the middle on. A row range is masked with it, as writing single numbers into a column that the next load takes
+// as a whole vector stalls that load.
+struct UnitStep {
+    double at[128]{};
+    constexpr UnitStep() {
+        for (int i = 64; i < 128; ++i)
+            at[i] = 1.0;
+    }
+};
+inline constexpr UnitStep kUnitStep;
+
 template <int N>
 inline bool factorPlainFixed(const double* matrix, double* LIVEWDF_KERNEL_RESTRICT out, int size) {
     const int n = N ? N : size, p = (n + kLanes - 1) & ~(kLanes - 1);
@@ -503,17 +514,15 @@ inline bool factorPlainFixed(const double* matrix, double* LIVEWDF_KERNEL_RESTRI
         const double pivot = column[k];
         if (!(pivotMagnitude(pivot) > .05 && pivotMagnitude(pivot) <= DBL_MAX))
             return false;
-        inverse[k] = 1.0 / pivot;
+        const double inv = inverse[k] = 1.0 / pivot;
         double* l = lower + k * p;
-        for (int b = 0; b < p; ++b)
-            l[b] = column[b] * inverse[k];
-        for (int r = 0; r <= k; ++r)
-            l[r] = 0.0;
-        for (int r = k; r < n; ++r)
-            column[r] = 0.0;
+        const double *below = kUnitStep.at + 63 - k, *from = below + 1;
+        for (int b = 0; b < p; ++b) {
+            l[b] = column[b] * inv * below[b];
+            column[b] -= column[b] * from[b];
+        }
         for (int c = k + 1; c < n; ++c)
-            if (const double f = upper[c * p + k]; f != 0.0)
-                subtractBlocks(upper + c * p, l, f, k + 1, p);
+            subtractBlocks(upper + c * p, l, upper[c * p + k], k + 1, p);
     }
     return true;
 }

@@ -22,6 +22,7 @@ struct HeldFactors {
     bool held = false, reused = false, pivoted = false;
     std::vector<double> Z, lu, rows;
     std::vector<double> J, limit;  ///< by device, its ports' block row by row
+    std::vector<double> own;       ///< by port, `keep` of the unit its own load adds
     std::vector<double> columns;  ///< the network's answer to a unit current at a pentode's grid, by component
     unsigned answered = 0;        ///< the components `columns` is right for
     std::vector<double> answers;  ///< the reduced system's answer to a unit at each row
@@ -30,6 +31,7 @@ struct HeldFactors {
     detail::TransferMap map;
     int ports = 0, active = 0, pentodes = 0;  ///< what `reserve` made room for
     long long factored = 0, kept = 0, unpivotable = 0;
+    mutable long long solves = 0;  ///< right-hand sides sent through the factors
 
     HeldFactors() = default;
     /// A copied engine factors anew, in room of its own: a vector's copy drops what it had reserved.
@@ -42,7 +44,9 @@ struct HeldFactors {
         if (z.size() == Z.size() && !std::memcmp(z.data(), Z.data(), z.size() * sizeof(double)))
             return;
         Z = z, held = false;
-        J.resize(3 * static_cast<size_t>(K)), limit.resize(J.size());
+        J.resize(3 * static_cast<size_t>(K)), limit.resize(J.size()), own.resize(static_cast<size_t>(K));
+        for (size_t r = 0; r < own.size(); ++r)
+            own[r] = keep / std::abs(z[r * (own.size() + 1)]);
         if (!packed)
             return;
         rows.assign(z.size(), 0.);
@@ -54,7 +58,7 @@ struct HeldFactors {
     void reserve(int rootPorts, int rows_, int tubes) {
         ports = rootPorts, active = rows_, pentodes = tubes;
         const size_t K = static_cast<size_t>(ports), n = static_cast<size_t>(active);
-        Z.reserve(K * K), rows.reserve(K * K), J.reserve(3 * K), limit.reserve(3 * K);
+        Z.reserve(K * K), rows.reserve(K * K), J.reserve(3 * K), limit.reserve(3 * K), own.reserve(K);
         lu.reserve(static_cast<size_t>(detail::plainFactorsSize(active))), pivots.reserve(n), columns.reserve(static_cast<size_t>(pentodes) * K);
         answers.reserve(n * n), asked.reserve(n);
         map.reserve(ports);
@@ -71,7 +75,7 @@ struct HeldFactors {
             for (int r = dev.portBase; r < dev.portBase + N; ++r)
                 for (int c = dev.portBase; c < dev.portBase + N; ++c, ++at) {
                     J[at] = slopes[static_cast<size_t>(r) * K + c];
-                    limit[at] = keep * (std::abs(J[at]) + 1. / std::abs(Z[static_cast<size_t>(r) * K + r]));
+                    limit[at] = keep * std::abs(J[at]) + own[static_cast<size_t>(r)];
                 }
         });
     }
@@ -110,6 +114,7 @@ struct HeldFactors {
         return to;
     }
     void solve(double* rhs, int n) const noexcept {
+        ++solves;
         if (pivoted)
             detail::solveLUData(lu.data(), pivots.data(), rhs, n);
         else
