@@ -3153,7 +3153,7 @@ bool checkLiteRest(const juce::File& device) {
             return false;
         p->deriveEqLight(true);
     }
-    constexpr int second = 375, silence = 16 * second; // blocks
+    constexpr int second = 375, silence = 60 * second; // blocks: a slow release needs most of them
     juce::Random random(1);
     juce::MidiBuffer midi;
     float worst = 0.f;
