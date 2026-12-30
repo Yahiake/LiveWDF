@@ -561,6 +561,7 @@ private:
     friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
     friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
+    friend bool checkHeldPowerSection(const juce::File&);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     friend bool checkKitLite(const juce::File& kit);
@@ -1007,6 +1008,11 @@ private:
     };
     std::optional<AffineKey> observedAffineKey_, requestedAffineKey_;
     std::optional<AffineResult> readyAffine_;
+    // Plans for the engines to install, or storage they fill for a job. Between asked and served it is the engines' side's.
+    std::optional<AffineResult> affineTrade_;
+    bool affineInstalls_ = false, affineCaptured_ = false;
+    std::atomic<bool> affineAsked_{false};
+    void serveAffine() noexcept;
     std::atomic_flag ownAffineWorkerBusy_;
     std::atomic_flag& affineWorker() noexcept;
     std::future<AffineResult> affineJob_;
@@ -1035,6 +1041,7 @@ private:
     // callback publishes the revision and handles pending captures itself.
     static constexpr long long noAudioSinceTick = -2, adjustedAudioTransfer = -1;
     std::atomic<long long> audioTransferRevision_{noAudioSinceTick};
+    std::atomic<std::chrono::steady_clock::rep> playedAt_{0};
     enum class CaptureState { idle, requested, needsStorage, done };
     std::atomic<CaptureState> captureState_{CaptureState::idle};
     struct TransferCapture {
@@ -1108,6 +1115,10 @@ private:
     std::array<double, 3> cutSums_{};
     std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
+    std::array<float, 2> headLast_{}, headOffset_{}, headMix_{}; // the same at a split amp's cut
+    bool held_ = false, headHeld_ = false;
+    void holdLast(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, bool& held) noexcept;
+    void ease(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, std::array<float, 2>& offsets, std::array<float, 2>& mixes, bool& held) noexcept;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
@@ -1298,7 +1309,11 @@ private:
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
-    void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
+    void lockMissed() noexcept {
+        auto& meter = (host_ ? host_ : this)->cpu_;
+        meter.miss(0);
+        meter.locked.fetch_add(1, std::memory_order_relaxed);
+    }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
