@@ -5288,7 +5288,8 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     }
     if (swap == Swap::committing) {
         // The live plans are built while this chain is idle, so the hand back plays them from its first block.
-        if (commitTicks_++ == 0)
+        // Not while a load runs: replacing its future waits for it, and it may want a lock held here.
+        if (!loading() && commitTicks_++ == 0)
             loading_ = std::async(std::launch::async, stoppable([this] { return commitStandIn(); }));
         else if ((commitTicks_ > 5 && !settling()) || commitTicks_ > 100) {
             commitTicks_ = 0;

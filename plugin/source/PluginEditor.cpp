@@ -687,6 +687,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             }
         };
         const auto replug = [this](int slot, int jack, std::optional<int> from) {
+            processor_.finishSwap();
             const auto jacks = processor_.slot(slot).inputJacks();
             if (jack >= static_cast<int>(jacks.size()))
                 return;
@@ -1080,6 +1081,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             }
             auto selector = std::make_unique<SwitchSelector>(rotaryStem(i).toUpperCase(), positions, position,
                 [this, groupIndex, count = static_cast<int>(end - i)](int picked) {
+                    processor_.finishSwap();
                     for (int k = 0; k < count; ++k)
                         if (k + 1 != picked)
                             circuit().setSwitchGroupPosition(groupIndex + k, 0);
@@ -1100,6 +1102,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                 positions.add(juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)));
             auto selector = std::make_unique<SwitchSelector>(dynamicSwitchNames_.back(), positions,
                 circuit().getSwitchGroupPosition(groupIndex), [this, groupIndex](int position) {
+                    processor_.finishSwap();
                     circuit().setSwitchGroupPosition(groupIndex, position);
                     syncSchematicLiveState();
                 });
@@ -1116,6 +1119,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
         auto* raw = button.get();
         button->onClick = [this, groupIndex, raw] {
+            processor_.finishSwap();
             circuit().setSwitchGroupPosition(groupIndex, static_cast<int>(raw->getToggleState()));
             updateSwitchButton(groupIndex, *raw);
             // The canvas would catch up on the next timer tick; repainting it
