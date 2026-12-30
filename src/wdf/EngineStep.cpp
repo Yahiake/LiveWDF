@@ -227,18 +227,6 @@ void EngineStep::setStepLength(double tau) {
     compileZred();
 }
 
-/// Keeps the currents `i` had at `v` where those are nearer the network than the cut is to the laws; a long run of that would
-/// freeze the circuit.
-void EngineStep::holdNearerCurrents(solver::NewtonContext& ctx, const std::vector<double>& v, const std::vector<double>& i) {
-    using solver::RootNewton;
-    RootNewton::currentsOnlyInto(ctx, vv_, iv_);
-    RootNewton::residualInto(ctx, vv_, vOc_, Z_, iv_, F_);
-    const double off = RootNewton::maxAbs(F_, K_);
-    RootNewton::residualInto(ctx, v, vOc_, Z_, i, F_);
-    if (!(off <= RootNewton::maxAbs(F_, K_)))
-        ii_ = i, RootNewton::projectCurrents(ctx);
-}
-
 // One trapezoid sub-step of length tau from the span state: the capacitor waves are rebuilt at tau's port
 // resistance from the voltage and current the last sub-step ended on, which is what makes it a split, not a blend.
 bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol) {
@@ -255,24 +243,15 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
     const long long before = newtonIters_;
-    const int steps = cap8.splitLeft > kSplitEnd ? std::min(cap8.trySpan, cap8.splitLeft - 3) : cap8.splitLeft;
+    const int steps = cap8.splitLeft > kSplitEnd ? cap8.splitLeft - 3 : cap8.splitLeft;
     if (capped_)
         cap8.remaining = steps;
     solveRootsNewtonPass(capped_ ? steps + 1 : maxIter, tol, false, true);
-    if (capped_ && !lastConverged_) {
-        cap8.linearMiss = true;
-        if (cap8.tryHold == 1 && cap8.missedBefore < 8) {
-            auto ctx = makeNewtonContext();
-            holdNearerCurrents(ctx, spanVv_, spanIi_);
-        }
-    }
+    cap8.linearMiss |= capped_ && !lastConverged_;
     const int used = capped_ ? std::min(steps, steps - cap8.remaining) : static_cast<int>(newtonIters_ - before);
-    if (kSplitTry[4])
-        std::fprintf(stderr, "SPAN %lld tau %.4f passes %d left %d steps %d used %d conv %d res %.3g moving %d\n", static_cast<long long>(cap8.samples), tau / T_, cap8.passes, cap8.splitLeft, steps,
-                     used, lastConverged_, lastResidual_, int(std::ranges::any_of(latches_, [](const auto& l) { return l.moving; })));
     ++cap8.spans, cap8.spanSteps += used, cap8.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
-    return lastConverged_ || (capped_ && cap8.tryHold != 2);
+    return lastConverged_ || capped_;
 }
 
 void EngineStep::commitSpan() {
@@ -719,7 +698,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     if (capped_ && !latches_.empty()) {  // half solves the sample, half splits it; a split's first span is that solve already
         cap8.passes = cap8.used();
-        cap8.remaining = cap8.budget = cap8.passes ? cap8.tryFirst : kMostSteps / 2;
+        cap8.remaining = cap8.budget = cap8.passes ? 0 : kMostSteps / 2;
     }
     if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
@@ -837,8 +816,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8)
-            holdNearerCurrents(ctx, vvSafe_, iiSafe_);
+        if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8) {
+            // Keep the last sample's currents where those are nearer the network than the cut is to the laws; a longer run
+            // of that would freeze the circuit.
+            solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
+            solver::RootNewton::residualInto(ctx, vv_, vOc_, Z_, iv_, F_);
+            const double off = solver::RootNewton::maxAbs(F_, K_);
+            solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
+            if (!(off <= solver::RootNewton::maxAbs(F_, K_)))
+                ii_ = iiSafe_, solver::RootNewton::projectCurrents(ctx);
+        }
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
         else if (keptBest_) {  // every iterate ran away: the last sample's currents may fit this drive better

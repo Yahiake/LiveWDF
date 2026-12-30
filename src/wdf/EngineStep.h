@@ -32,10 +32,12 @@ public:
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
     static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5;
-    /// The most times one Preview sample evaluates a device's law, over its devices: once a step, once at the start and, with
-    /// timed switches, at the start and the cut of every span.
+    /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
+    /// three times (they price two orders) and once more at a cut, a split once more for each span.
     int mostEvaluations() const noexcept {
-        return static_cast<int>(rootDevices_.size()) * (1 + (latches_.empty() && loadedJunction_.laws.empty() ? kSolveCap : kMostSteps) + (latches_.empty() ? 0 : 12));
+        const bool pieces = cap8.raw & solver::NewtonContext::Rails, spans = !latches_.empty();
+        const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
+        return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + pieces + (spans ? 8 : 0));
     }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
@@ -501,7 +503,6 @@ protected:
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
     }
     void setStepLength(double tau);
-    void holdNearerCurrents(solver::NewtonContext& ctx, const std::vector<double>& v, const std::vector<double>& i);
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);

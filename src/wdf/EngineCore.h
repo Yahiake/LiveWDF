@@ -35,7 +35,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <stdexcept>
@@ -88,14 +87,6 @@ enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
 const SolvePolicy& policy(Mode mode);
 }
-
-// Lab only: LIVEWDF_SPLIT=hold,passes,span,first,log
-inline const std::array<int, 5> kSplitTry = [] {
-    std::array<int, 5> t{0, 8, 4, 0, 0};
-    if (const char* s = std::getenv("LIVEWDF_SPLIT"))
-        std::sscanf(s, "%d,%d,%d,%d,%d", &t[0], &t[1], &t[2], &t[3], &t[4]);
-    return t;
-}();
 
 /// Level 1 of the engine: topology and state.
 class EngineCore : public state::DenseState, public state::DenseDiagnostics {
@@ -274,7 +265,6 @@ public:
         bool counts = false;  ///< the bench reads the counters
         int spans = 0, spanSteps = 0, mostSpans = 0, mostSpanSteps = 0;  ///< a split sample's solves and their Newton steps
         int splitLeft = 0;  ///< the steps a split of this sample may still take
-        int tryHold = kSplitTry[0], tryPasses = kSplitTry[1], trySpan = kSplitTry[2], tryFirst = kSplitTry[3];
         int passes = 0;     ///< the exact section's passes on this sample, its busiest module's
         bool innerKeep = false;
         solver::PentodePairSolve::Stats pair;
