@@ -696,9 +696,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if (capped_ && !latches_.empty()) {  // half solves the sample, half splits it; a split's first span is that solve already
+    if (capped_ && !latches_.empty()) {  // left to the split, whose first span is this solve
         cap8.passes = cap8.used();
-        cap8.remaining = cap8.budget = cap8.passes ? 0 : kMostSteps / 2;
+        cap8.remaining = cap8.budget = 0;
     }
     if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
