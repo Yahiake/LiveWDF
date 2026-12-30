@@ -819,7 +819,7 @@ public:
     static double sharedCathode(const NewtonContext& ctx, const RootDevice& dev) noexcept {
         const double* z = &ctx.Z[static_cast<size_t>(dev.portBase) * (ctx.K + 1)];
         const double shared = std::min({z[1], z[2], z[ctx.K + 2]});
-        return shared > .01 * z[0] && z[ctx.K + 1] > shared ? shared : 0.;
+        return shared > .01 * z[0] && z[ctx.K + 1] > shared && !plateMate(ctx, dev) ? shared : 0.;
     }
 
     /// Grid, plate and screen together where the cathode current moves all three: the drop over the shared resistance is one
