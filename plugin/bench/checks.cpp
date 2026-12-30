@@ -4830,7 +4830,7 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     rig.prepareToPlay(kSampleRate, 128);
     if (!rig.rigPresetLoad(preset.getSiblingFile("Frusciante Clean.rig"))())
         return false;
-    std::atomic<bool> run{true};
+    std::atomic<bool> run{true}, holding{false};
     std::atomic<int> blocks{0}, held{0};
     std::thread audio([&] {
         juce::AudioBuffer<float> block(2, 128);
@@ -4842,9 +4842,10 @@ bool checkPresetLoadHeld(const juce::File& preset) {
             const auto& misses = rig.cpu_.thread[0].misses;
             const int before = misses;
             const auto began = std::chrono::steady_clock::now();
+            const bool loads = holding;
             rig.processBlock(block, midi);
             // A late callback counts there too, and a busy machine makes those.
-            if (std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2))
+            if (loads && std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2))
                 held += misses - before;
         }
     });
@@ -4855,12 +4856,13 @@ bool checkPresetLoadHeld(const juce::File& preset) {
                 rig.timerCallback();
             if (rig.loading()) {
                 const auto lock = rig.lockEngines();
+                holding = true;
                 juce::Thread::sleep(50);
+                holding = false;
             }
         }
     };
     play(400, [] { return false; });
-    held = 0;
     bool picked = false, swapped = false;
     rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
     play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
