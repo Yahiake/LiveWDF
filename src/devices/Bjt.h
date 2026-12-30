@@ -46,14 +46,6 @@ inline BjtRegion classifyRegion(double vbe, double vbc) noexcept {
 // argument corresponds to, so the constant lives here once.
 inline constexpr double kBJtMaxExpArg = 40.0;
 
-/// e^x up to `knee`, past it the straight line on its tangent (Verilog-A's `limexp`): a junction past its rated current
-/// is a resistor.
-struct BoundedExp { double value, slope; };
-inline BoundedExp boundedExp(double x, double knee) noexcept {
-    const double e = std::exp(std::min(x, knee));
-    return {x > knee ? e * (1.0 + x - knee) : e, e};
-}
-
 // ---------------------------------------------------------------------------
 // Ebers-Moll BJT model (five transport parameters)
 // ---------------------------------------------------------------------------
@@ -67,7 +59,6 @@ struct BjtModel {
 
     // --- Polarity ---
     bool pnp = false;      // false: NPN; true: PNP (mirrored law)
-    float knee = 0.0f;     // junction exponent where the ohmic line begins; 0 keeps the law capped at kBJtMaxExpArg
     double Vaf = 0.0;      // zero disables Early effect in this direction
     double Var = 0.0;
     double Ise = 0.0;      // optional base-emitter recombination current
@@ -105,13 +96,6 @@ struct BjtModel {
         logInvIs = std::log1p(1.0 / Is);
         diode = DiodeModel(Is, Nf, 0.0);
         diodeBc = DiodeModel(Is, Nr, 0.0);
-    }
-
-    /// The exponent at the card's knee current; without one, from 0.1 A for a small transistor to 15 A for a 2N3055,
-    /// whose saturation currents go along with the area.
-    float ohmicKnee() const noexcept {
-        const double amps = Ikf > 0.0 ? Ikf : 0.1 * std::max(1.0, std::cbrt(Is / 1e-14));
-        return static_cast<float>(std::log(amps / Is));
     }
 
     /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
@@ -269,16 +253,16 @@ private:
 
         const double beArg = vbe / nfVt;
         const double bcArg = vbc / nrVt;
-        const bool ohmic = knee > 0.0f;
-        const double top = ohmic ? knee : kBJtMaxExpArg;
-        const auto [eBe, sBe] = !ohmic && beArg >= top ? BoundedExp{std::exp(top), 0.0} : boundedExp(beArg, top);
-        const auto [eBc, sBc] = !ohmic && bcArg >= top ? BoundedExp{std::exp(top), 0.0} : boundedExp(bcArg, top);
+        const bool beCapped = beArg >= kBJtMaxExpArg;
+        const bool bcCapped = bcArg >= kBJtMaxExpArg;
+        const double eBe = std::exp(beCapped ? kBJtMaxExpArg : beArg);
+        const double eBc = std::exp(bcCapped ? kBJtMaxExpArg : bcArg);
         const double iBe = Is * (eBe - 1.0);
         const double iBc = Is * (eBc - 1.0);
         out.ib = iBe / Bf + iBc / Br;
         out.ic = iBe - iBc / alphaR;
-        const double gBe = Is * sBe / nfVt;
-        const double gBc = Is * sBc / nrVt;
+        const double gBe = beCapped ? 0.0 : Is * eBe / nfVt;
+        const double gBc = bcCapped ? 0.0 : Is * eBc / nrVt;
         out.dib_dvbe = gBe / Bf;
         out.dib_dvbc = gBc / Br;
         out.dic_dvbe = gBe;

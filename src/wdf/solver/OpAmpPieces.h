@@ -18,11 +18,7 @@ struct OpAmpPieces {
     static constexpr size_t kAmps = 128;
     std::array<signed char, kAmps> at, left, was, turns, rested;  // set by the first `choose`, so an unused solve pays nothing
     std::array<double, kAmps> drawn, slope;  ///< each amp's output current and conductance where its law was last taken
-    /// Corner sharpness of each step after a clamp is crossed: the corner rounds the last (1 - s) of the half swing.
-    static constexpr std::array<double, 5> sharpness{0.0, 0.75, 0.95, 0.99, 1.0};
-    static constexpr size_t kSharp = sharpness.size() - 1;
-    size_t stage = kSharp;
-    bool on = false, sharpen = false, moved = false, pending = false, crossed = false, reordered = false;
+    bool on = false, moved = false, pending = false, reordered = false;
 
     /// `devices(f)` calls f on each root device of the solve. `free` takes the pieces from the law.
     template<class Ctx, class Devices>
@@ -31,7 +27,7 @@ struct OpAmpPieces {
         was = at;
         // One at a time, the amp furthest past its clamp.
         const RootDevice* only = nullptr;
-        if (double most = 0.; !free && ctx.picks && ctx.picks->oneByOne && ctx.picks->returned)
+        if (double most = 0.; !free && ctx.picks && ctx.picks->returned)
             devices([&](const RootDevice& dev) {
                 if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails || ctx.picks->holds(dev.portBase))
                     return;
@@ -85,7 +81,6 @@ struct OpAmpPieces {
             p = static_cast<signed char>(to);
             pending |= p != want && !held();
         });
-        crossed |= moved;
     }
 
     template<class Ctx, class Devices>
@@ -148,8 +143,6 @@ struct OpAmpPieces {
     void start(const Ctx& ctx, const Devices& devices, double* v, const double* i) const noexcept {
         devices([&](const RootDevice& dev) {
             const int o = dev.portBase;
-            if (dev.kind != DeviceKind::OpAmp && ctx.picks && ctx.picks->holds(o))
-                return;
             if (dev.kind == DeviceKind::Bjt) {
                 const auto& m = ctx.bjts[dev.compIndex];
                 const double s = m.pnp ? -1.0 : 1.0, current = std::abs(i[o]) + std::abs(i[o + 1]);
@@ -178,14 +171,8 @@ struct OpAmpPieces {
     void place(const Ctx& ctx, const Devices& devices, int it, const double* v, const double* dv, const double* i,
                const double* J, double* vt, const Draw& draw, const Drop& drop, bool inOrder = false) noexcept {
         reordered = false;
-        // The corners go round once, where the steps left can bring them back.
-        const bool rounded = stage < kSharp, begin = sharpen && crossed && !started && ctx.remaining > static_cast<int>(sharpness.size());
-        stage = begin ? 0 : rounded ? stage + 1 : stage;
-        started |= begin;
-        choose(ctx, devices, vt, it, rounded || begin);
-        pending |= stage < kSharp;
+        choose(ctx, devices, vt, it);
         std::bitset<1024> placed;
-        const auto holds = [&](const RootDevice& dev) { return ctx.picks && ctx.picks->holds(dev.portBase); };
         const auto follow = [&](int first, double moved, double r) {
             if (moved != 0.0 && r > 0.0)
                 devices([&](const RootDevice& other) {
@@ -271,7 +258,7 @@ struct OpAmpPieces {
                 const RootDevice *furthest = nullptr, *next = nullptr;
                 double most = .02;
                 devices([&](const RootDevice& other) {
-                    if (other.kind != DeviceKind::Bjt || placed[other.portBase] || holds(other))
+                    if (other.kind != DeviceKind::Bjt || placed[other.portBase])
                         return;
                     const int q = other.portBase;
                     const auto& m = ctx.bjts[other.compIndex];
@@ -286,7 +273,7 @@ struct OpAmpPieces {
                 if (furthest)
                     transistor(inOrder ? *next : *furthest);
             } else if (dev.kind == DeviceKind::Jfet || dev.kind == DeviceKind::Mosfet) {
-                if (holds(dev) || std::max(std::abs(vt[o] - v[o]), std::abs(vt[o + 1] - v[o + 1])) <= .1)
+                if (std::max(std::abs(vt[o] - v[o]), std::abs(vt[o + 1] - v[o + 1])) <= .1)
                     return;
                 // The drain current where the square law meets the load line both voltages move on: it only falls along it.
                 draw(o, 1.0, 0.0);
@@ -321,7 +308,7 @@ struct OpAmpPieces {
                 vt[o] += d0, vt[o + 1] += d1;
             } else if (dev.kind == DeviceKind::Diode) {
                 const auto& m = diode(ctx, dev);
-                if (m.perveance > 0.0 || holds(dev))
+                if (m.perveance > 0.0)
                     return;
                 const RootDevice* twin = nullptr;
                 const auto z = [&](int r, int c) { return ctx.Z[static_cast<size_t>(r) * K + static_cast<size_t>(c)]; };
@@ -456,21 +443,14 @@ private:
         return clamped(l, at[dev.compIndex], l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]), slope);
     }
     template<class Law>
-    double clamped(const Law& l, int piece, double raw, double& slope) const noexcept {
+    static double clamped(const Law& l, int piece, double raw, double& slope) noexcept {
         slope = piece ? 0.0 : 1.0;
-        const double w = .5 * (l.hi - l.lo) * (1.0 - sharpness[stage]);
-        if (!(w > 0.0))
-            return piece > 0 ? l.hi : piece < 0 ? l.lo : raw;
-        const auto over = [w](double x) { return x <= -w ? 0.0 : x >= w ? x : (x + w) * (x + w) / (4.0 * w); };
-        const auto rate = [w](double x) { return std::clamp((x + w) / (2.0 * w), 0.0, 1.0); };
-        slope = 1.0 - rate(raw - l.hi) - rate(l.lo - raw);
-        return raw - over(raw - l.hi) + over(l.lo - raw);
+        return piece > 0 ? l.hi : piece < 0 ? l.lo : raw;
     }
     /// Highest voltage a junction can have at `current`, once past the critical one.
     static double ceiling(double vcrit, double nvt, double is, double rs, double current) noexcept {
         return vcrit > 0.0 ? std::max(vcrit, nvt * std::log1p(std::abs(current) / is) + rs * std::abs(current)) : 1e300;
     }
-    bool started = false;
     struct Law { double bias, gain, lo, hi; };
     template<class Ctx>
     static Law law(const Ctx& ctx, const RootDevice& dev) noexcept {

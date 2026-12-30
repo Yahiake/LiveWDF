@@ -14,20 +14,15 @@ namespace wdf::solver {
 /// to one at a time (Judice and Pires 1994, Kim and Park 2011), which has no bound a sample could pay for.
 struct PiecePicks {
     static constexpr unsigned char kFree = 255;
-    bool on = true;
-    bool oneByOne = true;  ///< from the first return one device changes per solve; the draw waits for the last two
-    bool ampsOnly = true;  ///< Newton passes a smooth law's regions twice on its way to a solution; holding one there loses it
-    bool returned = false;  ///< with `oneByOne`: a device came back in this sample
-    int picks = 0;
+    bool returned = false;  ///< a device came back in this sample: from then on one changes per solve
 
     void reserve(int ports) {
         visits.assign(static_cast<size_t>(ports), {}), last.assign(static_cast<size_t>(ports), kFree), held = last;
-        slopes.assign(static_cast<size_t>(ports) * static_cast<size_t>(ports), 0.);
     }
     void begin() noexcept {
         std::ranges::fill(visits, std::array<unsigned char, 4>{});
         std::ranges::fill(last, kFree), std::ranges::fill(held, kFree);
-        picks = 0, returned = false;
+        returned = false;
     }
     void stand(int port, int piece) noexcept {
         if (std::exchange(last[static_cast<size_t>(port)], static_cast<unsigned char>(piece)) != piece)
@@ -40,18 +35,15 @@ struct PiecePicks {
         const auto& seen = visits[static_cast<size_t>(port)];
         if (holds(port))
             return piece(port);
-        if (!on || from == to || !seen[static_cast<size_t>(to)])
+        if (from == to || !seen[static_cast<size_t>(to)])
             return to;
         returned = true;
-        if (oneByOne && stepsLeft > 2)
+        if (stepsLeft > 2)
             return to;
         seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17;
         const unsigned there = seen[static_cast<size_t>(to)], here = std::max<unsigned>(seen[static_cast<size_t>(from)], 1);
-        ++picks;
         return held[static_cast<size_t>(port)] = static_cast<unsigned char>(seed % (here + there) < there ? to : from);
     }
-
-    std::vector<double> slopes;  ///< room for a held device's own where only its currents are asked
 
 private:
     std::vector<std::array<unsigned char, 4>> visits;

@@ -22,7 +22,6 @@
 #include "wdf/solver/RootResidual.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
-#include "wdf/solver/DriveNewton.h"
 #include "wdf/solver/RootNewton.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
@@ -34,16 +33,11 @@ class EngineSolve : public EngineCore {
     friend class engine::DenseDc;
 public:
     /// Whether the load-line solve has an exact trial for every device here.
-    int reducedPorts() const noexcept { return nRed_; }
     bool exactTrials() { return solver::RootNewton::exactTrials(makeNewtonContext()); }
     bool railTrials() { return solver::RootNewton::railTrials(makeNewtonContext()); }
     /// Tubes keep the load line for every device while it has an exact trial for each; the held pieces take the rest.
     bool playsPieces() {
         return railTrials() && !(exactTrials() && std::ranges::any_of(rootDevices_, [](const RootDevice& d) { return d.kind == DeviceKind::Triode || d.kind == DeviceKind::Pentode; }));
-    }
-    void softenRails() {
-        for (auto& amp : opAmps_)
-            amp.softRails = true;
     }
     /// Root currents and their Jacobian at root-port voltages `v`. Allocates, so
     /// it is for setup only; `currentsInto` is the audio-loop version.
@@ -193,12 +187,12 @@ protected:
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
-            cap8.remaining, newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
+            cap_.remaining, newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
             plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data(),
-            cap8.tangentSteps != 0, cap8.raw, cap8.dump ? cap8.trace.data() : nullptr, cap8.dump ? &cap8.events : nullptr
+            capSolves_, cap_.raw
         };
     }
 
@@ -213,7 +207,7 @@ protected:
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             grpDiode_, junctionLimiters_, gridJunctionLimiters_,
             staticMode_, &prof_, profileOn_,
-            cap8.remaining, newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
+            cap_.remaining, newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
@@ -605,10 +599,10 @@ protected:
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
-                                             kept && (cap8.tangentSteps || keptV_ == vv_) ? std::max(12, cap8.tangentSteps) : 0, keptV_ != vv_);
+                                             kept && (capSolves_ || keptV_ == vv_) ? 12 : 0, keptV_ != vv_);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
-            keptV_[0] = (lastConverged_ && !keptBest_) || cap8.keepTangent ? keptV_[0] : NAN;
+            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
         }
     }
 

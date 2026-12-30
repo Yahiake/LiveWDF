@@ -3,7 +3,6 @@
 #include "wdf/solver/PentodePlatePair.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -28,34 +27,24 @@ inline void setPairSolve(bool on) {
 // precision throughout: in float a plate's ulp at power-tube voltages is above Preview's stop.
 class PentodePairSolve {
 public:
-    /// The lab's bound on the Newton steps of one `eliminate`, 0 for none; each solve inside it takes at least one.
+    /// The bound on the Newton steps of one `eliminate`, 0 for none; each solve inside it takes at least one.
     /// `unfinished`: the last answer stopped there, so the outer step may not call itself converged on it.
     static inline thread_local int innerBound = 0, innerUsed = 0;
     /// What all calls of one sample share, 0 for no limit; `innerSteps` counts them. Each call still takes one.
     static inline thread_local int innerPool = 0, innerMost = 0;
     /// The limits of one sample; a DC solve on the same thread has none.
     struct Rounds {
-        Rounds(int pool, int most, bool keep) noexcept { innerPool = pool, innerBound = innerMost = most, keepBest = keep, innerSteps = 0; }
-        ~Rounds() { innerPool = innerBound = innerMost = 0, keepBest = false; }
+        explicit Rounds(int pool, int most) noexcept { innerPool = pool, innerBound = innerMost = most, innerSteps = 0; }
+        ~Rounds() { innerPool = innerBound = innerMost = 0; }
     };
     static inline thread_local long long innerSteps = 0;
     static inline thread_local bool unfinished = false;
-    /// `innerkeep`: `innerBound` steps for the whole call, and its best iterate as the answer when they run out.
-    static inline thread_local bool keepBest = false;
-    /// What the calls of one engine did; `left` counts unfinished answers by their residual, 2^(bin - 48) V.
-    struct Stats {
-        long long calls = 0, kept = 0, misses = 0;
-        int callMax = 0;
-        double leftMax = 0.;
-        std::array<long long, 64> left{};
-    };
-    static inline thread_local Stats* stats = nullptr;
     static bool spent(int it) noexcept { return it > 0 && innerBound && innerUsed >= innerBound; }
     /// Warm start across iterates and samples: each tube's emission and plate, and the last case.
     struct Warm {
         double E[2]{-1., -1.}, plate[2]{};
         int pairCase = 0;
-        bool seed = false;  ///< `innerkeep`: Newton on both plates ran out of steps, so the next call starts from each tube alone
+        bool seed = false;  ///< Newton on both plates ran out of steps, so the next call starts from each tube alone
     };
     enum Case { Off, OneOff, BothOn, PlateOff, Miss };
     using Tubes = const ReefmanPentode* const (&)[2];
@@ -99,7 +88,7 @@ public:
             s[o] = drive(o, s[k], k);
             s[o].s = split(*t[o], s[o].vp);
             c = OneOff;
-        } else if (on0 && keepBest && innerBound) {
+        } else if (on0 && innerBound) {
             c = bothOnKept(t, q, Zp, vg, ahead, st, itol, s, evals, seed);
         } else if (on0) {
             c = Miss;
@@ -139,19 +128,6 @@ public:
                 }
             }
         }
-        if (stats) {
-            ++stats->calls, stats->callMax = std::max(stats->callMax, innerUsed);
-            stats->misses += c == Miss || unsettled;
-            if (unfinished && c != Miss && !unsettled) {
-                double left = 0., eg, es;
-                long long uncounted = 0;
-                for (int k = 0; k < 2; ++k)
-                    left = std::max(left, std::abs(s[k].E - emission(*t[k], vg[k], s[k].vs, eg, es, uncounted)) *
-                                              (Zp[3 * k][3 * k] * s[k].s.P + Zp[3 * k + 2][3 * k + 2] * s[k].s.S));
-                ++stats->kept, stats->leftMax = std::max(stats->leftMax, left);
-                ++stats->left[size_t(std::clamp(left > 0. ? std::ilogb(left) + 48 : 0, 0, 63))];
-            }
-        }
         if (c == Miss || unsettled) {
             st.pairCase = Miss;
             return Miss;
@@ -172,79 +148,6 @@ public:
         st.pairCase = c;
         st.seed = seed;
         return c;
-    }
-
-    /// The impedances `atScreens` solves: each grid's own and the plates'.
-    static bool closed(int a, int b) noexcept { return a % 3 == 0 ? b % 3 == 0 : a % 3 == 1 && a == b; }
-
-    /// One tube, or two on a transformer, at given screen voltages q[2], q[5]: grids, emissions and plates follow one after the
-    /// other, one law evaluation a tube, and nothing iterates to a tolerance. S = di/dq.
-    static bool atScreens(const Pentode* const (&t)[2], const double* q, const double (&Zp)[6][6], double* i, double (&S)[6][6], long long& evals) noexcept {
-        struct Law {
-            double E = 0., eg = 0., es = 0., is = 0., sg = 0., ss = 0.;  // plate emission and a screen current of its own, with slopes
-            DerkDPlate plate{1., 0., 0., 0.};
-        } law[2];
-        double vp[2] = {q[0], q[3]};
-        bool arc = false;
-        for (int k = 0; k < 2 && t[k]; ++k) {
-            const int g = 3 * k + 1;
-            const bool koren = t[k]->modelKind == PentodeModelKind::Koren;
-            auto& w = law[k];
-            double dig;
-            const double vg = koren ? grid(t[k]->koren, q[g], Zp[g][g], i[g], dig) : grid(t[k]->reefman, q[g], Zp[g][g], i[g], dig);
-            const double follows = 1. / (1. + Zp[g][g] * dig);
-            std::fill_n(S[g], 6, 0.);
-            S[g][g] = dig * follows;
-            if (koren) {
-                ++evals;
-                const auto c = t[k]->koren.eval(vg, q[g + 1], t[k]->koren.kvb);
-                const double unit = 1. / std::atan(1.);
-                w = {c.ip * unit, c.dip_dvgk * unit * follows, c.dip_dvsk * unit, c.is, c.dis_dvgk * follows, c.dis_dvsk};
-                vp[k] = q[g - 1] - Zp[g - 1][0] * i[0] - Zp[g - 1][3] * i[3];
-                arc = true;
-            } else {
-                w.E = emission(t[k]->reefman, vg, q[g + 1], w.eg, w.es, evals);
-                w.eg *= follows;
-                const auto& m = *t[k]->reefman.quadric;
-                w.plate = {1. / m.beta, w.E * m.lambda, w.E * m.plate, w.E};
-            }
-        }
-        const double mutual = Zp[0][3];
-        // Koren's arctangent goes through the hyperbola that touches it, which a few rounds make exact.
-        for (int round = 0; round < (arc ? 5 : 1); ++round) {
-            for (int k = 0; k < 2 && t[k]; ++k)
-                if (t[k]->modelKind == PentodeModelKind::Koren && law[k].E > 0.)
-                    law[k].plate = DerkDPlate::through(law[k].E, t[k]->koren.kvb, std::max(vp[k], .05));
-            if (const int on = law[0].E > 0. ? 0 : 1; mutual == 0. || !(law[0].E > 0. && law[1].E > 0.)) {
-                vp[on] = law[on].plate.isolatedVoltage(q[3 * on], Zp[3 * on][3 * on]);
-                vp[1 - on] = law[1 - on].plate.isolatedVoltage(q[3 - 3 * on] - mutual * law[on].plate.current(vp[on]), Zp[3 - 3 * on][3 - 3 * on]);
-            } else if (!solvePentodePlatePair(law[0].plate, law[1].plate, q[0], q[3], Zp[0][0], Zp[3][3], mutual, vp[0], vp[1]))
-                return false;
-        }
-        Split s[2];
-        for (int k = 0; k < 2 && t[k]; ++k)
-            if (t[k]->modelKind != PentodeModelKind::Koren)
-                s[k] = split(t[k]->reefman, vp[k]);
-            else if (const double x = vp[k] / t[k]->koren.kvb; x > 0.)
-                s[k] = {std::atan(x), 0., 1. / (t[k]->koren.kvb * (1. + x * x)), 0.};
-        // The plates' slopes dvp/dq = M^-1 (dq_p - Zpp dIp at fixed plates), M = I + Zpp diag(dIp/dvp).
-        const double g0 = law[0].E * s[0].dP, g1 = law[1].E * s[1].dP, m00 = 1. + Zp[0][0] * g0, m01 = mutual * g1, m10 = mutual * g0, m11 = 1. + Zp[3][3] * g1;
-        const double det = m00 * m11 - m01 * m10;
-        if (!(std::abs(det) > 0.))
-            return false;
-        for (int c = 0; c < 6; ++c) {
-            const int j = c / 3;
-            const double held = c % 3 == 1 ? law[j].eg : c % 3 == 2 ? law[j].es : 0.;  // dE/dq
-            const double r0 = (c == 0) - Zp[0][3 * j] * held * s[j].P, r1 = (c == 3) - Zp[3][3 * j] * held * s[j].P;
-            const double dv[2] = {(m11 * r0 - m01 * r1) / det, (m00 * r1 - m10 * r0) / det};
-            for (int k = 0; k < 2; ++k) {
-                S[3 * k][c] = law[k].E * s[k].dP * dv[k] + (k == j ? held * s[k].P : 0.);
-                S[3 * k + 2][c] = law[k].E * s[k].dS * dv[k] + (k == j ? held * s[k].S + (c % 3 == 1 ? law[k].sg : c % 3 == 2 ? law[k].ss : 0.) : 0.);
-            }
-        }
-        for (int k = 0; k < 2; ++k)
-            i[3 * k] = law[k].E * s[k].P, i[3 * k + 2] = law[k].E * s[k].S + law[k].is;
-        return true;
     }
 
     /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive. J is eliminate's, one block per tube.

@@ -28,8 +28,8 @@ public:
     static void start(bool again = false);
 
     /// Audio thread, once calibrated: in our own app first pins it to the best core, then remembers its core,
-    /// which no helper is pinned to. A host's audio thread is never moved. The bench names the core itself.
-    static void noteAudioCpu(bool ownApp, int wanted = -1) noexcept;
+    /// which no helper is pinned to. A host's audio thread is never moved.
+    static void noteAudioCpu(bool ownApp) noexcept;
     static int audioCpu() noexcept { return audioCpu_.load(std::memory_order_relaxed); }
     /// Whether this thread has been noted; a host or PipeWire can swap its audio thread, and the new one is noted again.
     static bool notedHere() noexcept;

@@ -6,7 +6,6 @@
 #include <array>
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-#include <immintrin.h>
 #if defined(_MSC_VER)
 #include <intrin.h>
 #else
@@ -52,19 +51,8 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
             nodes[rows[lane]] = sums[lane];
 }
 
-void subtractRowPanels(const TransferPanel* panels, std::size_t count, const double* values, const int* columns,
-                       const int* rows, const double* input, double* nodes) {
-    for (std::size_t i = 0; i < count; ++i) {
-        const auto& panel = panels[i];
-        double sums[transferPanelWidth]{};
-        accumulatePanel(values + panel.valueStart, columns + panel.colStart, panel.colCount, input, sums);
-        for (int lane = 0; lane < transferPanelWidth; ++lane)
-            nodes[rows[panel.node + lane]] -= sums[lane];
-    }
-}
-
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, subtractRowPanels
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -101,30 +89,6 @@ bool supportsAvx2Fma() noexcept {
     return __get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx) && (ebx & avx2);
 #endif
 }
-
-// Here and not beside the others: with FMA enabled GCC fuses these steps, and the sums differ in the last bit.
-#if !defined(_MSC_VER)
-__attribute__((target("avx")))
-#endif
-void subtractRowPanelsAvx(const TransferPanel* panels, std::size_t count, const double* values, const int* columns,
-                          const int* rows, const double* input, double* nodes) {
-    for (std::size_t i = 0; i < count; ++i) {
-        const auto& panel = panels[i];
-        auto lo = _mm256_setzero_pd(), hi = lo;
-        const double* coeff = values + panel.valueStart;
-        const int* col = columns + panel.colStart;
-        for (const int* const end = col + panel.colCount; col != end; ++col, coeff += transferPanelWidth) {
-            const auto x = _mm256_broadcast_sd(input + *col);
-            lo = _mm256_add_pd(lo, _mm256_mul_pd(_mm256_loadu_pd(coeff), x));
-            hi = _mm256_add_pd(hi, _mm256_mul_pd(_mm256_loadu_pd(coeff + 4), x));
-        }
-        alignas(32) double sums[transferPanelWidth];
-        _mm256_store_pd(sums, lo);
-        _mm256_store_pd(sums + 4, hi);
-        for (int lane = 0; lane < transferPanelWidth; ++lane)
-            nodes[rows[panel.node + lane]] -= sums[lane];
-    }
-}
 #endif
 
 }  // namespace
@@ -143,11 +107,7 @@ void assignDrivePanels(const DrivePanel* panels, std::size_t count, const int* r
 
 const RuntimeKernels& runtimeKernels() noexcept {
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-    static const auto selected = [] {
-        auto kernels = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
-        if (supportsAvx2Fma()) kernels.subtractRowPanels = subtractRowPanelsAvx;
-        return kernels;
-    }();
+    static const auto& selected = supportsAvx2Fma() ? avx2Kernels : baselineKernels;
     return selected;
 #else
     return baselineKernels;

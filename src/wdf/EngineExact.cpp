@@ -2481,7 +2481,7 @@ bool EngineStep::stepExactSection() {
             continue;
         m.passes = 0;
         const bool stepped = x.stepModule(*this, m);
-        cap8.passes = std::max(cap8.passes, m.passes);
+        cap_.passes = std::max(cap_.passes, m.passes);
         if (!stepped) {
             // The step it carried led the remainder passes off and would again on every later sample.
             m.dStepValid = false;

@@ -1,5 +1,4 @@
 #include "Bench.h"
-#include "SolverLab.h"
 
 namespace {
 
@@ -119,11 +118,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return false;
         for (const auto& [id, value] : settings)
             set(id.c_str(), value);
-        if (livePreview && !waitForBenchmarkPlan(processor, wet, midi, true))
-            return false;
-        if (SolverLab::get())
-            setCap8(processor);
-        return true;
+        return !livePreview || waitForBenchmarkPlan(processor, wet, midi, true);
     };
     const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
     while (source.read(reinterpret_cast<char*>(in.data()), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {

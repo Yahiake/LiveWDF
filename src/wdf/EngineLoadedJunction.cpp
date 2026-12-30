@@ -66,7 +66,6 @@ void EngineStep::preparePlainBjts() {
             const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
             plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
         }
-    boundJunctions(boundJunctions_);
     plainBjtsRevision_ = linearRebuilds();
 }
 
@@ -646,11 +645,11 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.slope[i] = slope;
         }
         if (error <= 1e-7) break;
-        if (cap8.single()) {
+        if (capSolves_) {
             // The bounded pass shares its steps with this route, which goes past its own only while its error halves.
-            if (iteration >= kRouteSteps && (cap8.remaining <= kRouteSteps || error > .5 * previousError))
+            if (iteration >= kRouteSteps && (cap_.remaining <= kRouteSteps || error > .5 * previousError))
                 return false;
-            --cap8.remaining;
+            --cap_.remaining;
         } else if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
