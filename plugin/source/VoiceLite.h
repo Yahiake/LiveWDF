@@ -57,8 +57,8 @@ struct Factory {
         auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
         if constexpr (requires { own.block(in, out, samples); })
             return own.block(in, out, samples);
-        if constexpr (requires { own.heard; })
-            if (!own.heard)
+        if constexpr (requires { own.audible; })
+            if (!own.audible)
                 return own.skip(samples), void(std::fill_n(out, outputs * kRun, 0.));
         for (int n = 0; n < samples; ++n) {
             for (size_t i = 0; i < inputs; ++i)
