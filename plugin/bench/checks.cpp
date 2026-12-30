@@ -4929,10 +4929,17 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     bool picked = false, swapped = false;
     rig.loadRig(preset, [&](bool loaded) { picked = loaded; });
     play(60 * 375, [&] { swapped |= &rig.shown() != &rig; return swapped && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    // A device removed while the next pick still fades in stays removed.
+    rig.loadRig(preset, {});
+    play(60 * 375, [&] { return &rig.shown() != &rig; });
+    const bool there = rig.shown().slot(1).hasCircuit();
+    rig.clearSlot(1);
+    play(60 * 375, [&] { return rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
+    const bool removed = there && !rig.slot(1).hasCircuit();
     run = false;
     audio.join();
-    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d\n", picked, swapped, held.load());
-    return picked && swapped && held == 0;
+    std::printf("preset loaded %d, played beside %d, blocks that met a held lock: %d, device removed mid swap stays removed %d\n", picked, swapped, held.load(), removed);
+    return picked && swapped && held == 0 && removed;
 }
 } // namespace livewdf
 
