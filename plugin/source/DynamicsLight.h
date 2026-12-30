@@ -15,6 +15,8 @@
 
 namespace livewdf {
 
+class DynamicsLight;
+
 /// A dynamics device's whole Lite, part by part as its circuit is drawn: the sidechain's amplifier, the capacitor its rectifier
 /// charges, the gain element at the volts that reach its own control pin, and the audio path. Each part is fitted on the nets of
 /// Full that bound it (identification by parts: Eichas and Zoelzer's optocoupler, AES 2016; the gain trace instead of the
@@ -93,6 +95,7 @@ public:
     }
 
 private:
+    friend DynamicsLight;
     OutputClip clip_;
     double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
 };
@@ -131,12 +134,30 @@ inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "cou
 inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcept {
     p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
 }
+///
+/// At a control rate the filters still hear every sample, and the volts move once per tick of `every` samples on the highest level in it:
+/// the capacitor charges for as many samples as the level stood over it, between two halves of the tick's release.
+template <class T> struct DetectorLanes;
 class Detector {
 public:
-    void set(const Values& p, double direction, Kind kind, double rate) noexcept;
+    void set(const Values& p, double direction, Kind kind, double rate, int every = 1) noexcept;
     double operator()(double sense) noexcept;
+    void aim() noexcept;     // a tick begins
+    double tick() noexcept;  // and ends with the control volts
+    bool finite() const noexcept { return std::isfinite(out_ + power_ + volts_); }
 
 private:
+    template <class T> friend struct DetectorLanes;
+    friend DynamicsLight;
+    /// The highest level of a tick on one half wave, and the sum over its samples and the highest of how far they stand over the volts.
+    struct Heard {
+        double most = 0., over = 0.;
+    };
+    int every_ = 1;
+    std::array<double, 4> half_{1., 0., 0., 1.};  // the volts and the memory over half a tick
+    double kept_ = 0., into_ = 0., floor_ = 0., scale_ = 0.;
+    Heard heard_, heardBelow_;
+    void halfRelease() noexcept;
     double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., sharpness_ = 20., attack_ = 1., passes_ = .05, hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
@@ -240,6 +261,8 @@ public:
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
+    static constexpr int longestTick = 32;
+
     bool fitWarped = false;  // as SuperSimplePowerAmp's
     double sense = 0.;
     std::vector<std::string> removed;
@@ -327,6 +350,18 @@ private:
     void update() noexcept;
     double controlAt(double level) const noexcept;
     bool bypassed() const noexcept;
+    int ticksEvery_ = 1, every_ = 1, tickAt_ = 0;  // samples per tick at 48 kHz and at this rate, and how many of this one are heard
+    /// The element's gain and what the sense net hears of its input (of its output, where a clip or a valve is in between), and the
+    /// control: straight lines over a tick, towards what the last one ended on.
+    struct Line {
+        double from = 1., step = 0.;
+        void to(double next, int samples) noexcept { from += step * samples, step = (next - from) / samples; }
+    };
+    Line gainLine_, senseLine_, controlLine_;
+    double listen() noexcept;
+    void aim() noexcept;
+    template <class T> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
+                                             const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
     void begin() noexcept;
     float play(float x) noexcept;
     void end(float* samples, int frames) noexcept;
