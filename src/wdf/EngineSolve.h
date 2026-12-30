@@ -422,7 +422,7 @@ protected:
     /// prediction. Both joint paths retry from the previous sample's root if
     /// their first pass does not converge. The fast path is an optimization only
     /// when the check passes; it is never allowed to define a different circuit.
-    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false) {
+    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false, bool joint = true) {
         if (hasMonotoneClassAB()) {
             lastBlockFallback_ = false;
             if (solveMonotoneClassAB(maxIter, tol))
@@ -436,6 +436,9 @@ protected:
         // A live transfer update refreshes only the gathered Z, not the affine reductions built from it.
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
+        ctx.joint = joint;
+        if (!joint)
+            ctx.evalCap = (maxIter + 1) * static_cast<long long>(rootDevices_.size());
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
         if ((lamp_.period && plays(route::lamp)) || !lamp_.alone.empty()) {

@@ -785,7 +785,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vv_ = vvPrev_ = cap8.goV, ii_ = cap8.goI;
         const bool swept = single && cap8.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
         cap8.eliminated += swept;
-        if (swept) {
+        static const int blockSteps = std::getenv("LIVEWDF_BLOCK_STEPS") ? std::atoi(std::getenv("LIVEWDF_BLOCK_STEPS")) : kBlockSteps;
+        bool staged = capSolves_ && blockSteps && cap8.raw & solver::NewtonContext::Rails && !folded && lamp_.alone.empty() && blockFallbackCooldown_ == 0 && blockRoots();
+        if (staged) {
+            solveRootBlocks(blockSteps, tol, slowLagActive(), adjustedTransfer, false);
+            staged = lastConverged_;
+            cap8.eliminated += staged;
+            if (!staged)
+                vv_ = vvSafe_, ii_ = iiSafe_, blockFallbackCooldown_ = blockFallbackCooldownLimit_;
+        }
+        if (swept || staged) {
             vvPrev_ = keptV_ = vv_;
             cap8.goesOn = false;
             keptV_[0] = NAN;  // its slopes were never taken

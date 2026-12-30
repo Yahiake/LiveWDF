@@ -31,7 +31,7 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48;
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48, kBlockSteps = 4;
     /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
     /// three times (they price two orders) and once more at a cut, a split once more for each span; triodes alone first try
     /// `kSweeps` sweeps. No bound without the cap. A step makes at most one factorisation.
