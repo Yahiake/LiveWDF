@@ -804,7 +804,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto ctx = makeNewtonContext();
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
-        if (cap8.missedBefore < (cap8.raw & solver::NewtonContext::Rails ? 8 : 1)) {
+        if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8) {
             // Keep the last sample's currents where those are nearer the network than the cut is to the laws; a longer run
             // of that would freeze the circuit.
             solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
