@@ -560,6 +560,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     circuitPlanRetry_ = preparedEngine.circuitPlanRetry_;
     const auto installPreview = [&] {
         std::swap(plainBjts_, preparedEngine.plainBjts_);
+        boundJunctions(boundJunctions_);
         plainBjtsRevision_ = plainBjts_.empty() ? -1 : linearRebuilds();
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
         if (setup.routes_ & route::lag || lagPrepared) {

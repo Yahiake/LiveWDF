@@ -53,6 +53,7 @@ struct SlotCosts {
                     c.runaway = lab.runaway;
                     c.factors.keep = lab.chord ? .01 * lab.chord : -1., c.factors.plain = lab.fixedLu, c.factors.packed = lab.panels;
                     c.innerKeep = lab.innerKeep;
+                    engine.boundJunctions(lab.limexp);
                     c.repin = lab.repin;
                     c.keepTangent = lab.missStart;
                     c.predict = lab.predict;
@@ -72,6 +73,7 @@ struct SlotCosts {
                         c.mode = 'H', c.tangentSteps = c.raw = 0, c.repin = c.keepTangent = c.damp = c.roundFirst = c.predict = false;
                     if (auto* right = section->rightEngine_.get()) {
                         auto& r = right->cap8;
+                        right->boundJunctions(lab.limexp);
                         r.mode = c.mode, r.tangentSteps = c.tangentSteps, r.raw = c.raw, r.inner = c.inner, r.innerKeep = c.innerKeep, r.runaway = c.runaway;
                         r.factors.keep = c.factors.keep, r.factors.plain = c.factors.plain, r.factors.packed = c.factors.packed;
                     }

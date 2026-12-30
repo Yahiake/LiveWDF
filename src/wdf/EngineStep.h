@@ -235,6 +235,12 @@ public:
     void prepareCircuitPlan();
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
+    /// Those laws with the ohmic knee, or without.
+    void boundJunctions(bool on) noexcept {
+        boundJunctions_ = on;
+        for (size_t k = 0; k < plainBjts_.size(); ++k)
+            plainBjts_[k].knee = on ? bjts_[k].ohmicKnee() : 0.0f;
+    }
     void prepareSlowLag();
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
@@ -504,6 +510,7 @@ protected:
     ExactSectionPtr exact_;
     struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
     bool capSolves_ = false;
+    bool boundJunctions_ = false;
     bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;

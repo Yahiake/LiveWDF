@@ -66,6 +66,7 @@ void EngineStep::preparePlainBjts() {
             const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
             plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
         }
+    boundJunctions(boundJunctions_);
     plainBjtsRevision_ = linearRebuilds();
 }
 
