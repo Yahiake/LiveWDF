@@ -788,8 +788,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         static const int blockSteps = std::getenv("LIVEWDF_BLOCK_STEPS") ? std::atoi(std::getenv("LIVEWDF_BLOCK_STEPS")) : kBlockSteps;
         bool staged = capSolves_ && blockSteps && cap8.raw & solver::NewtonContext::Rails && !folded && lamp_.alone.empty() && blockFallbackCooldown_ == 0 && blockRoots();
         if (staged) {
+            cap8.remaining = std::numeric_limits<int>::max();  // each stage has `kBlockSteps` of its own, the evaluations are capped
             solveRootBlocks(blockSteps, tol, slowLagActive(), adjustedTransfer, false);
             staged = lastConverged_;
+            cap8.remaining = cap8.budget = std::min(kSolveCap, kMostSteps - blockSteps);
             cap8.eliminated += staged;
             if (!staged)
                 vv_ = vvSafe_, ii_ = iiSafe_, blockFallbackCooldown_ = blockFallbackCooldownLimit_;
