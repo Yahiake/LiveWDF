@@ -16,7 +16,6 @@ boss-ds-1a-distortion.json
 boss-ds-2-turbo-distortion-turbo-i-ii-1.json
 boss-ds-2-turbo-distortion.json
 boss-ge-7-equalizer.json
-boss-hm-2-heavy-metal.json
 dallas-rangemaster-treble-booster.json
 diezel-vh4-channel-3-preamp.json
 dod-250-overdrive-preamp-gray.json
