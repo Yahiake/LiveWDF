@@ -19,6 +19,7 @@ diezel-vh4-channel-3-preamp.json
 dod-250-overdrive-preamp-gray.json
 drawmer-mq-2.json
 dunlop-cry-baby-gcb-95.json
+engl-e530-lead-hi-gain-preamp.json
 engl-e530-lead-hi-gain-whole.json
 evh-5150-iii-100s-stealth-channel-3.json
 fender-bassman-5f6-a-whole.json
@@ -42,6 +43,7 @@ hiwatt-dr103.json
 laney-gh100l-preamp.json
 maestro-fz-1-fuzz-tone-1962.json
 manley-massive-passive-standard-circuit-model.json
+marshall-2555-silver-jubilee-lead-preamp.json
 marshall-jcm800-2203-preamp.json
 marshall-jtm45-preamp.json
 marshall-jtm45-whole.json
@@ -60,6 +62,7 @@ mesa-boogie-triple-rectifier-red-1-preamp.json
 mesa-boogie-triple-rectifier-red-1.json
 mesa-boogie-triple-rectifier.json
 mike-morin-preamp-gain-pull-1.json
+mosrite-fuzzrite-silicon.json
 motown-graphic-eq.json
 musitronics-mu-tron-iii.json
 mxr-distortion-plus.json
@@ -111,6 +114,8 @@ spl-transient-designer-9842-det-model.json
 mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
 mci-jh-400b-channel-summing-amplifier-43e241.json
 ssl-4000-82e26-mix-amplifier.json
+sunn-model-t-input-0-preamp.json
+sunn-model-t-input-2-preamp.json
 sunn-model-t.json
 thermionic-culture-vulture-overdrive-0-triode-low-pass-1.json
 thermionic-culture-vulture.json
