@@ -295,6 +295,24 @@ struct OpAmpPieces {
         });
     }
 
+    /// A saturated output is a voltage, and a cut commits currents: bring the outputs past a rail back to it through the network.
+    template<class Ctx>
+    static void intoRails(const Ctx& ctx, double* v, double* i) noexcept {
+        const auto K = static_cast<size_t>(ctx.K);
+        for (int sweep = 0; sweep < 3; ++sweep)
+            for (const auto& dev : ctx.rootDevices) {
+                if (dev.kind != DeviceKind::OpAmp || ctx.opAmps[dev.compIndex].softRails)
+                    continue;
+                const auto l = law(ctx, dev);
+                const auto o = static_cast<size_t>(dev.portBase);
+                const double weight = ctx.opAmps[dev.compIndex].outputVoltageWeight(), z = ctx.Z[o * (K + 1)];
+                const double amps = z > 0.0 ? (v[o] - std::clamp(v[o], l.lo / weight, l.hi / weight)) / z : 0.0;
+                i[o] += amps;
+                for (size_t r = 0; amps != 0.0 && r < K; ++r)
+                    v[r] -= ctx.Z[r * K + o] * amps;
+            }
+    }
+
 private:
     /// Placing junctions shares `placing` law evaluations a sample; spent, each placement still takes two rounds.
     template<class Ctx>

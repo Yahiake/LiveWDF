@@ -897,14 +897,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (cap8.raw & solver::NewtonContext::ExactPair)
             solver::RootNewton::exactPair(ctx, vvSafe_.data(), iiSafe_.data());
         if (cap8.raw & solver::NewtonContext::Rails && cap8.missedBefore < 8) {
-            // Keep the last sample's currents where those are nearer the network than the cut is to the laws; a longer run
-            // of that would freeze the circuit.
-            solver::RootNewton::currentsOnlyInto(ctx, vv_, iv_);
-            solver::RootNewton::residualInto(ctx, vv_, vOc_, Z_, iv_, F_);
-            const double off = solver::RootNewton::maxAbs(F_, K_);
+            // Keep the last sample's currents where every iterate missed by more than those do; a longer run of that would
+            // freeze the circuit.
             solver::RootNewton::residualInto(ctx, vvSafe_, vOc_, Z_, iiSafe_, F_);
-            if (!(off <= solver::RootNewton::maxAbs(F_, K_)))
+            if (!(lastResidual_ <= solver::RootNewton::maxAbs(F_, K_)))
                 ii_ = iiSafe_, solver::RootNewton::projectCurrents(ctx);
+            solver::OpAmpPieces::intoRails(ctx, vv_.data(), ii_.data());
         }
         if (!(cap8.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);

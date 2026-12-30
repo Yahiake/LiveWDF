@@ -991,8 +991,6 @@ public:
         int swaps = 0;
         bool mixed = false;
         OpAmpPieces pieces, held;
-        double lowest = 0.0;
-        int lowestAt = 0;
         pieces.on = ctx.raw & NewtonContext::Rails;
         pieces.sharpen = ctx.raw & NewtonContext::SharpRails;
         const auto all = [&](auto&& f) {
@@ -1084,11 +1082,6 @@ public:
                 if (mag * scale > lim)
                     scale = lim / mag;
             }
-            // No lower residual in three steps is a cycle: half a step breaks it (Numerical Recipes, `laguer`). Clamps have their own rule.
-            if (it == 0 || base < lowest)
-                lowest = base, lowestAt = it;
-            else if (pieces.on && ctx.opAmps.empty() && !last && it - lowestAt >= 3)
-                scale = .5, lowestAt = it;
             if (scale < 1.0) {
                 ++ctx.limitHits;
                 for (int r = 0; r < ctx.K; ++r)
@@ -1285,8 +1278,8 @@ public:
                 tock(ctx.prof->linesearch);
 
             if (last && !(ftNorm < tol)) {
-                // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces keep the
-                // tangent of the whole step: committed at their placed laws, a feedback loop is cut again and again.
+                // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces take the
+                // nearest of the whole step's tangent, the placed laws and the iterates before.
                 double off = 0.;
                 for (int r = 0; r < ctx.K; ++r)
                     off = std::max(off, std::abs(ctx.vv[r] + ctx.dv[r] - ctx.vt[r]));
@@ -1299,13 +1292,15 @@ public:
                         ctx.dv[r] = ctx.vt[r] - ctx.vv[r];
                 if (lines)
                     devicesOnLoadLines(ctx, ctx.vt.data(), ctx.iv.data()), ctx.ii.swap(ctx.iv);
+                else if (pieces.on && ctx.bestFn < std::min(off, ftNorm))
+                    ctx.ii = ctx.bestI;
                 else if (pieces.on && !(off <= ftNorm))
                     ctx.ii.swap(ctx.iv);
                 else
                     advanceCurrents(ctx);
                 projectCurrents(ctx);
                 ctx.remaining = -1;
-                base = ftNorm;
+                base = pieces.on ? std::max(tol, std::min({off, ftNorm, ctx.bestFn})) : ftNorm;
                 break;
             }
 
