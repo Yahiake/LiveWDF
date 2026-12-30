@@ -243,13 +243,15 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     assembleDrive();
     openCircuitVoltages(adjustedTransfer);
     const long long before = newtonIters_;
-    if (capped_)
-        cap8.remaining = cap8.tangentSteps;
-    solveRootsNewtonPass(capped_ ? cap8.tangentSteps + 1 : maxIter, tol, false, true);
-    cap8.linearMiss |= capped_ && !lastConverged_;
-    ++cap8.spans, cap8.spanSteps += static_cast<int>(newtonIters_ - before);
+    const int steps = cap8.splitLeft > kSplitEnd ? cap8.splitLeft - 3 : cap8.splitLeft;
+    if (capSolves_)
+        cap8.remaining = steps;
+    solveRootsNewtonPass(capSolves_ ? steps + 1 : maxIter, tol, false, true);
+    cap8.linearMiss |= capSolves_ && !lastConverged_;
+    const int used = capSolves_ ? std::min(steps, steps - cap8.remaining) : static_cast<int>(newtonIters_ - before);
+    ++cap8.spans, cap8.spanSteps += used, cap8.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
-    return lastConverged_ || capped_;
+    return lastConverged_ || capSolves_;
 }
 
 void EngineStep::commitSpan() {
@@ -288,7 +290,10 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     if (!event)
         return;
     split_ = true;
-    cap8.spans = cap8.spanSteps = 0;
+    cap8.spans = 0;
+    cap8.linearMiss = false;
+    cap8.splitLeft = kMostSteps - cap8.used();
+    const int solved = cap8.budget - cap8.used() + cap8.passes;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
     std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
@@ -300,14 +305,15 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     const long long revision = linearRebuilds_;
     double t = 0.0;
     bool ok = true;
-    // Out of solves, the last span takes the rest of the sample and a flip in it counts from its end.
-    const auto spent = [&] { return capped_ && cap8.spans + 1 >= cap8.spanCap; };
+    // Under the cap a span reaches for the end of the sample and is solved once more up to the first flip in it. Short of
+    // steps, the last span takes the rest and a flip in it counts from its end.
+    const auto spent = [&] { return capSolves_ && (cap8.splitLeft <= kSplitEnd || cap8.spans >= 8); };
     for (int spans = 0; ok && t < 1.0 - 1e-12; ++spans) {
         const bool last = spans + 1 >= maxSpans || spent();
-        double length = last ? 1.0 - t : std::min(1.0 - t, 1.0 / perSample);
+        double length = last || capSolves_ ? 1.0 - t : std::min(1.0 - t, 1.0 / perSample);
         for (const auto& l : latches_) {
             const OpAmpModel& oa = opAmps_[l.amp];
-            if (l.moving && !last)
+            if (l.moving && !last && !capSolves_)
                 length = std::min({length, (oa.railHigh() - oa.railLow()) / (oa.slewRate * 1e6 * T_) / perSweep,
                                    fs_ / (std::numbers::pi * oa.audioGainBandwidth())});
         }
@@ -343,7 +349,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
                     gLo *= side < 0 ? 0.5 : 1.0;
                     side = -1;
                 }
-                if (hi - lo < settled * length || pass == 7 || spent())
+                if (hi - lo < settled * length || pass == 7 || capSolves_)
                     break;
                 at = std::clamp(lo + (hi - lo) * gLo / (gLo - gHi), lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo));
             }
@@ -370,6 +376,8 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         for (size_t k = 0; k < capPorts_.size(); ++k)
             capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];
     }
+    if (capSolves_)
+        cap8.remaining = solved;
     cap8.mostSpans = std::max(cap8.mostSpans, cap8.spans), cap8.mostSpanSteps = std::max(cap8.mostSpanSteps, cap8.spanSteps);
     lastConverged_ = ok;
     setStepLength(T_);
@@ -612,16 +620,17 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     const bool single = cap8.single();
     cap8.remaining = std::numeric_limits<int>::max();
+    cap8.spanSteps = cap8.passes = 0;
     cap8.missedBefore = std::exchange(cap8.linearMiss, false) ? cap8.missedBefore + 1 : 0;
     solver::PentodePairSolve::innerBound = cap8.inner;
     solver::PentodePairSolve::innerSteps = 0;
     solver::PentodePairSolve::keepBest = cap8.innerKeep;
     solver::PentodePairSolve::stats = cap8.counts ? &cap8.pair : nullptr;
     // A cut sample is no stall: under the cap the reset waits for a tenth of a second of rejects in a row.
-    if (consecutiveStateRejects_ >= (capped_ || cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
+    if (consecutiveStateRejects_ >= (capSolves_ || cap8.raw & solver::NewtonContext::KeepBest ? static_cast<int>(.1 / T_) : 8) && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         const int steps = std::exchange(cap8.tangentSteps, 0), raw = std::exchange(cap8.raw, 0);
-        capped_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
+        capSolves_ ? returnToRest() : recoverOperatingPoint();  // the DC solve has no bound
         cap8.goesOn = false;
         cap8.tangentSteps = steps;
         cap8.raw = raw;
@@ -686,6 +695,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (exact_ && stepExactSection()) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
+    }
+    if (capSolves_ && !latches_.empty()) {  // left to the split, whose first span is this solve
+        cap8.passes = cap8.used();
+        cap8.remaining = cap8.budget = 0;
     }
     if (plays(route::affine) && !playsStateStep() && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
@@ -911,7 +924,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
-    if (!latches_.empty() && (lastConverged_ || capped_) && !folded)
+    if (!latches_.empty() && (lastConverged_ || capSolves_) && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }

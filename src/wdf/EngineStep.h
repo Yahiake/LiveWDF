@@ -31,14 +31,23 @@ public:
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
     std::pair<size_t, bool> timedSwitches() const noexcept { return {latches_.size(), bool(exact_)}; }
-    static constexpr int kSolveCap = 12, kRouteSteps = 4;
+    static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5;
+    /// The most device-law evaluations of one Preview sample: every device once at the start and once a step, held pieces up to
+    /// three times (they price two orders) and once more at a cut, a split once more for each span. No bound without the cap.
+    int mostEvaluations() const noexcept {
+        if (!capSolves_)
+            return std::numeric_limits<int>::max();
+        const bool pieces = cap8.raw & solver::NewtonContext::Rails, spans = !latches_.empty();
+        const int steps = spans || !loadedJunction_.laws.empty() ? kMostSteps : kSolveCap;
+        return static_cast<int>(rootDevices_.size()) * (1 + steps * (pieces ? 3 : 1) + pieces + (spans ? 8 : 0));
+    }
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
     void capSolve(bool on) noexcept {
         using Raw = solver::NewtonContext;
-        on = on && (latches_.empty() || cap8.spanCap);
-        if (labSolve_ || on == capped_)
+        on = on && latches_.size() < 2;  // oscillators that flip each other need more solves than the cap holds
+        if (labSolve_ || on == capSolves_)
             return;
-        capped_ = on;
+        capSolves_ = on;
         cap8.goesOn = false;
         cap8.mode = on ? 'L' : 0;
         cap8.tangentSteps = on ? kSolveCap : 0;
@@ -487,7 +496,7 @@ protected:
     };
     ExactSectionPtr exact_;
     struct { std::vector<double> caps, inductors, volts, currents, poles; } rest_;
-    bool capped_ = false;
+    bool capSolves_ = false;
     bool labSolve_ = std::getenv("LIVEWDF_SOLVER");  ///< `stock`, or the flags the bench sets itself
     void detectExactSection();
     void resetExactSection() noexcept;
