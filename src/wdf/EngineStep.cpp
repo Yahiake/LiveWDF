@@ -1095,16 +1095,15 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         writeProblem();
     cap8.events.clear();
     const bool capped = !cap8.single() && deviceEvals_ >= evalCap_;
-    const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
-    const bool unsolved = !cap8.linearMiss && !cap8.single() && !lastAborted_ && !capped && !stateAcceptable();
+    const bool unsolved = !cap8.linearMiss && !cap8.single() && !lastAborted_ && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
     constexpr double portLimit = 1e12;
-    bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
+    bool stateOk = !lastAborted_ && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     const bool packedChecks = gLeanStep & RangeCheck;
     if (packedChecks)
         stateOk = stateOk && allWithin(nodeData, N_, lim_.maxNodeVolts) && allWithin(vv_.data(), K_, portLimit) && allWithin(ii_.data(), K_, portLimit);
@@ -1138,7 +1137,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
         ++stateRejections_;
-        ++consecutiveStateRejects_;
+        consecutiveStateRejects_ += !capped;  // a spent block is no stall
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.
@@ -1161,8 +1160,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastStateRejected_ = true;
         if (lastAborted_) {
             ++aborts_;
-        } else if (!cappedMiss || blockEvals_ == deviceEvals_) {
-            // One that missed with its block's whole budget meets the same state next block, so it counts as a stall.
+        } else {
             ++stateRejections_;
             ++consecutiveStateRejects_;
         }

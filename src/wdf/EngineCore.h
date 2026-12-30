@@ -374,7 +374,7 @@ public:
         blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
         blockEvals_ = 0;
     }
-    /// Samples that ran past their block's work cap and kept their last iterate.
+    /// Samples that ran past their block's work cap; each still plays its own best iterate.
     long long cappedCount() const { return capped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
