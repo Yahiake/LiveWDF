@@ -863,7 +863,7 @@ private:
     int dryDelaySamples_ = 0;
 
     juce::dsp::Oversampling<float>* activePolyphaseOversampler() const noexcept;
-    void applyPendingCircuitOptions();
+    void applyPendingCircuitOptions(bool beside = false); // beside a playing rig only from the timer, which finishes the swap
     void updateReportedLatency();
     void processDryDelay(juce::dsp::AudioBlock<float> block, bool replace, int latency) noexcept;
 

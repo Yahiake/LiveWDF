@@ -1661,7 +1661,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         lastError_ = "Could not apply a live control setting";
     // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway; what it leaves reloads before the hand back is heard.
     if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
-        applyPendingCircuitOptions();
+        applyPendingCircuitOptions(true);
     measureStaticGain();
     measureEqCurve();
     measureCompressorCurve();
@@ -1709,7 +1709,7 @@ bool LiveWDFPluginProcessor::tickPending() const {
         || (dynamicsCircuit_.load(std::memory_order_relaxed) && staticGainScale_ != playedInputScale_.load(std::memory_order_relaxed));
 }
 
-void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
+void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     // A DSP device never records the options below, so it would reload every tick under the lock its audio needs.
     if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
@@ -1792,7 +1792,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         || unitsChanged_.exchange(false)
         || (*parameters_.stereo > 0.5f ? unitsFolded_ : unitsSplit_))) {
         auto& rig = host_ ? *host_ : *this;
-        if (!handOver && !reloadUnderCopy && !std::exchange(reloadInPlace_, false) && rig.buildsBeside()) {
+        if (beside && !handOver && !reloadUnderCopy && !std::exchange(reloadInPlace_, false) && rig.buildsBeside()) {
             // The rig built from this one's state loads as asked, so there is nothing more to change on it.
             if (std::ranges::find(rig.changes_, static_cast<const void*>(&rig.changes_), &RigChange::target) == rig.changes_.end())
                 rig.changeRig([](auto&) { return true; }, [this, gatedSwitchChanged](bool loaded) {
