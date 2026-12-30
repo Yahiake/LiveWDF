@@ -74,6 +74,7 @@ struct OutputClip {
 
 /// An output stage: the clip behind a coupling capacitor that a conducting grid charges on one side (`grid`: -1, 1, 0 for none), which
 /// shifts the bias under loud passages and lets it back after them, and an output capacitor that takes the mean a lopsided clip makes.
+template <class T> struct StageLanes;
 class OutputStage {
 public:
     void set(const Values& p, int order, int grid, double rate) noexcept;
@@ -95,7 +96,7 @@ public:
     }
 
 private:
-    friend DynamicsLight;
+    template <class T> friend struct StageLanes;
     OutputClip clip_;
     double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
 };
@@ -300,7 +301,8 @@ public:
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
-        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
+        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0., wire = 0.;
+        double inBand(double rate) const noexcept;
         double process(double x) noexcept;
         double settle(double x) noexcept;
     };
@@ -345,7 +347,7 @@ private:
     double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     size_t cell_ = 0, cellFrom_ = 0;
     double cellMix_ = 1.;
-    double glide_ = 1.;
+    double glide_ = 1., tickKeep_ = 1.;  // per sample; what is left after a tick
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
     double controlAt(double level) const noexcept;
