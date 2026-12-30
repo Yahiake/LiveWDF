@@ -107,6 +107,8 @@ struct NewtonContext {
     std::vector<double>* goOn[2]{};  ///< with `best`: where a cut leaves the on-law iterate the next sample continues from
     double runaway = 10.;            ///< a cut keeps its last tangents unless the residual grew more than this in the sample
     bool keptStart = false;  ///< ii and J are the laws' at vv already
+    bool quick = false;   ///< a cut takes the nearest answer it has instead of one more step
+    bool goFits = false;  ///< ii and J are the laws' at `goOn`
     int softened = 0;  ///< steps `sharp` softened
     double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
     void note(double kind, double a, double b, const double* v = nullptr, int n = 0) const {
@@ -970,7 +972,7 @@ public:
         const bool linear = ctx.raw & NewtonContext::KeepBest && ctx.goOn[0];
         double nearest = std::numeric_limits<double>::infinity();
         const auto keepLinear = [&] {
-            if (newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
+            if (!ctx.quick && newtonStep(ctx, [] {}) && maxAbs(ctx.dv, ctx.K) < ctx.bestFn)
                 advanceCurrents(ctx);
             else if (std::isfinite(ctx.bestFn))
                 ctx.ii = ctx.bestI;
@@ -1312,7 +1314,7 @@ public:
                 ctx.factors->held = false;
             recent[1] = std::exchange(recent[0], firstBase);
             if (linear && !(ftNorm < tol)) {
-                if (ftNorm < nearest)
+                if (ctx.goFits = ctx.quick && ftNorm < nearest; ftNorm < nearest)
                     nearest = ftNorm, *ctx.goOn[0] = ctx.vt, *ctx.goOn[1] = ctx.iv;
                 double off = 0.;  // the linearised solution from the point the laws moved it to; `ftNorm` is theirs from the network
                 for (int r = 0; r < ctx.K; ++r)

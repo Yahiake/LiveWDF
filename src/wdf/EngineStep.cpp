@@ -611,7 +611,7 @@ void EngineStep::countWork(const ThreadWork& from) noexcept {
     for (size_t k = 0; k < block.size(); ++k)
         block[k] -= done[k];
     block[c.WorstSample] = std::exchange(c.work[c.WorstSample], 0);
-    if (c.workBlocks.size() < c.workBlocks.capacity())
+    if (logged_ && c.workBlocks.size() < c.workBlocks.capacity())
         c.workBlocks.push_back(block);
 }
 
@@ -625,15 +625,20 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 e.countWork(from);
         }
     } count{*this};
-    // Temporary: LIVEWDF_CATCHUP=<cap>[k][b][s<n>] on every sample; k frozen factors, b no best iterate, s sweeps.
+    // Temporary: LIVEWDF_CATCHUP=<cap>[k][b][q][p][s<n>]; k frozen factors, b no best iterate, q no last step, p one block in ten, s sweeps.
     static const char* const forced = std::getenv("LIVEWDF_CATCHUP");
     if (forced && capSolves_ && cap8.tangentSteps) {
-        cap8.tangentSteps = std::atoi(forced);
-        cap8.factors.frozen = std::strchr(forced, 'k');
-        if (std::strchr(forced, 'b'))
-            cap8.raw &= ~solver::NewtonContext::KeepBest;
-        if (const char* sweeps = std::strchr(forced, 's'))
-            sweepCap_ = std::atoi(sweeps + 1);
+        const auto has = [&](char c) { return std::strchr(forced, c) != nullptr; };
+        const bool on = !has('p') || cap8.calls / 128 % 10 == 5;
+        if (!hurryRaw_)
+            hurryRaw_ = cap8.raw;
+        cap8.tangentSteps = on ? std::atoi(forced) : kSolveCap;
+        cap8.factors.frozen = on && has('k');
+        cap8.raw = on && has('b') ? hurryRaw_ & ~solver::NewtonContext::KeepBest : hurryRaw_;
+        quick_ = on && has('q');
+        const char* sweeps = std::strchr(forced, 's');
+        sweepCap_ = on && sweeps ? std::atoi(sweeps + 1) : 0;
+        logged_ = on;
     }
     modeTol_ = tol;
     if (!heldRails_.empty()) {
@@ -832,6 +837,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             ctx.keepBestOn = cap8.raw & solver::NewtonContext::KeepBest;
             ctx.evalCap = kNoCap;
             ctx.rescue = cap8.rescue.v.empty() ? nullptr : &cap8.rescue;
+            ctx.quick = quick_;
             ctx.keptStart = cap8.raw & solver::NewtonContext::KeptStart && keptV_ == vv_;
             if (auto& f = cap8.factors; f.keep > 0. || f.plain || f.packed) {
                 f.network(ctx.Z, ctx.redCol, K_);
@@ -878,6 +884,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 vvPrev2_ = vvPrev_;
             vvPrev_ = keptV_ = vv_;
             keptV_[0] = lastConverged_ ? keptV_[0] : NAN;
+            if (ctx.goFits && cap8.goesOn && ctx.raw & solver::NewtonContext::KeepBest)
+                keptV_ = cap8.goV;
         } else if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
