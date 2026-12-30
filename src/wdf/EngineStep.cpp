@@ -796,7 +796,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 solveRootBlocks(kCheapSteps, tol, slowLagActive(), adjustedTransfer, false);
             } else {
                 auto ctx = makeNewtonContext();
-                ctx.raw = solver::NewtonContext::NoLineSearch;
+                static const int cheapRaw = std::getenv("LIVEWDF_CHEAP") ? std::atoi(std::getenv("LIVEWDF_CHEAP")) : int(solver::NewtonContext::NoLineSearch);
+                ctx.raw = cheapRaw;
                 ctx.tangentEnd = false;
                 cap8.remaining = kCheapSteps;
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
