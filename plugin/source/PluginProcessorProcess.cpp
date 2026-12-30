@@ -2231,9 +2231,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
     if (canRest) {
-        const double control = dynamicsWhole_ ? lightLeft_->sidechain()->control() + lightRight_->sidechain()->control() : 0.;
-        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(control - sharedRest_) >= kQuietVolts)
-            sharedQuiet_ = 0, sharedRest_ = control;
+        const double gain = dynamicsWhole_ ? lightLeft_->sidechain()->attenuation() + lightRight_->sidechain()->attenuation() : 0.;
+        if (!silent || buffer.getMagnitude(0, numSamples) >= kRestPeak || std::abs(gain - sharedRest_) >= kQuietVolts)
+            sharedQuiet_ = 0, sharedRest_ = gain;
         else
             sharedQuiet_ += numSamples;
     }
