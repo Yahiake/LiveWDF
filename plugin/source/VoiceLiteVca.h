@@ -40,8 +40,12 @@ public:
 
     void step(const double* in, const double*, double* out) noexcept override {
         const double h = in_.process(in[0]);
-        const double gain = gainAt_(in[1], [&](double cv) { return table(knots_, gain_, cv); }), bleed = bleedAt_(in[1], [&](double cv) { return table(knots_, bleed_, cv); });
-        out[0] = out_.process(rest_ + gain * h * filters::gain(h / limit_) + bleed);
+        const double cv = std::clamp(in[1], knots_.front(), knots_.back());
+        while (cv < knots_[at_]) --at_;
+        while (cv > knots_[at_ + 1]) ++at_;
+        const double w = (cv - knots_[at_]) / (knots_[at_ + 1] - knots_[at_]);
+        const auto of = [&](const std::vector<double>& t) { return t[at_] * (1. - w) + t[at_ + 1] * w; };
+        out[0] = out_.process(rest_ + of(gain_) * h * filters::gain(h / limit_) + of(bleed_));
     }
 
 private:
@@ -60,7 +64,7 @@ private:
         }
     };
     std::vector<double> knots_, gain_, bleed_;
-    Held gainAt_, bleedAt_;
+    size_t at_ = 0; // the control volts' last place in the knots
     double rest_ = 0., limit_ = 1e9;
     Highpass in_, out_;
 };

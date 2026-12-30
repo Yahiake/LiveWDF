@@ -55,6 +55,11 @@ struct Factory {
     using Four = void(Module* const*, const double* const* const*, double* const*, int);
     template <class Make> Factory(Make m) : make(m), run([](Module& module, const double* const* in, double* at, const double* knob, double* now, double* out, size_t inputs, size_t outputs, int samples) {
         auto& own = static_cast<typename decltype(std::declval<Make&>()())::element_type&>(module);
+        if constexpr (requires { own.block(in, out, samples); })
+            return own.block(in, out, samples);
+        if constexpr (requires { own.heard; })
+            if (!own.heard)
+                return own.skip(samples), void(std::fill_n(out, outputs * kRun, 0.));
         for (int n = 0; n < samples; ++n) {
             for (size_t i = 0; i < inputs; ++i)
                 at[i] = in[i][n];
@@ -164,6 +169,8 @@ private:
         Factory::Four* four = nullptr;
         std::vector<const double*> from; // where in signals_ its inputs' runs start
         std::vector<double> now;         // its outputs at the last sample of a run
+        int every = 1, left = 0;         // a slow module steps once in `every` samples, straight lines between
+        std::vector<double> last, rise;
     };
     struct Jack {
         int signal, from = 0, to = 0, wanted = 0;
@@ -175,6 +182,7 @@ private:
     };
     void cross(Jack& jack) noexcept;
     int hear(const Part& part, int at, int samples) noexcept;
+    void glide(Slot& slot, int count) noexcept;
     std::vector<Slot> slots_;
     // Samples a module plays before the next one does, and that signals_ holds of each signal. A voice with a wire back to an
     // earlier module, or a cable, takes one, and so does a drum: its many small modules mostly wait on their own last sample,

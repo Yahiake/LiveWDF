@@ -49,6 +49,7 @@ std::map<std::string, Factory>& registry() {
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
         {"ota4", [] { return std::make_unique<Ota4>(); }},
         {"ota4-fast", [] { return std::make_unique<Ota4Fast>(); }},
+        {"ladder4-fast", [] { return std::make_unique<Ladder4Fast>(); }},
         {"svf2", [] { return std::make_unique<Svf2>(); }},
         {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
         {"strike", [] { return std::make_unique<Strike>(); }},
@@ -145,7 +146,8 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
                             rs.arrVal[i] = source["rout"][from.substr(dot.size() + 1)];
                 }
         }
-        if (!slot.module->load(entry, sampleRate))
+        slot.every = std::max(block["every"].asInt(1), 1);
+        if (!slot.module->load(entry, sampleRate / slot.every))
             return false;
         slot.module->setVoice(voice);
         slot.out = signals;
@@ -217,10 +219,12 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
     });
     if (forward && pitched && next.jacks_.empty())
         next.run_ = Factory::kRun;
+    else if (std::ranges::any_of(next.slots_, [](const Slot& slot) { return slot.every > 1; }))
+        return false;
     next.signals_.assign(next.line(signals), 0.);
     size_t widest = 1;
     for (auto& slot : next.slots_) {
-        widest = std::max(widest, slot.in.size()), slot.turned.resize(slot.knob.size()), slot.now.resize(slot.module->outputs().size());
+        widest = std::max(widest, slot.in.size()), slot.turned.resize(slot.knob.size()), slot.now.resize(slot.module->outputs().size()), slot.rise = slot.last = slot.now;
         for (const int from : slot.in)
             slot.from.push_back(&next.signals_[next.line(from)]);
     }
@@ -265,6 +269,7 @@ void Voice::reset(double shared) noexcept {
         slot.module->reset(inScratch_.data(), slot.turned.data(), slot.now.data());
         for (size_t o = 0; o < slot.now.size(); ++o)
             signals_[line(slot.out + static_cast<int>(o))] = slot.now[o];
+        slot.last = slot.now, slot.left = 0;
     }
 }
 
@@ -326,6 +331,23 @@ int Voice::hear(const Part& part, int at, int samples) noexcept {
     return count;
 }
 
+void Voice::glide(Slot& slot, int count) noexcept {
+    double* const out = &signals_[line(slot.out)];
+    for (int n = 0; n < count; ++n) {
+        if (slot.left == 0) {
+            for (size_t i = 0; i < slot.in.size(); ++i)
+                inScratch_[i] = slot.from[i][n];
+            slot.module->step(inScratch_.data(), slot.turned.data(), slot.now.data());
+            for (size_t o = 0; o < slot.now.size(); ++o)
+                slot.rise[o] = (slot.now[o] - slot.last[o]) / slot.every;
+            slot.left = slot.every;
+        }
+        --slot.left;
+        for (size_t o = 0; o < slot.now.size(); ++o)
+            out[o * Factory::kRun + static_cast<size_t>(n)] = slot.last[o] += slot.rise[o];
+    }
+}
+
 void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
     if (parts[0].voice->run_ == 1) {
         for (const auto& [voice, midi, out, loudness, amount] : parts)
@@ -339,7 +361,11 @@ void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
         for (const auto& part : parts) {
             auto& v = *part.voice;
             for (const size_t i : v.drawn_)
-                for (int k = 0; k < count; ++k) {
+                if (v.lag_ == 0) {
+                    double* const line = &v.signals_[v.line(v.midiSignal_[i])];
+                    for (int k = 0; k < count; ++k)
+                        line[k] = part.midi[i] ? part.midi[i][n + k] : 0.;
+                } else for (int k = 0; k < count; ++k) {
                     const auto now = static_cast<size_t>((v.at_ + k) % kMaxLag), at = static_cast<size_t>(k);
                     const double value = part.midi[i] ? part.midi[i][n + k] : 0.;
                     v.signals_[v.line(v.midiSignal_[i]) + at] = value;
@@ -369,7 +395,10 @@ void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
             }
             for (const auto& part : parts.subspan(paired)) {
                 auto& slot = part.voice->slots_[m];
-                slot.run(*slot.module, slot.from.data(), part.voice->inScratch_.data(), slot.turned.data(), slot.now.data(), to(*part.voice), slot.in.size(), slot.now.size(), count);
+                if (slot.every > 1)
+                    part.voice->glide(slot, count);
+                else
+                    slot.run(*slot.module, slot.from.data(), part.voice->inScratch_.data(), slot.turned.data(), slot.now.data(), to(*part.voice), slot.in.size(), slot.now.size(), count);
             }
         }
         for (const auto& part : parts) {

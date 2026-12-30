@@ -62,12 +62,18 @@ template <class T> inline LIVEWDF_INLINE Gain<T> gain(T v) noexcept {
             q > 36.f ? (v < 0.f ? -v : v) : 34459425.f + q * (16216200.f + q * (945945.f + q * (13860.f + q * 45.f)))};
 }
 
-/// One sample: `hz` is over the sample rate, times pi; `vs` and `kVs` are one over the volts.
-template <class T> inline LIVEWDF_INLINE T step(const Law<T>& law, State<T>& z, T x, T cv) noexcept {
+/// The stages' g at `cv`, and in `most` that before its correction, which k follows too.
+template <class T> inline LIVEWDF_INLINE T swept(const Law<T>& law, T cv, T& most) noexcept {
     T g = law.hz * exp2(cv);
     g = tan(g > 1.41f ? T{} + 1.41f : g);
-    const T most = g > 3.f ? T{} + 3.f : g;
-    g = g * (law.gr + most * (law.ga + most * law.gb));
+    most = g > 3.f ? T{} + 3.f : g;
+    return g * (law.gr + most * (law.ga + most * law.gb));
+}
+
+/// One sample: `hz` is over the sample rate, times pi; `vs` and `kVs` are one over the volts.
+template <class T> inline LIVEWDF_INLINE T step(const Law<T>& law, State<T>& z, T x, T cv) noexcept {
+    T most;
+    const T g = swept(law, cv, most);
     const T from = z.y4 + law.kLead * (z.y4 - z.y4Was), size = from < 0.f ? -from : from;
     const auto held = gain(from * law.kVs);
     const T over = (law.kr + law.kg * most) * held.over;
@@ -96,18 +102,19 @@ template <class T> inline LIVEWDF_INLINE T step(const Law<T>& law, State<T>& z, 
 /// The module's numbers, and the law they make of a resonance knob.
 struct Numbers {
     double hz = 0., vs = 1., kVs = 1., limit = 1., c1 = 1., leak = 0., rail = 1e9, lead = 1., kLead = 0., gin = 1., gout = 1.;
-    std::vector<double> resKnots, k, gMap, kMap; // corrections: g by g, g^2, r and r g; k by r, r^2 and g, with r the share of the full feedback
+    std::vector<double> resKnots, k, gMap, kMap; // corrections: g by g, g^2, r, r g and, if there, r^2 g; k by r, r^2 and g, with r the share of the full feedback
 
     bool load(const wdf::json::Value& p) {
         using filters::read;
-        return read(p["hz"], hz) && read(p["vs"], vs) && read(p["k_vs"], kVs) && read(p["k_limit"], limit) && read(p["c1"], c1) && read(p["leak_s"], leak) &&
-               read(p["rail"], rail) && read(p["lead"], lead) && read(p["k_lead"], kLead) && read(p["gin"], gin) && read(p["gout"], gout) &&
-               read(p["resKnots"], resKnots, 11) && read(p["k"], k, 11) && read(p["g_map"], gMap, 4) && read(p["k_map"], kMap, 3);
+        for (auto [key, to] : {std::pair{"hz", &hz}, {"vs", &vs}, {"k_vs", &kVs}, {"k_limit", &limit}, {"c1", &c1}, {"leak_s", &leak},
+                               {"rail", &rail}, {"lead", &lead}, {"k_lead", &kLead}, {"gin", &gin}, {"gout", &gout}})
+            *to = p[key].asDouble(*to);
+        return hz > 0. && read(p["resKnots"], resKnots, p["k"].arrVal.size()) && read(p["k"], k, resKnots.size()) && read(p["g_map"], gMap, p["g_map"].arrVal.size()) && gMap.size() >= 4 && read(p["k_map"], kMap, 3);
     }
     Law<float> law(double knob, double fs) const noexcept {
         const double k0 = table(resKnots, k, knob), r = k0 / k.back();
         const auto f = [](double v) { return static_cast<float>(v); };
-        return {f(std::numbers::pi * hz / fs), f(1. + gMap[2] * r), f(gMap[0] + gMap[3] * r), f(gMap[1]), f(k0 * (1. + r * (kMap[0] + r * kMap[1]))), f(k0 * kMap[2]), f(limit),
+        return {f(std::numbers::pi * hz / fs), f(1. + gMap[2] * r), f(gMap[0] + r * (gMap[3] + (gMap.size() > 4 ? r * gMap[4] : 0.))), f(gMap[1]), f(k0 * (1. + r * (kMap[0] + r * kMap[1]))), f(k0 * kMap[2]), f(limit),
                 f(1. / vs), f(1. / kVs), f(c1), f(1. + .5 / (leak * fs)), f(rail), f(lead), f(kLead)};
     }
 };
@@ -167,6 +174,81 @@ private:
     fast::Law<float> law_{};
     fast::State<float> state_{};
     double fs_ = 48000.;
+};
+
+/// `ladder4-fast`: the transistor ladder in the same arithmetic. Only its input pair saturates, the nodes above it hardly do.
+/// Coupling highpasses before the loop and in the feedback, and a zero after it for what the bilinear poles lose at the top.
+class Ladder4Fast final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in", "cv"}; }
+    std::vector<std::string> knobs() const override { return {"resonance"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        fs_ = sampleRate;
+        const double w = 2. * p["in_tau_s"].asDouble() * fs_;
+        hp_ = static_cast<float>(w / (1. + w)), gh_ = static_cast<float>(std::tan(std::numbers::pi * p["fh"].asDouble() / fs_)), zero_ = static_cast<float>(p["zero"].asDouble());
+        return w > 0. && numbers_.load(p);
+    }
+    void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_); }
+    void reset(const double* in, const double*, double* out) noexcept override {
+        state_ = {.x = static_cast<float>(in[0])}, now_ = at(in[1]), out[0] = 0.;
+    }
+    bool settles() const noexcept override { return law_.kr < 3.5f; }
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+
+    /// The cutoff in straight lines over eight samples.
+    void block(const double* const* in, double* out, int samples) noexcept {
+        auto z = state_;
+        for (int from = 0, count; from < samples; from += count) {
+            count = std::min(samples - from, 8);
+            const auto to = at(in[1][from + count - 1]);
+            const float per = 1.f / static_cast<float>(count), riseG = per * (to.g - now_.g), riseK = per * (to.k - now_.k);
+            for (int n = from; n < from + count; ++n) {
+                const float g = now_.g += riseG, k = now_.k += riseK, open = 1.f / (1.f + gh_);
+                const auto x = static_cast<float>(in[0][n]);
+                z.in = hp_ * (x - z.x) + (2.f * hp_ - 1.f) * z.in, z.x = x;
+                const float v = (z.d + law_.lead * (z.d - z.was)) * law_.vs, q = v * v;
+                const float over = q > 9.f ? 1.f : 27.f + q, under = q > 9.f ? std::abs(v) : 27.f + 9.f * q; // tanh(v) / v, near enough to tune in
+                const float a = g * g * g * g * over, b = (((z.s[0] * g + z.s[1]) * g + z.s[2]) * g + z.s[3]) * (1.f - g);
+                // 1e-6 V: from exact silence no loop would start to whistle
+                const float drive = z.in + 1e-6f - k * open * z.fed, loop = under + k * open * a, one = 1.f / (under * loop);
+                const float last = (a * drive + b * under) * under * one, u = drive - k * open * last;
+                float y = u * over * loop * one;
+                for (int i = 0; i < 4; ++i)
+                    y = i < 3 ? g * y + (1.f - g) * z.s[i] : last, z.s[i] = 2.f * y - z.s[i];
+                z.was = z.d, z.d = u;
+                z.fed = z.fed * (1.f - gh_) * open + 2.f * open * gh_ * last;
+                out[n] = numbers_.gout * (last + zero_ * (last - z.last));
+                z.last = last;
+            }
+            now_ = to;
+        }
+        state_ = z;
+    }
+
+private:
+    struct State {
+        float s[4]{}, d = 0.f, was = 0.f, fed = 0.f, last = 0.f, in = 0.f, x = 0.f;
+    };
+    struct Loop {
+        float g, k; // a stage's share of its input, and the feedback
+    };
+    Loop at(double cv) const noexcept {
+        float most;
+        const float g = fast::swept(law_, static_cast<float>(cv), most);
+        return {g / (1.f + g), law_.kr + law_.kg * most};
+    }
+    fast::Numbers numbers_;
+    fast::Law<float> law_{};
+    State state_;
+    Loop now_{};
+    double fs_ = 48000.;
+    float hp_ = 1.f, gh_ = 0.f, zero_ = 0.f;
 };
 
 } // namespace livewdf::voicelite

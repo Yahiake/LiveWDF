@@ -7,6 +7,7 @@
 #include "spice/Circuit.h"
 
 #include <cstdint>
+#include <numeric>
 
 namespace livewdf::voicelite {
 
@@ -118,7 +119,7 @@ private:
     Held rheostat, up, down;
 };
 
-/// Millman sum of up to five sources through their VOLUME pots and mix resistors into the filter input, then the odd curve.
+/// Millman sum of up to five sources through their VOLUME pots and mix resistors into the filter input.
 class Mixer final : public Module {
 public:
     static constexpr double kPot = 25e3;
@@ -130,34 +131,34 @@ public:
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
         rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]);
-        rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
+        rload = p["rload"].asDouble();
         return rs.size() <= kSources && rm.size() == rs.size() && rload > 0;
     }
     void setKnobs(const double* knob) noexcept override {
-        den = 1. / rload;
+        double den = 1. / rload;
         for (size_t i = 0; i < rs.size(); ++i) {
             const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
-            const double ra = rs[i] + kPot * (1 - p);
-            rb[i] = kPot * p, total[i] = ra + rb[i];
-            rth[i] = ra * rb[i] / total[i] + rm[i];
-            den += knob[kSources + i] / rth[i];
+            const double ra = rs[i] + kPot * (1 - p), rb = kPot * p, total = ra + rb;
+            const double on = knob[kSources + i] / (ra * rb / total + rm[i]);
+            den += on, share[i] = on * rb / total;
         }
+        for (double& each : share)
+            each /= den;
     }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        double num = 0.;
-        for (size_t i = 0; i < rs.size(); ++i)
-            if (knob[kSources + i] != 0.)
-                num += knob[kSources + i] * in[i] * rb[i] / total[i] / rth[i];
-        const double x = num / den;
-        out[0] = vk <= 0 ? x : x / std::pow(1 + std::pow(std::abs(x / vk), a), 1 / a);
+    void step(const double* in, const double*, double* out) noexcept override {
+        out[0] = std::inner_product(share, share + kSources, in, 0.);
+    }
+    void block(const double* const* in, double* out, int samples) const noexcept {
+        for (int n = 0; n < samples; ++n)
+            out[n] = share[0] * in[0][n] + share[1] * in[1][n] + share[2] * in[2][n] + share[3] * in[3][n] + share[4] * in[4][n];
     }
 
 private:
     std::vector<double> rs, rm;
-    double rload = 1., vk = 0., a = 2., den = 1.;
-    double rb[kSources]{}, total[kSources]{}, rth[kSources]{};
+    double rload = 1.;
+    double share[kSources]{}; // of each source's volts at the output
 };
 
 /// The noise source contract's generator through one SOS cascade per output.
@@ -216,6 +217,8 @@ public:
         }
     }
 
+    bool heard = true;
+
 private:
     double uniform() noexcept {
         state ^= state >> 12;
@@ -226,7 +229,7 @@ private:
     std::vector<std::vector<double>> sos[3];
     std::vector<double> z[3];
     double sigma = 0.;
-    bool flat = false, heard = true;
+    bool flat = false;
     uint64_t seed = 1, state = 1;
 };
 
