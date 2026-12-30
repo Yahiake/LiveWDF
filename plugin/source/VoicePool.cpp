@@ -398,7 +398,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             continue;
         }
         while (!workers_[w]->finished() && std::chrono::steady_clock::now() < cutoff)
-            cpuRelax();
+            waitRelax();
         if (workers_[w]->finished())
             workers_[w]->join();
         else
