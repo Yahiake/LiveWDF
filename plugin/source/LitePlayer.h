@@ -520,7 +520,7 @@ void LitePlayer<Real, limits>::processBoth(float* samples, LitePlayer& twin, flo
                       [](const Layer& a, const Layer& b) { return a.biquad && b.biquad && a.biquadCount == b.biquadCount; });
     if (paired) {
         for (size_t layer = 0; layer < static_cast<size_t>(layerCount_); ++layer) {
-            typedef Real Lanes __attribute__((vector_size(2 * sizeof(Real))));
+            typedef double Lanes __attribute__((vector_size(16)));
             std::array<Lanes, chunk> wide;
             for (int frame = 0; frame < frames; ++frame)
                 wide[static_cast<size_t>(frame)] = Lanes{samples[frame], twinSamples[frame]};
