@@ -3120,6 +3120,16 @@ bool checkEqLiteFollows(const juce::File& eq) {
         std::printf("%s thread: %d models in a drag, ends %d, sleeps %d\n", onAudio ? "audio" : "message", models, ends, sleeps);
         follows = follows && models > 20 && ends && sleeps;
     }
+    // A first move off the message thread is followed without a tick.
+    std::thread([&p] { setParameter(p, "pot_0", .5f); }).join();
+    const auto followed = [&p] {
+        const std::lock_guard lock(p.loadMutex_);
+        EqLight::Moves pots, varRes, resistors;
+        return std::get<2>(p.eqTaken_.first) == p.controlMoves(pots, varRes, resistors);
+    };
+    for (int ms = 0; ms < 10000 && !followed(); ms += 10)
+        juce::Thread::sleep(10);
+    follows = follows && followed();
     // Closed while it loads, with a knob on the move.
     for (int ms = 0; ms < 40; ms += 2) {
         LiveWDFPluginProcessor closing(false);

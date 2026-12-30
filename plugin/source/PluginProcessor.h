@@ -625,8 +625,7 @@ private:
             if (processor->getParameters()[index]->getCategory() >> 16 == 0) { // the rest are meters
                 seen.store(true, std::memory_order_relaxed);
                 moves.fetch_add(1, std::memory_order_release);
-                if (juce::MessageManager::existsAndIsCurrentThread()) // any other may play audio, so the tick wakes it for that
-                    knobs->wake();
+                knobs->wake();
             }
         }
         void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
