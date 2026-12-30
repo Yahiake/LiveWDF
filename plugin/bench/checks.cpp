@@ -3166,12 +3166,11 @@ bool checkEqLiteFollows(const juce::File& eq) {
     return follows;
 }
 
-// A Lite that rested on silence goes on as one that never did, a knob turned meanwhile included.
+// A Lite that rested on silence goes on as one that never did, after a block missed or a knob turned meanwhile too.
 bool checkLiteRest(const juce::File& device) {
     LiveWDFPluginProcessor rests(false), plays(false);
     for (auto* p : {&rests, &plays}) {
-        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            setParameter(*p, id, 2.f);
+        p->setBlockLite(false, 2);
         p->timedFallback_ = false;
         p->prepareToPlay(kSampleRate, 128);
         if (!p->loadCircuitFromFile(device))
@@ -3189,13 +3188,14 @@ bool checkLiteRest(const juce::File& device) {
         for (int i = 0; i < 256; ++i)
             heard.setSample(i / 128, i % 128, at < second ? random.nextFloat() - .5f : 0.f);
         expected.makeCopyOf(heard);
-        if (at == silence)
+        if (b == 2 * silence + second)
             for (auto* p : {&rests, &plays})
                 setParameter(*p, "pot_0", .3f), p->deriveEqLight(true);
         plays.sharedQuiet_ = 0;
-        rests.processBlock(heard, midi);
+        const auto held = b == silence ? rests.lockEngines() : std::unique_lock<std::mutex>(); // a block missed while it rests
+        std::async(held ? std::launch::async : std::launch::deferred, [&] { rests.processBlock(heard, midi); }).wait();
         plays.processBlock(expected, midi);
-        rested |= at > second && heard.getMagnitude(0, 128) == 0.f && rests.sharedQuiet_ >= LiveWDFPluginProcessor::kSettleSeconds * kSampleRate;
+        rested |= b == silence + second - 1 && rests.sharedQuiet_ >= LiveWDFPluginProcessor::kSettleSeconds * kSampleRate;
         for (int ch = 0; ch < 2; ++ch)
             expected.addFrom(ch, 0, heard, ch, 0, 128, -1.f);
         worst = std::max(worst, expected.getMagnitude(0, 128));

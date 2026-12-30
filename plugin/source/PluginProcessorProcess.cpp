@@ -1828,6 +1828,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
         sharedQuiet_ = 0;
     if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        easeReload(buffer);
         if (!(pipelineChunk_ && loopStaged_))
             playUnits(buffer, ampAt_ + 1, loopEndAt_);
         return processOutputEffects(buffer);
@@ -2236,6 +2237,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             sharedQuiet_ = 0, sharedRest_ = recovery;
         else
             sharedQuiet_ += numSamples;
+    } else if (!voices_) {
+        sharedQuiet_ = 0;
     }
     easeReload(buffer, toLite);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
