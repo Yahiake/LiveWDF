@@ -4816,7 +4816,7 @@ static bool checkQuickRigKnobs(const juce::File& preset) {
     for (int slot = 0; slot < static_cast<int>(chain::circuitSlots.size()); ++slot) {
         const auto &theirs = reopened->slot(slot), &own = alone->slot(slot);
         bool match = theirs.getCurrentDocument().name == own.getCurrentDocument().name;
-        for (int i = 0; match && i < static_cast<int>(own.getPotGroups().size()) && i < kMaxPotKnobs; ++i)
+        for (int i = 0; match && i < static_cast<int>(own.getPotGroups().size()) && i < LiveWDFPluginProcessor::kMaxPotKnobs; ++i)
             match = std::abs(reopened->slot(slot).knobParameters().getParameter(theirs.potParameterId(i))->getValue()
                              - alone->slot(slot).knobParameters().getParameter(own.potParameterId(i))->getValue()) < 1e-4f;
         if (!match)
