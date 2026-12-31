@@ -446,7 +446,7 @@ Complex response(std::span<const double> taps, Complex z) {
 // Pole-zero cancellation (minreal) by what it changes at 20 to 500 Hz: the cheapest first, while all of them together
 // stay under `tolerance` in log response. A constant and a slope over frequency are free, the FIR takes them up, and
 // so is what a coupling pole does above itself, which adds up in the returned radians a sample. The FIR plays behind
-// a `clamp`, so there the level up to 20 kHz stays within 1 dB as well and the rail cuts what it cut.
+// a `clamp`, so there the level up to 20 kHz holds within 0.12 dB: at 1 dB a boost into the rail clipped up to 3.6 dB off.
 double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool blocksDc, bool clamp) {
     constexpr size_t low = 12, points = 20;
     using Curve = std::array<Complex, points>;
@@ -454,7 +454,7 @@ double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool bl
     for (size_t i = 0; i < points; ++i)
         w[i] = 2. * std::numbers::pi / rate * (i < low ? 20. * std::pow(25., static_cast<double>(i) / (low - 1))
                                                        : 500. * std::pow(std::min(20000., .45 * rate) / 500., static_cast<double>(i + 1 - low) / (points - low)));
-    const double level = clamp ? tolerance / std::log(std::pow(10., .05)) : 0.;
+    const double level = clamp ? tolerance / (.006 * std::numbers::ln10) : 0.;
     const auto folded = [&](Curve curve) {
         const Complex top = curve[low - 1];
         for (size_t i = 0; i < points; ++i)
@@ -491,21 +491,13 @@ double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool bl
         }
         return out;
     };
-    auto from = units(poles), to = units(zeros);
-    // The two real roots left beside a taken one are neighbours now.
-    const auto take = [&](Roots& roots, std::vector<Unit>& all, Roots taken) {
-        for (const auto r : taken) roots.erase(std::ranges::find(roots, r));
-        if (!taken.empty() && taken[0].imag() == 0.)
-            all = units(roots);
-        else if (!taken.empty())
-            all.erase(std::ranges::find(all, taken, &Unit::roots));
-    };
     Curve coupling;
     for (size_t i = 0; i < points; ++i) coupling[i] = 1. / Complex(0., w[i]);
     coupling = folded(coupling);
     Curve total{};
     double corner = 0.;
     for (;;) {
+        const auto from = units(poles), to = units(zeros);
         const Unit *pole = nullptr, *zero = nullptr;
         double best = std::numeric_limits<double>::infinity(), moved = 0.;
         for (const auto& p : from)
@@ -524,8 +516,8 @@ double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool bl
             return corner;
         for (size_t i = 0; i < points; ++i) total[i] += zero->log[i] - pole->log[i] + moved * coupling[i];
         corner += moved;
-        take(poles, from, Roots(pole->roots));
-        take(zeros, to, Roots(zero->roots));
+        for (const auto r : pole->roots) poles.erase(std::ranges::find(poles, r));
+        for (const auto r : zero->roots) zeros.erase(std::ranges::find(zeros, r));
     }
 }
 
@@ -566,14 +558,11 @@ std::vector<double> reduce(std::vector<Layer>& layers, std::span<const double> w
                 zeros.push_back(1. - 2. * least + corner);
             }
         }
-        bool stable = true;
-        for (size_t i = 0; i < cut.size(); ++i) {
-            auto kept = sections(cut[i].poles, cut[i].zeros);
-            if (!(stable = kept.has_value())) break;
-            cut[i].gain *= std::abs(response(cut[i].sections, at(1000.)) / response(*kept, at(1000.)));
-            cut[i].sections = std::move(*kept);
+        for (auto& layer : cut) {
+            auto kept = sections(layer.poles, layer.zeros).value();
+            layer.gain *= std::abs(response(layer.sections, at(1000.)) / response(kept, at(1000.)));
+            layer.sections = std::move(kept);
         }
-        if (!stable) continue;
         // The full layers over the cut ones are causal, so their first samples are the FIR, oldest first, the last quarter faded out.
         std::vector<double> taps(EqLight::warpTaps);
         for (size_t k = 0; k <= bins; ++k) {
