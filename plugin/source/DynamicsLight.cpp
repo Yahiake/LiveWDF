@@ -111,7 +111,7 @@ double DynamicsLight::Biquad::process(double x) noexcept {
     return y;
 }
 
-// The gain of a section within .05 dB of one from 20 Hz to 18 kHz, a coupling capacitor or a pole beyond hearing; 0 for any other.
+// The gain of a section within .05 dB of one up to 18 kHz, such as a pole beyond hearing; 0 for any other.
 double DynamicsLight::Biquad::inBand(double rate) const noexcept {
     const auto at = [&](double hz) {
         const auto z = std::polar(1., -2. * std::numbers::pi * hz / rate);

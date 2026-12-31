@@ -72,9 +72,9 @@ struct OutputClip {
     }
 };
 
+template <class T> struct StageLanes;
 /// An output stage: the clip behind a coupling capacitor that a conducting grid charges on one side (`grid`: -1, 1, 0 for none), which
 /// shifts the bias under loud passages and lets it back after them, and an output capacitor that takes the mean a lopsided clip makes.
-template <class T> struct StageLanes;
 class OutputStage {
 public:
     void set(const Values& p, int order, int grid, double rate) noexcept;
@@ -117,6 +117,7 @@ private:
     double low_ = 1., high_ = 1., lowTo_ = 1., highTo_ = 1., mix_ = 0., glide_ = 1., state_ = 0.;
 };
 
+inline constexpr int longestTick = 8;  // samples
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
 /// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
@@ -129,17 +130,15 @@ private:
 /// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
 /// A gate is a logarithmic one that has charged to `ceiling` where the level reaches 1 and keeps its capacitor for `holdFor` after it leaves.
 /// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
-inline constexpr int longestTick = 8;
 enum class Kind { rectifier, logarithmic, pump, coupled, gate, band };
 inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "coupled", "gate", "band"};
 /// A gate opens to the same volts wherever a range knob rests it.
 inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcept {
     p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
 }
-///
+template <class T> struct DetectorLanes;
 /// The filters hear every sample; the volts move once per tick on the highest level in it: the capacitor charges for as many samples as the
 /// level stood over it, between two halves of the tick's release. A tick ends early on the sample whose charge would move the gain by `reach`.
-template <class T> struct DetectorLanes;
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate, double reach = 1.) noexcept;
