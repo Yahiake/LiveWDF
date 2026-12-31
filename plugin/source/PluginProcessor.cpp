@@ -2261,8 +2261,8 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
                 const std::lock_guard lock(shared->mutex);
                 if (tuned)
                     shared->values[key] = std::move(values);
-                if (shared->running[key] == cancel)
-                    shared->running.erase(key);
+                if (const auto it = shared->running.find(key); it != shared->running.end() && it->second == cancel)
+                    shared->running.erase(it);
                 shared->finished = true;
             });
         }
