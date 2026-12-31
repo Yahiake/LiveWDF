@@ -44,17 +44,19 @@ TuneWorker::~TuneWorker() {
         const std::lock_guard lock(mutex_);
         stopping_ = true;
     }
-    wake_.notify_one();
-    if (thread_.joinable())
-        thread_.join();
+    wake_.notify_all();
+    for (auto& thread : threads_)
+        if (thread.joinable())
+            thread.join();
 }
 
 void TuneWorker::run(std::function<void()> job) {
     {
         const std::lock_guard lock(mutex_);
         jobs_.push_back(std::move(job));
-        if (!thread_.joinable())
-            thread_ = std::thread([this] { loop(); });
+        for (auto& thread : threads_)
+            if (!thread.joinable())
+                thread = std::thread([this] { loop(); });
     }
     wake_.notify_one();
 }

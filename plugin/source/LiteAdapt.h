@@ -13,7 +13,7 @@
 
 namespace livewdf {
 
-/// One low-priority thread for a chain's one-off jobs, such as a unit's Lite tuning.
+/// Two low-priority threads for a chain's one-off jobs, such as a unit's Lite tuning: both sides of a stereo rig at once.
 class TuneWorker {
 public:
     ~TuneWorker();
@@ -25,7 +25,7 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     std::vector<std::function<void()>> jobs_;
-    std::thread thread_;
+    std::array<std::thread, 2> threads_;
     bool stopping_ = false;
 };
 
