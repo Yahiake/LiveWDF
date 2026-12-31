@@ -1463,22 +1463,27 @@ void LiveWDFPluginProcessor::timerCallback() {
     // reopen instead of ignoring an unchanged setup. It waits a second between reopens and gives up after three that
     // prepared us and still played nothing, until the next prepare.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)
-        && reopens_ < 3 && ++silentTicks_ >= 10) {
+        standalone && standalone->processor.get() == this) {
         auto& devices = standalone->deviceManager;
-        if (auto* device = devices.getCurrentAudioDevice();
-            device ? device->getCurrentBufferSizeSamples() > 0
-                         && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
-                   : reopenDevice_) {
+        auto* device = devices.getCurrentAudioDevice();
+        const int deviceBlock = device ? device->getCurrentBufferSizeSamples() : 0;
+        // JUCE's JACK device does not report a changed buffer size: a larger block then plays in pieces of the old one.
+        const bool resized = deviceBlock > 0 && (resizedTicks_ = deviceBlock == getBlockSize() ? 0 : resizedTicks_ + 1) == 10;
+        const bool silent = !playedSincePrepare_.load(std::memory_order_relaxed) && reopens_ < 3 && ++silentTicks_ >= 10;
+        if ((resized || silent)
+            && (device ? deviceBlock > 0 && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
+                       : reopenDevice_)) {
             const int attempts = reopens_;
             reopens_ = -1;
             if (device) {
                 auto setup = devices.getAudioDeviceSetup();
-                setup.bufferSize = setup.bufferSize == device->getCurrentBufferSizeSamples() ? 0 : device->getCurrentBufferSizeSamples();
+                setup.bufferSize = setup.bufferSize == deviceBlock ? 0 : deviceBlock;
                 devices.setAudioDeviceSetup(setup, false);
             } else
                 devices.restartLastAudioDevice();
             reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
+            if (reopenDevice_)
+                playedSincePrepare_.store(false, std::memory_order_relaxed);
             // prepareToPlay zeroes reopens_. A reopen that prepares us or fails counts and must not re-arm the attempts;
             // one the device answers with a zero block size again is the same failed start and does not count.
             reopens_ = reopens_ == 0 || reopenDevice_ ? attempts + 1 : attempts;

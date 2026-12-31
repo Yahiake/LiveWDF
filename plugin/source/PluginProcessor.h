@@ -948,7 +948,7 @@ private:
     double builtRate_ = 0.;        // the host rate the engines were built at
     bool playedSinceBuild_ = false; // under engineMutex_
     bool reopenDevice_ = false;
-    int silentTicks_ = 0, reopens_ = 0;
+    int silentTicks_ = 0, reopens_ = 0, resizedTicks_ = 0;
     std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
