@@ -854,16 +854,17 @@ TEST_CASE("Loaded junction preview follows a live pot and its return under clipp
     }
 }
 
-TEST_CASE("Loaded junction updates accept four independent resistor changes and decline five",
+TEST_CASE("Loaded junctions keep playing while twelve independent resistors change at once",
           "[engine][circuit-plan][live-junction]") {
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
-    for (auto n : {"a", "b", "c", "d", "e"}) {
+    const std::vector<std::string> nodes{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"};
+    for (const auto& n : nodes) {
         c.addVarRes("in", n, 10000, .5, wdf::PotTaper::Linear, n);
         c.addRes(n, "0", 2200);
         c.addDiode(n, "0", wdf::DiodeModel(2e-12, 1.1, 4.0), n);
     }
-    for (int rank : {3, 4, 5}) {
+    for (int rank : {4, 5, 12}) {
         CAPTURE(rank);
         wdf::Engine preview(c, 48000), accurate(c, 48000);
         preview.prepareLiveControls();
@@ -872,17 +873,31 @@ TEST_CASE("Loaded junction updates accept four independent resistor changes and 
         preview.useRoutes(wdf::route::Mode::preview);
         std::vector<std::pair<int, double>> settings;
         for (int i = 0; i < rank; ++i)
-            settings.emplace_back(i, .15 + .15 * i);
+            settings.emplace_back(i, .15 + .06 * i);
         for (auto* engine : {&preview, &accurate})
             REQUIRE(engine->setLiveControls({}, settings));
         const double input = 2.;
         const auto& ref = accurate.step(&input, 1);
         const auto& signal = preview.step(&input, 1);
-        CHECK(preview.hasLoadedJunctionPreview() == (rank <= 4));
-        CHECK(preview.loadedJunctionHits() == (rank <= 4 ? 1 : 0));
-        for (auto n : {"a", "b", "c", "d", "e"})
+        CHECK(preview.hasLoadedJunctionPreview());
+        CHECK(preview.loadedJunctionHits() == 1);
+        for (const auto& n : nodes)
             CHECK(signal[accurate.nodeIndex(n)] == Approx(ref[accurate.nodeIndex(n)]).margin(1e-5));
     }
+}
+
+TEST_CASE("Clippers that share nothing keep their own solves instead of one dense junction system",
+          "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    for (int i = 0; i < 32; ++i) {
+        const auto node = "n" + std::to_string(i);
+        c.addRes("in", node, 10e3);
+        c.addDiode(i % 2 ? node : "0", i % 2 ? "0" : node, wdf::DiodeModel(2e-12, 1.1, 4.0), node);
+    }
+    wdf::Engine engine(c, 48000);
+    CHECK_FALSE(engine.prepareLoadedJunctionPreview(0));
+    CHECK(engine.declineReason_ == std::string("screen: not less work"));
 }
 
 TEST_CASE("The Klon dual-gang gain control preserves the coupled junction solve",

@@ -160,7 +160,6 @@ jobs:
 
       # Chain helpers only take work from a real-time caller, as the audio thread is in the app.
       - name: Helper tests with a real-time caller
-        if: needs.changes.outputs.fast != 'true'
         run: |
           sudo prlimit --pid $$ --rtprio=99
           chrt -f 20 ctest --test-dir build -R 'livewdf_held_lite_stage|livewdf_block_worker' --output-on-failure

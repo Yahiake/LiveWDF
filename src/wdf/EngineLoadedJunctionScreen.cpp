@@ -1,6 +1,5 @@
 #include "wdf/Engine.h"
 
-#include <chrono>
 #include <optional>
 
 namespace wdf {
@@ -61,9 +60,9 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
     }
-    // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
+    // The route's work is counted against the generic Preview solve and checked against Fast: the generic Preview
     // solve alone sits near −87 dB of Fast on the MT-2.
-    // a fixed screen takes no timing decision, so the generic solve only plays for the cutoff guards
+    // a fixed screen compares no work, so the generic solve only plays for the cutoff guards
     std::optional<Engine> reference;
     if (!fixedPlanScreen || !crossedCutoffs.empty())
         reference.emplace(circuit_, fs_);
@@ -82,7 +81,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     preview.useRoutes(route::Mode::preview);
 
     constexpr int blocks = 24, frames = 32;
-    std::array<double, blocks> ratios{};
+    long long work[2]{};  // the generic solve's, the route's
     std::vector<double> signal(N_), difference(N_), genericDifference(N_);
     const auto initial = reference ? reference->node_ : fast.node_;
     auto source = dcValues_;
@@ -101,29 +100,25 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             const double a = b < 5 ? .008 : 1.2;
             input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
-        double times[2]{};
-        // Alternate the timed order without charging waveform comparison to a path.
-        for (int pass = 0; pass < 2; ++pass) {
-            const int mode = (b+pass)%2;
+        for (int mode = 0; mode < 2; ++mode) {
             if (!mode && !reference)
                 continue;
             Engine& engine = mode ? preview : *reference;
-            const auto start = std::chrono::steady_clock::now();
+            const auto start = engine.work_;
             for (int i = 0; i < frames; ++i) {
                 drive(i);
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
             }
-            times[mode] = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            work[mode] += engine.work_ - start;
         }
-        ratios[b] = times[1] / std::max(1e-12, times[0]);
         for (int i = 0; i < frames; ++i) {
             drive(i);
             std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
         }
         if (!crossedCutoffs.empty()) {
-            // Reconstruct the reference terminals outside both timed regions.
+            // Reconstruct the reference terminals outside both counted regions.
             const auto voltage = [&](int port, int frame) {
                 const auto& term = rootPortInfo_[port];
                 const auto node = [&](int n) { return n == N_ ? 0.0 : samples[0][size_t(frame)*N_ + n]; };
@@ -159,7 +154,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         if (std::ranges::find(pairs, j, &LoadedJunctionPlan::OpposedPair::middle) == pairs.end() &&
             !(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, (pairs.empty() ? 1e-9 : 1e-8)*signal[j], genericDifference[j]})))
             valid = false;
-    std::sort(ratios.begin(), ratios.end());
     loadedJunction_ = std::move(preview.loadedJunction_);
     loadedJunction_.seed = true;
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
@@ -167,7 +161,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.controlRevision = liveControlRevision();
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
-    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : work[1] >= .92 * work[0]) return decline("screen: not less work");
     return true;
 }
 
