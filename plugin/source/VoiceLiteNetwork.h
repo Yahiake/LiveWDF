@@ -75,22 +75,39 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        // By column, so the rows' sums run beside each other.
-        std::array<double, 3 + maxCaps> volts{};
-        const auto rows = static_cast<size_t>(3 + caps_);
-        for (size_t c = 0; c < static_cast<size_t>(4 + caps_); ++c) {
-            if (c < 4 && !wired_[c])
-                continue;
-            const double from = c < 4 ? in[c] - first_[c] : state_[c - 4];
-            for (size_t r = 0; r < rows; ++r)
-                volts[r] += solved_[c][r] * from;
-        }
-        for (size_t c = 0; c < static_cast<size_t>(caps_); ++c)
-            state_[c] = 2. * volts[3 + c] - state_[c];
-        out[0] = std::clamp(volts[0], -limit_, limit_), out[1] = volts[1], out[2] = volts[2];
+        const double* const each[] = {in, in + 1, in + 2, in + 3};
+        run(each, out, 1, 1);
     }
+    void block(const double* const* in, double* out, int samples) noexcept { run(in, out, samples, Factory::kRun); }
 
 private:
+    void run(const double* const* in, double* out, int samples, size_t apart) noexcept {
+        caps_ <= 1 ? rows<4>(in, out, samples, apart) : caps_ <= 5 ? rows<8>(in, out, samples, apart) : rows<kRows>(in, out, samples, apart);
+    }
+    template <size_t Rows> void rows(const double* const* in, double* out, int samples, size_t apart) noexcept {
+        const auto caps = std::min(static_cast<size_t>(caps_), Rows - 3);
+        std::array<double, Rows> state{};
+        std::copy_n(state_.begin(), caps, state.begin());
+        for (int n = 0; n < samples; ++n) {
+            // By column, so the rows' sums run beside each other.
+            std::array<double, Rows> volts{};
+            const auto add = [&](const auto& column, double from) {
+                for (size_t r = 0; r < Rows; ++r)
+                    volts[r] += column[r] * from;
+            };
+            for (size_t c = 0; c < 4; ++c)
+                if (wired_[c])
+                    add(solved_[c], in[c][n] - first_[c]);
+            for (size_t c = 0; c < caps; ++c)
+                add(solved_[4 + c], state[c]);
+            for (size_t c = 0; c < caps; ++c)
+                state[c] = 2. * volts[3 + c] - state[c];
+            double* const to = out + n;
+            to[0] = std::clamp(volts[0], -limit_, limit_), to[apart] = volts[1], to[2 * apart] = volts[2];
+        }
+        std::copy_n(state.begin(), caps, state_.begin());
+    }
+
     struct Branch {
         int a = 0, b = 0;
         double g = 0., least = 1.; // `least`: ohms a pot's side keeps at its end
@@ -102,6 +119,7 @@ private:
         int out = 0, minus = 0, plus = 0;
     };
     static constexpr int fixed = 5, maxCaps = 11, maxNodes = 24, columns = 4 + maxCaps;
+    static constexpr size_t kRows = 16; // three outputs and the capacitors, in whole vectors
 
     /// Solves the nodes for every input and capacitor voltage, then keeps the rows the step needs.
     bool solve(const double* knob) noexcept {
@@ -175,7 +193,7 @@ private:
     std::vector<Branch> branches_;
     std::vector<Amp> amps_;
     std::vector<drum::Pot> pots_;
-    std::array<std::array<double, 3 + maxCaps>, columns> solved_{}; // by column: an input or capacitor's share of each output and capacitor
+    std::array<std::array<double, kRows>, columns> solved_{}; // by column: an input or capacitor's share of each output and capacitor
     std::array<bool, 4> wired_{};
     std::array<double, maxCaps> state_{};
     std::array<double, 4> first_{}; // the inputs' rest, from which everything is measured
