@@ -173,11 +173,13 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
 }
 
 double greybox::Clip::operator()(double x) const noexcept {
+    if (const double u = .5 * perVolt * x, u2 = u * u; straight && u2 < 1e-2)  // tanh's series, within 3e-10
+        return x * (1. - u2 * (1. / 3 - u2 * (2. / 15 - u2 * (17. / 315))));
     const double e = quickExp(x * perVolt);
     return ceiling * (e - 1.) / (fall + rise * e);
 }
 
-double greybox::Detector::step() noexcept {
+inline double greybox::Detector::step() noexcept {
     const double held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     const auto charge = [&](double level, double into) {
         const double over = (level - drop_ - into) * sharpness_;
@@ -233,10 +235,10 @@ double greybox::Detector::charge(double over, double samples) const noexcept {
 }
 
 double greybox::Detector::tick(int every) noexcept {
-    if (every == 1)
-        return step();
     const double halfTick = halfTick_[static_cast<size_t>(every)];
-    const auto samples = [every](const Heard& heard, double under) { return std::min(heard.over / conducts(under), static_cast<double>(every)); };
+    const auto samples = [every](const Heard& heard, double under) {
+        return heard.over > 0. ? std::min(heard.over / conducts(under), static_cast<double>(every)) : every;  // none stood near the volts: only a quick release gets down to them
+    };
     const double towards = pull_ * memory_, into = held_ > 0 ? volts_ : towards + (volts_ - towards) * halfTick, over = into + drop_;
     double level = 0., count = every, passed = 0.;
     bool open = false;
@@ -333,7 +335,10 @@ template <class T> struct greybox::DetectorLanes {
     }
     /// One sample; whether the tick has heard enough to move the gain, unless it is `alone` in its tick.
     template <bool alone = false> bool hear(T sense) noexcept {
-        const auto conducts = [](T over) { return alone ? T{} : livewdf::conducts(over); };
+        const auto conducts = [](T over) {
+            const T passes = over + 36.;  // or the diode passes nothing, as step() has it
+            return alone || larger(laneAt(passes, 0), laneAt(passes, sizeof(T) / sizeof(double) - 1)) < 0. ? T{} : livewdf::conducts(over);
+        };
         cut = low * (cut + sense - x1), x1 = sense;
         lag += high * (drive * shelf(cut) - lag);
         const T y = clips ? lanesOf<T>([&](size_t l) { return of[l]->clip_(at(lag, l)); }) : lag;
@@ -760,15 +765,16 @@ void DynamicsLight::begin() noexcept {
         cellFrom_ = cell_, cell_ = cell, cellMix_ = 0.;
 }
 
-double DynamicsLight::listen(int samples) noexcept {
-    double control = detector_.tick(samples);
+inline double DynamicsLight::listen(int samples) noexcept {
+    const auto volts = [samples](greybox::Detector& detector) { return samples == 1 ? detector.step() : detector.tick(samples); };
+    double control = volts(detector_);
     if (twoSidechains_)
-        control = direction_ > 0. ? std::max(control, secondDetector_.tick(samples)) : std::min(control, secondDetector_.tick(samples));
+        control = direction_ > 0. ? std::max(control, volts(secondDetector_)) : std::min(control, volts(secondDetector_));
     control += restGlide_ *= 1. - glide_ * samples;
     return photocells_.empty() ? control : greybox::light(photocells_, control, samples);
 }
 
-std::pair<double, double> DynamicsLight::element(int heard) noexcept {
+inline std::pair<double, double> DynamicsLight::element(int heard) noexcept {
     auto [attenuation, share] = cells_[cell_].at(control_);
     double gain = 1. / attenuation;
     if (cellMix_ < 1.) {
@@ -788,18 +794,20 @@ void DynamicsLight::aim(int next) noexcept {
     gainLine_.to(gain, heard, every_), senseLine_.to(share, heard, every_), controlLine_.to(control_, heard, every_);
 }
 
-int DynamicsLight::move(std::span<DynamicsLight* const> lanes, int samples) noexcept {
+inline int DynamicsLight::move(std::span<DynamicsLight* const> lanes, int samples) noexcept {
     const auto& a = *lanes[0];
     const double rest = a.photocells_.empty() ? a.parameters[greybox::rest] : 0.;
-    double furthest = rest;  // linked detectors diode-OR into one
-    for (auto* lane : lanes)
+    double furthest = lanes[0]->listen(samples);
+    for (auto* lane : lanes.subspan(1))  // linked detectors diode-OR into one
         if (const double control = lane->listen(samples); std::abs(control - rest) >= std::abs(furthest - rest))
             furthest = control;
     // A release moves the gain without a charge, and photocells go on brightening long after the volts have settled.
     const double moved = std::abs(furthest - a.control_) * a.steepest_, much = a.gainMoves * (a.photocells_.empty() ? 1. : a.steepest_ * a.control_);
     for (auto* lane : lanes)
         lane->control_ = furthest;
-    return moved > much ? std::max(a.every_ / 2, 1) : moved > .5 * much ? a.every_ : std::min(2 * a.every_, greybox::longestTick);
+    if (a.every_ == 1)  // a tick of two costs more than its samples one by one
+        return moved > .25 * much ? 1 : std::min(4, greybox::longestTick);
+    return moved > much ? (a.every_ > 4 ? 4 : 1) : moved > .5 * much ? a.every_ : greybox::longestTick;
 }
 
 void DynamicsLight::endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept {
@@ -818,8 +826,6 @@ void DynamicsLight::endTick(std::span<DynamicsLight* const> lanes, bool enough) 
 template <class T>
 void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes, const std::array<float*, sizeof(T) / sizeof(double)>& samples,
                               int frames) noexcept {
-    constexpr int chunk = 64;
-    using Block = std::array<T, chunk>;
     auto& a = *lanes[0];
     const auto at = [](T value, size_t l) { return laneAt(value, l); };
     const auto all = [&](const auto& value) { return lanesOf<T>([&](size_t l) { return static_cast<double>(value(*lanes[l])); }); };
@@ -847,10 +853,6 @@ void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeo
         for (size_t l = 0; l < lanes.size(); ++l)
             lanes[l]->*level = at(from.now, l);
     };
-    const auto clipped = [&](Block& x, int n) {
-        for (int i = 0; i < n; ++i)
-            x[static_cast<size_t>(i)] = lanesOf<T>([&](size_t l) { return lanes[l]->inputClip_(at(x[static_cast<size_t>(i)], l)); });
-    };
     const auto detectors = [&](greybox::Detector DynamicsLight::*which) {
         std::array<greybox::Detector*, sizeof(T) / sizeof(double)> of;
         for (size_t l = 0; l < lanes.size(); ++l)
@@ -870,98 +872,89 @@ void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeo
         const bool dried = a.dryTarget_ != 0. || a.dryGain_ != 0.;
         auto level = glide(&DynamicsLight::preGain_, &DynamicsLight::preTarget_), makeUp = glide(&DynamicsLight::makeup_, &DynamicsLight::makeupTarget_),
              dryLevel = glide(&DynamicsLight::dryGain_, &DynamicsLight::dryTarget_);
-        for (int done = 0, n; done < frames; done += n) {
-            n = std::min(chunk, frames - done);
-            Block dry, x;
-            for (int i = 0; i < n; ++i)
-                dry[static_cast<size_t>(i)] = lanesOf<T>([&](size_t l) { return static_cast<double>(samples[l][done + i]); }), x[static_cast<size_t>(i)] = pre(dry[static_cast<size_t>(i)]);
-            const bool clips = a.inputOrder_ > 0 && !a.inputClipBehind_;
-            if (clips && a.inputClipFirst_)
-                clipped(x, n);
-            for (int i = 0; i < n; ++i)
-                x[static_cast<size_t>(i)] *= level();
-            if (clips && !a.inputClipFirst_)
-                clipped(x, n);
-            const bool behind = a.inputClipBehind_ || a.valve_ > 0.;
-            const auto played = [&](T in, T gain, const auto& control) {
-                const T s = in * gain;
-                return !behind ? s : lanesOf<T>([&](size_t l) {
-                    const auto& lane = *lanes[l];
-                    const double bent = lane.valve_ > 0. ? at(s, l) * lane.cells_[lane.cell_].bend(control(lane), lane.valve_ * at(in, l)) : at(s, l);
-                    return lane.inputClipBehind_ ? lane.inputClip_(bent) : bent;
-                });
-            };
-            for (int from = 0, m; from < n; from += m) {
-                if (a.every_ == 1) {  // while the gain moves this fast each sample is played on its own, without a tick's lines and levels
-                    std::array<std::pair<double, double>, sizeof(T) / sizeof(double)> now;
-                    double control = 0.;
-                    for (m = 0; from + m < n && a.every_ == 1; ++m) {
-                        for (size_t l = 0; l < lanes.size(); ++l)
-                            now[l] = lanes[l]->element(1);
-                        control = a.control_;
-                        T& s = x[static_cast<size_t>(from + m)];
-                        const T in = s;
-                        s = played(in, lanesOf<T>([&](size_t l) { return now[l].first; }), [](const DynamicsLight& lane) { return lane.control_; });
-                        const T sense = (behind ? s : in) * lanesOf<T>([&](size_t l) { return now[l].second; });
-                        first.template hear<true>(sense), first.hand();
-                        if (second)
-                            second->template hear<true>(sense), second->hand();
-                        a.every_ = move(lanes, 1);
-                        first.take();
-                        if (second)
-                            second->take();
-                    }
-                    if (a.every_ == 1)
-                        continue;
-                    first.write(false);
-                    if (second)
-                        second->write(false);
+        // What is in front of the element and behind it plays in the time the detector waits for its own last sample.
+        const bool clips = a.inputOrder_ > 0 && !a.inputClipBehind_;
+        const auto clipped = [&](T x) { return clips ? lanesOf<T>([&](size_t l) { return lanes[l]->inputClip_(at(x, l)); }) : x; };
+        T dry{};
+        const auto enter = [&](int i) {
+            dry = lanesOf<T>([&](size_t l) { return static_cast<double>(samples[l][i]); });
+            const T x = pre(dry);
+            return a.inputClipFirst_ ? clipped(x) * level() : clipped(x * level());
+        };
+        const auto leave = [&](int i, T s) {
+            const auto withMakeUp = [&](T wet) { return dried ? makeUp() * wet + dryLevel() * dry : makeUp() * wet; };
+            const T shaped = post(low(a.clipFirst_ ? withMakeUp(stage(s)) : stage(withMakeUp(s))));
+            for (size_t l = 0; l < lanes.size(); ++l)
+                samples[l][i] = static_cast<float>(a.toned_ ? lanes[l]->tone_(at(shaped, l)) : at(shaped, l));
+        };
+        const bool behind = a.inputClipBehind_ || a.valve_ > 0.;
+        const auto played = [&](T in, T gain, const auto& control) {
+            const T s = in * gain;
+            return !behind ? s : lanesOf<T>([&](size_t l) {
+                const auto& lane = *lanes[l];
+                const double bent = lane.valve_ > 0. ? at(s, l) * lane.cells_[lane.cell_].bend(control(lane), lane.valve_ * at(in, l)) : at(s, l);
+                return lane.inputClipBehind_ ? lane.inputClip_(bent) : bent;
+            });
+        };
+        for (int from = 0, m; from < frames; from += m) {
+            if (a.every_ == 1) {  // while the gain moves this fast each sample is played on its own, without a tick's lines and levels
+                std::array<std::pair<double, double>, sizeof(T) / sizeof(double)> now;
+                double control = 0.;
+                for (m = 0; from + m < frames && a.every_ == 1; ++m) {
                     for (size_t l = 0; l < lanes.size(); ++l)
-                        lanes[l]->gainLine_ = {now[l].first, 0.}, lanes[l]->senseLine_ = {now[l].second, 0.}, lanes[l]->controlLine_ = {control, 0.}, lanes[l]->aim(a.every_);
-                    first.read();
+                        now[l] = lanes[l]->element(1);
+                    control = a.control_;
+                    const T in = enter(from + m), s = played(in, lanesOf<T>([&](size_t l) { return now[l].first; }), [](const DynamicsLight& lane) { return lane.control_; });
+                    const T sense = (behind ? s : in) * lanesOf<T>([&](size_t l) { return now[l].second; });
+                    first.template hear<true>(sense), first.hand();
                     if (second)
-                        second->read();
-                    continue;
-                }
-                m = std::min(n - from, a.every_ - a.tickAt_);
-                const auto line = [&](Line DynamicsLight::*which) {
-                    return std::pair{all([&](DynamicsLight& lane) { return (lane.*which).from; }), all([&](DynamicsLight& lane) { return (lane.*which).step; })};
-                };
-                const auto [gain, gainStep] = line(&DynamicsLight::gainLine_);
-                const auto [share, shareStep] = line(&DynamicsLight::senseLine_);
-                double place = a.tickAt_;
-                bool enough = false;
-                for (int i = 0; i < m && !enough; ++i) {
-                    place += 1.;
-                    T& s = x[static_cast<size_t>(from + i)];
-                    const T in = s;
-                    s = played(in, gain + gainStep * place, [&](const DynamicsLight& lane) { return lane.controlLine_.from + lane.controlLine_.step * place; });
-                    const T sense = (behind ? s : in) * (share + shareStep * place);
-                    enough = first.hear(sense);
+                        second->template hear<true>(sense), second->hand();
+                    a.every_ = move(lanes, 1), leave(from + m, s);
+                    first.take();
                     if (second)
-                        enough = second->hear(sense) || enough;
+                        second->take();
                 }
-                m = static_cast<int>(place) - a.tickAt_;
-                for (auto* lane : lanes)
-                    lane->tickAt_ = static_cast<int>(place);
-                if (!enough && a.tickAt_ < a.every_)
+                if (a.every_ == 1)
                     continue;
-                first.write(enough);
+                first.write(false);
                 if (second)
-                    second->write(enough);
-                endTick(lanes, enough);
+                    second->write(false);
+                for (size_t l = 0; l < lanes.size(); ++l)
+                    lanes[l]->gainLine_ = {now[l].first, 0.}, lanes[l]->senseLine_ = {now[l].second, 0.}, lanes[l]->controlLine_ = {control, 0.}, lanes[l]->aim(a.every_);
                 first.read();
                 if (second)
                     second->read();
+                continue;
             }
-            const auto withMakeUp = [&](size_t i, T s) { return dried ? makeUp() * s + dryLevel() * dry[i] : makeUp() * s; };
-            for (size_t i = 0; i < static_cast<size_t>(n); ++i)
-                x[i] = post(low(a.clipFirst_ ? withMakeUp(i, stage(x[i])) : stage(withMakeUp(i, x[i]))));
-            for (int i = 0; i < n; ++i)
-                for (size_t l = 0; l < lanes.size(); ++l) {
-                    const double shaped = at(x[static_cast<size_t>(i)], l);
-                    samples[l][done + i] = static_cast<float>(a.toned_ ? lanes[l]->tone_(shaped) : shaped);
-                }
+            m = std::min(frames - from, a.every_ - a.tickAt_);
+            const auto line = [&](Line DynamicsLight::*which) {
+                return std::pair{all([&](DynamicsLight& lane) { return (lane.*which).from; }), all([&](DynamicsLight& lane) { return (lane.*which).step; })};
+            };
+            const auto [gain, gainStep] = line(&DynamicsLight::gainLine_);
+            const auto [share, shareStep] = line(&DynamicsLight::senseLine_);
+            double place = a.tickAt_;
+            bool enough = false;
+            for (int i = 0; i < m && !enough; ++i) {
+                place += 1.;
+                const T in = enter(from + i), s = played(in, gain + gainStep * place, [&](const DynamicsLight& lane) { return lane.controlLine_.from + lane.controlLine_.step * place; });
+                const T sense = (behind ? s : in) * (share + shareStep * place);
+                enough = first.hear(sense);
+                if (second)
+                    enough = second->hear(sense) || enough;
+                leave(from + i, s);
+            }
+            m = static_cast<int>(place) - a.tickAt_;
+            for (auto* lane : lanes)
+                lane->tickAt_ = static_cast<int>(place);
+            if (!enough && a.tickAt_ < a.every_)
+                continue;
+            first.write(enough);
+            if (second)
+                second->write(enough);
+            endTick(lanes, enough);
+            first.read();
+            if (second)
+                second->read();
         }
         stage.keep();
         keepLevel(level, &DynamicsLight::preGain_), keepLevel(makeUp, &DynamicsLight::makeup_), keepLevel(dryLevel, &DynamicsLight::dryGain_);
