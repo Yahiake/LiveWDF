@@ -153,16 +153,33 @@ bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
     return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
 }
 
+// `reason` by reference: the call that declines sets it while the arguments are evaluated.
+static bool why(const char* route, bool taken, const char* const& reason) {
+    if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "%s: %s%s\n", route, taken ? "taken" : "declined: ", taken ? "" : reason);
+    return taken;
+}
+
+bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
+    // A switching op-amp's sub-steps and the exact section solve their own samples.
+    if (!latches_.empty())
+        return why("note junction", false, "a switching op-amp");
+    reset();
+    preparePlainBjts();
+    note_ = note;
+    const bool taken = why("note junction", prepareLoadedJunctionPreview(), declineReason_);
+    note_ = {};
+    if (taken && why("note junction states", foldJunctionStates(loadedJunction_, outputNode), declineReason_))
+        foldJunctionStates(railedJunction_, outputNode);
+    return taken;
+}
+
 void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
                            double requestedPeak, bool allowPad, std::span<const int> readNodes, bool quickLamp,
                            const Engine* lampSource, const Engine* junctionSource) {
     if (routes & route::packed)
         preparePackedDrive();
     preparePlainBjts();
-    const auto why = [&](const char* route, bool taken) {
-        if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "%s: %s%s\n", route, taken ? "taken" : "declined: ", taken ? "" : declineReason_);
-        return taken;
-    };
+    const auto why = [&](const char* route, bool taken) { return wdf::why(route, taken, declineReason_); };
     const bool states = allowOutputOnly && routes & route::states;
     if (routes & (route::affine | route::motion) &&
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
