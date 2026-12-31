@@ -43046,7 +43046,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "lmix"
+        "name": "c154a"
       },
       "visual": {
         "x": 122,
@@ -43305,7 +43305,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "rmix"
+        "name": "c153a"
       },
       "visual": {
         "x": 192,
@@ -43625,6 +43625,210 @@
       "visual": {
         "x": 276,
         "y": 1366,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MIX CAP R",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Mix Cap",
+        "select": "0",
+        "steps": "Stock|10 uF"
+      },
+      "visual": {
+        "x": 106,
+        "y": 1378,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C153_IN",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rmix"
+      },
+      "visual": {
+        "x": 108,
+        "y": 1380,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C153_A",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c153a"
+      },
+      "visual": {
+        "x": 107,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C153_B",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c153b"
+      },
+      "visual": {
+        "x": 109,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C153 10 uF",
+      "type": "cap",
+      "values": {
+        "value": 1e-05
+      },
+      "properties": {
+        "valueNote": "known modification, not on the drawing"
+      },
+      "visual": {
+        "x": 120,
+        "y": 1378,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C153_C",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c153b"
+      },
+      "visual": {
+        "x": 122,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C153_D",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ic66bn"
+      },
+      "visual": {
+        "x": 122,
+        "y": 1380,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MIX CAP L",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Mix Cap",
+        "select": "0",
+        "steps": "Stock|10 uF"
+      },
+      "visual": {
+        "x": 64,
+        "y": 1378,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C154_IN",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "lmix"
+      },
+      "visual": {
+        "x": 66,
+        "y": 1380,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C154_A",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c154a"
+      },
+      "visual": {
+        "x": 65,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C154_B",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c154b"
+      },
+      "visual": {
+        "x": 67,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C154 10 uF",
+      "type": "cap",
+      "values": {
+        "value": 1e-05
+      },
+      "properties": {
+        "valueNote": "known modification, not on the drawing"
+      },
+      "visual": {
+        "x": 78,
+        "y": 1378,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C154_C",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c154b"
+      },
+      "visual": {
+        "x": 80,
+        "y": 1376,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_C154_D",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ic66an"
+      },
+      "visual": {
+        "x": 80,
+        "y": 1380,
         "rotation": 0,
         "flipped": false
       }
