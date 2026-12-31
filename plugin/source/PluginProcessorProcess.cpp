@@ -553,7 +553,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     int workers = 0;
     for (int k = lead; k < end; ++k) {
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
-        if (starts[static_cast<size_t>(k)] && !(owned && audioOwned(k)) && slotPlaying(unitAt(k)) && workers < freeCores
+        // The thread's first stage may be a Lite this thread plays: its first Full stage then starts the helper.
+        if ((starts[static_cast<size_t>(k)] || k == lead) && !(owned && audioOwned(k)) && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {this, &worker, workers == 0 ? lead : k, k, 0, 0, &block};
             ++workers;
