@@ -418,6 +418,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       apvts_(*this, nullptr, "Parameters", createParameterLayout(chain::rig && !host)), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
+    if (hosted_ && !host_)
+        ++instances_->count;
     static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
                                                "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                                "lite_dynamics", "lite_drives", "lite_modulation"};
@@ -520,6 +522,8 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
+    if (hosted_ && !host_ && !quickRig_)
+        --instances_->count;
     stopTimer();
     removed_ = true;
     const auto cancelTunes = [this] {
@@ -575,7 +579,6 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     auto engineLock = std::unique_lock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
-    released_ = false;
     chainChanged_ = true;
     if (!host_ && !noHelpers())
         keepAwake_.prepare();
@@ -658,9 +661,6 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 }
 
 void LiveWDFPluginProcessor::releaseResources() {
-    released_ = hosted_;
-    if (cpuShare_)
-        cpuShare_->book({});
     const auto lock = std::unique_lock(engineMutex_);
     for (auto& slot : slots_)
         if (slot)
@@ -1058,11 +1058,11 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 }
 
 // Auto blocks play Full in Preview while the chain plan, the other Auto blocks on their Lite, keeps every thread in its
-// share at 1.15 times the table's cost, beside what the process's other instances book, and stay Full while it does at 1.
-// Only the cost table and the machine's calibration count, never what a block measured, so what plays changes only with
-// the rigs; a host without that calibration plays Lite. Full goes worst Lite first: no fit records its own error, so by
-// kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order; one block per two
-// seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks.
+// share at 1.15 times the table's cost, and stay Full while it does at 1. Only the cost table and the machine's
+// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first: no
+// fit records its own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then
+// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
+// the stored core speeds and no other instance.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
@@ -1085,35 +1085,24 @@ void LiveWDFPluginProcessor::planAutoFull() {
                 bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & blocks.back().bit;
             }
     }
-    if (warming_ >= 0 && slot(warming_).sideState_.load(std::memory_order_relaxed) == 0)
-        warming_ = -1;
     std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
-    const auto plan = [&](double scale, unsigned twice) {
+    const auto fits = [&](double scale, unsigned twice) {
         unsigned lite = 0;
         bool power = true;
         for (int unit = 0; unit < chain::cabUnit; ++unit) {
             const auto& circuit = slot(unit);
             const auto onLite = [&](bool preamp) {
-                return preview && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) >= 1 + (bits[static_cast<size_t>(unit)] >> int(preamp) & 1);
+                return circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) >= 1 + (bits[static_cast<size_t>(unit)] >> int(preamp) & 1);
             };
             power = unit == chain::ampSlot ? !onLite(false) : power;
             lite |= onLite(false) && (!(circuit.liteFitted() & 2) || onLite(true)) ? 1u << unit : 0u;
         }
         // The table times one channel; stereo plays each circuit twice, wherever its right side runs.
         auto threads = chainThreads(-1, nullptr, power, order, lite, twice, true);
-        const double channels = *parameters_.stereo > 0.5f ? 2. : 1.;
-        std::array<double, 2> own{};
-        for (auto& thread : threads) {
-            thread.us *= scale * channels;
-            own[&thread == &threads.back() ? 0 : 1] += thread.us * thread.factor;
-        }
-        if (!threads.empty())
-            threads.back().us += scale * cpuShare_->others(0) / threads.back().factor;
-        const bool fit = overloaded(threads).isEmpty() && own[1] + scale * cpuShare_->others(1) <= helperThreads() * chain::helperShare * blockMicros();
-        return std::pair(own, fit);
+        for (auto& thread : threads)
+            thread.us *= scale * (*parameters_.stereo > 0.5f ? 2. : 1.);
+        return aloneInHost() && (!hosted_ || Calibration::threads() > 0) && overloaded(threads).isEmpty();
     };
-    const bool speedKnown = !hosted_ || Calibration::threads() > 0;
-    const auto fits = [&](double scale, unsigned twice) { return speedKnown && plan(scale, twice).second; };
     // A slot taking Full warms its reloaded self up under its Full copy, so the take needs room for it twice.
     const auto tryFull = [&](const Block& block, double scale, bool take = false) {
         auto& bit = bits[static_cast<size_t>(block.unit)];
@@ -1126,13 +1115,9 @@ void LiveWDFPluginProcessor::planAutoFull() {
         if (held[static_cast<size_t>(block.unit)] & block.bit)
             tryFull(block, 1.);
     for (const auto& block : blocks)
-        if (!released_ && autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-            && slot(block.unit).sideState_.load(std::memory_order_relaxed) == 0 && tryFull(block, 1.15, true)) {
+        if (autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
+            && slot(block.unit).sideState_.load(std::memory_order_relaxed) == 0 && tryFull(block, 1.15, true))
             autoSettled_ = autoTick_ + 20;
-            warming_ = block.unit;
-        }
-    if (!quickRig_ && !ownAffineWorker_)
-        cpuShare_->book(released_ ? std::array<double, 2>{} : plan(1., warming_ >= 0 && warming_ != chain::ampSlot ? 1u << warming_ : 0u).first);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
             circuit.applyPendingCircuitOptions();
@@ -1591,8 +1576,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
     }
-    if (chain::rig && !host_)
-        isNonRealtime() ? cpuShare_->book({}) : splitOverloadedThread();
+    if (chain::rig && !host_ && !isNonRealtime())
+        splitOverloadedThread();
     if (const auto swap = swap_.load(std::memory_order_relaxed); chain::rig && !host_ && !isNonRealtime() && swap != Swap::toStandIn && swap != Swap::committing)
         planAutoFull();
     if (chain::rig && !host_)
@@ -5335,7 +5320,6 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             auto built = std::make_unique<LiveWDFPluginProcessor>(false);
             built->quickRig_ = true;
             built->hosted_ = hosted_;
-            built->cpuShare_ = cpuShare_;
             built->runTimers(false);
             built->setNonRealtime(isNonRealtime());
             built->setBusesLayout(getBusesLayout()); // the sidechain bus too, or it would play keyed devices on their own input

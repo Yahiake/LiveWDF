@@ -576,7 +576,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         block.ready[static_cast<size_t>(k)].store(numSamples, std::memory_order_relaxed);
     }
     // Ranks count per instance, so several would pin their heaviest helpers to the same core.
-    const bool pins = !hosted_ || cpuShare_->ledger->instances == 1;
+    const bool pins = aloneInHost();
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->place(pins ? chain::rank(std::span<const ChainJob>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)) : -1);
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);

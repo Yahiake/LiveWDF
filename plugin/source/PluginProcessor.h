@@ -680,7 +680,12 @@ private:
     int stillTicks_ = 0;
     bool tickPending() const;
     bool calibrating_ = false;
+    // A plugin cannot know which threads its host plays the instances on, so none plans beside another. Only the wrapper
+    // creates one as hosted: a pool's processor is not, and a quick rig takes it over from its instance.
+    struct Instances { std::atomic<int> count{0}; };
+    juce::SharedResourcePointer<Instances> instances_;
     bool hosted_ = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
+    bool aloneInHost() const noexcept { return !hosted_ || instances_->count == 1; }
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
@@ -730,23 +735,6 @@ private:
     std::atomic<int> autoFull_{0};
     long autoTick_ = 0, autoSettled_ = 0; // the timer's 10 Hz ticks, and the one from which Auto may give the next block Full
     void planAutoFull();
-    int warming_ = -1; // the slot whose take still plays it twice
-    std::atomic<bool> released_{false}; // by its host, until prepared again
-    // Core microseconds per 128 samples every instance of the process books: on its calling thread, which a host may play
-    // all of them on in turn, and on its helpers. Atomic, as a host may release or destroy an instance off the message thread.
-    struct CpuShare {
-        struct Ledger { std::array<std::atomic<long>, 2> us{}; std::atomic<int> instances{0}; };
-        CpuShare() { ++ledger->instances; }
-        ~CpuShare() { book({}), --ledger->instances; }
-        void book(const std::array<double, 2>& us) noexcept {
-            for (size_t i = 0; i < us.size(); ++i)
-                ledger->us[i] += std::lround(us[i]) - own[i].exchange(std::lround(us[i]));
-        }
-        double others(size_t i) const noexcept { return static_cast<double>(ledger->us[i] - own[i]); }
-        juce::SharedResourcePointer<Ledger> ledger;
-        std::array<std::atomic<long>, 2> own{};
-    };
-    std::shared_ptr<CpuShare> cpuShare_ = host_ ? nullptr : std::make_shared<CpuShare>(); // a quick rig plans in its instance's
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::array<long long, 8> planThreadBlocks_{};
     bool pipelinedBlock_ = false;

@@ -1790,49 +1790,35 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
-// Drives of 400 us that fit alone, one instance each, share the calling thread's budget: one takes Full, a second once the
-// first no longer warms up beside its copy, and the next once a holder is gone. Beside a helper hog the user set to Full,
-// drives on helpers stop at the machine's. A host without stored core speeds plays the Lite.
+// In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
 bool checkAutoFullShared(const juce::File& drive) {
-    std::vector<std::unique_ptr<LiveWDFPluginProcessor>> rigs;
-    for (int i = 0; i < 5; ++i) {
-        auto& rig = *rigs.emplace_back(std::make_unique<LiveWDFPluginProcessor>(false));
-        rig.hosted_ = true;
-        selectMode(rig, BenchMode::CompiledPreview);
-        rig.prepareToPlay(48000., 128);
-        for (const int unit : {1, 2})
-            if (!rig.slot(unit).loadCircuitFromFile(drive))
-                return false;
-        rig.slot(2).setBlockLite(false, 2);
-        setParameter(rig, "stereo", 0.f);
-    }
-    // The second drive always plays its Lite; at 2000 us its Full cost puts the first on a helper.
-    const auto play = [&](size_t from, size_t to, int us, int secondUs, bool warmed = true) {
-        long full = 0;
-        for (int t = 0; t < 100; ++t, full = std::count_if(rigs.begin() + 1, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }))
-            for (size_t i = from; i < to; ++i) {
-                auto &first = rigs[i]->slot(1), &second = rigs[i]->slot(2);
-                first.costUs_ = us, second.costUs_ = secondUs, first.liteUs_ = second.liteUs_ = 10;
-                if (warmed)
-                    first.sideState_ = 0;
-                rigs[i]->planAutoFull();
-            }
-        return full;
+    const auto hosted = [&] {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+        selectMode(*rig, BenchMode::CompiledPreview);
+        rig->prepareToPlay(48000., 128);
+        rig->slot(1).loadCircuitFromFile(drive), rig->slot(2).loadCircuitFromFile(drive);
+        rig->slot(2).setBlockLite(false, 0);
+        return rig;
     };
-    const bool stored = Calibration::threads() > 0;
-    const long unknown = stored ? 0 : play(1, 5, 400, 0);
-    for (auto& rig : rigs)
-        rig->hosted_ = stored;
-    const long warming = play(1, 5, 400, 0, false), serial = play(1, 5, 400, 0);
-    rigs.erase(std::ranges::find_if(rigs.begin() + 1, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }));
-    const long left = play(1, 4, 400, 0);
-    rigs[0]->slot(1).setBlockLite(false, 0);
-    // A take needs its 300 us twice at 1.15, so this leaves room for two and not for a third.
-    play(0, 1, static_cast<int>(LiveWDFPluginProcessor::helperThreads() * chain::helperShare * rigs[0]->blockMicros() / 1.15) - 1050, 2000);
-    const long helped = play(1, 4, 300, 2000);
-    std::printf("Full: speeds stored %d, unknown %ld, of four warming %ld, on one thread %ld, one gone %ld, on helpers %ld\n",
-                stored, unknown, warming, serial, left, helped);
-    return unknown == 0 && warming == 1 && serial == 2 && left == 2 && (helped == 2 || LiveWDFPluginProcessor::helperThreads() == 0);
+    // Bits: 1 the drive on Auto plays Full, 2 the one set to Full does.
+    const auto full = [](LiveWDFPluginProcessor& rig) {
+        for (int t = 0; t < 50; ++t)
+            rig.slot(1).sideState_ = 0, rig.planAutoFull(); // no audio runs to end a switch
+        return int(!rig.slot(1).playsLite()) | int(!rig.slot(2).playsLite()) << 1;
+    };
+    const auto first = hosted();
+    std::ranges::fill(Calibration::factors_, 0.);
+    const int unknown = full(*first);
+    std::fill_n(Calibration::factors_.begin(), 2, .1);
+    const int alone = full(*first);
+    auto second = hosted();
+    const int both = full(*first) | full(*second) << 2;
+    second.reset();
+    const int again = full(*first);
+    std::printf("Full bits: no speeds %d, alone %d, two instances %d, alone again %d\n", unknown, alone, both, again);
+    return unknown == 2 && alone == 3 && both == 10 && again == 3;
 }
 
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
