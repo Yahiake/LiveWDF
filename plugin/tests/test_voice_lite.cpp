@@ -5,6 +5,7 @@
 #include "../source/VoiceLiteFilters.h"
 
 #include "../source/VoiceLite.h"
+#include "../source/VoiceLiteWhistle.h"
 
 #include <algorithm>
 #include <array>
@@ -192,10 +193,33 @@ bool switchesDiffer(const char* path) {
     return true;
 }
 
+// A filter whistles at its circuit's pitch, whatever the sample rate.
+bool whistlesInTune() {
+    wdf::json::Value block;
+    std::string error;
+    wdf::json::Value::parse(R"({"type": "ota4-fast", "params": {"hz": 1000, "vs": 6.5, "k_vs": 0.6, "k_limit": 2.5, "resKnots": [0, 1], "k": [0, 5]}})", block, error);
+    block["params"]["whistle"] = livewdf::voicelite::fast::whistles(block);
+    std::array<double, 2> hz{};
+    for (const int at : {0, 1}) {
+        const double rate = 48000. * (at + 1), in[] = {0., 2.}, knob[] = {1.};
+        const auto filter = livewdf::voicelite::registry().at("ota4-fast").make();
+        if (!filter->load(block, rate))
+            return false;
+        filter->setKnobs(knob);
+        std::vector<double> rises;
+        for (double n = 0., was = 0., now = 0.; n < rate; ++n, was = now)
+            if (filter->step(in, knob, &now); n > rate / 2. && was < 0. && now >= 0.)
+                rises.push_back(n - now / (now - was));
+        hz[static_cast<size_t>(at)] = rises.size() < 2 ? 0. : rate * static_cast<double>(rises.size() - 1) / (rises.back() - rises.front());
+    }
+    std::printf("whistle: %.2f Hz at 48 kHz, %.2f Hz at 96 kHz\n", hz[0], hz[1]);
+    return hz[0] > 0. && std::abs(1200. * std::log2(hz[0] / hz[1])) < 1.;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !switchesDiffer(argv[4]) || !lanesMatch(argv[5], 1e-20) || !lanesMatch(argv[6], 1e-8))
+    if (!ladderBounded() || !whistlesInTune() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !switchesDiffer(argv[4]) || !lanesMatch(argv[5], 1e-20) || !lanesMatch(argv[6], 1e-8))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [

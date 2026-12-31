@@ -416,15 +416,17 @@ public:
                                              {"r_emitter", &rEmitter_}, {"r_filter", &rFilter_}, {"feedback", &feedback_}, {"gain", &gain_}, {"tau_out", &tau}})
             || !(hz > 0. && swing > 0.))
             return false;
-        law_ = {.hz = static_cast<float>(std::numbers::pi * hz / sampleRate), .gr = 1.f, .limit = 1e9f, .vs = static_cast<float>(1. / swing), .c1 = 1.f, .open = 1.f, .rail = 1e9f, .lead = 1.f, .kLead = .5f};
+        hz_ = std::numbers::pi * hz / sampleRate, swing_ = swing;
         loop_.settle = static_cast<float>(1. / (tau * sampleRate));
-        return true;
+        return whistles_.load(block["params"]["whistle"]);
     }
 
-    void setKnobs(const double* knob) noexcept override {
-        const double tail = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
-        law_.kr = static_cast<float>(rFilter_ * gm), law_.kVs = static_cast<float>(gm / tail);
+    fast::Law<float> law(double knob) const noexcept {
+        const double tail = std::max(pot_.volts(knob) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
+        return {.hz = static_cast<float>(hz_), .kr = static_cast<float>(rFilter_ * gm), .limit = 1e9f, .vs = static_cast<float>(1. / swing_),
+                .kVs = static_cast<float>(gm / tail), .c1 = 1.f, .open = 1.f, .rail = 1e9f};
     }
+    void setKnobs(const double* knob) noexcept override { law_ = law(knob[0]), whistles_.tune(law_, knob[0]); }
 
     void reset(const double* in, const double*, double* out) noexcept override { rest_ = in[0], loop_ = {.settle = loop_.settle}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
@@ -439,8 +441,9 @@ public:
 private:
     prophet::Pot pot_;
     fast::Law<float> law_{};
+    fast::Whistles whistles_;
     fast::Lean loop_;
-    double rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., rest_ = 0.;
+    double hz_ = 0., swing_ = 1., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., rest_ = 0.;
 };
 
 /// The input is linear up to its diodes' whole current, `in_full` volts.
