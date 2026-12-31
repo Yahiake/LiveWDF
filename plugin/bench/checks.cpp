@@ -548,6 +548,13 @@ bool checkSteps(const juce::File& file) {
         if (!openDynamics(device, file, {}, lite))
             return false;
         for (int i = 0; i < static_cast<int>(device.getSwitchGroups().size()); ++i) {
+            // One that gates parts loads another circuit instead.
+            const auto id = device.getSwitchGroups()[static_cast<size_t>(i)].members.front().id;
+            if (std::ranges::any_of(device.getCurrentDocument().components, [&](const auto& part) {
+                    const auto gate = part.properties.find("enabledBy");
+                    return gate != part.properties.end() && (gate->second == id || gate->second == "!" + id);
+                }))
+                continue;
             const int from = device.getSwitchGroupPosition(i);
             const auto start = std::chrono::steady_clock::now();
             device.setSwitchGroupPosition(i, from == 0 ? 1 : 0);

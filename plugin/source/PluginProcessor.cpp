@@ -59,6 +59,14 @@ bool isDetector(const wdf::SchematicComponent* part) {
     return part && part->properties.contains("detector") && part->properties.at("detector") == "true";
 }
 
+// Whether the switch `name` hands a detector over to its jack.
+bool keysDetector(const wdf::LiveWDFDocument& doc, const std::string& name) {
+    return std::ranges::any_of(doc.components, [&](const wdf::SchematicComponent& part) {
+        const auto thrown = part.properties.find("switch");
+        return isDetector(&part) && thrown != part.properties.end() && thrown->second == name;
+    });
+}
+
 // The low-frequency group delay is the first moment of the oversampling
 // round trip. Measure after decimation so the phase of the decimator is included.
 float halfBandLatency(wdf::OversamplingFactor factor) {
@@ -2616,10 +2624,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             // Which parts such a switch gates is the Lite's own business too, and so is a detector jack's: its detector takes the key itself.
             const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
             const bool keys = laws != nullptr && part != doc.components.end() && (laws->whole() || wdf::switchResPosition(*part) == 0)
-                && std::ranges::any_of(jackParts(doc, kJacks - 1), [&](const auto* jack) {
-                       const auto thrown = jack->properties.find("switch");
-                       return isDetector(jack) && thrown != jack->properties.end() && thrown->second == group.name;
-                   });
+                && keysDetector(doc, group.name);
             if (keys || (followed && laws->whole()))
                 covered.when[group.name] = -1;
         }
@@ -4469,7 +4474,10 @@ void LiveWDFPluginProcessor::measureCompressorCurve() {
     for (int i = 0; i < static_cast<int>(switchGroupsInCircuit_.size()); ++i) {
         const auto& group = switchGroupsInCircuit_[static_cast<size_t>(i)];
         const int throws = getSwitchGroupThrowCount(i);
-        if (const int knob = lite.switchKnobIndex(group.name, throws); knob >= 0) {
+        const int knob = lite.switchKnobIndex(group.name, throws);
+        if (knob >= 0 || keysDetector(currentDoc_, group.name))
+            covered.when[group.name] = -1;
+        if (knob >= 0) {
             lite.setKnob(knob, static_cast<float>(getSwitchGroupPosition(i)) / static_cast<float>(throws - 1));
             std::erase_if(covered.parts, [&](const auto& id) { return std::ranges::find(group.members, id, &wdf::LiveControlMember::id) != group.members.end(); });
         }
@@ -5276,7 +5284,8 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             built->quickRig_ = true;
             built->runTimers(false);
             built->setNonRealtime(isNonRealtime());
-            built->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
+            built->setBusesLayout(getBusesLayout()); // the sidechain bus too, or it would play keyed devices on their own input
+            built->setRateAndBufferSizeDetails(sampleRate_, samplesPerBlock_);
             copyParameters(*this, *built, false, true);
             rig.built = rig.file;
             std::function<bool(LiveWDFPluginProcessor&)> load = [file = rig.file](auto& rig) { return rig.rigPresetLoad(file)(); };
