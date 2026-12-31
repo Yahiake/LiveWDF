@@ -220,6 +220,12 @@ public:
     long long junctionCorrections() const noexcept { return junctionCorrections_; }
     long long junctionRefusals() const noexcept { return junctionRefusals_; }
 
+    /// The last step's derivatives, square and row by row: the next capacitor and inductor waves, op-amp poles, `outputNode`
+    /// and the volts across `resistors`, by the waves, the poles, the source `input` and a current through each of `resistors`.
+    /// `standing` takes the volts across them now. Empty when the devices have no single answer there. Setup only.
+    std::vector<double> linearised(size_t input, int outputNode, std::span<const int> resistors, const std::vector<double>& sources,
+                                   std::vector<double>& standing) const;
+
     void prepareCircuitPlan();
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();

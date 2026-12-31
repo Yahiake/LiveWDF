@@ -70,6 +70,7 @@ std::map<std::string, Factory>& registry() {
         {"square-bank", [] { return std::make_unique<SquareBank>(); }},
         {"accent-env", [] { return std::make_unique<AccentEnv>(); }},
         {"triangle-vco", [] { return std::make_unique<TriangleVco>(); }},
+        {"triangle-bank", [] { return std::make_unique<TriangleBank>(); }},
         {"clip-vca", [] { return std::make_unique<ClipVca>(); }},
         {"gain-sum", [] { return std::make_unique<GainSum>(); }},
         {"sync-vco", [] { return std::make_unique<SyncVco>(); }},

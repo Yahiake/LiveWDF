@@ -43,6 +43,70 @@ void EngineStep::nextStates(int column, const double* nodes, double* next, int w
     }
 }
 
+std::vector<double> EngineStep::linearised(size_t input, int outputNode, std::span<const int> resistors, const std::vector<double>& sources,
+                                           std::vector<double>& standing) const {
+    const int passive = nCaps_ + nInds_, states = passive + nOpAmp_, size = states + 1 + int(resistors.size());
+    const int poleBase = 1 + passive + nsrc_, portBase = poleBase + nOpAmp_, width = portBase + int(resistors.size());
+    const auto formal = [&](int col) {
+        return col < passive ? 1 + col : col < states ? poleBase + col - passive : col == states ? 1 + passive + int(input) : portBase + col - states - 1;
+    };
+    std::vector<double> amps, slopes;
+    currents(vv_, amps, slopes);
+    struct Pole { int port, device; double gain, held; };
+    std::vector<Pole> poles;
+    for (const auto& dev : rootDevices_)
+        if (dev.kind == DeviceKind::OpAmp) {
+            const auto& amp = opAmps_[dev.compIndex];
+            const int o = dev.portBase;
+            auto& pole = poles.emplace_back(o, int(dev.compIndex), 0.0, 1.0 / (std::clamp(opAmpAlpha_[dev.compIndex], 0.0, 1.0) * amp.openLoopGain));
+            OpAmpEngineLaw::sourceVoltage(amp, vv_[o + 1] - vv_[o + 2], opAmpVp_[dev.compIndex], opAmpAlpha_[dev.compIndex], opAmpMaxDv_[dev.compIndex], false, &pole.gain);
+        }
+    const auto slope = [&](int row, int col) { return slopes[size_t(row) * K_ + col]; };
+    Dense loaded(K_, std::vector<double>(K_)), volts(K_, std::vector<double>(size)), open(size, std::vector<double>(N_ + 1));
+    for (int r = 0; r < K_; ++r)
+        for (int c = 0; c < K_; ++c) {
+            loaded[r][c] = r == c;
+            for (const int m : redCol_) loaded[r][c] += Z_[size_t(r) * K_ + m] * slope(m, c);
+        }
+    for (int col = 0; col < size; ++col) {
+        openNodes(formal(col), open[col]);
+        if (col > states)
+            for (int n = 0; n < N_; ++n) open[col][n] += linXe_[n][resistors[col - states - 1]] / net_.eG[resistors[col - states - 1]];
+        for (int r = 0; r < K_; ++r) {
+            volts[r][col] = open[col][rootPortInfo_[r].a] - open[col][rootPortInfo_[r].b] + affineColumn(net_.roffAff[r], formal(col));
+            for (const auto& pole : poles)
+                if (col == passive + pole.device) volts[r][col] -= Z_[size_t(r) * K_ + pole.port] * slope(pole.port, pole.port + 1) * pole.held;
+        }
+    }
+    if (K_ && !solveInPlace(loaded, volts))
+        return {};
+    std::vector<double> next(size_t(passive) * width), out(size_t(size) * size);
+    const auto across = [&](const std::vector<double>& nodes, int port) {
+        return (net_.epA[port] >= 0 ? nodes[net_.epA[port]] : 0.0) - (net_.epB[port] >= 0 ? nodes[net_.epB[port]] : 0.0);
+    };
+    for (int col = 0; col < size; ++col) {
+        auto& nodes = open[col];
+        for (const int c : rootLayout_.nodeCol) {
+            double current = 0.0;
+            for (int m = 0; m < K_; ++m) current += slope(c, m) * volts[m][col];
+            for (const auto& pole : poles)
+                if (c == pole.port && col == passive + pole.device) current += slope(c, c + 1) * pole.held;
+            for (int n = 0; n < N_; ++n) nodes[n] -= Xr_[size_t(n) * K_ + c] * current;
+        }
+        nextStates(formal(col), nodes.data(), next.data(), width);
+        for (int s = 0; s < passive; ++s) out[size_t(s) * size + col] = next[size_t(s) * width + formal(col)];
+        for (const auto& pole : poles)
+            out[size_t(passive + pole.device) * size + col] =
+                pole.gain * (volts[pole.port + 1][col] - volts[pole.port + 2][col] + (col == passive + pole.device ? pole.held : 0.0));
+        out[size_t(states) * size + col] = nodes[outputNode];
+        for (size_t p = 0; p < resistors.size(); ++p)
+            out[(states + 1 + p) * size + col] = across(nodes, resistors[p]) + affineColumn(net_.eoffAff[resistors[p]], formal(col));
+    }
+    standing.clear();
+    for (const int port : resistors) standing.push_back(across(node_, port) + net_.eoffAff[port].eval(sources));
+    return out;
+}
+
 bool EngineStep::buildAffineNodePreview(int outputNode) {
     affineNodes_ = {};
     if (!nOpAmp_ || K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||

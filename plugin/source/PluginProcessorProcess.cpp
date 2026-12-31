@@ -1107,7 +1107,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
         double scale = paddedInputScale, gainMakeup = makeup;
         const auto controls = [&](int at) {
             if (!setup.route.processStereo) {
-                advanceControls(true);
+                if (advanceControls(true) && p.eqLight_)
+                    p.turnEq(false);
                 scale = paddedInputScale;
                 gainMakeup = makeup;
                 return;
@@ -1116,6 +1117,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (engine)
                 p.replayStep(*engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
                              right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
+            if (p.eqLight_ && step.potRow >= 0)
+                p.turnEq(right, p.potLog_[static_cast<size_t>(step.potRow)].data());
             scale = step.scale;
             gainMakeup = step.makeup;
         };
@@ -1854,10 +1857,14 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
     serveAffine();
-    // Automation in short pieces moves a knob many times within one fade, and only the value at its end is heard.
     if (const int steps = static_cast<int>(std::lround(numSamples * eqRate_ / sampleRate_)); isNonRealtime()
-        && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))))
+        && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))) && eqRests(numSamples))
         deriveEqLight(true);
+    if (eqLight_ || warps()) {
+        turnEq(false);
+        if (eqLight_ ? !rightIdle_ : !warpFollows_)
+            turnEq(true);
+    }
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);

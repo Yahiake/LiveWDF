@@ -2836,7 +2836,7 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
 }
 
-// An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
+// An export derives at its start and not again while a knob turns, and once it stops it ends on its own. A switch thrown meanwhile is heard at once.
 bool checkExportKnobStop(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
     prepareCalibrationProcessor(p, false, 2.f, false, 64);
@@ -2846,20 +2846,62 @@ bool checkExportKnobStop(const juce::File& device) {
         return false;
     juce::AudioBuffer<float> block(2, 64);
     juce::MidiBuffer midi;
-    const auto settled = [&] {
-        block.clear();
+    juce::Random random(1);
+    const auto play = [&](float right) {
+        for (int i = 0; i < 64; ++i) block.setSample(0, i, .1f * (random.nextFloat() - .5f)), block.setSample(1, i, right * block.getSample(0, i));
         p.processBlock(block, midi);
+    };
+    const auto settled = [&] {
+        play(1.f);
         EqLight::Moves pots, varRes, resistors;
         return p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
     };
     bool stopped = true;
+    int derived = 0;
     for (int move = 0; move < 20; ++move) {
         setParameter(p, "pot_0", .2f + .02f * static_cast<float>(move));
+        const auto last = p.eqDerivedKey_;
         stopped = settled();
+        derived += p.eqDerivedKey_ != last;
     }
-    for (int still = 0; still < 10; ++still)
+    for (int still = 0; still < 40; ++still)
         settled();
-    return !stopped && settled();
+    if (derived != 1 || stopped || !settled())
+        return false;
+    // The right lane parts from the left as another knob's motion arrives, and plays on.
+    setParameter(p, "pot_1", .9f);
+    play(-1.f);
+    if (block.getMagnitude(1, 0, 64) < .5f * block.getMagnitude(0, 0, 64))
+        return false;
+    // The first switch thrown at a block of a ramp, 16 to 32 ms on: as if it had been thrown before the ramp.
+    const auto thrownAt = [&](int at) {
+        LiveWDFPluginProcessor q(false);
+        prepareCalibrationProcessor(q, false, 2.f, false, 64);
+        setParameter(q, "accurate_export", 0.f);
+        setParameter(q, "solve_quality", 1.f);
+        setParameter(q, "lite_eqs", 2.f);
+        q.loadCircuitFromFile(device);
+        random.setSeed(1);
+        std::vector<float> heard;
+        for (int b = 0; b < 64; ++b) {
+            if (b == at)
+                q.setSwitchGroupPosition(0, 1);
+            setParameter(q, "pot_0", .75f + .003f * static_cast<float>(b));
+            for (int i = 0; i < 128; ++i) block.setSample(i / 64, i % 64, .1f * (random.nextFloat() - .5f));
+            q.processBlock(block, midi);
+            if (b >= 52)
+                heard.insert(heard.end(), block.getReadPointer(0), block.getReadPointer(0) + 64);
+        }
+        return heard;
+    };
+    const auto thrown = thrownAt(40), before = thrownAt(0), never = thrownAt(-1);
+    const auto off = [&](const std::vector<float>& other) {
+        double sum = 0.;
+        for (size_t i = 0; i < other.size(); ++i) sum += juce::square(static_cast<double>(thrown[i]) - other[i]);
+        return std::sqrt(sum);
+    };
+    std::printf("a throw in a ramp is %.2e off the thrown card, %.2e off the unthrown one\n", off(before), off(never));
+    return off(before) < .5 * off(never);
 }
 
 // Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved on
