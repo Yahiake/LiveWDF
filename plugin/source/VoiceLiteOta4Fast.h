@@ -86,6 +86,12 @@ template <class T> inline LIVEWDF_INLINE T swept(const Law<T>& law, T cv, T& mos
     return g * (law.gr + most * (law.ga + most * law.gb));
 }
 
+/// Where the fitted g turns back down, as an argument of its tan: opening the cutoff must not close it.
+inline float peak(const Law<float>& law) noexcept {
+    const float root = law.ga * law.ga - 3.f * law.gr * law.gb;
+    return root > 0.f && std::sqrt(root) > law.ga ? std::min(law.top, std::atan(law.gr / (std::sqrt(root) - law.ga))) : law.top;
+}
+
 /// One sample: `hz` is over the sample rate, times pi; `vs` and `kVs` are one over the volts.
 template <class T> inline LIVEWDF_INLINE T step(const Law<T>& law, State<T>& z, T x, T cv) noexcept {
     T most;
@@ -234,6 +240,108 @@ private:
     double fs_ = 48000.;
 };
 
+/// `ota4-one`: the same cell with a saturator at its first stage and one in the feedback, the two that are heard, one division a
+/// sample, and the cutoff in straight lines over eight samples. Optional `oct`: the cutoff's octaves are longer by this share.
+class Ota4One final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in", "cv"}; }
+    std::vector<std::string> knobs() const override { return {"resonance"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        fs_ = sampleRate, own_.zero = static_cast<float>(p["zero"].asDouble()), own_.octave = static_cast<float>(1. + p["oct"].asDouble());
+        return numbers_.load(p);
+    }
+    void setKnobs(const double* knob) noexcept override { own_.law = numbers_.law(knob[0], fs_), own_.law.top = fast::peak(own_.law); }
+    void reset(const double*, const double*, double* out) noexcept override { own_.z = {}, out[0] = 0.; }
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+    void block(const double* const* in, double* out, int samples) noexcept {
+        play(own_, samples, [&](int n) { return drive(in[0][n]); }, [&](int n) { return static_cast<float>(in[1][n]); },
+             [&](int n, float y) { out[n] = numbers_.gout * y; });
+    }
+
+#ifdef __GNUC__
+    /// Up to four voices over a run, a null module where there is none.
+    static void four(Module* const* modules, const double* const* const* in, double* const* out, int samples) noexcept {
+        using fast::F4;
+        Part<F4> all{};
+        constexpr size_t floats = sizeof(Part<float>) / sizeof(float);
+        const auto each = [&](auto&& take) {
+            for (int v = 0; v < 4; ++v)
+                if (modules[v])
+                    take(*static_cast<Ota4One*>(modules[v]), v);
+        };
+        const auto read = [&](auto&& from) {
+            F4 x{};
+            each([&](Ota4One& own, int v) { x[v] = from(own, v); });
+            return x;
+        };
+        each([&](Ota4One& own, int v) {
+            for (size_t i = 0; i < floats; ++i)
+                reinterpret_cast<F4*>(&all)[i][v] = reinterpret_cast<const float*>(&own.own_)[i];
+        });
+        play(all, samples, [&](int n) { return read([&](Ota4One& own, int v) { return own.drive(in[v][0][n]); }); },
+             [&](int n) { return read([&](Ota4One&, int v) { return static_cast<float>(in[v][1][n]); }); },
+             [&](int n, F4 y) { each([&](Ota4One& own, int v) { out[v][n] = own.numbers_.gout * y[v]; }); });
+        each([&](Ota4One& own, int v) {
+            for (size_t i = 0; i < sizeof(State<float>) / sizeof(float); ++i)
+                reinterpret_cast<float*>(&own.own_.z)[i] = reinterpret_cast<const F4*>(&all.z)[i][v];
+        });
+    }
+#endif
+
+private:
+    template <class T> struct State {
+        T s[4], d, was, y4, y4Was, g, share, k; // share: of its input a stage without a saturator passes
+    };
+    template <class T> struct Part {
+        State<T> z;
+        fast::Law<T> law;
+        T zero, octave;
+    };
+    template <class T> static LIVEWDF_INLINE fast::Gain<T> gain(T v) noexcept { // near enough to tune in
+        const T q = v * v;
+        return {q > 9.f ? T{} + 1.f : 27.f + q, q > 9.f ? (v < 0.f ? -v : v) : 27.f + 9.f * q};
+    }
+    template <class T> static void play(Part<T>& part, int samples, auto&& input, auto&& volts, auto&& output) noexcept {
+        const auto law = part.law;
+        const T zero = part.zero;
+        auto z = part.z;
+        for (int from = 0, count; from < samples; from += count) {
+            count = std::min(samples - from, 8);
+            T most;
+            const T g = fast::swept(law, volts(from + count - 1) * part.octave, most), share = g / (law.open + g), k = law.kr + law.kg * most;
+            const float per = 1.f / static_cast<float>(count);
+            const T riseG = per * (g - z.g), riseShare = per * (share - z.share), riseK = per * (k - z.k);
+            for (int n = from; n < from + count; ++n) {
+                z.g += riseG, z.share += riseShare, z.k += riseK;
+                const T x = input(n), p = z.share, keep = (1.f - p) / law.open;
+                const auto fed = gain((z.y4 + law.kLead * (z.y4 - z.y4Was)) * law.kVs), first = gain((z.d + law.lead * (z.d - z.was)) * law.vs);
+                const T through = z.g * first.over, stays = z.s[0] * first.under, under = law.open * first.under + law.c1 * through, cube = p * p * p;
+                const T rest = keep * (z.s[1] * (p * p) + (z.s[2] * p + z.s[3])), back = z.k * fed.over;
+                const T loop = fed.under * under + back * through * cube, one = 1.f / (fed.under * under * loop);
+                const T y4 = ((through * x + stays) * cube + rest * under) * (fed.under * fed.under * under * one);
+                const T u = x - back * y4 * (under * loop * one), y1 = (through * u + stays) * (fed.under * loop * one);
+                const T y2 = p * y1 + keep * z.s[1], y3 = p * y2 + keep * z.s[2];
+                z.was = z.d, z.d = u - law.c1 * y1;
+                z.s[0] = 2.f * y1 - z.s[0], z.s[1] = 2.f * y2 - z.s[1], z.s[2] = 2.f * y3 - z.s[2], z.s[3] = 2.f * y4 - z.s[3];
+                output(n, y4 + zero * (y4 - z.y4));
+                z.y4Was = z.y4, z.y4 = y4;
+            }
+            z.g = g, z.share = share, z.k = k;
+        }
+        part.z = z;
+    }
+    float drive(double in) const noexcept { return static_cast<float>(numbers_.gin * in) + 1e-3f; } // the offset a loop whistles up from
+    fast::Numbers numbers_;
+    Part<float> own_{};
+    double fs_ = 48000.;
+};
+
 /// `ladder4-fast`: the transistor ladder in the same arithmetic. Only its input pair saturates, the nodes above it hardly do.
 /// Coupling highpasses before the loop and in the feedback, and a zero after it for what the bilinear poles lose at the top.
 class Ladder4Fast final : public Module {
@@ -251,9 +359,7 @@ public:
     }
     void setKnobs(const double* knob) noexcept override {
         law_ = numbers_.law(knob[0], fs_);
-        // the fitted g turns back down past here, and opening the cutoff must not close it
-        if (const float root = law_.ga * law_.ga - 3.f * law_.gr * law_.gb; root > 0.f && std::sqrt(root) > law_.ga)
-            law_.top = std::min(law_.top, std::atan(law_.gr / (std::sqrt(root) - law_.ga)));
+        law_.top = fast::peak(law_);
     }
     void reset(const double* in, const double*, double* out) noexcept override {
         state_ = {.x = static_cast<float>(in[0])}, now_ = at(in[1]), out[0] = 0.;

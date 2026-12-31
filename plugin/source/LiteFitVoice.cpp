@@ -34,7 +34,9 @@ constexpr Free freeNumbers[] = {{"adsr", "attack_s", true}, {"adsr", "release_s"
                                 {"ladder4", "gout", true},  {"ladder4", "fh", true},        {"ladder4", "k", true},
                                 {"ota4-fast", "hz", true},  {"ota4-fast", "vs", true},      {"ota4-fast", "k_vs", true},
                                 {"ota4-fast", "k", true},   {"ota4-fast", "k_limit", true}, {"ota4-fast", "rail", true},
-                                {"ota4-fast", "lead", false}, {"strike", "r_off", true}};
+                                {"ota4-fast", "lead", false}, {"ota4-one", "hz", true},     {"ota4-one", "vs", true},
+                                {"ota4-one", "k_vs", true}, {"ota4-one", "k", true},        {"ota4-one", "lead", false},
+                                {"strike", "r_off", true}};
 
 struct Note {
     int key;

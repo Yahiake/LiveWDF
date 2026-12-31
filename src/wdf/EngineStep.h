@@ -363,12 +363,11 @@ protected:
         vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
         std::copy_n(rest_.nodes.begin(), N_, node_.begin());
         std::ranges::fill(keptV_, NAN);
-        consecutiveStateRejects_ = 0;
         resetSolverHistory();
         resetSwitchLatches();
     }
     /// A rejected sample went back to rest, whole.
-    bool restarted() const noexcept { return capSolves_ && lastStateRejected_ && !lastAborted_ && !settling_; }
+    bool restarted() const noexcept { return lastStateRejected_ && !settling_; }
 
     void resetSolverHistory() {
         blockFallbackCooldown_ = 0;
