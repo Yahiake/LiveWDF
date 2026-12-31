@@ -104,6 +104,7 @@ struct NewtonContext {
     HeldFactors* factors = nullptr;
     std::vector<double>* goOn[2]{};  ///< with `best`: where a cut leaves the on-law iterate the next sample continues from
     static constexpr double kRunaway = 10.;  ///< a cut keeps its last tangents unless the residual grew more than this in the sample
+    bool tries = false;  ///< another solve takes over: give up where the first step leaves over 0.3 of the residual
     bool keptStart = false;  ///< ii and J are the laws' at vv already
     double gridExtra[4]{};   ///< a pentode grid's current above its tangent, by component
     static constexpr int kPlacing = 96;
@@ -1188,6 +1189,8 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->linesearch);
 
+            if (ctx.tries && it == 0 && ftNorm > std::max(tol, .3 * base))
+                break;
             if (last && !(ftNorm < tol)) {
                 // Commit the last tangent at the actual trial displacement, including any limiting. Held pieces take the
                 // nearest of the whole step's tangent, the placed laws and the iterates before.
