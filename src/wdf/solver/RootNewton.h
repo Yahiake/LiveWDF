@@ -83,6 +83,7 @@ struct NewtonContext {
     long long& limitHits;
     long long& gridLimitHits;
     long long& deviceEvals;
+    long long& work;
     double& bestFn;
     bool& keptBest;
     bool& lastConverged;
@@ -419,6 +420,7 @@ public:
     /// The Newton step `dv` from `F` and `J` at `vv`; `assembled` runs between the reduced assembly and its solve.
     template<class Mark>
     static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
+        ctx.work += ctx.nRed * (ctx.nRed * ctx.nRed / 3 + 2 * ctx.nRed + 2 * ctx.K);
         const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
         const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
         if (ctx.factors)

@@ -840,6 +840,20 @@ TEST_CASE("Loaded junction updates accept four independent resistor changes and 
     }
 }
 
+TEST_CASE("Clippers that share nothing keep their own solves instead of one dense junction system",
+          "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    for (int i = 0; i < 32; ++i) {
+        const auto node = "n" + std::to_string(i);
+        c.addRes("in", node, 10e3);
+        c.addDiode(i % 2 ? node : "0", i % 2 ? "0" : node, wdf::DiodeModel(2e-12, 1.1, 4.0), node);
+    }
+    wdf::Engine engine(c, 48000);
+    CHECK_FALSE(engine.prepareLoadedJunctionPreview(0));
+    CHECK(engine.declineReason_ == std::string("screen: not less work"));
+}
+
 TEST_CASE("The Klon dual-gang gain control preserves the coupled junction solve",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;
