@@ -15,7 +15,7 @@
 
 namespace livewdf {
 
-// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block or a dropout the audio device reports, an amber one a helper take-over.
+// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block or a dropout the audio device reports.
 // Every ring is the time its core worked on the devices under it, waits for other cores left out; a thin ring around it
 // is their right engines in stereo, each on a core of its own. Only the chip's share is the whole block, waits included,
 // as that decides a late block.
@@ -70,9 +70,9 @@ public:
                 g.setFont(editor::Fonts::monoSemiBold(size * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
-            // Red for a late callback or a device dropout; a helper's dot is the audio thread taking its stage back, in time.
-            if (now - s.missAt < 3000.0) {
-                g.setColour(juce::Colour(i == 0 ? 0xFFE77870 : 0xFFE3B85E));
+            // Red for a late callback or a device dropout.
+            if (i == 0 && now - s.missAt < 3000.0) {
+                g.setColour(juce::Colour(0xFFE77870));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
             }
         }
