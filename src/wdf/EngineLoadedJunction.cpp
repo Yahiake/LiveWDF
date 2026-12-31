@@ -640,6 +640,11 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
     const int m = static_cast<int>(p.laws.size());
     if (p.split) std::fill(p.correction.begin(), p.correction.end(), 0.0);
     double error = 0.0;
+    // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to ten Preview stops in volts.
+    const auto residual = [&](int i) {
+        const auto& law = p.laws[i];
+        return std::abs(p.correction[i]) * (law.pole >= 0 ? 1.0 : std::max(1.0, law.resistance * (1e-8 / kPreviewTolerance)));
+    };
     constexpr int usualCorrections = 8, extraCorrections = 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
@@ -685,7 +690,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
                 }
                 p.correction[i] = y - p.q[i];
-                error = std::max(error, std::abs(p.correction[i]));
+                error = std::max(error, residual(i));
                 continue;
             }
             if (law.resistor >= 0) {
@@ -701,7 +706,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 y = law.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
-            error = std::max(error, std::abs(p.correction[i]));
+            error = std::max(error, residual(i));
             p.slope[i] = slope;
         }
         if (error <= 1e-7) break;

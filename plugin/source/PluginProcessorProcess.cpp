@@ -656,8 +656,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             const int taken = block.next[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
             const auto takeOver = std::chrono::steady_clock::now();
+            // Past a chunk's time it sleeps: that thread can be pinned to this core below this one's priority, and a spin would never let it finish.
             while (block.ready[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
-                cpuRelax();
+                if (std::chrono::steady_clock::now() - takeOver < lateLimit)
+                    cpuRelax();
+                else
+                    std::this_thread::sleep_for(std::chrono::microseconds(50));
             const auto took = std::chrono::steady_clock::now();
             waitNs_[0].fetch_add(std::max(0LL, static_cast<long long>((took - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
             CpuMeter::waitedNs() += (took - takeOver).count();
