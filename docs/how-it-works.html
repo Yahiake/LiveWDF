@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="How the LiveWDF engine turns a schematic into sound: stages, the two modes, tubes, transistors, transformers, power supplies, delays, tremolo and levels.">
+  <meta name="description" content="How the LiveWDF engine turns a schematic into sound: stages, the two modes, Full and Lite, tubes, transistors, transformers, power supplies, delays, tremolo and levels.">
   <title>How it works · LiveWDF</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -43,11 +43,16 @@
     <nav class="toc" aria-label="On this page">
       <a href="#big-picture">The big picture</a>
       <a href="#modes">Two modes</a>
+      <a href="#bounded">Bounded work per sample</a>
       <a href="#tubes">Tubes</a>
       <a href="#solid-state">Transistors and op-amps</a>
       <a href="#transformers">Transformers</a>
       <a href="#supply">Power supply</a>
-      <a href="#poweramp">Power amp: Full and Lite</a>
+      <a href="#poweramp">Full and Lite</a>
+      <a href="#lite-dynamics">Lites for compressors and gates</a>
+      <a href="#lite-eq">Lites for EQs</a>
+      <a href="#lite-synth">Lites for synth voices</a>
+      <a href="#lite-unit">A Lite for a unit that is not ideal</a>
       <a href="#bbd">Delays and companders</a>
       <a href="#tremolo">Tremolo</a>
       <a href="#matched">Matched power tubes</a>
@@ -60,10 +65,10 @@
     <section id="big-picture" class="doc-section">
       <h2>The big picture</h2>
       <p>LiveWDF plays a circuit, not a recording of one. You give it a schematic and it works out every voltage in that circuit, one sample at a time, while you play.</p>
-      <p>In LiveWDF Rig a whole chain plays this way, from the gate to the reverb: every block is its own simulated circuit, and each one ships a Lite that steps in when time runs short.</p>
+      <p>In LiveWDF Rig a whole chain plays this way, from the gate to the reverb: every block is its own simulated circuit, and most ship a Lite: a cheaper fitted or tuned version of the same device, for when the circuit itself costs too much. See <a href="#poweramp">Full and Lite</a>.</p>
       <p>A schematic file lists the parts, their values and how they are wired. The part library adds what each part does: how a 12AX7 or a 2N3904 turns voltage into current.</p>
       <p>Before playing, the circuit is compiled. The linear parts (resistors, capacitors, inductors) are folded into one network that is cheap to step. The parts that bend the signal, such as tubes, transistors and diodes, are split into stages: small groups of parts that pull on each other within a sample.</p>
-      <p>On every sample the engine solves each stage in order and updates the capacitors and inductors for the next one. At 48 kHz with 128-frame buffers it has 2.67 ms for each buffer, so every stage has to settle fast.</p>
+      <p>On every sample the engine solves each stage in order and updates the capacitors and inductors for the next one. At 48 kHz with 128-frame buffers it has 2.67 ms for each buffer, so in Preview the number of steps a sample may take is <a href="#bounded">fixed</a>.</p>
       <p>Before the first sample it finds the circuit's resting point, so tubes and transistors start at their bias and the first note does not hit a cold circuit.</p>
     </section>
 
@@ -72,10 +77,17 @@
       <p>The same circuit can run in two ways. They trade exactness for speed.</p>
       <dl class="doc-list">
         <div><dt>Accurate</dt><dd>Solves every stage in full with tight tolerances and keeps the drawn power supply. It is the reference, it costs the most, and offline renders can be set to use it.</dd></div>
-        <div><dt>Preview</dt><dd>The one you play through. Solving plans are worked out ahead of time on a background thread, so each sample does less work, some tubes get a cheaper law and the power supply gets simpler. On top of that it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part falls back to the full solve. It also holds the supply rails in a cheaper way and replays tremolo lamps, and it stops each solve at 20 µV instead of chasing the last digit: rendered against a strict stop, the difference is silent once the amp has settled.</dd></div>
+        <div><dt>Preview</dt><dd>The one you play through. Solving plans are worked out ahead of time on a background thread, so each sample does less work, transistors get a simpler law and the power supply gets simpler. On top of that it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part plays the regular solve. It also holds the supply rails in a cheaper way and replays tremolo lamps, and it stops each solve at 20 µV instead of chasing the last digit.</dd></div>
       </dl>
-      <p>When a block solve in Preview lands within 0.1 mV of the answer, or a whole-circuit check lands within 30 µV, Preview keeps it instead of falling back to the slow joint solve. The fallback itself caused deviations, so keeping the near-exact result moved Preview closer to Accurate. A noise gate went from 13,000 fallbacks to almost none.</p>
       <p>Both are calibrated to the same level, so switching modes does not make the sound jump.</p>
+    </section>
+
+    <section id="bounded" class="doc-section">
+      <h2>Bounded work per sample</h2>
+      <p>The parts that bend the signal are solved by Newton's method: guess, replace every part by its slope at that guess, solve the straight-line circuit, and guess again from there. A sample usually needs a few steps, but a hard pick into a stage that jumps between two states used to need hundreds.</p>
+      <p>Preview therefore has a fixed limit. A sample takes at most 12 of these steps, and 16 with everything it tries before them. To need fewer, each step does more: a tube is solved exactly on its load line, the line the rest of the circuit leaves it, and an op-amp is held on one side, in its straight part or at a rail, while the rest settles. When a step undoes the one before it, the curves are softened for the next step and get sharp again as the error falls.</p>
+      <p>An op-amp that goes back to a side it already left could go round for ever. It is then drawn to one of the two, at random but weighted by how often it stood on each, and stays there for that sample. The draws come from a fixed seed, so a render from the same start repeats.</p>
+      <p>A sample that runs out of steps plays the best point it reached, and never repeats the sample before it. Most samples settle before the limit. On a few circuits driven hard, the cut ones make Preview follow Accurate less closely; <a href="optimizations.html#step-cap">Optimizations</a> names them. Accurate has no such limit per sample, and neither do a few instrument circuits in which several comparators keep flipping each other.</p>
     </section>
 
     <section id="tubes" class="doc-section">
@@ -92,7 +104,7 @@
       <p>Transistors and diodes use standard junction laws with model cards for the real part numbers. Some cards are fitted to the maker's datasheet curves, such as how gain changes with current.</p>
       <p>Op-amps are modelled as an amplifier with finite gain, a bandwidth limit, a slew limit and output swing that stops at the rails. The feedback resistors stay in the circuit, so the gain comes from the drawn parts, as on the real board.</p>
       <p>When a circuit loads, the engine finds its resting point: the bias voltages with no signal. It first tries a direct solve, then eases in, raising the supply voltages step by step.</p>
-      <p>A few circuits, such as an LFO that runs by itself, have no resting point a direct solve can reach. For those it powers the circuit up slowly over a simulated millisecond, letting the capacitors charge, until it settles. It is slower, and it only runs when the circuit loads.</p>
+      <p>Where that does not reach it, the engine ramps the supplies up over a simulated millisecond and lets the capacitors charge until the circuit settles. An oscillator that runs by itself has no resting point at all, so it runs silently for two simulated seconds first. Both are slower, and only run when the circuit loads.</p>
     </section>
 
     <section id="transformers" class="doc-section">
@@ -106,17 +118,45 @@
     <section id="supply" class="doc-section">
       <h2>Power supply</h2>
       <p>A tube amp's supply sags: when you play hard the amp draws more current, the rail voltages drop and the amp compresses. LiveWDF keeps that, in a different form per mode.</p>
-      <p>In Accurate, amps with a drawn mains supply run it as drawn: the mains winding, the rectifier, the reservoir and filter capacitors. You get the real ripple, the hum and the sag.</p>
+      <p>In Accurate, with <strong>Noise and hum</strong> on, amps with a drawn mains supply run it as drawn: the mains winding, the rectifier, the reservoir and filter capacitors. You get the ripple, the hum and the sag. With the setting off, the sag stays and the ripple goes.</p>
       <p>In Preview the mains side is replaced by a cheaper supply: a fixed source behind a series resistance on each rectified output. Both are fitted per amp by running the drawn supply on its own, once at idle and once at the current that amp draws when driven full on, so the cheap supply sags by the right amount where it matters.</p>
       <p>Everything after the reservoir stays. In Preview, each supply capacitor keeps its own voltage and is updated from the current drawn on the previous sample, so the rails still sag without the stages pulling on each other inside a sample.</p>
       <p>What is dropped in Preview: the mains ripple and the hum it makes.</p>
     </section>
 
     <section id="poweramp" class="doc-section">
-      <h2>Power amp: Full and Lite</h2>
-      <p>The power amp has two options, separate from the two modes. Full solves the power section as drawn. Lite uses a profile fitted to that power section, which costs much less. Every amp has a Lite profile.</p>
-      <p>Each block has a Full, Auto or Lite switch, the Preview configuration, and it applies in Preview only. Accurate plays every block Full. The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
-      <p>While playing, on two cores, a block that is predicted to finish late (past 75% of its time) plays through the Lite profile with a crossfade, instead of crackling. Exports never use a Lite. On a heavy amp in Full this is a few percent of the playing, on hard picks. The limit is kept low on purpose: no crackles matters more than always being exact.</p>
+      <h2>Full and Lite</h2>
+      <p>Full solves the circuit as drawn. Lite plays a cheaper model of the same device, with the same knobs. An amp has two of these choices, one for its preamp and one for its power amp.</p>
+      <p>The Lite of an amp or a drive pedal is a few layers in a row, each a filter, a clip and another filter. Their numbers are fitted to renders of that device's own circuit, and follow its knobs. Nothing is solved while it plays, so every sample costs the same. It is a different model, so it comes close to Full but does not match it sample for sample.</p>
+      <p>Each block has a Full, Auto or Lite switch, the Preview configuration. It applies in Preview only; Accurate plays every block Full.</p>
+      <p>Full stays Full. No Lite covers for it, so a buffer that takes longer than its time is late and you may hear a dropout. The limit on steps above is what keeps that rare. If a rig is too heavy, put a block on Auto or Lite, or use a larger buffer.</p>
+      <p>Auto decides from a plan, not from the clock. A table holds what each device costs, scaled by a short calibration of your computer. Blocks on Auto play Full while the whole chain fits that plan with some room to spare, and their Lite otherwise, starting with the kinds of device whose Lite is furthest from Full. The plan is worked out again while you play, so a block on Auto can change over when you add, remove or switch a device. How long a buffer really took never changes it.</p>
+      <p>Exports render everything Full in Accurate, unless you turn <strong>Accurate export</strong> off. Then a block set to Lite plays its Lite, and one on Auto plays Full.</p>
+    </section>
+
+    <section id="lite-dynamics" class="doc-section">
+      <h2>Lites for compressors and gates</h2>
+      <p>Most compressor Lites solve no circuit. They are built from the parts the drawing has: the filters in front of the detector, the rectifier that charges a capacitor, the element that turns the gain down, and the output stage with its clip. The structure is fixed. The numbers in it, such as times, thresholds and the curve of the gain element, are fitted to the voltages Full has at those same points. A few units, among them some gates, use an older form that keeps the audio path as a circuit and replaces only the sidechain.</p>
+      <p>The filters hear every sample. The detector and the gain move once every eight samples at most, on the highest level in between, and the gain goes in a straight line across. When a sample is loud enough to move the gain, that stretch ends at once and samples are worked out one by one until the gain calms down, so a fast attack stays fast. A sample therefore costs little while the gain rests and more while it moves. The two sides of a stereo unit are worked out together, linked or not.</p>
+    </section>
+
+    <section id="lite-eq" class="doc-section">
+      <h2>Lites for EQs</h2>
+      <p>The Lite of an op-amp EQ is calculated, not fitted. The engine takes the circuit's own equations at its resting point and turns them into ordinary filter sections, with a clip at each op-amp the whole signal passes through, set to that op-amp's rails. When you turn a knob it does this again beside the playing audio and fades the new filters in.</p>
+      <p>A drawn EQ gives many more sections than it has bands, because every small capacitor adds one. The Lite keeps the few that make the bands and puts what the others did into one short filter at the end. It accepts that only if the response stays within 0.05 dB and 1 degree of the full set from 20 Hz to 20 kHz. What it costs is a handful of filter sections and that short filter, the same for every sample.</p>
+    </section>
+
+    <section id="lite-synth" class="doc-section">
+      <h2>Lites for synth voices</h2>
+      <p>A synth voice's Lite is a set of small modules, wired the way the instrument is wired: oscillators, mixer, filter, envelopes and output amplifier. An oscillator is a counter that makes its waveforms directly, with the corners rounded so they do not fold back as noise. On the Minimoog, MS-20, TB-303 and SEM it plays exact octaves over every range. It makes only the waves something listens to.</p>
+      <p>A filter takes one pass per sample instead of iterating, and takes the bend of its saturating stages from the samples before. At full resonance a filter whistles by itself, and that pitch depends on those bends. For the Prophet-5, SH-101, Minimoog and both Junos the pitch and level of the whistle are worked out beforehand from the circuit's own values and stored as a small table over the resonance knob, which sets the filter so that it whistles where the circuit does. Only ratios are stored, so it holds at any sample rate.</p>
+      <p>Slow parts, such as envelopes and panel controls, move every few samples or only when a knob does. Several voices of one synth share the processor's vector registers, so extra voices cost less than the first where that is possible.</p>
+    </section>
+
+    <section id="lite-unit" class="doc-section">
+      <h2>A Lite for a unit that is not ideal</h2>
+      <p>No two real units are alike, because every part is a little off its marked value. You can play a device as such a unit, with its own part values. Full simply solves that circuit.</p>
+      <p>The shipped Lite was made for the ideal unit. For an amp or drive on Lite, the app renders a set of short passages through the adjusted circuit at your knob settings, and moves the numbers of the shipped Lite step by step towards them. This runs at low priority beside your playing. Until it is done you hear the shipped Lite, and the display says <em>Lite tuning</em>. The result is kept on disk, so the same unit plays its own Lite at once the next time, and turning a knob does not start it again. An EQ's Lite needs no tuning, because it is calculated from the adjusted circuit itself. Lites of another kind, such as a compressor's or a synth voice's, stay as shipped, and the display says <em>Lite Ideal</em>. While it plays, a tuned Lite costs the same as the shipped one.</p>
     </section>
 
     <section id="bbd" class="doc-section">
@@ -144,7 +184,7 @@
       <h2>Levels</h2>
       <p>A circuit works in volts, your DAW works in samples. Each circuit stores an input reference, how many volts a full-scale sample stands for, so a guitar track hits a pedal at a guitar's level and a line track hits a studio unit at line level.</p>
       <p>On the way out, each circuit has one fixed output divisor. It is fitted by playing guitar or studio passages at three levels and matching the result to the dry signal, so presets sit at a similar loudness. Being fixed, it keeps the circuit's own dynamics.</p>
-      <p>Preview can come out a little louder or quieter than Accurate, because its tube laws and supplies differ. Each circuit carries a trim that corrects this, so both modes match.</p>
+      <p>Preview can come out a little louder or quieter than Accurate, because its transistor laws and supplies differ. Each circuit carries a trim that corrects this, so both modes match.</p>
     </section>
 
     <section id="knobs" class="doc-section">
