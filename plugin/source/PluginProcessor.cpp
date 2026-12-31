@@ -103,14 +103,15 @@ struct AffineWorkerSlot {
     ~AffineWorkerSlot() { busy.clear(std::memory_order_release); }
 };
 
-void buildSettledTransfer(auto& work, size_t input, int output, bool preview, bool allowOutputOnly, double peak, bool allowPad) {
+void buildSettledTransfer(auto& work, size_t input, int output, bool preview, bool allowOutputOnly, double peak, bool allowPad,
+                          std::span<const int> readNodes = {}) {
     const auto routes = wdf::route::forMode(preview ? wdf::route::Mode::fast : wdf::route::Mode::accurate) & ~unsigned{wdf::route::lag};
     work.left.build(input, routes);
     work.right.build(input, routes);
     if (preview)
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
-        work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
+        work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad, readNodes);
     else {
         work.left.prepareRoutes(input, output, routes);
         work.right.prepareRoutes(input, output, routes);
@@ -1732,7 +1733,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
             const double peak = previewPeakVolts_.load(std::memory_order_relaxed);
             for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
                 engine->prepareRoutes(static_cast<size_t>(inSourceIndex_), outNodeIndex_, wdf::route::forMode(wdf::route::Mode::previewLive),
-                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad);
+                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad, readNodes_);
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
             previewControlRevision_ = leftEngine_->liveControlRevision();
@@ -1818,11 +1819,11 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     capture_.work.reset();
     captureState_.store(CaptureState::idle, std::memory_order_release);
     settledTransferJob_ = std::async(std::launch::async,
-        stoppable([work = std::move(job), input, output, preview, allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
+        stoppable([work = std::move(job), input, output, preview, allowOutputOnly, peak, allowPad, readNodes = readNodes_, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
             const AffineWorkerSlot slot{busy};
             if (fixed)
                 wdf::fixedPlanScreen = 1;
-            buildSettledTransfer(work, input, output, preview, allowOutputOnly, peak, allowPad);
+            buildSettledTransfer(work, input, output, preview, allowOutputOnly, peak, allowPad, readNodes);
             return std::move(work);
         }));
     if (tickSync || waitsForTails())
@@ -2966,8 +2967,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
-        std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
+    const bool inputAlone = acSources.empty() && !attemptedStereoLink_ && !doc.instrument;
+    std::vector<int> readNodes;
+    for (const auto& [net, node] : probeNodes)
+        if (inputAlone && node != outIdx)
+            readNodes.push_back(node);
+    const bool outputOnly = inputAlone && readNodes.empty();
     // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
     // values again under it rebuilds nothing.
     for (auto* engine : {newLeft.get(), newRight.get()}) {
@@ -3004,7 +3009,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
             buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
-                                 playbackDoc.previewPeakVolts(), doc.allowPreviewInputPad);
+                                 playbackDoc.previewPeakVolts(), doc.allowPreviewInputPad, readNodes);
             refineLamp = ready.left.needsLampRefinement();
             previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
                 && ready.compilePreview;
@@ -3159,6 +3164,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         previewControlRevision_ = refineLamp || !leftEngine_ ? -1 : leftEngine_->liveControlRevision();
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = outputOnly;
+        readNodes_.swap(readNodes);
         ++engineGeneration_;
         builtRate_ = sampleRate_;
         playedSinceBuild_ = false;

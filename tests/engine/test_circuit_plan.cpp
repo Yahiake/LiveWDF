@@ -1370,8 +1370,9 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
         engine->prepareLiveControls();
         REQUIRE(engine->prepareLoadedJunctionPreview(input, false));
     }
-    REQUIRE(preview.foldJunctionStates(preview.loadedJunction_, output));
-    preview.foldJunctionStates(preview.railedJunction_, output);
+    const std::array read{preview.nodeIndex(document.inputNet())};
+    REQUIRE(preview.foldJunctionStates(preview.loadedJunction_, output, read));
+    preview.foldJunctionStates(preview.railedJunction_, output, read);
     const unsigned routes = wdf::route::forMode(wdf::route::Mode::preview) & ~wdf::route::states;
     reference.useRoutes(wdf::route::Mode::preview, routes);
     const double position = circuit.pots[0].position;
@@ -1384,9 +1385,10 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
             for (auto* engine : {&preview, &reference})
                 REQUIRE(engine->setLiveControls({{0, i == 1000 ? .5 * position : position}}, {}));
         sources[input] = (i < 2000 ? .5 : i < 3000 ? 12. : 0.) * std::sin(.13 * i);
-        const double expected = reference.step(sources)[output];
-        difference = std::max(difference, std::abs(preview.step(sources)[output] - expected));
-        peak = std::max(peak, std::abs(expected));
+        const auto &expected = reference.step(sources), &played = preview.step(sources);
+        for (const int node : {output, read[0]})
+            difference = std::max(difference, std::abs(played[node] - expected[node]));
+        peak = std::max(peak, std::abs(expected[output]));
     }
     CHECK(preview.affineNodePreviewHits() > 4000);
     CHECK(difference < 1e-6 * peak);

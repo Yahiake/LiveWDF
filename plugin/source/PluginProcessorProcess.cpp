@@ -1841,9 +1841,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     using Mode = wdf::route::Mode;
     const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() && !apart ? Mode::preview : Mode::previewLive;
-    const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
-        && !route.linked && inIdx == inSourceIndex_;
-    const bool outputAlone = bipolarFits && sendNode_ < 0 && !lfoEngine_;
+    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0 && !route.linked && inIdx == inSourceIndex_;
+    const bool bipolarFits = stepsAlone && outputOnlyPreviewAllowed_ && cabledCount == 0;
+    // Read nodes come with a junction state step alone, which plays a cabled source like any other.
+    const bool statesFit = !lfoEngine_ && ((bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty()));
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
@@ -1857,7 +1858,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (engine) {
             engine->capBlockWork(sharedCapSteps);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
-                                        (outputAlone ? ~0u : ~unsigned{wdf::route::states}));
+                                        (statesFit ? ~0u : ~unsigned{wdf::route::states}));
             engine->capSolve(compiledPreview);
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());

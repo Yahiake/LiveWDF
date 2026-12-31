@@ -203,12 +203,13 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
 }
 
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
-bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode) {
+bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes) {
     if (outputNode < 0 || plan.laws.empty() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
         !latches_.empty() || exact_ || !heldRails_.empty())
         return decline("no output, photoresistor, bucket brigade, latch or held rail");
     auto& map = plan.states;
     map.nodes = {outputNode};
+    map.nodes.insert(map.nodes.end(), readNodes.begin(), readNodes.end());
     const auto read = [&](int node) { if (node >= 0) map.nodes.push_back(node); };
     for (const auto& vca : vcas_) read(vca.control), read(vca.reference);
     for (const auto& ota : otas_) read(ota.bias.pos), read(ota.bias.neg);

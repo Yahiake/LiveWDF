@@ -1002,6 +1002,7 @@ private:
     std::atomic<int> previewLoadOverruns_{0};
     long long previewLinearRevision_ = -1, previewControlRevision_ = -1;
     bool outputOnlyPreviewAllowed_ = false;
+    std::vector<int> readNodes_;
     // The timer can service an idle engine directly. During playback the
     // callback publishes the revision and handles pending captures itself.
     static constexpr long long noAudioSinceTick = -2, adjustedAudioTransfer = -1;
