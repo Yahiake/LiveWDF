@@ -1764,7 +1764,7 @@ void LiveWDFPluginEditor::refreshChain() {
     }
     std::vector<ChainView::Cable> cables;
     // A loop's own cables are its order, so only the stored ones that patch over it are drawn.
-    for (const auto& cable : processor_.shown().cables()) {
+    for (const auto& cable : processor_.shown().playedCables()) {
         const auto& to = jacks[static_cast<size_t>(cable.to)];
         if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
             cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()), processor_.shown().cablePlays(cable, processor_.shown().chainOrder())});
