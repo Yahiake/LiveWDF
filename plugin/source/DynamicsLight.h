@@ -178,7 +178,8 @@ private:
 /// A photocell lit by the control volts: its conductance follows the light with its own attack and release (Circuit.h).
 struct Photocell {
     wdf::PhotoresistorControl part;
-    double dark = 1e-7, span = 0., attack = 1., release = 1., conductance = 1e-7;
+    double dark = 1e-7, span = 0., conductance = 1e-7;
+    std::array<double, longestTick + 1> attack{}, release{};  // the shares of the way gone in so many samples
     void prepare(double rate) noexcept;
 };
 /// Lights every cell with the control volts and returns their summed conductance; cells of one kind share the light's power law.
@@ -371,6 +372,8 @@ private:
     };
     Line gainLine_, senseLine_, controlLine_;
     double listen(int samples) noexcept;
+    std::pair<double, double> element(int heard) noexcept;  // the two lines' ends at the control, `heard` samples further into a cell's glide
+    static int move(std::span<DynamicsLight* const> lanes, int samples) noexcept;  // the control; returns the next tick's length
     void aim(int next) noexcept;
     static void endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept;
     template <class T> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
