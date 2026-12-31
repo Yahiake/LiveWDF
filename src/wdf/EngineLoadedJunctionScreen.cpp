@@ -153,8 +153,11 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
     // The route replaces the generic solve, so a node where that solve is further from Fast is no loss.
+    // An opposed pair leaves its leak out, so its plan may be −80 dB off, and nobody reads the midpoint.
+    const auto& pairs = preview.loadedJunction_.pairs;
     for (int j = 0; j < N_; ++j)
-        if (!(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j], genericDifference[j]})))
+        if (std::ranges::find(pairs, j, &LoadedJunctionPlan::OpposedPair::middle) == pairs.end() &&
+            !(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, (pairs.empty() ? 1e-9 : 1e-8)*signal[j], genericDifference[j]})))
             valid = false;
     std::sort(ratios.begin(), ratios.end());
     loadedJunction_ = std::move(preview.loadedJunction_);

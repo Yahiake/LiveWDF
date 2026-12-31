@@ -31,7 +31,7 @@ struct LoadedJunctionPlan {
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
         bool forward = false, ota = false;
-        int diode = -1, opposite = -1, oppositePort = -1, string = -1;
+        int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
@@ -43,6 +43,11 @@ struct LoadedJunctionPlan {
             std::frexp(std::abs(x) / window, &octave);
             return side[std::min<size_t>(octave - 1, side.size() - 1)].at(x, slope);
         }
+    };
+    /// Two opposed diodes played as one law of the voltage across both.
+    struct OpposedPair {
+        int first, second, middle;
+        DiodeModel law;
     };
     struct LinearPole {
         int device, port;
@@ -78,6 +83,7 @@ struct LoadedJunctionPlan {
     std::vector<Law> laws;
     bool behind = false;  ///< a bipolar Preview plays first: only the capped solve goes on from it along this plan
     std::vector<LoadedDiodeString> strings;
+    std::vector<OpposedPair> pairs;
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;
     std::vector<Buffer> buffers;

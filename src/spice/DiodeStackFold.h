@@ -5,12 +5,8 @@
 // node between two exponentials and spends many Newton steps placing it; the folded law places it
 // exactly, once, while its table is built. The loaded-junction Preview's LoadedDiodeString does the
 // same for a two-diode string; this is the general netlist form, so every solver gets it.
-// A drawing may leak the midpoint to a third node instead, usually the bias. From 100 megohms up that leak
-// carries tens of nanoamps, all out of the end the midpoint follows, and the fold leaves it out: a clipper of
-// two opposed zeners is then one monotone law (Werner, Nangia, Smith and Abel, DAFx 2015).
 
 #include <cstdio>
-#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <set>
@@ -115,11 +111,6 @@ inline std::shared_ptr<const DiodeStack> tabulate(const StackLaw& law) {
 
 } // namespace detail
 
-inline bool foldsLeakyPairs() {
-    static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
-    return on;
-}
-
 inline Circuit foldDiodeStacks(Circuit c) {
     using detail::StackLaw;
     struct Element {
@@ -171,15 +162,6 @@ inline Circuit foldDiodeStacks(Circuit c) {
             const auto nonlinear = [&](const auto& group) {
                 return std::ranges::any_of(group.second, [&](int e) { return elements[e].nonlinear; });
             };
-            std::vector<int> leaks;
-            if (across.size() > 2 && foldsLeakyPairs())
-                std::erase_if(across, [&](const auto& group) {
-                    const bool leak = std::ranges::all_of(group.second, [&](int e) {
-                        return !elements[e].nonlinear && elements[e].law.conductance <= 1e-8;
-                    });
-                    if (leak) leaks.insert(leaks.end(), group.second.begin(), group.second.end());
-                    return leak;
-                });
             if (count != touching || across.size() != 2 || !std::ranges::all_of(across, nonlinear))
                 continue;
             const auto& [p, before] = *across.begin();
@@ -193,11 +175,6 @@ inline Circuit foldDiodeStacks(Circuit c) {
                     stack.resistors.insert(stack.resistors.end(), part.resistors.begin(), part.resistors.end());
                     stack.name += (stack.name.empty() ? "" : "+") + part.name;
                 }
-            for (int e : leaks) {
-                elements[e].alive = false;
-                stack.resistors.insert(stack.resistors.end(), elements[e].resistors.begin(), elements[e].resistors.end());
-                --pins[elements[e].a == node ? elements[e].b : elements[e].a];
-            }
             pins[p] -= static_cast<int>(before.size()) - 1;
             pins[q] -= static_cast<int>(after.size()) - 1;
             count = -1;

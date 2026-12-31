@@ -1,6 +1,7 @@
 #include "wdf/EngineStep.h"
 #include "wdf/DenseSolve.h"
 #include "wdf/LoadedJunctionMotion.h"
+#include "spice/DiodeStackFold.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,11 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
 
+bool foldsLeakyPairs() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
+    return on;
+}
+
 bool splitsGroups() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_SPLIT_GROUPS"); return !set || *set != '0'; }();
     return on;
@@ -91,7 +97,52 @@ void EngineStep::preparePlainBjts() {
     plainBjtsRevision_ = linearRebuilds();
 }
 
+/// Opposed diodes whose midpoint carries nothing else but a leak to a third node, which leaves the Newton solve to place a
+/// floating node between two exponentials. The pair plays as one monotone law (Werner, Nangia, Smith and Abel, DAFx 2015)
+/// without the leak's current. That holds only while the leak biases neither junction, so at rest it must drop less than
+/// the thermal voltage; the screen then checks every other node against the circuit as drawn.
+std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
+    std::vector<Plan::OpposedPair> pairs;
+    if (!foldsLeakyPairs()) return pairs;
+    std::map<std::string, int> pins;
+    circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
+    auto reads = junctionReads_;
+    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
+    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
+    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
+    for (int i = 0; i < nD_; ++i)
+        for (int j = i + 1; j < nD_; ++j) {
+            const auto &a = circuit_.diode[i], &b = circuit_.diode[j];
+            if ((a.a == b.a) == (a.b == b.b) || a.model.stack || b.model.stack || a.model.perveance > 0.0 || b.model.perveance > 0.0)
+                continue;
+            const auto& middle = a.a == b.a ? a.a : a.b;
+            const int node = nodeIndex(middle);
+            int leaks = 0;
+            for (size_t k = 0; k < circuit_.res.size(); ++k) {
+                const auto& r = circuit_.res[k];
+                // A unit's tolerance must not move a part drawn at the limit across it.
+                const double ohms = r.drawn > 0.0 && std::abs(r.value / r.drawn - 1.0) < .5 ? r.drawn : r.value;
+                leaks += (r.a == middle) != (r.b == middle) && ohms >= 1e8 && ohms < kOpenThrowOhms &&
+                         std::abs(comp_.across(comp_.res[k].first, node_) + evalOff(comp_.res[k].first.off, dcValues_.data())) < kThermalVoltage;
+            }
+            if (node < 0 || !leaks || pins[middle] != 2 + leaks || std::ranges::find(reads, node) != reads.end()) continue;
+            using detail::StackLaw;
+            const StackLaw first{StackLaw::Kind::Diode, a.model, 0.0, {}}, second{StackLaw::Kind::Diode, b.model, 0.0, {}};
+            pairs.push_back({i, j, node, DiodeModel::folded(detail::tabulate(
+                {StackLaw::Kind::Series, {}, 0.0, {first, {StackLaw::Kind::Mirror, {}, 0.0, {second}}}}))});
+        }
+    return pairs;
+}
+
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
+    opposedPairs_ = findOpposedPairs();
+    if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+    if (opposedPairs_.empty()) return false;
+    opposedPairs_.clear();
+    return prepareJunctionPlan(inputSource, screenBenefit);
+}
+
+bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
@@ -164,7 +215,12 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.split = voice || splitsGroups();
     p.constant.assign(K_, 0.0);
     std::vector<bool> used(nD_, false);
-    std::vector<int> strings(nD_, -1);
+    std::vector<int> strings(nD_, -1), pairs(nD_, -1);
+    p.pairs = opposedPairs_;
+    for (size_t n = 0; n < p.pairs.size(); ++n) {
+        pairs[p.pairs[n].first] = static_cast<int>(n);
+        used[p.pairs[n].first] = used[p.pairs[n].second] = true;
+    }
     for (int ci = 0; ci < nD_; ++ci) {
         LoadedDiodeString pair{};
         if (!used[ci] && findLoadedDiodeString(comp_, rootLayout_, ci, used, pair) &&
@@ -178,6 +234,17 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         const int r = d.portBase, ci = d.compIndex;
         const int j = static_cast<int>(p.laws.size());
         if (d.kind == RootKind::Diode) {
+            if (pairs[ci] >= 0) {
+                const int second = std::ranges::find_if(rootLayout_.devices, [&](const auto& other) {
+                    return other.kind == RootKind::Diode && other.compIndex == p.pairs[pairs[ci]].second; })->portBase;
+                p.laws.emplace_back();
+                p.laws.back().sense = {r, second, 1.0};
+                p.laws.back().diode = ci;
+                p.laws.back().pair = pairs[ci];
+                p.injection.push_back({r, j, .001});
+                p.injection.push_back({second, j, -.001});
+                continue;
+            }
             if (used[ci]) continue;
             p.laws.emplace_back();
             auto& law = p.laws.back();
@@ -396,7 +463,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 i = pairCurrent(v);
                 g = (i - pairCurrent(v - 1e-7)) / 1e-7;
             } else {
-                comp_.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
+                (law.pair >= 0 ? p.pairs[law.pair].law : comp_.of<DiodeDevice>()[law.diode].model).eval(v, i, g);
                 if (law.opposite >= 0) {
                     double reverse, slope;
                     comp_.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, slope);

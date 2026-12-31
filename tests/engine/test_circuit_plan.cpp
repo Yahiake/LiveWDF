@@ -628,23 +628,25 @@ TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint
 }
 
 TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles every sample", "[engine][circuit-plan]") {
-    const auto clipper = [](double leak) {
-        wdf::Circuit c;
-        c.addSrc("audio", "0", 0.0);
-        c.addSrc("bias", "0", 0.0);
-        c.addRes("audio", "sum", 10e3);
-        c.addRes("sum", "out", 470e3);
-        c.addCap("sum", "out", 1e-10);
-        c.addVCVS("out", "0", "0", "sum", 1e5);
-        const wdf::DiodeModel zener(1e-14, 1.0, 10.0, 0.0, 3.4, .005);
-        c.addDiode("sum", "mid", zener, "a");
-        c.addDiode("out", "mid", zener, "b");
-        c.addRes("mid", "bias", leak);
-        return c;
+    struct InspectPlan : wdf::Engine {
+        using Engine::Engine;
+        size_t pairs() const { return loadedJunction_.pairs.size(); }
     };
-    wdf::Engine folded(clipper(1e8), 48000), drawn(clipper(9e7), 48000);
-    REQUIRE(folded.nodeIndex("mid") < 0);
+    wdf::Circuit c;
+    c.addSrc("audio", "0", 0.0);
+    c.addSrc("bias", "0", 0.0);
+    c.addRes("audio", "sum", 10e3);
+    c.addRes("sum", "out", 470e3);
+    c.addCap("sum", "out", 1e-10);
+    c.addVCVS("out", "0", "0", "sum", 1e5);
+    const wdf::DiodeModel zener(1e-14, 1.0, 10.0, 0.0, 3.4, .005);
+    c.addDiode("sum", "mid", zener, "a");
+    c.addDiode("out", "mid", zener, "b");
+    c.addRes("mid", "bias", 1e8);
+    InspectPlan folded(c, 48000);
+    wdf::Engine drawn(c, 48000);
     REQUIRE(folded.prepareLoadedJunctionPreview(0, false));
+    REQUIRE(folded.pairs() == 1);
     folded.useRoutes(wdf::route::Mode::preview);
     const int out = folded.nodeIndex("out"), drawnOut = drawn.nodeIndex("out");
     for (int i = 0; i < 2000; ++i) {
@@ -653,6 +655,18 @@ TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles ev
         REQUIRE(folded.step(sources, 2, 60, 1e-9)[out] == Approx(expected).margin(.008));
     }
     CHECK(folded.loadedJunctionHits() == 2000);
+
+    // A pull-up that biases the pair on is what passes the signal.
+    wdf::Circuit gate;
+    gate.addSrc("audio", "0", 0.0);
+    gate.addSrc("supply", "0", 9.0);
+    gate.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0));
+    gate.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0));
+    gate.addRes("mid", "supply", 1e8);
+    gate.addRes("out", "0", 10e6);
+    InspectPlan biased(gate, 48000);
+    REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
+    CHECK(biased.pairs() == 0);
 }
 
 TEST_CASE("Compiled op-amp nodes keep every probe and reactive history through overload",

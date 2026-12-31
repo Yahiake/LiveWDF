@@ -553,6 +553,10 @@ protected:
     bool solveLoadedJunctions() noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() const noexcept;
+    std::vector<LoadedJunctionPlan::OpposedPair> opposedPairs_;  ///< what the next plan plays as one law each
+    std::vector<int> junctionReads_;                            ///< nodes the caller reads while a plan plays
+    std::vector<LoadedJunctionPlan::OpposedPair> findOpposedPairs() const;
+    bool prepareJunctionPlan(size_t inputSource, bool screenBenefit);
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
     bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});

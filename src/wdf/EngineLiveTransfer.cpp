@@ -189,6 +189,8 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
+        junctionReads_.assign(readNodes.begin(), readNodes.end());
+        junctionReads_.push_back(outputNode);
         if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
             foldJunctionStates(railedJunction_, outputNode, readNodes);

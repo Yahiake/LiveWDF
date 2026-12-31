@@ -273,6 +273,7 @@ struct Res {
     /// creates. Only used to *address* a component -- nothing in the solve reads
     /// it -- but it is what lets a control (a pot) name the resistor it drives.
     std::string name;
+    double drawn = 0.0;  ///< the value on the sheet when a unit's tolerance moved `value`, else 0
 };
 
 struct Cap {
