@@ -694,52 +694,26 @@ TEST_CASE("A circuit with no start state fails to load instead of searching agai
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
 
-TEST_CASE("A deadline abort restores the last accepted state and never counts toward recovery", "[deadline]") {
-    const auto circuit = lwdf_test::diodeClipper();
-    wdf::Engine aborted(circuit, kFs), reference(circuit, kFs);
-    aborted.useRoutes(aborted.mode(), aborted.routes() & ~wdf::route::closed);
-    reference.useRoutes(reference.mode(), reference.routes() & ~wdf::route::closed);
-    auto drive = reference.dcValues();
-    std::vector<double> held;
-    for (int n = 0; n < 32; ++n) {
-        drive[0] = testSine(n, 1.0);
-        held = aborted.step(drive);
-        reference.step(drive);
-    }
-    aborted.setDeadline(std::chrono::steady_clock::time_point::min());
-    drive[0] = 2.0;
-    for (int n = 0; n < 12; ++n) {
-        CHECK(aborted.step(drive) == held);
-        REQUIRE(aborted.lastAborted());
-        REQUIRE(aborted.lastStateRejected());
-    }
-    CHECK(aborted.abortCount() == 12);
-    CHECK(aborted.stateRejectCount() == 0);
-    CHECK(aborted.recoveryCount() == 0);
-
-    aborted.setDeadline(std::chrono::steady_clock::time_point::max());
-    drive[0] = testSine(32, 1.0);
-    const auto expected = reference.step(drive);
-    const auto& actual = aborted.step(drive);
-    REQUIRE_FALSE(aborted.lastAborted());
-    for (size_t node = 0; node < expected.size(); ++node)
-        CHECK(std::abs(actual[node] - expected[node]) < 1e-9);
-}
-
-TEST_CASE("A step that starts past the deadline returns without solving, converged or not", "[deadline]") {
-    wdf::Engine engine(lwdf_test::rcLowpass(), kFs);
+TEST_CASE("A sample without a finite answer starts over from rest, never from the last sample", "[newton][robustness]") {
+    const bool capped = GENERATE(false, true);
+    wdf::Engine engine(lwdf_test::diodeClipper(), kFs), rest(lwdf_test::diodeClipper(), kFs);
+    engine.capSolve(capped);
+    rest.capSolve(capped);
     auto drive = engine.dcValues();
-    drive[0] = 1.0;
-    const auto held = engine.step(drive);
-    engine.setDeadline(std::chrono::steady_clock::now() - std::chrono::seconds(1));
-    for (int n = 0; n < 8; ++n) {
-        CHECK(engine.step(drive) == held);
-        REQUIRE(engine.lastAborted());
+    for (int n = 0; n < 40; ++n) {
+        drive[0] = testSine(n, 1.0);
+        engine.step(drive);
     }
-    CHECK(engine.abortCount() == 8);
+    drive[0] = NAN;
+    engine.step(drive);
+    REQUIRE(engine.lastStateRejected());
+    drive[0] = 0.5;
+    const auto after = engine.step(drive), fresh = rest.step(drive);
+    for (size_t node = 0; node < fresh.size(); ++node)
+        CHECK(std::abs(after[node] - fresh[node]) < 1e-4);
 }
 
-TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[deadline]") {
+TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[newton][robustness]") {
     wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
     engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
     engine.reset();

@@ -163,7 +163,7 @@ jobs:
         if: needs.changes.outputs.fast != 'true'
         run: |
           sudo prlimit --pid $$ --rtprio=99
-          chrt -f 20 ctest --test-dir build -R 'livewdf_lite_chain_cut|livewdf_block_worker' --output-on-failure
+          chrt -f 20 ctest --test-dir build -R 'livewdf_held_lite_stage|livewdf_block_worker' --output-on-failure
 
       - name: Test CPU dispatch under QEMU
         if: needs.changes.outputs.fast != 'true'

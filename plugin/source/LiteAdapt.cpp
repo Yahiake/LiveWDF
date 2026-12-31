@@ -2,9 +2,7 @@
 #include "LiteFit.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -41,12 +39,7 @@ LiteAdapt::LiteAdapt() {
         frameHann_[n] = .5 - .5 * std::cos(2. * std::numbers::pi * static_cast<double>(n) / frame);
 }
 
-LiteAdapt::~LiteAdapt() {
-    if (worker_ != nullptr)
-        worker_->remove(*this);
-}
-
-AdaptWorker::~AdaptWorker() {
+TuneWorker::~TuneWorker() {
     {
         const std::lock_guard lock(mutex_);
         stopping_ = true;
@@ -56,25 +49,7 @@ AdaptWorker::~AdaptWorker() {
         thread_.join();
 }
 
-void AdaptWorker::add(LiteAdapt& adapt) {
-    {
-        const std::lock_guard lock(mutex_);
-        adapts_.push_back(&adapt);
-        adapt.worker_ = this;
-        if (!thread_.joinable())
-            thread_ = std::thread([this] { loop(); });
-    }
-    wake_.notify_one();
-}
-
-// Waits for the copy's step when it runs one.
-void AdaptWorker::remove(LiteAdapt& adapt) {
-    const std::lock_guard lock(mutex_);
-    std::erase(adapts_, &adapt);
-    adapt.worker_ = nullptr;
-}
-
-void AdaptWorker::run(std::function<void()> job) {
+void TuneWorker::run(std::function<void()> job) {
     {
         const std::lock_guard lock(mutex_);
         jobs_.push_back(std::move(job));
@@ -84,44 +59,15 @@ void AdaptWorker::run(std::function<void()> job) {
     wake_.notify_one();
 }
 
-void AdaptWorker::loop() {
-    constexpr double share = .04;
-    constexpr int turns = 4;
-    const auto rank = [](const LiteAdapt& adapt) {
-        return adapt.passed_ >= turns ? std::numeric_limits<float>::max() : adapt.rank_.load(std::memory_order_relaxed);
-    };
+void TuneWorker::loop() {
+    litefit::lowerThreadPriority();
     std::unique_lock lock(mutex_);
-    while (!stopping_) {
-        if (!jobs_.empty()) {
-            auto job = std::move(jobs_.front());
-            jobs_.erase(jobs_.begin());
-            lock.unlock();
-            // A thread of its own: Linux does not let this one back up, and add, remove and run wait for its steps.
-            std::thread([&] {
-                litefit::lowerThreadPriority();
-                job();
-            }).join();
-            lock.lock();
-            continue;
-        }
-        LiteAdapt* next = nullptr;
-        for (auto* adapt : adapts_)
-            if (adapt->state_.load(std::memory_order_relaxed) == LiteAdapt::posted && (next == nullptr || rank(*adapt) > rank(*next)))
-                next = adapt;
-        int posted = LiteAdapt::posted;
-        if (next == nullptr || !next->state_.compare_exchange_strong(posted, LiteAdapt::stepping, std::memory_order_acquire)) {
-            // Polled: the audio thread posts without a call that could block it.
-            wake_.wait_for(lock, std::chrono::milliseconds(2), [&] { return stopping_; });
-            continue;
-        }
-        for (auto* adapt : adapts_)
-            adapt->passed_ = adapt == next ? 0 : adapt->passed_ + (adapt->state_.load(std::memory_order_relaxed) == LiteAdapt::posted);
-        const auto began = std::chrono::steady_clock::now();
-        next->step();
-        next->state_.store(LiteAdapt::stepped, std::memory_order_release);
-        const auto end = std::chrono::steady_clock::now();
-        wake_.wait_until(lock, end + std::chrono::duration_cast<std::chrono::steady_clock::duration>((end - began) * (1. / share - 1.)),
-                         [&] { return stopping_; });
+    while (wake_.wait(lock, [&] { return stopping_ || !jobs_.empty(); }), !stopping_) {
+        auto job = std::move(jobs_.front());
+        jobs_.erase(jobs_.begin());
+        lock.unlock();
+        job();
+        lock.lock();
     }
 }
 
@@ -199,21 +145,16 @@ int LiteAdapt::enumerate(Model& model, std::array<Param, maxParams>& into, std::
     return count;
 }
 
-void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
-    if (worker_ != nullptr)
-        worker_->remove(*this);
-    state_.store(idle, std::memory_order_relaxed);
-    static const Model none{};
-    lite_ = base != nullptr ? *base : none;
+void LiteAdapt::load(const SuperSimplePowerAmp& base) {
+    lite_ = base;
     lite_.reset();
     played_ = lite_;
-    interrupt();
     const double rate = lite_.layers_[0].rate;
     for (size_t band = 0; band < frameBands; ++band)
         frameBins_[band] = binsOf(315. * std::exp2(static_cast<double>(band) / 3.), frame, rate);
     first_ = last_ = -1;
     count_ = 0;
-    if (layers == Layers::none || enumerate(lite_, params_, offsets_) == 0)
+    if (enumerate(lite_, params_, offsets_) == 0)
         return;
     first_ = 0;
     last_ = lite_.layerCount_ - 1;
@@ -230,9 +171,9 @@ void LiteAdapt::restore() noexcept {
     sectionsFrom(played_, baseSections_);
     // The loaded sections are those of the knobs at load, so knobbed ones follow the knobs again.
     played_.knobsMoved_ = true;
-    restored_ = fast_ = true;
-    smoothed_ = settled_ = lowest_ = -1.;
-    interrupt();
+    restored_ = true;
+    recorded_ = exactRun_ = 0;
+    pending_ = -1;
 }
 
 void LiteAdapt::tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept {
@@ -242,13 +183,12 @@ void LiteAdapt::tune(const float* input, const float* exact, int length, int pie
         for (int at = 0; at + window <= length; at += window, ++windows) {
             // A step is one window's gradient: ten steps of warm-up, then a cosine down to nothing, so the last steps settle.
             rateScale_ = std::min(1., (steps_ + 1) / 10.) * .5 * (1. + std::cos(std::numbers::pi * steps_ / steps));
-            adapt(true, true);
+            adapt();
             if (steps_ >= steps)
                 return;
             const auto from = static_cast<size_t>(piece) * static_cast<size_t>(length) + static_cast<size_t>(at);
             std::copy_n(input + from, window, block.data());
             process(block.data(), window);
-            fast_ = true;  // every window steps: one tuning, not a copy settling in
             learn(exact + from, window, at >= length / 2);
         }
     }
@@ -388,27 +328,16 @@ void LiteAdapt::process(float* samples, int frames) noexcept {
     recorded_ = std::min(recorded_ + frames, ring);
 }
 
-void LiteAdapt::learn(const float* exact, int frames, bool alone, float scale) noexcept {
+void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
     const long long first = written_ - frames, end = written_ / window * window;
     for (int i = 0; i < frames; ++i)
-        exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i] * scale;
+        exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i];
     exactRun_ = alone ? std::min(exactRun_ + frames, ring) : 0;
-    if (first_ >= 0 && alone && end > first && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= window
-        && (fast_ || end / window % 4 == 0))
+    if (first_ >= 0 && alone && end > first && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= window)
         pending_ = end;
 }
 
-void LiteAdapt::adapt(bool alone, bool offline) noexcept {
-    int state = state_.load(std::memory_order_acquire);
-    // A newer window replaces one the worker has not taken yet.
-    if (state == posted && pending_ >= 0 && state_.compare_exchange_strong(state, idle, std::memory_order_acquire))
-        state = idle;
-    if (state == stepped) {
-        finish(alone);
-        state_.store(state = idle, std::memory_order_relaxed);
-    }
-    if (state != idle)
-        return;
+void LiteAdapt::adapt() noexcept {
     if (std::exchange(restored_, false)) {
         for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
             params_[k].set(base_[k]);
@@ -424,16 +353,9 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
         meanSquare_.fill(0.);
         steps_ = 0;
     }
-    // Only a window still whole in the ring, as a late worker leaves older ones behind.
     const long long end = std::exchange(pending_, -1);
-    if (!alone || end < 0 || written_ - end > ring - window)
+    if (end < 0)
         return;
-    for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
-        keptRaw_[k] = raw_[k];
-        kept_[k] = params_[k].get();
-    }
-    keptMeanSquare_ = meanSquare_;
-    sectionsTo(lite_, keptSections_);
     for (int t = 0; t < window; ++t) {
         jobIn_[static_cast<size_t>(t)] = history_[static_cast<size_t>((end - window + t) & (ring - 1))][0];
         jobExact_[static_cast<size_t>(t)] = exact_[static_cast<size_t>((end - window + t) & (ring - 1))];
@@ -441,45 +363,15 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
     start_ = starts_[static_cast<size_t>(((end - window) & (ring - 1)) / window)];
     lite_.zeroFade_ = played_.zeroFade_;
     lite_.skipGain_ = played_.skipGain_;
-    jobEnd_ = end;
-    if (offline) {
-        step();
-        finish(true);
-    } else {
-        state_.store(posted, std::memory_order_release);
-    }
-}
-
-void LiteAdapt::finish(bool keep) noexcept {
-    // The error against the lowest it settled at, which drifts up twofold in 20 s: steps at the full rate while it still
-    // falls, within a second of its last new low, or stands half over it.
-    if (loss_ >= 0. && !restored_) {
-        const double rate = lite_.layers_[0].rate, gap = static_cast<double>(jobEnd_ - lastEnd_);
-        smoothed_ = smoothed_ < 0. ? loss_ : smoothed_ + (1. - std::exp(-gap / (.5 * rate))) * (loss_ - smoothed_);
-        settled_ = settled_ < 0. ? smoothed_ : std::min(smoothed_, settled_ * std::exp2(gap / (20. * rate)));
-        if (lowest_ < 0. || smoothed_ < .95 * lowest_)
-            lowest_ = smoothed_, lowAt_ = jobEnd_;
-        fast_ = static_cast<double>(jobEnd_ - lowAt_) < rate || smoothed_ > 1.5 * settled_;
-        rank_.store(static_cast<float>(smoothed_ / std::max(settled_, 1e-12)), std::memory_order_relaxed);
-        lastEnd_ = jobEnd_;
-    }
-    if (keep && !restored_) {
-        for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
-            plays_[k].set(params_[k].get());
-        sectionsTo(lite_, keptSections_);
-        sectionsFrom(played_, keptSections_);
-        return;
-    }
-    for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
-        raw_[k] = keptRaw_[k];
-        params_[k].set(kept_[k]);
-    }
-    meanSquare_ = keptMeanSquare_;
-    sectionsFrom(lite_, keptSections_);
+    step();
+    for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
+        plays_[k].set(params_[k].get());
+    Sections stepped{};
+    sectionsTo(lite_, stepped);
+    sectionsFrom(played_, stepped);
 }
 
 void LiteAdapt::step() noexcept {
-    loss_ = -1.;
     double sum = 0., squares = 0.;
     for (size_t n = 0; n < window; ++n) {
         target_[n] = jobExact_[n];
@@ -504,7 +396,6 @@ void LiteAdapt::step() noexcept {
         forward(index);
     const float* out = wave(last_ + 1);
     const double scale = lite_.gainScale_ * lite_.zeroFade_;
-    double error = 0.;
     for (size_t n = 0; n < window; ++n) {
         // The skip FIR of the input adds after the layers, as it plays; it does not learn.
         double skipped = 0.;
@@ -512,9 +403,8 @@ void LiteAdapt::step() noexcept {
             skipped += lite_.skipTaps_[static_cast<size_t>(k)] * in[static_cast<int>(n) - k];
         pred_[n] = (out[n] + lite_.skipGain_ * skipped) * scale;
         gradOut_[n] = 60. * (pred_[n] - target_[n]) / std::max(squares, 1e-10);
-        error += (pred_[n] - target_[n]) * (pred_[n] - target_[n]);
     }
-    const double frames = frameLoss();
+    frameLoss();
     for (auto& g : gradOut_)
         g *= scale;
 
@@ -545,7 +435,6 @@ void LiteAdapt::step() noexcept {
     for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
         if (!std::isfinite(grad_[k] *= valueAndSlope(params_[k], raw_[k]).second))
             return;
-    loss_ = frames + 30. * error / std::max(squares, 1e-10);
     constexpr double rate = 1e-3, decay = .999;
     const double debias = 1. - std::pow(decay, ++steps_);
     // Back towards the loaded profile too, so a move no window keeps up halves in about 30 s and a long session cannot wander off.
@@ -566,10 +455,10 @@ void LiteAdapt::step() noexcept {
 
 // Third-octave log powers of 512-sample frames, mean squared dB error. A band power's gradient is the inverse transform
 // of its weighted spectrum times the window (JUCE's inverse divides by its size).
-double LiteAdapt::frameLoss() noexcept {
+void LiteAdapt::frameLoss() noexcept {
     constexpr size_t frames = (window - frame) / hop + 1;
     std::array<std::array<double, frameBands>, frames> wanted{};
-    double floor = 0., loss = 0.;
+    double floor = 0.;
     for (size_t f = 0; f < frames; ++f) {
         for (size_t n = 0; n < frame; ++n)
             exactSpectrum_[n] = static_cast<float>(target_[f * hop + n] * frameHann_[n]);
@@ -590,7 +479,6 @@ double LiteAdapt::frameLoss() noexcept {
             for (int k = frameBins_[band].first; k < frameBins_[band].second; ++k)
                 predicted += power(predSpectrum_, k);
             const double db = 10. * std::log10(predicted / (wanted[f][band] + floor));
-            loss += db * db / (frameBands * frames);
             const double weight = 2. / (frameBands * frames) * 10. / std::numbers::ln10 * db / predicted;
             for (auto part = static_cast<size_t>(2 * frameBins_[band].first); part < static_cast<size_t>(2 * frameBins_[band].second); ++part)
                 exactSpectrum_[part] = static_cast<float>(weight * predSpectrum_[part]);
@@ -599,7 +487,6 @@ double LiteAdapt::frameLoss() noexcept {
         for (size_t n = 0; n < frame; ++n)
             gradOut_[f * hop + n] += frameHann_[n] * frame * exactSpectrum_[n];
     }
-    return loss;
 }
 
 void LiteAdapt::forward(int index) noexcept {

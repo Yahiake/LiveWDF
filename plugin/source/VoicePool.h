@@ -13,7 +13,6 @@
 
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <memory>
 #include <vector>
 
@@ -50,7 +49,8 @@ public:
     struct Set {
         wdf::LiveWDFDocument doc;
         std::unique_ptr<wdf::Engine> engine; // the compiled voice, each voice a copy; none where the set plays its Lite
-        std::string liteJson;               // the fitted Lite JSON: a set without an engine, and what covers a full voice's late samples
+        std::string liteJson;               // the fitted Lite JSON of a set without an engine
+        std::string cutoffLabel;            // the knob velocity opens, from the set's Lite
         int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
         float rest = 0.f; // volts at its output with no note, which an idle voice holds
@@ -60,13 +60,10 @@ public:
     /// circuit, whose `voices` sources take the sums and whose nodes feed the voices' `shared` sources.
     /// `sharedLite`, where the sheet has one, is the shared part's own Lite.
     VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, const std::string& sharedLite = {});
-    ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
     /// The shared part plays its Lite too, from `playShared`.
     bool whole() const noexcept { return shared_ != nullptr; }
-    /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
-    bool covered() const noexcept { return !lite_ && !voices_.empty() && std::ranges::all_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
@@ -75,8 +72,8 @@ public:
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. Each engine gets
-    /// `capSteps` work steps (-1: none, offline). Helpers are used only when their late work can detach.
-    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, bool helpers, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
+    /// `capSteps` work steps (0: no cap, offline).
+    void finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
     /// The shared part's Lite after `finish`, over `samples` from `from` on, at the controls as they stand.
     void playShared(const wdf::MidiCv& sums, double* out, int from, int samples) noexcept;
     /// The shared engine's solved nodes at sample `at`, which the voices read next block.
@@ -143,15 +140,14 @@ public:
     /// Audio thread, before `finish`: what the voices' ext jacks hear, nullptr for white noise.
     void plug(const float* ext) noexcept { ext_ = ext; }
 
-    /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
+    /// The voices' Lites summed over the last block: the device's Lite in lite mode.
     const double* liteSum() const noexcept { return liteSum_.data(); }
-    long long aborted() const noexcept { return aborted_; }
     int sounding() const noexcept { return sounding_; }
 
 private:
     struct Voice {
         std::unique_ptr<wdf::Engine> engine;         // full mode
-        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode, or a full voice's cover; only the audio thread plays it
+        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode; only the audio thread plays it
         wdf::MidiCv cv;
         int set, out;
         std::vector<double> sources;
@@ -163,24 +159,17 @@ private:
         long long since = 0;
         bool idle = true;
         int quiet = 0;
-        float held = 0.f, ease = 0.f; // the last sample, and what is left of the step where its Lite and its engine meet
-        int from = 0;                 // what it plays: 0 nothing, 1 its engine, 2 its Lite
-        // Copied from the pool when posted, so a job still running past the cutoff reads nothing the audio thread writes.
+        float held = 0.f; // the last sample
         Moves pots, varRes, resistors;
         long long revision = -1, wanted = 0, switched = 0, switchedWanted = 0;
         int samples = 0, maxIter = 0, capSteps = 0;
         double tol = 0.;
         wdf::route::Mode mode = wdf::route::Mode::accurate;
-        std::chrono::steady_clock::time_point cutoff;
-        std::atomic<int> done{0};
-        std::atomic<bool> stop{false};
-        bool covered = false; // its Lite played this block
-        std::atomic<long long> aborted{0};
         Voice(const Set& s, int index, int number, const std::vector<wdf::Src>& src, double fs);
         double level = 1.;    // its velocity's
         VelocityCutoff open;
         double velocityCutoff = 0.;
-        voicelite::Voice::Part cover(int samples) noexcept;
+        voicelite::Voice::Part part(int samples) noexcept;
         void turn() noexcept;
         void run() noexcept;
     };
@@ -218,7 +207,7 @@ private:
     int unisonGroup_ = -1;
     bool unison_ = false, unisonWanted_ = false;
     std::array<std::uint8_t, 128> keys_{}; // each held key's velocity
-    long long revision_ = 0, now_ = 0, aborted_ = 0;
+    long long revision_ = 0, now_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
     double velocityLevel_ = 0., velocityCutoff_ = 0.;
@@ -229,7 +218,7 @@ private:
     Job own_;
     // Per block, sized once by startHelpers so the audio thread allocates nothing.
     std::vector<Job*> lanes_;
-    std::vector<char> busy_, posted_;
+    std::vector<char> posted_;
     friend bool checkPolyphony(const juce::File& voice);
     friend bool checkUnison(const juce::File& instrument);
     friend bool checkLfoDelay(const juce::File& synth);
