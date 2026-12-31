@@ -1,5 +1,7 @@
 #include "wdf/Engine.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 
 namespace wdf {
@@ -54,7 +56,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
-bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs, LoadedJunctionPlan* unfolded) {
     if (note_.empty() && inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return decline("no probe source");
@@ -74,19 +76,24 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
-    preview.prepareCircuitPlan();
-    preview.loadedJunction_ = std::move(loadedJunction_);
-    preview.loadedJunction_.revision = preview.linearRebuilds();
-    preview.loadedJunction_.controlRevision = preview.liveControlRevision();
-    preview.useRoutes(route::Mode::preview);
+    const auto load = [](Engine& engine, LoadedJunctionPlan& plan) {
+        engine.prepareCircuitPlan();
+        engine.loadedJunction_ = std::move(plan);
+        engine.loadedJunction_.revision = engine.linearRebuilds();
+        engine.loadedJunction_.controlRevision = engine.liveControlRevision();
+        engine.useRoutes(route::Mode::preview);
+    };
+    load(preview, loadedJunction_);
+    std::optional<Engine> drawn;
+    if (unfolded) load(drawn.emplace(circuit_, fs_), *unfolded);
 
     constexpr int blocks = 24, frames = 32;
     long long work[2]{};  // the generic solve's, the route's
-    std::vector<double> signal(N_), difference(N_), genericDifference(N_);
+    std::vector<double> signal(N_), difference(N_), genericDifference(N_), foldDifference(N_);
     const auto initial = reference ? reference->node_ : fast.node_;
     auto source = dcValues_;
     bool valid = true;
-    std::array<std::vector<double>, 3> samples;
+    std::array<std::vector<double>, 4> samples;
     for (auto& s : samples) s.resize(size_t(N_)*frames);
     for (int b = 0; b < blocks; ++b) {
         leaveStoppedBuild();
@@ -117,6 +124,11 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             drive(i);
             std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
         }
+        for (int i = 0; drawn && i < frames; ++i) {
+            drive(i);
+            std::copy_n(drawn->step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[3].data()+size_t(i)*N_);
+            valid &= !drawn->lastStateRejected();
+        }
         if (!crossedCutoffs.empty()) {
             // Reconstruct the reference terminals outside both counted regions.
             const auto voltage = [&](int port, int frame) {
@@ -136,10 +148,14 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         for (int j = 0; j < N_; ++j)
             for (int i = 0; i < frames; ++i) {
                 const size_t k = size_t(i)*N_+j;
-                const double err = samples[1][k] - samples[2][k];
+                const double err = samples[drawn ? 3 : 1][k] - samples[2][k];
                 const double ac = samples[2][k] - initial[j];
                 signal[j] += ac*ac;
                 difference[j] += err*err;
+                if (drawn) {
+                    const double foldErr = samples[1][k] - samples[3][k];
+                    foldDifference[j] += foldErr*foldErr;
+                }
                 if (reference) {
                     const double genericErr = samples[0][k] - samples[2][k];
                     genericDifference[j] += genericErr*genericErr;
@@ -148,17 +164,22 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
     // The route replaces the generic solve, so a node where that solve is further from Fast is no loss.
-    // An opposed pair leaves its leak out, so its plan may be −80 dB off, and nobody reads the midpoint.
+    // Leaving a pair's leak out moves the NS-2's clipper by up to −82.4 dB, so the fold may take −80; its midpoint is read by nobody.
     const auto& pairs = preview.loadedJunction_.pairs;
-    for (int j = 0; j < N_; ++j)
-        if (std::ranges::find(pairs, j, &LoadedJunctionPlan::OpposedPair::middle) == pairs.end() &&
-            !(difference[j] <= std::max({kPreviewTolerance*kPreviewTolerance*blocks*frames, (pairs.empty() ? 1e-9 : 1e-8)*signal[j], genericDifference[j]})))
+    for (int j = 0; j < N_; ++j) {
+        const double floor = kPreviewTolerance*kPreviewTolerance*blocks*frames;
+        if (!(difference[j] <= std::max({floor, 1e-9*signal[j], genericDifference[j]})) ||
+            (!(foldDifference[j] <= std::max(floor, 1e-8*signal[j])) &&
+             std::ranges::find(pairs, j, &LoadedJunctionPlan::OpposedPair::middle) == pairs.end()))
             valid = false;
+    }
     loadedJunction_ = std::move(preview.loadedJunction_);
     loadedJunction_.seed = true;
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
+    if (std::getenv("LIVEWDF_ROUTE_WHY"))
+        std::fprintf(stderr, "junction work: route %lld, generic %lld\n", work[1], work[0]);
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : work[1] >= .92 * work[0]) return decline("screen: not less work");

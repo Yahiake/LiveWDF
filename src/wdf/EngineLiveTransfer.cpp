@@ -166,6 +166,7 @@ bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
     reset();
     preparePlainBjts();
     note_ = note;
+    junctionReads_ = {outputNode};
     const bool taken = why("note junction", prepareLoadedJunctionPreview(), declineReason_);
     note_ = {};
     if (taken && why("note junction states", foldJunctionStates(loadedJunction_, outputNode), declineReason_))

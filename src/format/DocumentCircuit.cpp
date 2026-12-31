@@ -98,7 +98,6 @@ Circuit LiveWDFDocument::toCircuit() const {
                 continue;
             if (comp.type == "res") {
                 c.addRes(getPin("a"), getPin("b"), getVal("value", 1000.0), comp.id);
-                c.res.back().drawn = getVal("drawn");
             } else if (comp.type == "cap") {
                 const auto initial = comp.values.find("initialVolts");
                 c.addCap(getPin("a"), getPin("b"), getVal("value", 1e-6), comp.id,
