@@ -431,8 +431,8 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
-// one and the output effects. The audio thread takes over a job no helper has claimed in time, and a claimed one only
-// past the block's cutoff.
+// one and the output effects. The audio thread takes over a stage whose next chunk no helper has started in time, and one
+// a helper is inside only past the block's cutoff.
 bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept {
     if (isNonRealtime())
         return false;
@@ -605,15 +605,22 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             int late = workers - 1;
             while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
                 --late;
-            // A stage whose job and every job before it a helper has claimed is playing: it is waited for up to the cutoff.
+            // With every job up to this stage claimed, a chunk a helper is inside is waited for up to the cutoff, and one
+            // nobody has started for a chunk's time is taken.
             bool claimed = true;
             for (int w = 0; claimed && w <= late; ++w)
                 claimed = jobs[static_cast<size_t>(w)].worker->claimed();
-            if (std::chrono::steady_clock::now() < (claimed ? cutoff : deadline)) {
+            int blocking = lo - 1;
+            while (blocking > 0 && block.ready[static_cast<size_t>(blocking - 1)].load(std::memory_order_acquire) < to)
+                --blocking;
+            if (claimed && block.next[static_cast<size_t>(blocking)].load(std::memory_order_relaxed) >= to)
+                deadline = spun + lateLimit;
+            if (std::chrono::steady_clock::now() < (claimed ? std::min(cutoff, deadline) : deadline)) {
                 // The finished samples' output effects instead of spinning, so they overlap a slow helper.
-                if (from - outputDone >= outputPiece)
+                if (from - outputDone >= outputPiece) {
                     output(from);
-                else {
+                    deadline += std::chrono::steady_clock::now() - spun;
+                } else {
                     cpuRelax();
                     CpuMeter::waitedNs() += (std::chrono::steady_clock::now() - spun).count();
                 }
