@@ -31,7 +31,6 @@ public:
     std::unique_ptr<EqMotion> lane() const;
     /// The ohms each switch's contacts were thrown to, as `EqLight::Model::At` has them.
     const std::vector<double>& throws() const noexcept { return throws_; }
-    bool isCopyOf(const EqMotion& other) const noexcept { return transfers_ == other.transfers_; }
     /// From rest, behind the correction `taps`, or none.
     void start(std::span<const double> taps) noexcept;
     /// `play` follows, at a pace set by the samples it plays: at most one `refresh` in 32, or in 128 when it is a big one.

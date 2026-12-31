@@ -1126,9 +1126,9 @@ void EqLight::follow(const EqLight& heard) noexcept {
         *next_ = *heard.next_;
     fade_ = fades ? heard.fade_ : 0;
     leaving_ = heard.leaving_;
-    takeMotion();
-    // A unit with its own values has its own motion, which starts from rest as the first did.
-    if (heard.moving_ && moving_ && moving_->isCopyOf(*heard.moving_))
+    if (!moving_)
+        takeMotion();
+    if (heard.moving_ && moving_)
         *moving_ = *heard.moving_;
     away_ = moving_ && heard.away_;
     motionMix_ = moving_ ? heard.motionMix_ : 0.;

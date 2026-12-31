@@ -2846,9 +2846,13 @@ bool checkExportKnobStop(const juce::File& device) {
         return false;
     juce::AudioBuffer<float> block(2, 64);
     juce::MidiBuffer midi;
-    const auto settled = [&] {
-        block.clear();
+    juce::Random random(1);
+    const auto play = [&](float right) {
+        for (int i = 0; i < 64; ++i) block.setSample(0, i, .1f * (random.nextFloat() - .5f)), block.setSample(1, i, right * block.getSample(0, i));
         p.processBlock(block, midi);
+    };
+    const auto settled = [&] {
+        play(1.f);
         EqLight::Moves pots, varRes, resistors;
         return p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
     };
@@ -2864,6 +2868,11 @@ bool checkExportKnobStop(const juce::File& device) {
         settled();
     if (derived != 1 || stopped || !settled())
         return false;
+    // The right lane parts from the left as another knob's motion arrives, and plays on.
+    setParameter(p, "pot_1", .9f);
+    play(-1.f);
+    if (block.getMagnitude(1, 0, 64) < .5f * block.getMagnitude(0, 0, 64))
+        return false;
     // The first switch thrown at a block of a ramp, 16 to 32 ms on: as if it had been thrown before the ramp.
     const auto thrownAt = [&](int at) {
         LiveWDFPluginProcessor q(false);
@@ -2872,7 +2881,7 @@ bool checkExportKnobStop(const juce::File& device) {
         setParameter(q, "solve_quality", 1.f);
         setParameter(q, "lite_eqs", 2.f);
         q.loadCircuitFromFile(device);
-        juce::Random random(1);
+        random.setSeed(1);
         std::vector<float> heard;
         for (int b = 0; b < 64; ++b) {
             if (b == at)
