@@ -126,6 +126,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
+        source/EqMotion.cpp
+        source/EqMotion.h
         source/EqNetwork.cpp
         source/EqLight.h
         source/FollowedCurve.h

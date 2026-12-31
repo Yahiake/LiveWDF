@@ -2808,7 +2808,7 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
 }
 
-// An export derives a moving card's correction once per fade, so a knob that stops within one still ends on its own.
+// An export derives for a turning knob once, not at every move, and one that stops still ends on its own.
 bool checkExportKnobStop(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
     prepareCalibrationProcessor(p, false, 2.f, false, 64);
@@ -2825,13 +2825,16 @@ bool checkExportKnobStop(const juce::File& device) {
         return p.eqDerivedKey_ == p.controlMoves(pots, varRes, resistors);
     };
     bool stopped = true;
+    int derived = 0;
     for (int move = 0; move < 20; ++move) {
         setParameter(p, "pot_0", .2f + .02f * static_cast<float>(move));
+        const auto last = p.eqDerivedKey_;
         stopped = settled();
+        derived += p.eqDerivedKey_ != last;
     }
-    for (int still = 0; still < 10; ++still)
+    for (int still = 0; still < 40; ++still)
         settled();
-    return !stopped && settled();
+    return derived == 1 && !stopped && settled();
 }
 
 // Live, an EQ's Lite takes a drag's positions more often than the tick's ten times a second and ends on the last, moved on

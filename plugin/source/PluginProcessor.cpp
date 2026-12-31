@@ -3183,6 +3183,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.reset();
+        eqMotions_.reset();
         eqSheet_ = newEqSheet;
         eqNetworks_ = std::move(eqNetworks);
         dynamicsSense_ = dynamicsSense;
@@ -3413,6 +3414,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (voiceLoaded_ && !voices_ && !target.varRes && potGroupsInCircuit_[static_cast<size_t>(target.group)].name == voiceLite_.cutoffLabel())
                 openCutoff_[0].pot = openCutoff_[1].pot = target.index;
         potMoves_.reserve(potTargets_.size());
+        eqKnobs_.reserve(potTargets_.size());
         lfoPotMoves_.reserve(lfoPots_.size());
         lfoRightPotMoves_.reserve(lfoPots_.size());
         varResMoves_.reserve(potTargets_.size());
@@ -4269,11 +4271,15 @@ void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
     if (eqLight_ && !leftEngine_ && !(result.model && right.model))
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     eqTaken_ = std::move(taken); // keeps `result`
+    std::vector<double> knobs;
+    for (const auto& t : potTargets_)
+        knobs.push_back(potControls_[static_cast<size_t>(t.group)].targetPosition(std::get<2>(eqTaken_.first).at(knobs.size())));
+    const auto left = eqMotions_ ? eqMotions_->left : nullptr, rightMotion = eqMotions_ && eqMotions_->right ? eqMotions_->right : left;
     if (warpCorrected_ && !(result.warp && right.warp))
         lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
     if (warpCorrected_ && result.warp && right.warp && !(eqLight_ && result.model && right.model)) {
-        warpLeft_.offer(*result.warp);
-        warpRight_.offer(*right.warp);
+        warpLeft_.offer(*result.warp, knobs, eqLight_ ? nullptr : left);
+        warpRight_.offer(*right.warp, knobs, eqLight_ ? nullptr : rightMotion);
     } else { // failed, or already in the Lite's own FIR
         warpLeft_.drop();
         warpRight_.drop();
@@ -4287,13 +4293,31 @@ void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
         eqRight_.drop();
         return;
     }
-    eqLeft_.offer(*result.model);
-    eqRight_.offer(*right.model);
+    eqLeft_.offer(*result.model, knobs, left);
+    eqRight_.offer(*right.model, knobs, rightMotion);
     eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
 }
 
-// An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
-void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
+void LiveWDFPluginProcessor::turnEq(int frames) noexcept {
+    eqKnobs_.clear();
+    for (const auto& t : potTargets_) {
+        const auto& control = potControls_[static_cast<size_t>(t.group)];
+        eqKnobs_.push_back(eqLight_ && control.position.isSmoothing() ? control.position.getCurrentValue() : control.targetPosition());
+    }
+    (eqLight_ ? eqLeft_ : warpLeft_).turn(eqKnobs_, frames);
+    (eqLight_ ? eqRight_ : warpRight_).turn(eqKnobs_, frames);
+}
+
+// Whether an export derives now: where the knobs rest, or at once when nothing plays them as they turn.
+bool LiveWDFPluginProcessor::eqRests(int frames) {
+    EqLight::Moves pots, varRes, resistors;
+    auto key = controlMoves(pots, varRes, resistors);
+    eqStill_ = std::exchange(eqHeardKey_, key) == key ? eqStill_ + frames : 0;
+    return eqStill_ >= .05 * sampleRate_ || !eqMotions_ || !eqMotions_->left || eqMotions_->resistors != resistors || (eqLight_ && !eqDerived_);
+}
+
+// An EQ on Light derives its layers again whenever a control moves; an export waits for them where the knobs rest.
+void LiveWDFPluginProcessor::deriveEqLight(bool wait, bool motion) {
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
         takeEq(eqJob_.get());
     if ((!eqLight_ && !warps()) || eqJob_.valid() || !oversamplersPrepared_)
@@ -4303,9 +4327,23 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (moves == eqDerivedKey_)
         return;
     eqDerivedKey_ = std::move(moves);
+    std::vector<EqMotion::Knob> knobs;
+    for (const auto& t : potTargets_)
+        knobs.push_back({t.varRes, t.index, potControls_[static_cast<size_t>(t.group)].targetPosition((*eqDerivedKey_)[knobs.size()])});
+    // One knob on its own turns on the last motion; it is made again for the next, so few ports are ever off their own values.
+    int away = 0;
+    for (size_t k = 0; eqMotions_ && k < knobs.size(); ++k) away += knobs[k].position != eqMotions_->knobs[k].position;
+    std::shared_ptr<EqMotions> made;
+    if (motion && (!eqMotions_ || away > 1 || eqMotions_->resistors != resistors))
+        eqMotions_ = made = std::make_shared<EqMotions>(std::move(knobs), resistors);
     auto job = [key = EqKey{eqSheet_, eqRate_, *eqDerivedKey_}, networks = eqNetworks_, circuit = settledControlCircuit_, right = settledRightCircuit_, pots = std::move(pots),
                 varRes = std::move(varRes), resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
+                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_, made] {
+        const auto turning = [&](const wdf::Circuit& unit) {
+            return EqMotion::of(unit, std::get<1>(key), made->knobs, pots, varRes, resistors, sources, input, output, eq, warp);
+        };
+        if (made)
+            made->left = turning(circuit), made->right = right ? turning(*right) : nullptr;
         return deriveEq(key, circuit, right, pots, varRes, resistors, sources, input, output, series, networks, eq, warp);
     };
     if (wait)

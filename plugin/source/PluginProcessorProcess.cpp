@@ -1178,12 +1178,15 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         auto& eq = right ? p.eqRight_ : p.eqLeft_;
         for (int n = 0; eqAlone() && from < to && (n = eq.ready(to - from)) > 0; from += n) {
+            const bool turning = p.potsMoving_;
             std::array<double, EqLight::chunk> volts, makeups;
             for (int i = 0; i < n; ++i) {
                 controls(from + i);
                 volts[static_cast<size_t>(i)] = data[from + i] * scale;
                 makeups[static_cast<size_t>(i)] = gainMakeup;
             }
+            if (!setup.route.processStereo && turning)
+                p.turnEq(EqLight::warpTaps);
             eq.play(volts.data(), n);
             for (int i = 0; i < n; ++i) {
                 const auto at = static_cast<size_t>(i);
@@ -1218,6 +1221,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.potLog_[static_cast<size_t>(row)].back() = p.glideAt();
             p.controlLog_[static_cast<size_t>(s - from)] = {paddedInputScale, makeup, padSettled, row};
         }
+        if (potRows > 0 && p.eqLight_)
+            p.turnEq(EqLight::warpTaps);
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
         p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
@@ -1840,10 +1845,11 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
     serveAffine();
-    // Automation in short pieces moves a knob many times within one fade, and only the value at its end is heard.
     if (const int steps = static_cast<int>(std::lround(numSamples * eqRate_ / sampleRate_)); isNonRealtime()
-        && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))))
+        && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))) && eqRests(numSamples))
         deriveEqLight(true);
+    if (eqLight_ || warps())
+        turnEq(eqLight_ ? EqLight::warpTaps : numSamples);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);

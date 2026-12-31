@@ -137,7 +137,7 @@ struct PoolWorker {
                 p.timerCallback();
             } else {  // the whole timer is the window thread's
                 const std::lock_guard lock(p.loadMutex_);
-                p.deriveEqLight(true);
+                p.deriveEqLight(true, false);
                 p.prepareSettledLiveTransfer();
             }
             if (p.pendingSettledTransfer_.load(std::memory_order_acquire)) {

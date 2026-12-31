@@ -1343,7 +1343,10 @@ private:
     std::vector<double> controlMoves(EqLight::Moves& pots, EqLight::Moves& varRes, EqLight::Moves& resistors) const {
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
-    void deriveEqLight(bool wait);
+    void deriveEqLight(bool wait, bool motion = true);
+    /// Sends an EQ Lite, or the correction behind another Lite or Full, where the knobs are.
+    void turnEq(int frames) noexcept;
+    bool eqRests(int frames);
     bool followEqKnobs();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
@@ -1379,6 +1382,11 @@ private:
     int warpRamp_ = -1; // samples into its fade; -1 after a load, which starts it full with a curve and at 0 without
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
+    // What plays while knobs turn: linearised at `knobs`, good at any others until a switch is thrown.
+    struct EqMotions { std::vector<EqMotion::Knob> knobs; EqLight::Moves resistors; std::shared_ptr<const EqMotion> left, right; };
+    std::shared_ptr<EqMotions> eqMotions_;
+    std::vector<double> eqKnobs_, eqHeardKey_;
+    int eqStill_ = 0;
     std::optional<std::vector<double>> eqDerivedKey_; // none until derived: a device without knobs has an empty key
     std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
