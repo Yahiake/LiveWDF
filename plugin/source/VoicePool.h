@@ -51,7 +51,7 @@ public:
         std::unique_ptr<wdf::Engine> engine; // the compiled voice, each voice a copy; none where the set plays its Lite
         std::string liteJson;               // the fitted Lite JSON of a set without an engine
         std::string cutoffLabel;            // the knob velocity opens, from the set's Lite
-        int in = -1, out = -1;
+        int out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
         float rest = 0.f; // volts at its output with no note, which an idle voice holds
     };
@@ -67,6 +67,8 @@ public:
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
+    /// Before the pool plays, after `setControls`: compiles each solved set's Preview route once and gives every voice a copy.
+    void prepareRoutes();
     /// Off the audio thread, after a load's setControls: the engines take the controls and get ready for live moves, which allocates.
     void settle();
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
