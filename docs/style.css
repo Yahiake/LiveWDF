@@ -172,8 +172,8 @@ dd { margin: 0; }
 .doc-section { padding-block: 2.5rem; border-top: 1px solid var(--border); }
 .doc-section h2 { margin-bottom: 1rem; font-size: clamp(1.6rem, 3vw, 2.1rem); }
 .doc-section h3 { margin: 1.6rem 0 .5rem; }
-.doc-section p + p, .doc-section p + ul, .doc-section ul + p, .doc-section .doc-list + p { margin-top: .85rem; }
-.doc-section ul { color: var(--muted); padding-left: 1.3rem; margin: .85rem 0 0; }
+.doc-section p + p, .doc-section p + ul, .doc-section ul + p, .doc-section ol + p, .doc-section .doc-list + p { margin-top: .85rem; }
+.doc-section ul, .doc-section ol { color: var(--muted); padding-left: 1.3rem; margin: .85rem 0 0; }
 .doc-section li { margin-block: .35rem; }
 .doc-section strong { color: var(--text); font-weight: 620; }
 .doc-section .doc-figure { margin: 0 0 1rem; }

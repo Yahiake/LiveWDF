@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="How to use LiveWDF: first sound, circuits and cabinets, the two modes, input and output levels, the schematic editor, the Preview trim and presets.">
-  <title>Guide · LiveWDF</title>
+  <meta name="description" content="The LiveWDF manual: install, build a rig, presets, quality and CPU, non-ideal units, the Synth, use in a DAW, the schematic editor and troubleshooting.">
+  <title>Manual · LiveWDF</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
         <a href="how-it-works.html">How it works</a>
         <a href="optimizations.html">Optimizations</a>
         <a href="downloads.html">Downloads</a>
-        <a href="guide.html" aria-current="page">Guide</a>
+        <a href="guide.html" aria-current="page">Manual</a>
         <a href="branding.html">Branding</a>
         <a class="repo-link" href="https://github.com/Yahiake/LiveWDF">GitHub</a>
       </nav>
@@ -30,137 +30,465 @@
 
   <main id="content" class="shell doc">
     <div class="doc-intro">
-      <p class="section-label">Guide</p>
+      <p class="section-label">Manual</p>
       <h1>Using LiveWDF</h1>
-      <p class="lead">Short how-tos for playing through a circuit, setting levels, and drawing your own.</p>
+      <p class="lead">How to install it, build a rig, play it, save it and use it in your DAW.</p>
     </div>
 
     <nav class="toc" aria-label="On this page">
+      <a href="#programs">The programs</a>
       <a href="#install">Install and first sound</a>
-      <a href="#rig">The Rig</a>
-      <a href="#circuit">Circuit and cab</a>
-      <a href="#modes">Modes</a>
-      <a href="#input">Input calibration</a>
-      <a href="#output">Output level</a>
-      <a href="#editor">The editor</a>
-      <a href="#trims">Mode trims</a>
-      <a href="#presets">Presets</a>
+      <a href="#rig">The Rig window</a>
+      <a href="#chain">Building a chain</a>
+      <a href="#devices">Devices and their knobs</a>
+      <a href="#presets">Presets and rigs</a>
+      <a href="#modes">Quality and CPU</a>
+      <a href="#units">Non-ideal units</a>
+      <a href="#synth">The Synth</a>
+      <a href="#circuit">The single-circuit app</a>
+      <a href="#plugin">In your DAW</a>
+      <a href="#export">Exporting audio</a>
+      <a href="#editor">The schematic editor</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+      <a href="#channels">Stable and Beta</a>
     </nav>
+
+    <section id="programs" class="doc-section">
+      <h2>The programs</h2>
+      <p>LiveWDF calculates the circuits of real amps, pedals, studio gear and synths while you play. A download contains four programs.</p>
+      <dl class="doc-list">
+        <div><dt>LiveWDF Rig</dt><dd>A full signal chain: pedals, amp, cab, studio gear and reverb. Start here with a guitar or bass.</dd></div>
+        <div><dt>LiveWDF Synth</dt><dd>Synths and drum machines, played over MIDI or from the computer keyboard.</dd></div>
+        <div><dt>LiveWDF</dt><dd>One circuit at a time, with its schematic and a scope.</dd></div>
+        <div><dt>LiveWDF Editor</dt><dd>Draws and changes the circuits.</dd></div>
+      </dl>
+      <p>The first three come as a standalone program and as a VST3 plugin. The editor is a standalone program only.</p>
+    </section>
 
     <section id="install" class="doc-section">
       <h2>Install and first sound</h2>
-      <p>Download the latest stable release from the <a href="downloads.html">downloads page</a>, or a beta build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with LiveWDF Rig, the single-circuit LiveWDF plugin, both as VST3 and standalone, and the schematic editor. Linux builds include Raspberry Pi.</p>
-      <p>On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:</p>
-      <pre><code>sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://jopdorp.github.io/livewdf-apt/livewdf-archive-keyring.gpg
-echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://jopdorp.github.io/livewdf-apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
-sudo apt update &amp;&amp; sudo apt install livewdf</code></pre>
-      <p>Put the plugin on a guitar track in your DAW, or open the standalone player. Then pick a circuit, as below.</p>
-      <p>Leave <strong>Input from</strong> on <strong>Track</strong> and <strong>Output to</strong> on <strong>Track (level matched)</strong>. Those are the defaults, and they make the circuit see a guitar-level signal and come back at a sensible level.</p>
-      <p>Set the solve mode to <strong>Preview</strong> to play. The scope shows what goes in and what comes out.</p>
+      <p>The files and full steps are on the <a href="downloads.html">downloads page</a>. In short:</p>
+      <dl class="doc-list">
+        <div><dt>Windows</dt><dd>Run the installer. The programs appear in the Start menu and the plugins go to <code>Common Files\VST3</code>.</dd></div>
+        <div><dt>macOS</dt><dd>Open the <code>.pkg</code>. The programs go to <code>/Applications</code> and the plugins to <code>/Library/Audio/Plug-Ins/VST3</code>. If your DAW runs under Rosetta, use the Intel (x86_64) download.</dd></div>
+        <div><dt>Linux</dt><dd>Install the package, or run <code>install.sh</code> from the zip. The commands are <code>livewdf-rig</code>, <code>livewdf-synth</code>, <code>livewdf</code> and <code>livewdf-editor</code>.</dd></div>
+      </dl>
+
+      <h3>Set up your audio device</h3>
+      <ol>
+        <li>Open LiveWDF Rig. The first time, it measures how fast your processor is. There is no sound while it does.</li>
+        <li>Click <strong>•••</strong> at the top right and choose <strong>Audio / MIDI settings...</strong></li>
+        <li>Pick your audio interface as input and output.</li>
+        <li>Under <strong>Input channel</strong>, pick the input your guitar is plugged into. The row appears when the interface has more than one input. <strong>Inputs 1+2 (stereo)</strong> takes both.</li>
+        <li>If <strong>Mute audio input</strong> is on, turn it off. It is there to stop a microphone from feeding back through your speakers, so use headphones or an instrument input.</li>
+      </ol>
+      <!-- SCREENSHOT: the Audio/MIDI Settings dialog of the standalone Rig, with an interface selected and the Input channel row visible -->
+
+      <h3>Choose a buffer size</h3>
+      <p>Your audio interface hands over sound in small blocks. <strong>Audio buffer size</strong> sets how long a block is. A small buffer gives less delay between the string and the speaker. A large one gives the computer more time for each block. Go lower as long as it plays cleanly, and higher if it crackles.</p>
+
+      <h3>Set the input level</h3>
+      <p>Plug the guitar into an instrument (Hi-Z) input. Turn up the interface's gain until your loudest playing stays just below clipping. Keep the selector at the top left of the Rig on <strong>Input: Instrument</strong>. If a device distorts more or less than you want, turn <strong>INPUT</strong>.</p>
+
+      <h3>Play something</h3>
+      <p>Click <strong>+ Rig 1</strong> and choose a rig preset. It loads a complete chain with every knob set. Turn <strong>OUTPUT</strong> to a comfortable level.</p>
     </section>
 
     <section id="rig" class="doc-section">
-      <h2>The Rig</h2>
-      <figure class="doc-figure">
-        <img src="assets/screens/rig-desktop.webp" width="1600" height="1000" loading="lazy"
-             alt="LiveWDF Rig: the chain from gate to reverb, with the Hiwatt DR103 amp's schematic and knobs below it.">
-        <figcaption>The chain, with the amp open below it</figcaption>
-      </figure>
-      <p>LiveWDF Rig plays a whole chain: gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Click a block to open its device below the chain, or its <strong>+</strong> to pick one. The light at a block's corner switches it on and off, and the cross empties it.</p>
-      <p>Drag a block to move it, with a long press first on touch. The amp and cab move together, and a block dropped between them goes into the amp's effects loop.</p>
-      <p>The picker draws every device and shows what it costs in CPU, with a bar per core, so you can see what still fits. The Delay slot also has a <strong>Digital Echo</strong> and a <strong>Tape Echo</strong>, which are DSP rather than circuits.</p>
-      <p>A rig preset holds a whole rig: every device, its knobs, the cab and reverb. The factory rigs are grouped by player and band, and <strong>Save rig preset...</strong> stores your own. On the desktop the four <strong>Rig</strong> buttons hold quick rigs. Click an empty one to pick a preset for it, a full one to play it, and right-click to change or clear it.</p>
-      <p><strong>Tuner</strong> mutes the output while you tune. The <strong>Preview configuration</strong> in the settings sets each block to Full, Auto or Lite. Lite is a fitted copy, far less CPU for slightly less detail. It applies in Preview only: Accurate plays every block Full. Exports never use a Lite. See <a href="optimizations.html#chain">Optimizations</a> for how the chain runs.</p>
-      <figure class="doc-figure">
-        <img src="assets/screens/presets-desktop.webp" width="1200" height="750" loading="lazy"
-             alt="The rig preset list, grouped by player and band, with a search field and Save rig preset.">
-        <figcaption>Rig presets</figcaption>
-      </figure>
+      <h2>The Rig window</h2>
+      <p>From top to bottom: a bar with settings that hold for the whole rig, a strip with levels and quick rigs, the chain, and the device you selected.</p>
+      <!-- SCREENSHOT: the whole Rig window with a drive, an amp with a device in its loop, a cab and a reverb; the amp selected and its picture and knobs open below -->
+
+      <h3>The top bar</h3>
+      <dl class="doc-list">
+        <div><dt>Mode</dt><dd><strong>Preview</strong> for playing, <strong>Accurate</strong> for the most exact result. See <a href="#modes">Quality and CPU</a>.</dd></div>
+        <div><dt>Oversampling</dt><dd>Runs the circuits at a higher rate, which lowers aliasing: false tones that heavy distortion can fold back into the sound. It costs CPU. <strong>1x Direct</strong> is the default. The other choices are 2x, 4x and 8x Polyphase, and 2x and 4x Halfband IIR.</dd></div>
+        <div><dt>Stereo circuits</dt><dd>Runs every circuit twice, once for each side, which takes twice the CPU. Leave it off for a guitar. Effects that make stereo themselves, such as a ping-pong delay, stay stereo either way.</dd></div>
+        <div><dt>CPU meter</dt><dd>Shows how busy each processor thread is. See <a href="#cpu-meter">the CPU meter</a>.</dd></div>
+        <div><dt>•••</dt><dd>The settings.</dd></div>
+      </dl>
+
+      <h3>The strip below it</h3>
+      <dl class="doc-list">
+        <div><dt>Input</dt><dd><strong>Instrument</strong> feeds each device the level a guitar would give it. <strong>Studio level</strong> is for line signals, such as a recorded track into studio gear. It treats −18 dBFS as +4 dBu.</dd></div>
+        <div><dt>Tuner</dt><dd>Opens the tuner and mutes the output.</dd></div>
+        <div><dt>+ Rig 1 to 4</dt><dd>Four quick rigs, one click apart. See <a href="#quick-rigs">Quick rigs</a>.</dd></div>
+        <div><dt>INPUT</dt><dd>Level into the chain, −24 to +24 dB. Double-click for 0 dB.</dd></div>
+        <div><dt>OUTPUT</dt><dd>Your listening level, −48 to +18 dB. Double-click for 0 dB.</dd></div>
+        <div><dt>DELAY</dt><dd>The mix of the first delay in the chain. It does nothing without one.</dd></div>
+        <div><dt>REVERB</dt><dd>The reverb level.</dd></div>
+      </dl>
+
+      <h3>Tuner</h3>
+      <p>Click <strong>Tuner</strong> and play one string. You see the note, its frequency and how many cents it is off. A cent is a hundredth of a semitone. It counts as in tune within 2 cents. The <strong>A4</strong> buttons move the reference from 415 to 466 Hz. <kbd>Esc</kbd> or another click on <strong>Tuner</strong> closes it.</p>
+      <!-- SCREENSHOT: the open tuner showing a note slightly flat, with the current top bar -->
+
+      <h3>Settings</h3>
+      <p>The <strong>•••</strong> button holds these. They are saved as you change them.</p>
+      <dl class="doc-list">
+        <div><dt>Recalibrate CPU</dt><dd>Measures the speed of each processor core again. The sound stops while it runs. Do it with other heavy programs closed.</dd></div>
+        <div><dt>Audio / MIDI settings...</dt><dd>Device, channels, buffer and MIDI inputs. Standalone only.</dd></div>
+        <div><dt>Noise and hum</dt><dd>The mains hum of amps with a drawn power supply, heard in Accurate. With it off, the supply still sags when you play hard.</dd></div>
+        <div><dt>Exact output tube solve</dt><dd>Marked experimental. In Preview it solves a pair of output tubes exactly. Closer to Accurate, and cheaper on hard-driven blocks, but a little dearer on ordinary ones.</dd></div>
+        <div><dt>Solve preamp and power amp apart</dt><dd>In Preview it runs the two halves of an amp separately, which saves CPU. Accurate always keeps the amp whole.</dd></div>
+        <div><dt>Preview configuration</dt><dd>Full, Auto or Lite for every device, in one list. The <strong>All blocks</strong> row sets them together.</dd></div>
+        <div><dt>Export options</dt><dd>See <a href="#export">Exporting audio</a>.</dd></div>
+        <div><dt>Report oversampling delay to the host</dt><dd>Lets your DAW line the track up with the others when oversampling adds delay.</dd></div>
+        <div><dt>About</dt><dd>The version number and the licence.</dd></div>
+      </dl>
     </section>
 
-    <section id="circuit" class="doc-section">
-      <h2>Picking a circuit and a cab</h2>
-      <p>Click <strong>Browse</strong> beside <strong>Circuit</strong> to open the factory circuits. The browser has a search field, so typing a name is the quickest way in. <strong>Load .livewdf...</strong> opens your own file, and you can also drop a <code>.livewdf</code> file onto the plugin window.</p>
-      <p>The circuit's pots appear as knobs and its switches as buttons, named as in the schematic.</p>
-      <p>On an amp, <strong>Power Amp</strong> selects <strong>Both</strong> for the complete circuit, <strong>Preamp</strong> for the calibrated preamp tap, or <strong>Power amp</strong> to drive that tap directly while solving only the power stage. Chain a Preamp instance into a Power amp instance with <strong>Next LiveWDF</strong> and <strong>Previous LiveWDF</strong>, or use different amp models to mix and match their stages.</p>
-      <p>The <strong>Cabinet</strong> menu picks a speaker impulse response. <strong>Suggested</strong> follows the circuit you load. You can also pick a factory one or <strong>Load WAV...</strong> for your own, mono or stereo. <strong>Reverb</strong> works the same way, and <strong>Effects</strong> holds echo and reverb settings.</p>
+    <section id="chain" class="doc-section">
+      <h2>Building a chain</h2>
+      <p>The sound runs from <strong>IN</strong> on the left to <strong>OUT</strong> on the right. Every device is a card. You can put devices in any order.</p>
+
+      <h3>Add a device</h3>
+      <ol>
+        <li>Click a <strong>+</strong> where you want the device.</li>
+        <li>Choose its type, such as Compressor, Overdrive or Delay.</li>
+        <li>Pick a device in the browser.</li>
+      </ol>
+      <!-- SCREENSHOT: the "Add a device: choose its type" wall, opened from a + between two cards -->
+      <p>A rig has room for one amp, one cab, one reverb and eight other devices. Those eight can be anything, so three compressors and an EQ is fine. If a type is greyed out, its tile says why, for instance that it would be too heavy for this computer.</p>
+
+      <h3>Move, bypass and remove</h3>
+      <ul>
+        <li><strong>Open</strong>: click a card. Its picture and knobs appear below.</li>
+        <li><strong>Move</strong>: drag a card to another place.</li>
+        <li><strong>Bypass</strong>: click the ring at the bottom right of a card. Green is on. Red with a dimmed card is bypassed, and the sound passes by the device.</li>
+        <li><strong>Remove</strong>: click the <strong>×</strong> at the top right.</li>
+      </ul>
+
+      <h3>The amp and its effects loop</h3>
+      <p>An effects loop sits between the preamp, which shapes the tone, and the power amp, which drives the speaker. A delay or EQ there works on the distorted sound without being distorted by the preamp itself.</p>
+      <p>To put a device in the loop, drop it on the right half of the amp or next to a device that is already in the loop. A <strong>LOOP</strong> bracket shows what is in it. Drag a device out of the bracket to take it out. The loop moves along when you move the amp.</p>
+      <!-- SCREENSHOT: chain with an amp and two devices under the LOOP bracket -->
+
+      <h3>Cab</h3>
+      <p>A guitar amp sounds harsh without a speaker. The cab block adds one with an impulse response, or IR: a short recording of how a speaker and microphone respond.</p>
+      <p>Click the cab and then its name to choose from pictures, or use <strong>‹</strong> and <strong>›</strong>. <strong>Suggested</strong> follows the amp you load. The menu on the page has <strong>Load WAV...</strong> for your own mono or stereo IR, and <strong>Off</strong>.</p>
+      <p><strong>Cab adjustments</strong> shows two more knobs, <strong>TIGHTNESS</strong> and <strong>TRANSPARENCY</strong>.</p>
+
+      <h3>Reverb</h3>
+      <p>The reverb block works the same way, with springs, plates, rooms, halls, churches and outdoor places, or your own WAV. <strong>SIZE</strong> stretches or shortens it from 50 to 150 %, <strong>PRE-DELAY</strong> holds it back for a moment, and <strong>LEVEL</strong> sets how much you hear.</p>
+      <p>You can move or remove the cab and reverb like any other block. <strong>Factory IR credits...</strong> in the menu lists who recorded the IRs.</p>
+
+      <h3>Desk and studio chains</h3>
+      <p>The Rig also works without an amp. For a vocal, a bus or a recorded track, set the input to <strong>Studio level</strong> and add only the compressors, EQs and preamps you need. A rig with only line-level devices runs in stereo until you set <strong>Stereo circuits</strong> yourself.</p>
+
+      <h3 id="routing">Extra jacks and cables</h3>
+      <p>Some devices have more than one input. A noise gate, for example, can listen to the clean guitar while it mutes the distorted sound. The Boss NS-2, ISP Decimator II G String and Drawmer DS201 have such jacks, and so do amps with an effects loop.</p>
+      <ol>
+        <li>Select the device and click <strong>Sidechain routing</strong> or <strong>Loop routing</strong>.</li>
+        <li>Drag from an output to a jack to plug in a cable. An output can be the rig input, another device or a send.</li>
+        <li>Click a plugged jack to pull the cable out.</li>
+      </ol>
+      <p>Blue cables only control a device. Purple ones carry sound back into it. A dashed cable is not playing, because its source comes later in the chain than its target.</p>
+      <!-- SCREENSHOT: routing open on the Boss NS-2, with a blue cable from the rig input and a purple return cable -->
+    </section>
+
+    <section id="devices" class="doc-section">
+      <h2>Devices and their knobs</h2>
+
+      <h3>Find a device</h3>
+      <p>Click the name of the open device to browse, or step through with <strong>‹</strong> and <strong>›</strong>. In the browser you can search, narrow the list by group or type, and click a star to keep a device under <strong>Favourites</strong>.</p>
+      <p>Each card shows how much CPU the device needs, for its Lite and Full versions. Hover over it to see what your chain would cost with it, in the <strong>CPU PER CORE</strong> strip at the top. Red would not fit. Devices under <strong>OVER CPU BUDGET</strong> may crackle on this computer.</p>
+      <!-- SCREENSHOT: device browser with search, group buttons, Favourites, Featured, Lite and Full CPU bars, and the CPU PER CORE strip -->
+      <p>The card marked <strong>Load from file...</strong> opens a circuit you drew yourself. You can also drop a <code>.livewdf</code> file on the window.</p>
+
+      <h3>Controls every device can have</h3>
+      <p>The knobs and switches with the device's own names do what they do on the real thing. Double-click a knob to reset it. These are added by LiveWDF:</p>
+      <dl class="doc-list">
+        <div><dt>TRIM</dt><dd>The level going into this device.</dd></div>
+        <div><dt>MIX</dt><dd>Blends the device with the sound that went into it.</dd></div>
+        <div><dt>MAKE UP</dt><dd>Extra level after the amp. Amps only.</dd></div>
+        <div><dt>SOURCE R</dt><dd>The resistance of what feeds the input, such as a pickup. Shown where it matters.</dd></div>
+        <div><dt>OUTPUT LOAD</dt><dd>The resistance of what the output drives. Shown where it matters.</dd></div>
+        <div><dt>Level match</dt><dd>Plays the device at about the loudness of the sound that went in, instead of its raw volume. That makes a fair comparison easier. The last device in the chain always is, so the switch is locked there.</dd></div>
+        <div><dt>Card oversampling</dt><dd>Some devices ask for a higher rate of their own. This box shows it and lets you change it.</dd></div>
+        <div><dt>GR</dt><dd>Gain reduction: how far a compressor is turning the sound down now.</dd></div>
+      </dl>
+
+      <h3>Amps</h3>
+      <p>The <strong>Preamp / Power amp / Both</strong> box chooses which half of the amp plays. Use <strong>Preamp</strong> to go into a real power amp, or <strong>Power amp</strong> behind a preamp of your own.</p>
+
+      <h3>Devices tagged DSP</h3>
+      <p>Most devices are calculated from their schematic. A few are ordinary digital effects, and carry a <strong>DSP</strong> tag: a noise gate, a rotary speaker, a digital echo and a tape echo.</p>
+
+      <h3>NAM captures</h3>
+      <p><strong>NAM Capture</strong> plays a <code>.nam</code> file, a recording-based model of an amp or pedal made with Neural Amp Modeler. Add it from the type wall and choose a file. It has an input and an output knob. LiveWDF keeps its own copy of the file. A rig from another computer can ask for a capture you don't have. The device then shows <strong>MISSING</strong>, and <strong>Locate</strong> lets you choose the file.</p>
+    </section>
+
+    <section id="presets" class="doc-section">
+      <h2>Presets and rigs</h2>
+      <p>A rig preset holds the whole chain: every device, its knobs, the cab and the reverb. The factory ones are grouped by player or band.</p>
+
+      <h3 id="quick-rigs">Quick rigs</h3>
+      <p>Click an empty quick rig button to choose a preset for it. After that, one click plays it. The old rig's sound fades out while the new one starts, so you can switch in the middle of a song.</p>
+      <p>Right-click a button for <strong>Pick rig preset...</strong>, <strong>Save this rig here...</strong> and <strong>Clear</strong>.</p>
+      <!-- SCREENSHOT: rig preset page with search, player groups and "Your rigs", quick rig buttons 1 and 2 filled -->
+
+      <h3>Save your own</h3>
+      <p>On the rig preset page, click <strong>Save rig preset...</strong> and type a name. It appears under <strong>Your rigs</strong>.</p>
+      <p>Your files are in the <strong>LiveWDF</strong> folder in your Documents folder. Copy it to make a backup or to move to another computer.</p>
+      <dl class="doc-list">
+        <div><dt>Rigs</dt><dd>Your rig presets.</dd></div>
+        <div><dt>Synth presets</dt><dd>Presets of the Synth.</dd></div>
+        <div><dt>Units</dt><dd>Saved units, a folder for each device. See <a href="#units">Non-ideal units</a>.</dd></div>
+      </dl>
+      <p>Your own cab and reverb IRs are saved inside the rig. NAM captures are not, so take the <code>.nam</code> files along too. The <a href="https://github.com/Yahiake/LiveWDF/blob/main/docs/factory-presets.md">factory catalog</a> lists all circuits that come with LiveWDF.</p>
     </section>
 
     <section id="modes" class="doc-section">
-      <h2>The two modes and when to switch</h2>
+      <h2>Quality and CPU</h2>
+      <p>Two choices decide what you hear and how hard the computer works: the mode of the whole rig, and in Preview the version of each device.</p>
+
+      <h3>Accurate and Preview</h3>
       <dl class="doc-list">
-        <div><dt>Preview</dt><dd>For playing. The cheapest mode, made for live use.</dd></div>
-        <div><dt>Accurate</dt><dd>The full circuit, including the drawn power supply with its hum. Use it for renders and for checking a circuit.</dd></div>
+        <div><dt>Preview</dt><dd>For playing. It simplifies parts of the calculation to save CPU.</dd></div>
+        <div><dt>Accurate</dt><dd>For exporting, or for playing when your computer can keep up. It calculates every circuit whole, including the power supply where it is drawn.</dd></div>
       </dl>
-      <p>Turn on <strong>Accurate export</strong> to have offline renders use Accurate whatever you play in. <strong>4× export</strong> does the same for oversampling, except on a device you set to Lite.</p>
-      <p>The levels of the two modes are matched, so you can switch without the volume jumping. See <a href="how-it-works.html#modes">How it works</a> for what each mode gives up.</p>
-      <p>Some circuits show a <strong>Pad hack</strong> switch in Preview. It lowers the drive into the circuit and adds the same amount back at the output.</p>
+      <p>If Accurate is too heavy, a red <strong>Switch to Preview</strong> button appears under the mode box.</p>
+
+      <h3>Full, Auto and Lite</h3>
+      <p>In Preview, most devices come in two versions. <strong>Full</strong> calculates the circuit. <strong>Lite</strong> is a smaller model fitted to the Full one. It takes much less CPU and gives up some detail.</p>
+      <p>Choose for each device in the <strong>In Preview</strong> box on its page. An amp has two, one for the preamp and one for the power amp. In Accurate everything plays Full.</p>
+      <dl class="doc-list">
+        <div><dt>Full</dt><dd>Always the circuit, also when that is more than the computer can do in time.</dd></div>
+        <div><dt>Lite</dt><dd>Always the Lite.</dd></div>
+        <div><dt>Auto</dt><dd>LiveWDF chooses. This is the default.</dd></div>
+      </dl>
+      <p>The word at the bottom of a card says which one plays now. On an amp the preamp comes first.</p>
+
+      <h3>What Auto does</h3>
+      <p>Auto adds up what your devices cost on this computer and plays as many of them Full as fit in the time a block has. The amp and the drives go first. It uses the known cost of each device and the measured speed of your processor.</p>
+      <p>It plans again when something changes that cost: you add, remove or bypass a device, change the mode, the oversampling or the buffer size, or turn on stereo. Devices then move to Full one after another, a few seconds apart, so a card can say <strong>LITE</strong> for a moment after you load a rig.</p>
+      <p>Auto does not follow the load of the moment. A single late block does not switch a device to Lite. If you hear crackles, change something yourself, as described below.</p>
+
+      <h3 id="cpu-meter">The CPU meter</h3>
+      <p>The work is spread over several threads, which run side by side on different processor cores. The percentage is the busiest one. At 100 % a block takes as long to calculate as it does to play.</p>
+      <p>Each ring is one thread, with its devices named below it. The fill is the load now, the outer mark is the recent peak, and the dot is what LiveWDF expected.</p>
+      <p>A red dot on the first ring means that a block came late in the last few seconds, or that the audio device dropped one. You may hear that as a click. Hover over the meter for the cause, or click it for the peak and the misses of each thread.</p>
+      <!-- SCREENSHOT: close-up of the CPU meter with three rings and tags, and its open list of threads -->
+
+      <h3 id="late-blocks">When blocks run late</h3>
+      <p>Try these in order:</p>
+      <ol>
+        <li>Make the audio buffer larger.</li>
+        <li>Use <strong>Preview</strong>, with oversampling on <strong>1x Direct</strong>.</li>
+        <li>Turn off <strong>Stereo circuits</strong> if you don't need them.</li>
+        <li>Set the heaviest device to <strong>Lite</strong>. The CPU ring on each card shows which one that is.</li>
+        <li>Plug in a laptop, take it off its power-saving profile, and close other heavy programs. Then use <strong>Recalibrate CPU</strong>.</li>
+      </ol>
     </section>
 
-    <section id="input" class="doc-section">
-      <h2>Input calibration</h2>
-      <p>A circuit runs on volts, your DAW on samples. The input reference says how many volts a full-scale sample is, so a pedal sees a guitar's level and a studio unit sees line level. Every factory circuit has one already.</p>
-      <p>To set it on your own circuit, select its <strong>Input</strong> part in the editor and fill in one of two fields. They set the same thing, use whichever matches what you know.</p>
+    <section id="units" class="doc-section">
+      <h2>Non-ideal units</h2>
+      <p>No two real pedals are the same, because every resistor, capacitor and transistor is a little off its printed value. LiveWDF can build such a unit for you. The <strong>Ideal unit</strong> uses the values as drawn, and is what you get when you load a device.</p>
+
+      <h3>Get another unit</h3>
+      <p>Open the unit box on the device page.</p>
+      <dl class="doc-list">
+        <div><dt>Ideal</dt><dd>Back to the drawn values.</dd></div>
+        <div><dt>Reroll</dt><dd>Draws a new unit: every part gets a random value within its real spread. With <strong>Stereo circuits</strong> on, the left and right side each have their own.</dd></div>
+        <div><dt>Serial number</dt><dd>The number in the box stands for the unit. Type the same number and you get the same unit back. Two numbers set left and right.</dd></div>
+        <div><dt>Save unit...</dt><dd>Keeps the unit under a name, with any changes you made to it. It then appears in this menu for that device.</dd></div>
+      </dl>
+
+      <h3>Service and calibrate</h3>
+      <p>Some devices have trimmers inside that a technician sets. <strong>Service...</strong> shows them as sliders. Where the service manual gives a voltage to aim for, you see the voltage and the target.</p>
+      <p><strong>Calibrate</strong> sets the trimmers to their target for you. It is there for the Fender Deluxe Reverb and the UREI LA-3A.</p>
+
+      <h3>Change single parts</h3>
+      <ol>
+        <li>Click <strong>Circuit</strong> to see the drawing instead of the picture. Scroll to zoom, drag to move, double-click to fit it in the window.</li>
+        <li>Choose a unit other than Ideal. The Ideal one can't be changed.</li>
+        <li>Click a part. You see its drawn value, its value in this unit, and the range of a real part.</li>
+        <li>Move the slider or type a value.</li>
+      </ol>
+      <p><strong>Beyond tolerance</strong> lets you go past what a real part would give you, to modify the device. <strong>Back to this unit's draw</strong> undoes your change. An amber dot marks a part you changed. If the circuit can't work with a value, LiveWDF refuses it and keeps playing the last one that did.</p>
+      <!-- SCREENSHOT: Circuit view of a pedal on a rerolled unit, one part clicked with its panel open, another part with an amber dot -->
+
+      <h3>Units and Lite</h3>
+      <p>A Lite has to match the unit it stands for. When you change the unit of an amp or a drive, LiveWDF tunes the Lite to it in the background. The unit box shows <strong>Lite tuning</strong> while that runs, and you hear the untuned Lite until it is done. <strong>Lite Ideal</strong> means the Lite is that of the Ideal unit, which is what other devices play on Lite for now. Recently tuned units are remembered, so going back to one is immediate.</p>
+    </section>
+
+    <section id="synth" class="doc-section">
+      <h2>The Synth</h2>
+      <p>LiveWDF Synth plays one instrument. Pick it by clicking its name, or step through with the arrows. It opens on Mono Voice.</p>
+      <dl class="doc-list">
+        <div><dt>One note at a time</dt><dd>Mono Voice, Minimoog Model D, Korg MS-20, Oberheim SEM, Roland SH-101, Roland TB-303</dd></div>
+        <div><dt>Several notes</dt><dd>Poly Voice (8), Sequential Prophet-5 (5), Roland Juno-60 (6), Roland Juno-106 (6)</dd></div>
+        <div><dt>Drums</dt><dd>Roland TR-808, and the bass drum and rim shot of the TR-909</dd></div>
+      </dl>
+      <p>Mono Voice, Poly Voice, the Juno-60 and the Juno-106 can play Full. The others play only their Lite.</p>
+      <!-- SCREENSHOT: LiveWDF Synth with the Roland Juno-60 loaded, picture and controls visible -->
+
+      <h3>Play it</h3>
+      <p>In the standalone program, turn on your MIDI keyboard under <strong>Audio / MIDI settings...</strong> In a DAW, put the plugin on an instrument track. It responds to notes, pitch bend and the modulation wheel.</p>
+      <p>The standalone program also plays from the computer keyboard, unless you turn off <strong>Play notes on the computer keyboard</strong> in the settings.</p>
       <ul>
-        <li><strong>Input V peak at 0 dBFS</strong>: the peak voltage a full-scale sample stands for.</li>
-        <li><strong>Input mV RMS at -18 dBFS</strong>: the level of a −18 dBFS sine in millivolts RMS. A guitar input is often set to 77.5 mV here.</li>
+        <li>The bottom row, from <kbd>Z</kbd>, starts at C3. The row above it has the black keys.</li>
+        <li>The row from <kbd>Q</kbd> starts at C4, with the number keys as black keys.</li>
+        <li><kbd>F1</kbd> and <kbd>F2</kbd> move an octave down and up.</li>
+        <li><kbd>F3</kbd> and <kbd>F4</kbd> lower and raise how hard the notes are struck.</li>
       </ul>
-      <p>In the player, <strong>TRIM</strong> moves the input level in dB on top of the reference. Double-click it to go back to zero.</p>
-      <p>To chain two LiveWDF instances at real voltages, set the first one's <strong>Output to</strong> to <strong>Next LiveWDF</strong> and the second one's <strong>Input from</strong> to <strong>Previous LiveWDF</strong>. Keep DAW gain at unity and both trims at zero between them.</p>
-      <p>Some presets show <strong>SOURCE R</strong> and <strong>OUTPUT LOAD</strong> knobs. They set the resistance of what feeds the input, like a guitar pickup, and of what the output drives.</p>
+
+      <h3>Drum notes</h3>
+      <p>The drum machines follow the usual MIDI drum notes.</p>
+      <dl class="doc-list">
+        <div><dt>35, 36</dt><dd>Bass drum (808 and 909)</dd></div>
+        <div><dt>37</dt><dd>Rim shot (808 and 909)</dd></div>
+        <div><dt>38, 40</dt><dd>Snare drum</dd></div>
+        <div><dt>39</dt><dd>Hand clap</dd></div>
+        <div><dt>41, 43</dt><dd>Low tom</dd></div>
+        <div><dt>45, 47</dt><dd>Mid tom</dd></div>
+        <div><dt>48, 50</dt><dd>High tom</dd></div>
+        <div><dt>42, 46</dt><dd>Closed and open hi-hat</dd></div>
+        <div><dt>49, 57</dt><dd>Cymbal</dd></div>
+        <div><dt>56</dt><dd>Cowbell</dd></div>
+        <div><dt>62, 63, 64</dt><dd>High, mid and low conga</dd></div>
+        <div><dt>70</dt><dd>Maracas</dd></div>
+      </dl>
+
+      <h3>Bend, velocity and patching</h3>
+      <p>These are plugin parameters. You find them in your DAW's parameter list, not in the window.</p>
+      <dl class="doc-list">
+        <div><dt>Bend range</dt><dd>How far pitch bend goes, 0 to 24 semitones. Synths with a bender of their own keep that one's range.</dd></div>
+        <div><dt>Velocity to level</dt><dd>How much harder playing makes a note louder.</dd></div>
+        <div><dt>Velocity to cutoff</dt><dd>How much harder playing opens the filter.</dd></div>
+        <div><dt>Jack sources</dt><dd>On synths with patch jacks, such as the MS-20 and SH-101, each input jack has a <em>source</em> parameter with its name. It chooses which output is patched into it.</dd></div>
+      </dl>
+
+      <h3>Synth presets</h3>
+      <p>The preset button at the top opens the list. <strong>Save preset...</strong> keeps your own.</p>
     </section>
 
-    <section id="output" class="doc-section">
-      <h2>Output level matching</h2>
-      <p>With <strong>Output to</strong> on <strong>Track (level matched)</strong>, each circuit comes back at about the loudness of the dry signal. A fixed gain does this, so the circuit's dynamics stay as they are.</p>
-      <p>For your own circuit, select its main <strong>Output</strong> part in the editor and click <strong>Calibrate output</strong>. It drives a copy of the circuit with a test signal and writes the result into <strong>Matched output V peak at 0 dBFS</strong>. You can type your own value there instead.</p>
-      <p>Calibrate with the controls where you want the preset saved. Save the circuit afterwards.</p>
-      <p>The <strong>OUTPUT</strong> knob in the player sets your listening level on top, and <strong>MIX</strong> blends in the dry signal.</p>
+    <section id="circuit" class="doc-section">
+      <h2>The single-circuit app</h2>
+      <p>The program called LiveWDF plays one amp, pedal or studio device. It shows the schematic and a scope that draws the input and output signal. The knobs, the units and the modes work as in the Rig.</p>
+      <p>Two boxes set where the signal comes from and goes to.</p>
+      <dl class="doc-list">
+        <div><dt>Input from</dt><dd><strong>Track</strong> takes the sound of your DAW track or audio interface. <strong>Previous LiveWDF</strong> takes the voltage of another LiveWDF before it.</dd></div>
+        <div><dt>Output to</dt><dd><strong>Level matched</strong> plays the circuit at a set listening level. <strong>Raw volume</strong> passes its voltage on. A power amp is always level matched.</dd></div>
+      </dl>
+      <p>To chain two of them at real voltages, set the first to <strong>Raw volume</strong> and the second to <strong>Previous LiveWDF</strong>. Don't change the level between them in the DAW.</p>
+      <p>For a complete guitar sound with a cab and reverb, use the Rig.</p>
+      <!-- SCREENSHOT: the single-circuit app with a pedal loaded: schematic, knobs and scope with both traces -->
+    </section>
+
+    <section id="plugin" class="doc-section">
+      <h2>In your DAW</h2>
+      <p>The plugins are VST3. If your DAW doesn't list them after installing, let it scan for plugins again.</p>
+      <ul>
+        <li><strong>LiveWDF Rig</strong> and <strong>LiveWDF</strong> are effects. Put them on an audio track with your clean guitar signal.</li>
+        <li><strong>LiveWDF Synth</strong> is an instrument.</li>
+      </ul>
+      <p>The DAW sets the audio device and the buffer size. Your project saves the whole rig.</p>
+      <h3>Automation</h3>
+      <p>Knobs and switches can be automated, and so can Full, Auto and Lite for each device.</p>
+      <h3>Sidechain</h3>
+      <p>The Rig has an extra <strong>Sidechain</strong> input. Turn it on in your DAW and send another track to it. It then shows up as an output you can plug into a jack. See <a href="#routing">Extra jacks and cables</a>.</p>
+    </section>
+
+    <section id="export" class="doc-section">
+      <h2>Exporting audio</h2>
+      <p>LiveWDF has no recorder of its own. Record the clean signal in your DAW with the plugin on the track, and use the DAW's export or bounce.</p>
+      <p>When a DAW exports faster or slower than real time, there is no deadline, so LiveWDF can take the time it needs. Two settings under <strong>•••</strong> decide what it does then. Both are on by default.</p>
+      <dl class="doc-list">
+        <div><dt>Accurate when the host renders offline</dt><dd>On: every device plays Full, in Accurate. Off: the export uses the mode you play in. In Preview, devices on Lite stay on Lite and devices on Auto play Full.</dd></div>
+        <div><dt>4x Polyphase when the host renders offline</dt><dd>Exports with 4x oversampling, whatever you play with.</dd></div>
+      </dl>
+      <p>With both on, an export can differ a little from what you heard while playing. To stay closest to that, turn both off and set the devices you play on Lite to <strong>Lite</strong> instead of <strong>Auto</strong>. An export in real time uses your playing settings.</p>
     </section>
 
     <section id="editor" class="doc-section">
       <h2>The schematic editor</h2>
-      <figure class="doc-figure">
-        <img src="assets/fuzz-face-editor.webp" width="1200" height="760" loading="lazy"
-             alt="The Fuzz Face schematic in the editor, with the scope showing input and output traces below.">
-        <figcaption>Fuzz Face in the editor</figcaption>
-      </figure>
+      <p>With LiveWDF Editor you open any circuit, change it and hear the result, or draw your own.</p>
+      <!-- SCREENSHOT: the editor with the Fuzz Face open: parts panel, sheet, properties panel and scope -->
+
       <h3>Open a circuit</h3>
-      <p>Click <strong>Open</strong>, or <strong>Presets</strong> to browse your circuits and the factory ones. <strong>New</strong> starts an empty sheet in a new tab.</p>
+      <p>Click <strong>Open</strong>, or <strong>Presets</strong> to browse your circuits and the factory ones. <strong>New</strong> starts an empty sheet.</p>
+
       <h3>Add and wire parts</h3>
-      <p>Pick a part in the parts panel, or search for it, then click on the sheet to place it. Right-click cancels placing.</p>
-      <p>Press <kbd>W</kbd> or pick <strong>Wire</strong>, then drag from pin to pin. A wire end that lands near a pin snaps onto it. <kbd>S</kbd> goes back to Select.</p>
-      <p>Rotate with <kbd>Space</kbd> or <kbd>Ctrl</kbd>+<kbd>R</kbd>, flip with <kbd>Ctrl</kbd>+<kbd>F</kbd>, duplicate with <kbd>Ctrl</kbd>+<kbd>D</kbd>. On macOS use <kbd>Cmd</kbd>. <kbd>F</kbd> fits the drawing in the window. <strong>Keys</strong> lists the rest.</p>
+      <p>Pick a part in the parts panel, then click on the sheet to place it. Right-click cancels. Press <kbd>W</kbd> or click <strong>Wire</strong>, then drag from pin to pin. <kbd>S</kbd> goes back to selecting.</p>
+      <dl class="doc-list">
+        <div><dt><kbd>Space</kbd></dt><dd>Rotate</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>F</kbd></dt><dd>Flip</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>D</kbd></dt><dd>Duplicate</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Undo</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Fit the drawing in the window</dd></div>
+      </dl>
+      <p>On macOS use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>. <strong>Keys</strong> lists the rest.</p>
+
       <h3>Set values</h3>
-      <p>Select a part and edit it in the properties panel. Or type a number straight over a selected part, such as <code>2k7</code>, and press <kbd>Enter</kbd>.</p>
-      <h3>Pots and switches</h3>
-      <p>A potentiometer has a total resistance, a position and a taper. A switch has 2 to 8 throws, set with <strong>Throws</strong>. <strong>Position</strong> picks which one is closed, and with two throws the <strong>Throw A</strong> and <strong>Throw B</strong> button does it.</p>
-      <h3>Mark input and output</h3>
-      <p>Place an <strong>Input</strong> part where the signal comes in and an <strong>Output</strong> part where it leaves, plus a <strong>Ground</strong>. A <strong>Scope Probe</strong> on any net makes the scope show that point instead of the output.</p>
-      <h3>Rebuild and save</h3>
-      <p>After a change, <strong>Rebuild</strong> lights up. Click it to run the new circuit. <strong>Save</strong> or <strong>Save As</strong> writes the <code>.livewdf</code> file. In the player, <strong>Reload</strong> re-reads the saved file, so you can edit and listen side by side.</p>
-      <h3>What the checker complains about</h3>
-      <p><strong>Messages</strong> shows what the build found. The common ones:</p>
+      <p>Select a part and edit it in the properties panel. Or type a value over the selected part, such as <code>2k7</code>, and press <kbd>Enter</kbd>.</p>
+
+      <h3>Input, output and ground</h3>
+      <p>A circuit needs an <strong>Input</strong> where the signal comes in, an <strong>Output</strong> where it leaves, and a <strong>Ground</strong>.</p>
+      <p>The Input part also says how many volts a digital signal stands for. Fill in <strong>Input V peak at 0 dBFS</strong> or <strong>Input mV RMS at -18 dBFS</strong>. They set the same thing.</p>
+      <p>On the Output part, <strong>Calibrate output</strong> plays a test signal through the circuit and stores the gain that level matching uses. Set the knobs where you want them first, and save the circuit afterwards.</p>
+
+      <h3>Listen</h3>
+      <p>After a change, <strong>Rebuild</strong> lights up. Click it to hear the new circuit. The audio row plays a built-in guitar recording (<strong>DI loop</strong>), your own file (<strong>Open WAV...</strong>) or your <strong>Live input</strong>. <strong>Audio...</strong> sets the audio device.</p>
+
+      <h3>Save and play</h3>
+      <p><strong>Save As</strong> writes a <code>.livewdf</code> file. Load it in the Rig or the single-circuit app. After you save a change in the editor, <strong>Reload</strong> there reads it again.</p>
+
+      <h3>When a circuit doesn't build</h3>
+      <p><strong>Messages</strong> shows what went wrong. These are common:</p>
       <ul>
-        <li>a part or wire that is not connected to anything, often a wire that stops just short of a pin;</li>
-        <li>a value the engine cannot use, such as a zero-ohm resistor;</li>
-        <li>no resting point found, usually a floating node or a missing path to ground.</li>
+        <li>a part or wire that isn't connected, often a wire that stops just short of a pin;</li>
+        <li>a value that can't be used, such as a resistor of zero ohms;</li>
+        <li>no resting point found, usually because part of the circuit has no path to ground.</li>
       </ul>
     </section>
 
-    <section id="trims" class="doc-section">
-      <h2>Matching a circuit's mode levels</h2>
-      <p>Preview uses cheaper tube laws and supplies, so on some circuits it comes out a little louder or quieter than Accurate. A trim fixes that.</p>
-      <p>The trim is a value on the main Output part, <code>previewTrim</code>. It multiplies the matched output level in Preview. Leave it out and it counts as 1.</p>
-      <p>To find it, run the output calibration script from the repository in verify mode with <code>--live-preview</code>, and take the <code>recommended_trim</code> column. The steps are in <a href="https://github.com/Yahiake/LiveWDF/blob/main/schematics/INPUT-CALIBRATION.md">INPUT-CALIBRATION.md</a>.</p>
-      <p>When the trim is already on the Output part, the properties panel shows it and you can edit it there.</p>
+    <section id="troubleshooting" class="doc-section">
+      <h2>Troubleshooting</h2>
+
+      <h3>There is no sound</h3>
+      <ul>
+        <li>Check the input, the output and the <strong>Input channel</strong> under <strong>Audio / MIDI settings...</strong></li>
+        <li>Turn off <strong>Mute audio input</strong> in the same window.</li>
+        <li>Close the <strong>Tuner</strong>. It mutes the output.</li>
+        <li>Wait until the meter stops showing <strong>Calibrating...</strong></li>
+        <li>Check the volume and gain knobs of each device. Bypass them one by one to find the silent one.</li>
+        <li>In the Synth, check that your keyboard is turned on as a MIDI input.</li>
+      </ul>
+
+      <h3>It crackles</h3>
+      <p>Look at the CPU meter while it happens. If the red dot shows, blocks are late: follow <a href="#late-blocks">When blocks run late</a>. If it doesn't, check that your interface isn't clipping, and lower <strong>INPUT</strong> or the device's <strong>TRIM</strong>.</p>
+
+      <h3>It sounds thin and harsh</h3>
+      <p>There is probably no cab after the amp. Add one, or check that it isn't bypassed or set to <strong>Off</strong>.</p>
+
+      <h3>A device stays on Lite</h3>
+      <ul>
+        <li>On <strong>Auto</strong>, Full doesn't fit next to the rest of the chain. Make the buffer larger, bypass or remove something, or set another device to Lite.</li>
+        <li>Set it to <strong>Full</strong> to force it. Watch the CPU meter when you do.</li>
+        <li>If you see <strong>Full does not play yet for this device</strong>, it only has a Lite. Choose <strong>Lite</strong> in Preview to hear it.</li>
+        <li>If the computer was busy when it was measured, use <strong>Recalibrate CPU</strong>.</li>
+      </ul>
+
+      <h3>It feels slow to respond</h3>
+      <p>Make the buffer smaller. On Windows, use your interface's own driver type if the settings offer it.</p>
+
+      <h3>macOS won't open it</h3>
+      <p>The zip download needs one extra step, which is in the <code>INSTALL.txt</code> inside it. The <code>.pkg</code> is easier.</p>
+
+      <h3>Something else</h3>
+      <p>Report it on <a href="https://github.com/Yahiake/LiveWDF/issues">GitHub</a>. Include the version from <strong>About</strong>, your system, the buffer size and the rig you were playing.</p>
     </section>
 
-    <section id="presets" class="doc-section">
-      <h2>Where presets live</h2>
-      <p>Your circuits go in a <strong>LiveWDF</strong> folder in your Documents folder. The editor's preset library reads from there.</p>
-      <p>The factory circuits show up next to your own. Each version keeps its own copy in your application data folder, so an update never changes a version that is still running.</p>
-      <p>The full factory list with descriptions is in the <a href="https://github.com/Yahiake/LiveWDF/blob/main/docs/factory-presets.md">factory catalog</a>.</p>
+    <section id="channels" class="doc-section">
+      <h2>Stable and Beta</h2>
+      <p>There are two versions to choose from.</p>
+      <dl class="doc-list">
+        <div><dt>Stable</dt><dd>The version for everyday use, on the <a href="downloads.html">downloads page</a>.</dd></div>
+        <div><dt>Beta</dt><dd>The candidate for the next stable version. It has passed the automatic tests but has had less use. Its installers are unsigned, so your system may warn you. You find it as a pre-release on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>.</dd></div>
+      </dl>
+      <p>Save a copy of the <strong>LiveWDF</strong> folder in your Documents before you try a Beta. To go back, install the stable version again.</p>
     </section>
   </main>
 
