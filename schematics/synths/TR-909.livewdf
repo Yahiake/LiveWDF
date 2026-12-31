@@ -43033,7 +43033,26 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "enabledBy": "!MIX CAP"
+      },
+      "visual": {
+        "x": 120,
+        "y": 1364,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C154 10 uF",
+      "type": "cap",
+      "values": {
+        "value": 1e-05
+      },
+      "properties": {
+        "enabledBy": "MIX CAP",
+        "valueNote": "known modification, not on the drawing"
+      },
       "visual": {
         "x": 120,
         "y": 1364,
@@ -43292,7 +43311,26 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "enabledBy": "!MIX CAP"
+      },
+      "visual": {
+        "x": 190,
+        "y": 1364,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C153 10 uF",
+      "type": "cap",
+      "values": {
+        "value": 1e-05
+      },
+      "properties": {
+        "enabledBy": "MIX CAP",
+        "valueNote": "known modification, not on the drawing"
+      },
       "visual": {
         "x": 190,
         "y": 1364,
@@ -43625,6 +43663,22 @@
       "visual": {
         "x": 276,
         "y": 1366,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MIX CAP",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Mix Cap",
+        "select": "0",
+        "steps": "Stock|10 uF"
+      },
+      "visual": {
+        "x": 64,
+        "y": 1378,
         "rotation": 0,
         "flipped": false
       }

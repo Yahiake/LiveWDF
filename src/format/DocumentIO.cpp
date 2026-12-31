@@ -913,7 +913,11 @@ void LiveWDFDocument::keepHeardParts(std::set<std::string> heard) {
                     if (!supply.contains(net))
                         heard.insert(net);
     }
-    std::erase_if(components, [&](const auto& part) { return part.type != "rail" && part.type != "gnd" && !reached(part); });
+    std::set<std::string> gates;
+    for (const auto& part : components)
+        if (const auto gate = part.properties.find("enabledBy"); gate != part.properties.end())
+            gates.insert(gate->second.substr(gate->second.starts_with('!')));
+    std::erase_if(components, [&](const auto& part) { return part.type != "rail" && part.type != "gnd" && !gates.contains(part.id) && !reached(part); });
 }
 
 LiveWDFDocument LiveWDFDocument::linkedStereo() const {
