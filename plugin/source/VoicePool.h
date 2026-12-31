@@ -48,10 +48,9 @@ constexpr float kQuietVolts = 1e-5f;
 /// LIVEWDF_VOICE_REST=0: a solved voice in the pool rests on its quiet output alone, one without a pool never.
 inline const bool kVoiceRest = [] { const char* on = std::getenv("LIVEWDF_VOICE_REST"); return !on || *on != '0'; }();
 
-/// When a solved voice with no key can stop being solved: its output stands still, and every state stands still too or only
-/// repeats, as a free-running oscillator's does. An envelope still falling keeps the voice solved, so the next note finds it
-/// where the circuit would. The windows compared grow with the time since the last event, so a slower tail is watched longer.
-/// States fed noise or beating oscillators do neither, so from the window that ends nine seconds on the output alone decides.
+/// When a solved voice with no key can stop being solved: its output stands still, and every state stands still or repeats.
+/// After nine seconds the output alone decides, as states fed noise or beating oscillators do neither. A pool voice also
+/// rests on kQuietSamples of quiet output alone, which freezes an envelope still falling behind a shut VCA.
 class Stillness {
 public:
     void prepare(const wdf::Engine& engine) {
