@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <utility>
@@ -30,6 +31,7 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
 constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
+constexpr double kLandTol = 2e-5;  // volts a landed module may miss its network by
 constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
@@ -341,6 +343,7 @@ struct ExactSection {
     std::vector<double> pr, pc, xc, qr, qc;
     std::vector<ExactModule> modules;
     long long revision = -1, liveRevision = -1, sample = 0;
+    double missed = 0.0;  // volts the worst landed module misses its network by this sample
     bool ampReady = false, jumped = false;  // jumped: a source moved a port by more than a junction's knee this sample
     // scratch
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
@@ -1908,6 +1911,8 @@ struct ExactSection {
                     break;
                 lastWorst = worst;
             }
+            if (e.capSolves_ && jumped)
+                break;
             // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
             tangentAt(e, m, m.vPm.data());
             m.nowValid = false;
@@ -1923,34 +1928,70 @@ struct ExactSection {
         return e.capSolves_ && jumped && landWindow(e, m, vLin);
     }
 
+    // A junction's next Newton point: rising it stops at its knee, falling it takes the current of the step, not its
+    // voltage (Nagel's rule), or it comes down from an overshoot one thermal voltage a pass.
+    static double towards(const DiodeModel& junction, double from, double to) noexcept {
+        if (!(junction.vcrit > 0.0) || junction.stack)
+            return to;
+        if (to > from)
+            return std::min(to, std::max(from, junction.vcrit));
+        const double amps = 1.0 + (to - from) / junction.nvt;
+        return from > 0.0 && amps > 0.0 ? from + junction.nvt * std::log(amps) : to;
+    }
+
     // Preview, where a source jumps (a gate throws a transistor from off into saturation): the devices at the window's
     // end, by Newton on this module alone with its junctions limited. The whole circuit's solve would be cut before it
-    // gets there, and leave the miss in every node.
+    // gets there, and leave the miss in every node. Out of passes, the last one repeats the one whose devices missed the
+    // network least, in volts. What the split of a sample ends on is left, should a later module fail.
     bool landWindow(EngineStep& e, ExactModule& m, const std::vector<double>& vLin) {
-        std::vector<double>& at = m.vPm;
+        std::vector<double>&at = m.vPm, &best = m.em;
         std::copy(vLin.begin(), vLin.begin() + m.K, at.begin());
         for (auto* v : {&m.d0, &m.d1, &m.kap})
             std::fill(v->begin(), v->end(), 0.0);
         m.dStepValid = false;
-        for (bool settled = false; !settled && m.passes + m.windowsAhead + 1 < EngineStep::kMostSteps;) {
+        double least = std::numeric_limits<double>::infinity();
+        bool newest = false;
+        for (int left = EngineStep::kMostSteps - EngineStep::kSplitEnd - m.passes - m.windowsAhead; left > 0 && !(least <= kLandTol); --left) {
+            if (left == 1 && newest)
+                break;
+            if (left == 1)
+                at = best;
             ++m.passes;
             tangentAt(e, m, at.data());
             if (!march(e, m))
                 return false;
             remainder(e, m, m.vP.data(), m.e.data());
-            settled = true;
+            double miss = 0.0;
             for (int p = 0; p < m.K; ++p) {
                 const size_t q = static_cast<size_t>(p), g = static_cast<size_t>(m.port[q]);
-                settled &= std::abs(m.e[q]) <= kRemTol * std::abs(iTmp[g]) + 1e-11;
+                double drop = 0.0;
+                for (int u = 0; u < m.nAct; ++u)
+                    if (const int c = m.act[static_cast<size_t>(u)]; c < m.K)
+                        drop += m.zQ[static_cast<size_t>(p * m.nAct + u)] * m.e[static_cast<size_t>(c)];
+                miss += std::abs(drop);
                 e.vt_[g] = at[q], e.dv_[g] = m.vP[q];
             }
-            e.limitDiodePorts(e.dv_.data(), e.vt_.data());
-            e.limitBjtJunctions(e.dv_.data(), e.vt_.data());
+            newest = miss < least;
+            if (newest)
+                least = miss, best = at;
+            for (size_t d : m.smooth) {
+                const auto& dev = e.rootDevices_[d];
+                double *v = &e.dv_[static_cast<size_t>(dev.portBase)], *was = &e.vt_[static_cast<size_t>(dev.portBase)];
+                if (dev.kind == DeviceKind::Diode) {
+                    *v = towards(e.comp_.of<DiodeDevice>()[dev.compIndex].model, *was, *v);
+                } else if (dev.kind == DeviceKind::Bjt) {
+                    const auto& bjt = e.solveBjts()[dev.compIndex];
+                    const double s = bjt.pnp ? -1.0 : 1.0, be = towards(bjt.diode, s * was[1], s * v[1]);
+                    v[0] = s * (be - towards(bjt.diodeBc, s * (was[1] - was[0]), s * (v[1] - v[0])));
+                    v[1] = s * be;
+                }
+            }
             for (int p = 0; p < m.K; ++p)
                 at[static_cast<size_t>(p)] = e.dv_[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
         }
         m.nowValid = false;
-        return std::isfinite(std::accumulate(m.vP.begin(), m.vP.begin() + m.K, 0.0));
+        missed = std::max(missed, least);
+        return std::isfinite(least);
     }
 
     const double* zData = nullptr;
@@ -2496,6 +2537,7 @@ bool EngineStep::stepExactSection() {
     std::fill(ii_.begin(), ii_.end(), 0.0);
     ExactSection::network(*this, adjusted);
     x.jumped = false;
+    x.missed = 0.0;
     for (int r = 0; r < K; ++r) {
         double v = vOc_[static_cast<size_t>(r)];
         for (int k = 0; k < nc; ++k)
@@ -2574,8 +2616,8 @@ bool EngineStep::stepExactSection() {
         if (m.switching && !x.tangentsHold(*this, m))
             m.tanValid = false;
     split_ = true;
-    lastConverged_ = true;
-    lastResidual_ = 0.0;
+    lastConverged_ = x.missed <= kLandTol;
+    lastResidual_ = x.missed;
     keptBest_ = false;
     vvPrev_ = vv_;
     vvPrev2_ = vv_;

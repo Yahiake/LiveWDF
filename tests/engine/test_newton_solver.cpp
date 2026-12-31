@@ -323,12 +323,14 @@ TEST_CASE("Preview plays the Mono Voice's key-up without a wrong sample", "[newt
     engine.capSolve(true);
     engine.reset();
     const auto out = static_cast<size_t>(engine.nodeIndex(document.outputNet()));
-    double peak = 0.0;
+    double peak = 0.0, missed = 0.0;
     for (int sample = 0; sample < 24000; ++sample) {
         sources[static_cast<size_t>(gate)] = sample % 1500 > 750 ? 5.0 : 0.0;
         peak = std::max(peak, std::abs(engine.step(sources)[out]));
+        missed = std::max(missed, engine.lastResidual());
     }
     CHECK(peak < 0.12);
+    CHECK(missed < 1e-3);  // volts the edge's module is off its network
 }
 
 TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][robustness]") {
