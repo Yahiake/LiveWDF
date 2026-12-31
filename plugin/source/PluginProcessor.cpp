@@ -2940,9 +2940,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (size_t j = 0; j < parts.size(); ++j) {
             jackSources[j + 1] = source(parts[j]->id);
             jackSourcesRight[j + 1] = attemptedStereoLink_ ? source(parts[j]->id + "_R") : -1;
-            // `tapGain`: what the net the key replaces carries per volt at the input, at rest and with the knobs as drawn.
             if (dynamicsWhole && isDetector(parts[j]))
-                dynamicsKey = newDynamics->restSense() / (parts[j]->values.contains("tapGain") ? parts[j]->values.at("tapGain") : 1.);
+                dynamicsKey = newDynamics->restSense();
         }
     }
     wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
