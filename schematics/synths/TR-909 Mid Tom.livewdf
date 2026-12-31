@@ -3,7 +3,7 @@
   "name": "TR-909 Mid Tom",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "TR-909 mid tom (service notes p.11; one circuit for the three toms, this sheet with the mid tom capacitors): three VCOs (comparator, 4069 inverters swinging the IC14 pitch supply with its two pitch envelopes, integrator reset on the trigger), clipped and gated by VCAs Q19 (ENV1 + ENV2), Q20 (ENV2, DECAY) and Q21 (ENV3, with the tom noise click), LEVEL amp IC18a. Output is the MT multi out.",
+  "description": "TR-909 mid tom (service notes p.11; one circuit for the three toms, this sheet with the mid tom capacitors): three VCOs (comparator, 4069 inverters swinging the IC14 pitch supply with its two pitch envelopes, integrator reset on the trigger), clipped and gated by VCAs Q19 (ENV1 + ENV2), Q20 (ENV2, DECAY) and Q21 (ENV3, with the tom noise click), LEVEL amp IC18a. Output is the MT multi out. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
   "instrument": {
     "priority": "last",
     "retrigger": true

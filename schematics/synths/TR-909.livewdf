@@ -3,7 +3,7 @@
   "name": "TR-909",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it.",
+  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
   "instrument": {
     "priority": "last",
     "retrigger": true,
@@ -41815,7 +41815,9 @@
       "values": {
         "value": 120.0
       },
-      "properties": {},
+      "properties": {
+        "valueNote": "not on the drawing; gives the noise net a node the voices can read; carries no current"
+      },
       "visual": {
         "x": 22,
         "y": 1330,
