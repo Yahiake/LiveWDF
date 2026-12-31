@@ -862,8 +862,9 @@ bool checkVoiceRest(const juce::File& instrument) {
     }
     if (sweeps) // a free running LFO makes every note its own
         return true;
-    bool same = true;
+    bool same = true, runsFree = false; // a solved oscillator of its own starts each note at another phase, so only its level compares
     std::vector<float> awake;
+    double awakePower = 0.;
     for (const auto [lite, rests] : {std::pair{0, false}, {0, true}, {2, false}, {2, true}}) {
         LiveWDFPluginProcessor processor(false);
         processor.paced_ = false;
@@ -873,6 +874,7 @@ bool checkVoiceRest(const juce::File& instrument) {
             return false;
         juce::AudioBuffer<float> block(2, 128);
         std::array<std::vector<float>, 3> hits;
+        std::array<double, 3> power{};
         long long allocations = 0;
         constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
         for (int b = 0; b < 3 * apart; ++b) {
@@ -888,14 +890,24 @@ bool checkVoiceRest(const juce::File& instrument) {
             if (!rests && b % 400 == 0)
                 midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 0), 0);
             block.clear();
+            const auto states = b == apart - 1 && processor.leftEngine_ ? processor.leftEngine_->capacitorStates() : std::vector<double>{};
             const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
             allocations += threadUsage().allocs - before;
+            for (size_t k = 0; !rests && !lite && k < states.size(); ++k)
+                runsFree |= std::abs(processor.leftEngine_->capacitorStates()[k] - states[k]) > .01;
+            if (b == apart - 1 && rests && !lite) {
+                const bool asleep = processor.voices_ ? processor.voices_->sounding() == 0 : processor.stillness_.still();
+                std::printf("Full: %s\n", asleep ? "not solved at rest" : "solved at rest");
+                same = same && asleep;
+            }
             if (at == 10 || at == 11)
                 hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            if (at >= 10 && at < 30)
+                power[static_cast<size_t>(b / apart)] += std::pow(block.getRMSLevel(0, 0, 128), 2.);
         }
         if (!rests) {
-            awake = hits[1];
+            awake = hits[1], awakePower = power[1];
             continue;
         }
         const auto& other = processor.voices_ ? hits[0] : awake;
@@ -906,8 +918,9 @@ bool checkVoiceRest(const juce::File& instrument) {
             peak = std::max(peak, std::abs(hits[1][i]));
         }
         const double firstDb = juce::Decibels::gainToDecibels(first / peak, -200.f), turnedDb = juce::Decibels::gainToDecibels(turned / peak, -200.f);
-        std::printf("%s: against the second hit, the first or an awake one %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
-        same = same && firstDb < (processor.voices_ || !lite ? -90. : -30.) && turnedDb > -40. && allocations == 0;
+        const double levelDb = 10. * std::log10(power[1] / (processor.voices_ ? power[0] : awakePower));
+        std::printf("%s: against the second hit, the first or an awake one %.1f dB (level %.1f dB), a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, levelDb, turnedDb, allocations);
+        same = same && (runsFree && !lite ? std::abs(levelDb) < 3. : firstDb < (processor.voices_ || !lite ? -90. : -30.)) && turnedDb > -40. && allocations == 0;
     }
     return same;
 }

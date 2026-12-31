@@ -1088,6 +1088,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
             ++p.sharedQuiet_;
         return result;
     }
+    OutputSample solveAlone(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+        if (p.stillness_.still())
+            return {p.stillness_.rest(), nullptr};
+        const auto result = solve(engine, sources, sample, scale);
+        if (p.midiCv_.held() < 0)
+            p.stillness_.watch(engine, result.volts);
+        return result;
+    }
     // One lane over host samples [from, to): mono advances the controls before each host sample, stereo replays them.
     float runChannel(bool right, int from, int to) {
         auto* const engine = right ? p.rightEngine_.get() : p.leftEngine_.get(); // none beside an EQ Lite chosen by hand
@@ -1136,8 +1144,13 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
-            const auto result = !right && p.voices_ && !setup.route.processStereo && !setup.route.linked && !rightLite ? solveShared(*engine, sources, x, scale)
-                                                                                                                       : solve(*engine, sources, x, scale);
+            const bool mono = !right && !setup.route.processStereo && !setup.route.linked && !rightLite;
+            const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays
+                && p.sendNode_ < 0; // a send jack reads a solved node
+            if (!right && !alone && p.stillness_.still()) // solved for another reason, it may no longer stand where it rested
+                p.stillness_.wake();
+            const auto result = mono && p.voices_ ? solveShared(*engine, sources, x, scale)
+                : alone ? solveAlone(*engine, sources, x, scale) : solve(*engine, sources, x, scale);
             if (right)
                 return result;
             lastLeft = result;
@@ -1674,6 +1687,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             if (voices_)
                 voices_->play(offset, bytes, size);
             voiceQuiet_ = sharedQuiet_ = 0;
+            stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             play(0, held.bytes.data(), held.size);

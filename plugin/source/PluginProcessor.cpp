@@ -3443,6 +3443,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         applyLiveControlsToEngines(true, true);
         if (voices_)
             voices_->settle();
+        else if (leftEngine_ && !midiCv_.ports().empty())
+            stillness_.prepare(*leftEngine_);
         for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
             if (engine)
                 engine->prepareLiveControls();
@@ -4063,6 +4065,7 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
     voiceQuiet_ = sharedQuiet_ = 0;
+    stillness_.wake();
     if (!leftEngine_) return;
     if (voices_) {
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },

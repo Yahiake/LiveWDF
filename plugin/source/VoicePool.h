@@ -11,8 +11,11 @@
 #include "format/MidiCv.h"
 #include "wdf/Engine.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -41,6 +44,68 @@ struct VelocityCutoff {
 /// Released voices, and what they share, stop costing anything once they stay within these volts this long.
 constexpr int kQuietSamples = 4096;
 constexpr float kQuietVolts = 1e-5f;
+
+/// LIVEWDF_VOICE_REST=0: a solved voice in the pool rests on its quiet output alone, one without a pool never.
+inline const bool kVoiceRest = [] { const char* on = std::getenv("LIVEWDF_VOICE_REST"); return !on || *on != '0'; }();
+
+/// When a solved voice with no key can stop being solved: its output stands still, and every state stands still or repeats.
+/// After nine seconds the output alone decides, as states fed noise or beating oscillators do neither. A pool voice also
+/// rests on kQuietSamples of quiet output alone, which freezes an envelope still falling behind a shut VCA.
+class Stillness {
+public:
+    void prepare(const wdf::Engine& engine) {
+        now_.resize(1 + engine.capacitorStates().size() + engine.inductorStates().size() + static_cast<size_t>(engine.opAmpCount()));
+        before_ = now_;
+        wake();
+    }
+    /// An event `after` samples from now.
+    void wake(int after = 0) noexcept {
+        still_ = compared_ = false;
+        skip_ = std::max(skip_, after);
+        length_ = left_ = kFirst;
+        std::ranges::fill(now_, Span{});
+    }
+    void watch(const wdf::Engine& engine, double volts) noexcept {
+        if (now_.empty() || (skip_ > 0 && skip_-- > 0))
+            return;
+        auto* span = now_.data();
+        const auto see = [&](double x) { span->low = std::min(span->low, x), span->high = std::max(span->high, x), ++span; };
+        see(volts);
+        if (length_ < kLong) {
+            for (const double x : engine.capacitorStates())
+                see(x);
+            for (const double x : engine.inductorStates())
+                see(x);
+            for (size_t i = 0; i < static_cast<size_t>(engine.opAmpCount()); ++i)
+                see(engine.opAmpPole(i));
+        }
+        if (--left_ > 0)
+            return;
+        still_ = compared_ && now_[0].high - now_[0].low < kStillVolts;
+        for (size_t i = 1; still_ && i < now_.size(); ++i) {
+            const auto &now = now_[i], &before = before_[i];
+            const double range = now.high - now.low, moved = std::max(std::abs(now.low - before.low), std::abs(now.high - before.high));
+            still_ = range < std::max(kStillVolts, 1e-5 * std::max(std::abs(now.low), std::abs(now.high))) || moved < range / 32.;
+        }
+        rest_ = .5 * (now_[0].low + now_[0].high);
+        std::swap(now_, before_);
+        std::ranges::fill(now_, Span{});
+        compared_ = true;
+        left_ = length_ += length_ / 4;
+    }
+    bool still() const noexcept { return still_; }
+    /// The volts its output settled at.
+    double rest() const noexcept { return rest_; }
+
+private:
+    static constexpr int kFirst = 8192, kLong = 90000;
+    static constexpr double kStillVolts = 2. * wdf::Engine::kPreviewTolerance; // Newton stops that far off to either side, so a settled circuit still ripples within it
+    struct Span { double low = INFINITY, high = -INFINITY; };
+    std::vector<Span> now_, before_; // the output, then the engine's states
+    int skip_ = 0, length_ = kFirst, left_ = kFirst;
+    bool compared_ = false, still_ = false;
+    double rest_ = 0.;
+};
 
 class VoicePool {
 public:
@@ -161,6 +226,7 @@ private:
         long long since = 0;
         bool idle = true;
         int quiet = 0;
+        Stillness stillness; // full mode
         float held = 0.f; // the last sample
         Moves pots, varRes, resistors;
         long long revision = -1, wanted = 0, switched = 0, switchedWanted = 0;
@@ -172,6 +238,7 @@ private:
         VelocityCutoff open;
         double velocityCutoff = 0.;
         voicelite::Voice::Part part(int samples) noexcept;
+        void wake(int after = 0) noexcept { idle = false, quiet = 0, stillness.wake(after); }
         void turn() noexcept;
         void run() noexcept;
     };
