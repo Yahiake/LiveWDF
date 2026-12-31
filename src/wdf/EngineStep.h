@@ -532,7 +532,7 @@ protected:
     bool tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept;
     bool playsStateStep() const noexcept { return plays(route::states) && !affineNodes_.states.panels.empty(); }
     bool tryStateStep(const double* sources, size_t count) noexcept;
-    bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode);
+    bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes = {});
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
     void loadSources(const double* sources, size_t count) noexcept;
