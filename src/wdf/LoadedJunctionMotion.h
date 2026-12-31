@@ -5,20 +5,28 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <span>
 
 namespace wdf::engine {
 
 // Each changed resistor adds at most one to the rank of the root impedance
-// update. Four covers both legs of a dual-gang pot. Refresh the maps that load the
+// update. Every knob of a factory circuit turned at once stays within eleven, as does a
+// clamped plan that sat out several turns. Refresh the maps that load the
 // nonlinear junctions. An unsupported rank or ill-conditioned update declines
-// the plan, and the caller uses the normal solver.
+// the plan, and the caller uses the normal solver until the plan is built again.
+inline const int maxJunctionRank = [] {
+    const char* rank = std::getenv("LIVEWDF_JUNCTION_RANK");
+    return rank ? std::atoi(rank) : 16;
+}();
+// Most rank times ports squared in one refresh: about 80 us, half of the eight samples between two. Rank four always fits.
+inline constexpr int junctionRefreshWork = 32768;
+
 inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
                                   std::span<const double> impedance,
                                   std::span<const int> independentRows) noexcept {
     constexpr int maxPorts = LoadedJunctionPlan::maxPorts;
-    constexpr int maxRank = 4;
     const int ports = static_cast<int>(independentRows.size());
     const int laws = static_cast<int>(plan.laws.size());
     const int poles = static_cast<int>(plan.linearPoles.size());
@@ -38,6 +46,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
     }
     const double rounding = scale * 128 * std::numeric_limits<double>::epsilon();
     std::array<double, maxPorts> u, v, h, jacobian, projection;
+    const int maxRank = std::min(maxJunctionRank, std::max(4, junctionRefreshWork / (ports * ports)));
     for (int rank = 0;; ++rank) {
         size_t pivot = 0;
         for (size_t i = 1; i < difference.size(); ++i)
