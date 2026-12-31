@@ -262,7 +262,6 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     if (capSolves_)
         cap_.remaining = steps;
     solveRootsNewtonPass(capSolves_ ? steps + 1 : maxIter, tol, false, true);
-    cap_.missed |= capSolves_ && !lastConverged_;
     const int used = capSolves_ ? steps - cap_.remaining : static_cast<int>(newtonIters_ - before);
     ++cap_.spans, cap_.spanSteps += used, cap_.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
@@ -306,7 +305,6 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         return;
     split_ = true;
     cap_.spans = 0;
-    cap_.missed = false;
     cap_.splitLeft = kMostSteps - usedSteps();
     const int solved = cap_.budget - usedSteps() + cap_.passes;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
@@ -625,7 +623,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     cap_.remaining = std::numeric_limits<int>::max();
     cap_.spanSteps = cap_.passes = 0;
-    cap_.missedBefore = std::exchange(cap_.missed, false) ? cap_.missedBefore + 1 : 0;
     if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
@@ -725,7 +722,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
 
     const long long fallbacksBefore = blockFallbacks_;
-    plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
+    choosePlainBjts();
     const bool routed = !folded && (capSolves_ ? (plays(route::junction) && tryLoadedJunctionRoot()) || solveLoneOpAmp(kSolveCap, tol)
                                                : solveRootByRoute(maxIter, tol));
     cap_.goesOn &= !routed;
@@ -753,6 +750,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 auto ctx = makeNewtonContext();
                 ctx.raw = solver::NewtonContext::LoadLine;
                 ctx.tangentEnd = false;
+                ctx.tries = true;
                 ctx.evalCap = (kCheapSteps + 1) * static_cast<long long>(rootDevices_.size());
                 cap_.remaining = kCheapSteps;
                 solver::RootNewton::pinDomains(ctx, staticBlockView());
@@ -760,7 +758,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             }
             cheap = lastConverged_;
             cap_.remaining = left;
-            cap_.passes += cheap ? std::min<int>(newtonIters_, kCheapSteps) : kCheapSteps;
+            cap_.passes += cheap || !stages ? std::min<int>(newtonIters_, kCheapSteps) : kCheapSteps;
             if (!cheap) {
                 const int over = std::max(0, left - (kMostSteps - usedSteps()));
                 cap_.remaining -= over, cap_.budget -= over;
@@ -816,9 +814,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         deviceEvals_ = 0;
     }
     if (capSolves_ && K_ && !lastConverged_) {
-        cap_.missed = true;
         auto ctx = makeNewtonContext();
-        if (cap_.raw & solver::NewtonContext::Rails && cap_.missedBefore < 8)
+        if (cap_.raw & solver::NewtonContext::Rails)
             solver::OpAmpPieces::intoRails(ctx, vv_.data(), ii_.data());
         if (!(cap_.raw & solver::NewtonContext::KeepBest))
             solver::RootNewton::projectCurrents(ctx);
