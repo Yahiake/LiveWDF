@@ -516,6 +516,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.fitWarped = root["fit_warped"].asBool(false);
         next.direction_ = number(whole["direction"], 1.);
         next.dry_ = number(whole["dry"], 0.);
+        next.tickMoves_ = number(whole["tick_moves"], next.tickMoves_);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
         next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false), next.inputClipBehind_ = whole["input_clip_behind_element"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
@@ -670,7 +671,7 @@ void DynamicsLight::update() noexcept {
         restGlide_ += parameters[rest];
         parameters = valuesOf(first_);
         restGlide_ -= parameters[rest];
-        const double reach = photocells_.empty() ? tickMoves / steepest_ : .05 * photocells_[0].part.referenceVolts;
+        const double reach = photocells_.empty() ? tickMoves_ / steepest_ : .05 * photocells_[0].part.referenceVolts;
         detector_.set(parameters, direction_, first_.kind, rate_, reach);
         if (twoSidechains_) {
             auto second = valuesOf(second_);
@@ -802,7 +803,7 @@ inline int DynamicsLight::move(std::span<DynamicsLight* const> lanes, int sample
         if (const double control = lane->listen(samples); std::abs(control - rest) >= std::abs(furthest - rest))
             furthest = control;
     // A release moves the gain without a charge, and photocells go on brightening long after the volts have settled.
-    const double moved = std::abs(furthest - a.control_) * a.steepest_, much = a.gainMoves * (a.photocells_.empty() ? 1. : a.steepest_ * a.control_);
+    const double moved = std::abs(furthest - a.control_) * a.steepest_, much = 1.5 * a.tickMoves_ * (a.photocells_.empty() ? 1. : a.steepest_ * a.control_);
     for (auto* lane : lanes)
         lane->control_ = furthest;
     if (a.every_ == 1)  // a tick of two costs more than its samples one by one

@@ -359,9 +359,9 @@ private:
     void update() noexcept;
     double controlAt(double level) const noexcept;
     bool bypassed() const noexcept;
-    /// A tick lasts longestTick samples, or until what it heard moves the gain by this many nepers (the light, by this part of the brightest):
-    /// then the next one is a single sample, solved exactly, and they double again from there.
-    static constexpr double tickMoves = .02, gainMoves = .03;
+    /// A tick lasts longestTick samples, or until what it heard moves the gain by this many nepers (the light, by a share of the brightest):
+    /// then samples are solved one by one until the gain stands still enough for four. A profile whose sound needs it finer has its own.
+    double tickMoves_ = .02;
     double steepest_ = 1e-9;  // of the cells
     int every_ = 1, tickAt_ = 0;  // samples in this tick, and how many of them are heard
     /// The element's gain and what the sense net hears of its input (of its output, where a clip or a valve is in between), and the
