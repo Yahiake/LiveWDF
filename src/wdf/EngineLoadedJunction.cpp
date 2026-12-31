@@ -539,6 +539,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
         }
     }
+    work_ += k * (int(p.affineSources.size()) + m);
     if (!solveLoadedJunctions()) return false;
     for (int i = 0; i < k; ++i) {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
@@ -570,6 +571,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             const double second = -v - first;
             double current, derivative;
             comp_.of<DiodeDevice>()[pair.first].model.eval(first, current, derivative);
+            work_ += lawWork;
             const double total = current + pair.firstShunt*first;
             iv_[pair.firstPort] = current;
             iv_[pair.secondPort] = total - pair.secondShunt*second;
@@ -581,6 +583,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         if (law.opposite < 0) continue;
         double reverse, conductance;
         comp_.of<DiodeDevice>()[law.opposite].model.eval(-vt_[law.sense.port], reverse, conductance);
+        work_ += lawWork;
         iv_[law.oppositePort] = reverse;
         iv_[law.sense.port] += reverse;
     }
@@ -649,6 +652,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
         error = 0.0;
+        work_ += int(block.size()) * (tableWork + m);
         for (const int i : block) {
             const auto& law = p.laws[i];
             const double* row = &p.mutual[i * m];
@@ -656,6 +660,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             if (!std::isfinite(x)) return false;
             p.raw[i] = x;
             double y, slope;
+            work_ += law.card >= 0 || law.fet >= 0 || law.ota ? lawWork : 0;
             if (law.card >= 0) {
                 const int c = law.card + 1;
                 const double* rowBc = &p.mutual[c * m];
@@ -736,6 +741,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;
         }
+        work_ += n * (n * n / 3 + 2 * n + m);
         for (int a = 0; a < n; ++a) {
             const int i = p.active[a];
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota || p.laws[i].card >= 0;

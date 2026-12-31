@@ -652,6 +652,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return node_;
     }
     settleNodes();
+    work_ += xeVals_.size() + xrVals_.size() + nodeWork * (N_ + nCaps_ + K_);
     evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
@@ -884,6 +885,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     if (lamp_.length)
         stepLampReplay();
+    work_ += lawWork * deviceEvals_;
     tock(prof_.solve);
 
     // A block that had to fall back is not paying for itself. Spend a few

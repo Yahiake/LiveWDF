@@ -368,6 +368,7 @@ bool EngineStep::factorCircuitTangent(const std::vector<double>& jacobian) noexc
     // Factor I + Z*di/dv in existing scratch. A failed refresh leaves the
     // previous plan usable. Each Jacobian block is local to its device.
     std::fill(A_.begin(), A_.end(), 0.0);
+    work_ += K_ * K_ * (K_ / 3 + 3);
     for (int r = 0; r < K_; ++r) {
         auto* row = A_.data() + size_t(r) * K_;
         row[r] = 1.0;
@@ -465,6 +466,7 @@ bool EngineStep::tryCompiledRoot(int maxIter, double tolerance) noexcept {
     double previous = std::numeric_limits<double>::infinity();
     bool refreshed = false;
     for (int pass = 0; ; ++pass) {
+        work_ += K_ * (nRed_ + K_);
         solver::RootNewton::currentsOnlyInto(ctx, vt_, iv_);
         if (circuitResidualColumns_.empty()) {
             solver::RootNewton::residualInto(ctx, vt_, vOc_, Z_, iv_, ft_);

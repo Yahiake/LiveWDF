@@ -1488,6 +1488,7 @@ bool checkPolyphony(const juce::File& voice) {
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
+// Without the key the Lite then shuts as Full does, keyed by the slot's sidechain parameter.
 bool checkKeyedGate(const juce::File& file) {
     LiveWDFPluginProcessor processor(false);
     // A loaded machine would cut the gate at its wall-clock cutoff, so the levels would measure the cut, not the key.
@@ -1524,13 +1525,13 @@ bool checkKeyedGate(const juce::File& file) {
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
-    const auto play = [&](int from) {
+    const auto play = [&](int from, double keyLevel = .05) {
         processor.setCables({{from, slot, key->name}});
         double power = 0.;
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < block.getNumChannels(); ++ch)
-                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+                    block.setSample(ch, i, static_cast<float>((ch < 2 ? .05 : keyLevel) * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
@@ -1549,7 +1550,21 @@ bool checkKeyedGate(const juce::File& file) {
         block.setSize(4, 128);
         const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
         std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
-        return sidechain - unkeyed > 20.;
+        if (sidechain - unkeyed < 20.)
+            return false;
+        setParameter(processor, "solve_quality", 1.f), setParameter(processor, "gate_sidechain", 1.f);
+        std::array<double, 2> open{}, shut{};
+        for (const bool lite : {false, true}) {
+            gate.setBlockLite(false, lite ? 2 : 0);
+            for (int s = 0; s < 30 && (s < 3 || gate.litePlaying() != lite); ++s)
+                LikeApp::tick(processor), open[lite] = play(LiveWDFPluginProcessor::hostSidechain);
+            for (int s = 0; s < 3; ++s)
+                shut[lite] = play(LiveWDFPluginProcessor::hostSidechain, 0.);
+            std::printf("%s: keyed %.1f dB, three seconds after the key %.1f dB\n", gate.litePlaying() ? "Lite" : "Full", open[lite], shut[lite]);
+            if (gate.litePlaying() != lite || open[lite] - shut[lite] < 20.)
+                return false;
+        }
+        return shut[1] < shut[0] + 10.;
     }
     return false;
 }
