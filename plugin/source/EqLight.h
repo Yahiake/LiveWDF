@@ -37,7 +37,7 @@ public:
     static constexpr int chunk = SuperSimplePowerAmp::chunk, warpTaps = 128;
     using Moves = std::vector<std::pair<int, double>>;
     /// Raise it when a circuit derives differently, so no session plays a Lite saved before that.
-    static constexpr int version = 1;
+    static constexpr int version = 3;
     struct Model {
         SuperSimplePowerAmp layers;
         double inputDc = 0., outputDc = 0.;
@@ -51,9 +51,11 @@ public:
 
     /// The op-amps every path from the input to the output crosses, in signal order.
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
+    /// `warp`, when it plays, is folded into the model's own FIR.
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
-                                       int output, const std::vector<std::string>& series, std::string& error, const EqNetwork* network = nullptr);
+                                       int output, const std::vector<std::string>& series, std::string& error, const EqNetwork* network = nullptr,
+                                       const Model* warp = nullptr);
     /// The circuit's step around its operating point, from the engine itself; `network` takes its place in the rest.
     static std::optional<LinearStep> engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
                                                 const std::vector<double>& sources, size_t input, int output, std::string& error,

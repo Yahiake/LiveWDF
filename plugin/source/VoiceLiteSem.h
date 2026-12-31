@@ -45,30 +45,33 @@ public:
                                {"r_width", &rWidth_}, {"init_width", &initWidth_}, {"r_source", &rSource_}, {"r_fm", &rFm_},
                                {"r_pwm", &rPwm_}, {"saw_low", &low_}, {"saw_span", &span_}, {"pulse_high", &high_}})
             *to = p[key].asDouble();
-        for (auto [key, to] : {std::pair{"volts", &volts_}, {"cents", &cents_}})
-            for (const auto& x : p[key].arrVal)
-                to->push_back(x.asDouble());
-        if (!blep_.load(block["tables"]["blep"]) || volts_.size() < 2 || volts_.size() != cents_.size() || !(hz0_ > 0. && span_ > 0. && rSource_ > 0.))
+        if (!blep_.load(block["tables"]["blep"]) || !(hz0_ > 0. && span_ > 0. && rSource_ > 0.))
             return false;
         delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         saw_.resize(static_cast<size_t>(blep_.taps)), pulse_.resize(saw_.size());
         return delay_ == blep_.delay && delay_ < blep_.taps;
     }
 
-    void reset(const double*, const double* knob, double* out) noexcept override {
+    void setKnobs(const double* knob) noexcept override {
+        tuned_ = rSum_ * supply_ * knob[0] / (rFreq_ + pot_ * knob[0] * (1. - knob[0]));
+        width_ = (initWidth_ + rSum_ * supply_ * (1. - knob[1]) / (rWidth_ + pot_ * knob[1] * (1. - knob[1])) - low_) / span_;
+        fm_ = knob[2] < .5 ? rSum_ * tap_.fromWiper(knob[2], rSource_, rFm_) : 0.;
+        pwm_ = knob[2] > .5 ? rSum_ * tap_.fromWiper(knob[2], rSource_, rPwm_) / span_ : 0.;
+    }
+
+    void reset(const double*, const double*, double* out) noexcept override {
         phase_ = 0., up_ = true, pos_ = 0;
-        out[0] = low_ + span_ / 2., out[1] = high_ * width(knob[1], 0.), out[2] = 0.;
+        out[0] = low_ + span_ / 2., out[1] = high_ * std::clamp(width_, 0., 1.), out[2] = 0.;
         std::ranges::fill(saw_, 0.), std::ranges::fill(pulse_, 0.);
         std::fill_n(saw_.begin(), delay_, out[0]), std::fill_n(pulse_.begin(), delay_, out[1]);
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         const double source = sem::source(knob[3], in[2], in[3]);
-        const double fm = knob[2] < .5 ? source * tap_.fromWiper(knob[2], rSource_, rFm_) : 0.;
-        const double pwm = knob[2] > .5 ? source * tap_.fromWiper(knob[2], rSource_, rPwm_) : 0.;
-        const double octaves = in[0] + in[1] + rSum_ * (supply_ * knob[0] / (rFreq_ + pot_ * knob[0] * (1. - knob[0])) + fm);
-        const double inc = speed_(octaves, [&](double o) { return std::min(hz0_ * std::exp2(o + table(volts_, cents_, o) / 1200.) / rate_, .45); });
-        const double w = width(knob[1], pwm);
+        const double octaves = in[0] + in[1] + tuned_ + fm_ * source;
+        const double inc = speed_(octaves, [&](double o) { return std::min(hz0_ * std::exp2(o) / rate_, .45); });
+        // the share of a period the pulse is high: where the ramp crosses the Pulse Width volts
+        const double w = std::clamp(width_ - pwm_ * source, 0., 1.);
         double at = 0., sync = knob[4] > .5 ? in[4] : 0., wrapped = 0.;
         const auto jump = [&](std::vector<double>& ring, double volts) { blep_.add(ring.data(), pos_, std::max(at, 1e-9), volts, 0.); };
         for (;;) {
@@ -94,17 +97,11 @@ public:
     }
 
 private:
-    /// The share of a period the pulse is high: where the ramp crosses the Pulse Width volts.
-    double width(double knob, double pwm) const noexcept {
-        const double volts = initWidth_ + rSum_ * (supply_ * (1. - knob) / (rWidth_ + pot_ * knob * (1. - knob)) - pwm);
-        return std::clamp((volts - low_) / span_, 0., 1.);
-    }
-
     Blep blep_;
     sem::CentreTap tap_;
-    std::vector<double> volts_, cents_, saw_, pulse_;
+    std::vector<double> saw_, pulse_;
     double rate_ = 48000., hz0_ = 0., supply_ = 0., pot_ = 0., rSum_ = 0., rFreq_ = 0., rWidth_ = 0., initWidth_ = 0., rSource_ = 0., rFm_ = 0.;
-    double rPwm_ = 0., low_ = 0., span_ = 0., high_ = 0., phase_ = 0.;
+    double rPwm_ = 0., low_ = 0., span_ = 0., high_ = 0., phase_ = 0., tuned_ = 0., width_ = 0., fm_ = 0., pwm_ = 0.;
     Held speed_;
     int delay_ = 0, pos_ = 0;
     bool up_ = true;
@@ -163,6 +160,12 @@ public:
         return rMix_ > 0. && rMod_ > 0. && leak_ > 0.;
     }
 
+    void setKnobs(const double* knob) noexcept override {
+        for (size_t i = 0; i < share_.size(); ++i)
+            share_[i] = rMix_ * tap_.fromEnd(knob[i], rMix_);
+        swing_ = std::copysign(rSum_ * tap_.fromEnd(knob[3], rMod_), knob[3] - .5);
+    }
+
     void reset(const double* in, const double* knob, double* out) noexcept override {
         std::copy_n(in, dc_.size(), dc_.begin());
         step(in, knob, out);
@@ -174,16 +177,17 @@ public:
         out[0] = 0.;
         for (size_t vco = 0; vco < 2; ++vco) {
             const size_t i = 2 * vco + (knob[vco] > .5);
-            out[0] += (in[i] - dc_[i]) * rMix_ * tap_.fromEnd(knob[vco], rMix_);
+            out[0] += (in[i] - dc_[i]) * share_[vco];
         }
-        out[0] += (in[4] - dc_[4]) * rMix_ * tap_.fromEnd(knob[2], rMix_); // both ways, as EXT 1 and 2 hear the same
-        out[1] = std::copysign(rSum_ * tap_.fromEnd(knob[3], rMod_), knob[3] - .5) * sem::source(knob[4], in[5], in[6]);
+        out[0] += (in[4] - dc_[4]) * share_[2]; // both ways, as EXT 1 and 2 hear the same
+        out[1] = swing_ * sem::source(knob[4], in[5], in[6]);
     }
 
 private:
     sem::CentreTap tap_;
     std::array<double, 5> dc_{};
-    double rMix_ = 0., rSum_ = 0., rMod_ = 0., leak_ = 0.;
+    std::array<double, 3> share_{};
+    double swing_ = 0., rMix_ = 0., rSum_ = 0., rMod_ = 0., leak_ = 0.;
 };
 
 class SemSelect final : public Module {

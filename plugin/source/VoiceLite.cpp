@@ -220,7 +220,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
             return std::ranges::any_of(slot.in, [&](int from) { return from == next.midiSignal_[midi] || from == next.midiDelayed_[midi]; });
         });
     };
-    if (forward && (hears(0) || hears(9)) && next.jacks_.empty())
+    if (forward && (hears(0) || hears(9)))
         next.run_ = Factory::kRun;
     else if (std::ranges::any_of(next.slots_, [](const Slot& slot) { return slot.every > 1; }))
         return false;
@@ -314,10 +314,10 @@ void Voice::cross(Jack& jack) noexcept {
     const double in = jack.fade * jack.fade * (3. - 2. * jack.fade), out = 1. - in;
     const auto volts = [&](int source) {
         const auto& tap = taps_[static_cast<size_t>(source)];
-        return tap.signal < 0 ? tap.rest : signals_[static_cast<size_t>(tap.signal)];
+        return tap.signal < 0 ? tap.rest : signals_[line(tap.signal)];
     };
-    signals_[static_cast<size_t>(jack.signal)] = volts(jack.from) * out + volts(jack.to) * in;
-    signals_[static_cast<size_t>(jack.signal) + 1] = (jack.from > 0) * out + (jack.to > 0) * in;
+    signals_[line(jack.signal)] = volts(jack.from) * out + volts(jack.to) * in;
+    signals_[line(jack.signal + 1)] = (jack.from > 0) * out + (jack.to > 0) * in;
 }
 
 /// Takes in up to `samples` of CV at `at`, as far as the knobs stand still, and returns how many.
@@ -326,7 +326,7 @@ int Voice::hear(const Part& part, int at, int samples) noexcept {
     if (const double open = loudness ? part.amount * loudness[at] : 0.; open != opened_)
         opened_ = open, moved_ = true;
     turn();
-    int count = std::min(samples, static_cast<int>(run_));
+    int count = std::min(samples, cabled() ? 1 : static_cast<int>(run_));
     if (loudness)
         count = static_cast<int>(std::find_if(loudness + at, loudness + at + count, [&](float v) { return v != loudness[at]; }) - (loudness + at));
     return count;
@@ -381,6 +381,8 @@ void Voice::play(std::span<const Part> parts, int samples, int from) noexcept {
                     v.delayLine_[i][now] = value;
                 }
             v.at_ = (v.at_ + count) % kMaxLag;
+            for (size_t j = 0; count == 1 && j < v.jacks_.size(); ++j)
+                v.cross(v.jacks_[j]);
         }
         for (size_t m = 0; m < parts[0].voice->slots_.size(); ++m) {
             const auto to = [&](Voice& v) { return &v.signals_[v.line(v.slots_[m].out)]; };
@@ -427,7 +429,7 @@ void Voice::process(const float* const* midi, double* out, int samples, int from
         return play({&one, 1}, samples, from);
     }
     turn();
-    const bool patched = std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
+    const bool patched = cabled();
     for (int n = from; n < from + samples; ++n) {
         if (const double open = loudness ? amount * loudness[n] : 0.; open != opened_)
             opened_ = open, moved_ = true, turn();

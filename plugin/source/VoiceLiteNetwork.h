@@ -82,7 +82,7 @@ public:
 
 private:
     void run(const double* const* in, double* out, int samples, size_t apart) noexcept {
-        caps_ <= 1 ? rows<4>(in, out, samples, apart) : caps_ <= 5 ? rows<8>(in, out, samples, apart) : rows<kRows>(in, out, samples, apart);
+        caps_ <= 1 ? rows<4>(in, out, samples, apart) : caps_ <= 5 ? rows<8>(in, out, samples, apart) : caps_ <= 7 ? rows<10>(in, out, samples, apart) : rows<kRows>(in, out, samples, apart);
     }
     template <size_t Rows> void rows(const double* const* in, double* out, int samples, size_t apart) noexcept {
         const auto caps = std::min(static_cast<size_t>(caps_), Rows - 3);

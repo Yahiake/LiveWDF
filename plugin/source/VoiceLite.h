@@ -182,12 +182,15 @@ private:
         double rest = 0.;
     };
     void cross(Jack& jack) noexcept;
+    bool cabled() const noexcept {
+        return std::ranges::any_of(jacks_, [](const Jack& jack) { return jack.wanted != 0 || jack.to != 0 || jack.fade < 1.; });
+    }
     int hear(const Part& part, int at, int samples) noexcept;
     void glide(Slot& slot, int count) noexcept;
     std::vector<Slot> slots_;
     // Samples a module plays before the next one does, and that signals_ holds of each signal. A voice with a wire back to an
-    // earlier module, or a cable, takes one, and so does a drum: its many small modules mostly wait on their own last sample,
-    // and taking turns the core works through those waits together.
+    // earlier module takes one, any voice while a cable is in, and so does a drum: its many small modules mostly wait on their own
+    // last sample, and taking turns the core works through those waits together.
     size_t run_ = 1;
     std::vector<Jack> jacks_;
     std::vector<Tap> taps_ = std::vector<Tap>(1); // the first is no cable

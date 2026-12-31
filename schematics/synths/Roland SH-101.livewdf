@@ -22240,7 +22240,7 @@
    "values": {
     "value": 1000.0
    },
-   "properties": {},
+   "properties": {"section": "shared"},
    "visual": {
     "x": 8,
     "y": 646,
@@ -22282,7 +22282,7 @@
    "values": {
     "value": 1000000.0
    },
-   "properties": {},
+   "properties": {"section": "shared"},
    "visual": {
     "x": 22,
     "y": 646,
@@ -22430,6 +22430,14 @@
    "model": {
     "file": "roland-sh-101-lite.json"
    }
-  }
+  },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "roland-sh-101-shared-lite.json"
+      },
+      "fingerprint": "402b48c604af6a84"
+    }
  ]
 }
