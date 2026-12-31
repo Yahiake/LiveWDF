@@ -416,15 +416,16 @@ public:
                                              {"r_emitter", &rEmitter_}, {"r_filter", &rFilter_}, {"feedback", &feedback_}, {"gain", &gain_}, {"tau_out", &tau}})
             || !(hz > 0. && swing > 0.))
             return false;
-        law_ = {.hz = static_cast<float>(std::numbers::pi * hz / sampleRate), .gr = 1.f, .limit = 1e9f, .vs = static_cast<float>(1. / swing), .c1 = 1.f, .open = 1.f, .rail = 1e9f, .lead = 1.f, .kLead = .5f};
+        tuning_.set([&](double knob) {
+            const double tail = std::max(pot_.volts(knob) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
+            return fast::Law<float>{.hz = static_cast<float>(std::numbers::pi * hz / sampleRate), .kr = static_cast<float>(rFilter_ * gm), .limit = 1e9f,
+                                    .vs = static_cast<float>(1. / swing), .kVs = static_cast<float>(gm / tail), .c1 = 1.f, .open = 1.f, .rail = 1e9f};
+        });
         loop_.settle = static_cast<float>(1. / (tau * sampleRate));
         return true;
     }
 
-    void setKnobs(const double* knob) noexcept override {
-        const double tail = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
-        law_.kr = static_cast<float>(rFilter_ * gm), law_.kVs = static_cast<float>(gm / tail);
-    }
+    void setKnobs(const double* knob) noexcept override { law_ = tuning_(knob[0]); }
 
     void reset(const double* in, const double*, double* out) noexcept override { rest_ = in[0], loop_ = {.settle = loop_.settle}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
@@ -439,6 +440,7 @@ public:
 private:
     prophet::Pot pot_;
     fast::Law<float> law_{};
+    fast::Tuning tuning_;
     fast::Lean loop_;
     double rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., rest_ = 0.;
 };
