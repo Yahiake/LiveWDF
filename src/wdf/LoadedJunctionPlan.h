@@ -1,5 +1,12 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <numeric>
+#include <tuple>
 #include <vector>
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
@@ -12,7 +19,7 @@ namespace wdf {
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
-    static constexpr int maxPorts = 128;
+    static constexpr int maxPorts = 128, maxSplitLaws = 64;
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
@@ -20,6 +27,9 @@ struct LoadedJunctionPlan {
     struct Law {
         Term sense;
         int pole = -1, bjt = -1, fet = -1, resistor = -1;
+        /// The base-emitter law, its base-collector law next, of a transistor on its full card: this law is what the card
+        /// adds to their collector current, or with `forward` to their base current.
+        int card = -1;
         bool forward = false, ota = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1;
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
@@ -81,10 +91,41 @@ struct LoadedJunctionPlan {
     std::vector<double> constant, offset, openMap, voltageMap, mutual;
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
+    std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
+    bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
+
+    /// Laws that need each other's currents make one block, behind the blocks they read.
+    void orderLaws() noexcept {
+        const int m = static_cast<int>(laws.size());
+        std::iota(order.begin(), order.end(), 0);
+        ends[0] = m;
+        if (!split) return;
+        std::array<std::uint64_t, maxSplitLaws> reads{};
+        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
+        const auto row = [m](const double* z) {
+            std::uint64_t bits = 0;
+            for (int j = 0; j < m; ++j) bits |= std::uint64_t{std::abs(z[j]) > 1e-9} << j;
+            return bits;
+        };
+        for (int i = 0; i < m; ++i) {
+            const auto& law = laws[i];
+            reads[i] = std::uint64_t{1} << i | row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
+            if (law.card >= 0) reads[i] |= std::uint64_t{3} << law.card;
+            if (law.fet >= 0) reads[i] |= row(&voltageMap[(fets[law.fet].port + 1) * m]);
+        }
+        for (int k = 0; k < m; ++k)
+            for (int i = 0; i < m; ++i)
+                if (reads[i] >> k & 1) reads[i] |= reads[k];
+        std::ranges::sort(order, {}, [&](int i) { return std::tuple(std::popcount(reads[i]), reads[i], i); });
+        for (int from = 0, to; from < m; from = to) {
+            for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
+            ends[from] = to;
+        }
+    }
 
     void packAffineColumns(int ports) noexcept {
         const int rows = static_cast<int>(affineRows.size());

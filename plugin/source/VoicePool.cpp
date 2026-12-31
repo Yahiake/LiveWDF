@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <span>
 #include <thread>
 
 namespace livewdf {
@@ -15,10 +17,6 @@ VoicePool::Voice::Voice(const Set& s, int index, int number, const std::vector<w
     }
     if (s.engine) {
         engine = std::make_unique<wdf::Engine>(*s.engine);
-        if (s.in >= 0 && s.out >= 0) {
-            engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
-                                  true, 0., false, {}, true, nullptr, nullptr);
-        }
     } else { // each costs a calculation per sample, played or not
         std::erase_if(cv.ports(), [&](const wdf::MidiCv::Port& port) {
             using Kind = wdf::MidiCv::Kind;
@@ -126,6 +124,42 @@ void VoicePool::takeControls(Voice& voice) noexcept {
     if (voice.switchedWanted != controls.switched)
         std::ranges::copy(controls.resistors, voice.resistors.begin()), voice.switchedWanted = controls.switched;
     voice.wanted = revision_;
+}
+
+void VoicePool::prepareRoutes() {
+    static const bool on = [] { const char* e = std::getenv("LIVEWDF_VOICE_ROUTES"); return !e || *e != '0'; }();
+    for (size_t k = 0; on && k < sets_.size(); ++k) {
+        if (!sets_[k].engine)
+            continue;
+        const auto voices = std::span(voices_).subspan(static_cast<size_t>(first_[k]), static_cast<size_t>(sets_[k].spec.count));
+        auto& first = *voices.front();
+        takeControls(first);
+        first.turn();
+        // A note that ends inside the test, from a keyboard of its own.
+        constexpr int samples = wdf::Engine::noteSamples;
+        const auto key = static_cast<std::uint8_t>(sets_[k].spec.notes.empty() ? 60 : sets_[k].spec.notes.front());
+        const std::uint8_t press[] = {0x90, key, 100}, lift[] = {0x80, key, 0};
+        auto cv = first.cv;
+        cv.play(0, press, 3);
+        cv.play(samples * 5 / 8, lift, 3);
+        cv.finish(samples);
+        const size_t width = first.sources.size();
+        std::vector<double> note;
+        for (size_t s = 0; s < samples; ++s)
+            note.insert(note.end(), first.sources.begin(), first.sources.end());
+        for (const auto& [source, column] : first.feeds)
+            for (size_t s = 0; column >= 0 && s < samples; ++s)
+                note[s * width + source] = cv.ports()[static_cast<size_t>(column)].buffer[s];
+        // On a copy, so a circuit that keeps the regular solve plays as before.
+        auto ready = std::make_unique<wdf::Engine>(*first.engine);
+        if (!ready->prepareNoteRoutes(note, sets_[k].out))
+            continue;
+        for (auto& voice : voices) {
+            takeControls(*voice);
+            voice->engine = std::make_unique<wdf::Engine>(*ready);
+            voice->revision = voice->wanted, voice->switched = voice->switchedWanted;
+        }
+    }
 }
 
 void VoicePool::settle() {

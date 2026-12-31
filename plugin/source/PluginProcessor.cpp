@@ -2697,7 +2697,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             // The shared parts settle on the voices' rest, so a coupling capacitor behind them starts charged.
             std::ranges::find(sharedDoc.components, "VOICES_" + std::to_string(k), &wdf::SchematicComponent::id)->values["dc"] = rest * set.count;
             sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceLite ? std::move(voiceJson) : std::string{}, voice.cutoffLabel(),
-                            voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, set, static_cast<float>(rest)});
+                            voiceLite ? 0 : voiceOut, set, static_cast<float>(rest)});
         }
         // Lites bring their own noise, so with nothing else playing a drum machine's shared generator goes unheard.
         if (std::ranges::none_of(sets, [](const auto& set) { return set.engine != nullptr; })) {
@@ -3000,6 +3000,30 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     for (int position = 0; position < wdf::switchResThrowCount(*part); ++position)
                         contacts.push_back(engine->resIndexByName(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, position))));
         engine->addLiveResistors(contacts);
+    }
+    // The voices take them too, for routes compiled where the knobs stand.
+    if (newVoices && !newVoices->lite()) {
+        const auto position = [&](int group) { return newControls[static_cast<size_t>(group)].targetPosition(); };
+        const auto throwOf = [&](int group) { return newSwitchStates[static_cast<size_t>(group)]; };
+        for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i) {
+            const auto& group = groups[static_cast<size_t>(i)];
+            newVoices->setKnob(group.name, position(i));
+            for (const auto& member : group.members)
+                newVoices->mapControl(i, group.name, member.id, member.type == "varres");
+        }
+        for (int i = 0; i < static_cast<int>(switchGroups.size()); ++i) {
+            const auto& group = switchGroups[static_cast<size_t>(i)];
+            newVoices->setKnob(group.name, throwOf(i));
+            for (const auto& member : group.members)
+                if (const auto part = std::ranges::find(controlDoc.components, member.id, &wdf::SchematicComponent::id); part != controlDoc.components.end()) {
+                    std::vector<std::string> contacts;
+                    for (int at = 0; at < wdf::switchResThrowCount(*part); ++at)
+                        contacts.push_back(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*part, at)));
+                    newVoices->mapSwitch(i, contacts);
+                }
+        }
+        newVoices->setControls(position, throwOf, true);
+        newVoices->prepareRoutes();
     }
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.

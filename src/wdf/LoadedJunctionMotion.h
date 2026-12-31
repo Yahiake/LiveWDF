@@ -122,6 +122,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
             row[i] += law.resistance;
         }
     }
+    plan.orderLaws();
     plan.packAffineColumns(ports);
     std::copy(impedance.begin(), impedance.end(), difference.begin());
     return true;
