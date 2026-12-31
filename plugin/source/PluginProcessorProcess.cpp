@@ -582,7 +582,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     bool tookUnclaimed = false, tookLate = false;
     // A helper's misses count blocks: the audio thread can take its stage back every chunk.
-    unsigned missed = 0, away = 0; // away: the helpers whose last chunk this thread played, so it does not wait for them again
+    unsigned missed = 0, away = 0; // away: the helpers this thread played a chunk for and has not seen inside one since, so it does not wait for them again
     const auto miss = [&](int late) {
         if (!(std::exchange(missed, missed | 1u << late) >> late & 1u))
             cpu_.miss(1 + late);
@@ -621,7 +621,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 away &= ~(1u << owner);
             } else if (claimed && (spun >= std::min(cutoff, deadline) || (away >> owner & 1u))) {
                 if (int claim = from; block.next[static_cast<size_t>(blocked)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
-                    miss(owner);
+                    if (spun >= cutoff) miss(owner);
                     tookLate = true;
                     away |= 1u << owner;
                     run(blocked, from, to);

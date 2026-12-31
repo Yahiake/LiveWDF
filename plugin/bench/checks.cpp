@@ -1936,7 +1936,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
         worst = std::max(worst, std::abs(heldOut[i] - free[i]));
     std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), largest difference from unheld %g\n",
                 stalls.load(), heldMs, freeMs, worst);
-    return stalls > 0 && heldMs < 128e3 / kSampleRate && worst == 0.f ? 0 : 1;
+    return stalls > 0 && heldMs < .75 * 128e3 / kSampleRate && worst == 0.f ? 0 : 1;
 }
 
 // With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
