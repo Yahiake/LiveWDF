@@ -164,7 +164,7 @@ bool checkStereoLink(const juce::File& file) {
     constexpr int block = 128, n = 576 * block, hit = n / 3;
     const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
         livewdf::LiveWDFPluginProcessor unit;
-        unit.timedFallback_ = false;
+        unit.paced_ = false;
         unit.setNonRealtime(std::string_view(settings.front().first) != "lite_dynamics" || settings.front().second == 0.f);
         for (const auto& [id, value] : settings) {
             auto* parameter = unit.getAPVTS().getParameter(id);
@@ -257,7 +257,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     pluginOut.assign(kAuditSamples, 0.0f);
 
     livewdf::LiveWDFPluginProcessor processor;
-    processor.timedFallback_ = false;
+    processor.paced_ = false;
     setOversampling(processor, 0);
     // The reference runs the engine at the host rate, so a card that asks for its own oversampling plays at 1x too.
     auto& card = *processor.getAPVTS().getParameter("card_oversampling");
@@ -652,7 +652,7 @@ int auditInstrument(const juce::File& file, const wdf::LiveWDFDocument::Instrume
             peak = std::max(peak, std::abs(static_cast<double>(block.getSample(0, i))));
         }
     }
-    const long long rejects = processor.engineWork()[1];
+    const long long rejects = processor.engineWork()[0];
     const bool pass = finite && rejects == 0 && peak > 1e-4 && peak < 4.0;
     std::printf("  note %d held 0.75 s of 1 s: peak %.6f  rejects %lld  finite %s  %s\n", note, peak, rejects,
                 finite ? "yes" : "no", pass ? "PASS" : "FAIL");

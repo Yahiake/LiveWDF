@@ -190,7 +190,7 @@ protected:
             cap_.remaining, newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
-            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
+            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(),
             plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data(),
             capSolves_, cap_.raw
         };
@@ -213,7 +213,7 @@ protected:
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, evalCap_
         };
     }
 

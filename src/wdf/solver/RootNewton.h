@@ -92,7 +92,6 @@ struct NewtonContext {
     double modeTol = 0.0;
     bool acceptFirstStep = false;
     const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
-    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool dropZeroCorrections = false;
     long long evalCap = std::numeric_limits<long long>::max();
     const double* zPanels = nullptr;
@@ -110,7 +109,7 @@ struct NewtonContext {
     static constexpr int kPlacing = 96;
     mutable int placing = kPlacing * static_cast<int>(rootDevices.size());  ///< law evaluations left for placing the junctions of held pieces
     bool spent() const noexcept {
-        return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+        return remaining < 0 || deviceEvals >= evalCap;
     }
 };
 
