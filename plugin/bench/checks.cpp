@@ -1790,6 +1790,50 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
+// Four instances whose drive fits alone, beside one the user set to Full that leaves room for two: two take Full, and one
+// that rests or goes leaves its share to the next. A host without stored core speeds plays the Lite.
+bool checkAutoFullShared(const juce::File& drive) {
+    constexpr int us = 200;
+    std::vector<std::unique_ptr<LiveWDFPluginProcessor>> rigs;
+    for (int i = 0; i < 5; ++i) {
+        auto& rig = *rigs.emplace_back(std::make_unique<LiveWDFPluginProcessor>(false));
+        selectMode(rig, BenchMode::CompiledPreview);
+        rig.prepareToPlay(48000., 128);
+        if (!rig.slot(1).loadCircuitFromFile(drive))
+            return false;
+        setParameter(rig, "stereo", 0.f);
+    }
+    const LiveWDFPluginProcessor* resting = nullptr;
+    const auto play = [&](size_t from, size_t to, int costUs) {
+        int full = 0;
+        for (int t = 0; t < 100; ++t) {
+            full = 0;
+            for (size_t i = from; i < to; ++i) {
+                auto& pedal = rigs[i]->slot(1);
+                pedal.costUs_ = costUs, pedal.liteUs_ = 10;
+                rigs[i]->blockStartNs_ = rigs[i].get() == resting ? 0 : std::chrono::steady_clock::now().time_since_epoch().count();
+                rigs[i]->planAutoFull();
+                full += pedal.autoFull_ != 0 && rigs[i].get() != resting;
+            }
+        }
+        return full;
+    };
+    rigs[1]->hosted_ = true;
+    const int unknown = play(1, 2, us);
+    rigs[1]->hosted_ = false;
+    const int alone = play(1, 2, us);
+    // A take needs the drive's room twice at 1.15, so this leaves room for the second and not for a third.
+    rigs[0]->slot(1).setBlockLite(false, 0);
+    play(0, 1, static_cast<int>(LiveWDFPluginProcessor::machineThreads() * chain::helperShare * rigs[0]->blockMicros() / 1.15) - 7 * us / 2);
+    const int together = play(1, 5, us);
+    resting = rigs[1].get();
+    const int rested = play(1, 5, us);
+    rigs.erase(std::ranges::find_if(rigs.begin() + 2, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }));
+    const int left = play(1, 4, us);
+    std::printf("Full: unknown speeds %d, alone %d, of four %d, one resting %d, one gone %d\n", unknown, alone, together, rested, left);
+    return unknown == 0 && alone == 1 && together == 2 && rested == 2 && left == 2;
+}
+
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
 // side and solves neither Full again: from Full, and while Full fades back in after a turn on the Lite.
 bool checkModulationToLite(const juce::File& modulation) {
@@ -4696,6 +4740,7 @@ const BenchCommand commands[] = {
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
     {"--check-auto-full", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]))); }},
+    {"--check-auto-full-shared", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAutoFullShared(f)); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},

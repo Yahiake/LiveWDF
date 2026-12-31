@@ -564,6 +564,9 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
         pendingPrepare_.emplace(sampleRate, samplesPerBlock);
         return;
     }
+    // Without the stored speeds a host that never opens the editor would plan at the reference machine's.
+    if (hosted_ && !host_ && Calibration::threads() == 0)
+        Calibration::load();
     prepare(sampleRate, samplesPerBlock);
 }
 
@@ -654,6 +657,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 }
 
 void LiveWDFPluginProcessor::releaseResources() {
+    fullShare_->hold(0, false);
     const auto lock = std::unique_lock(engineMutex_);
     for (auto& slot : slots_)
         if (slot)
@@ -872,8 +876,12 @@ void LiveWDFPluginProcessor::showPlayingLite() {
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
+int LiveWDFPluginProcessor::machineThreads() noexcept {
+    return Calibration::threads() > 0 ? Calibration::threads() : std::max(1, static_cast<int>(std::thread::hardware_concurrency()) - 1);
+}
+
 int LiveWDFPluginProcessor::helperThreads() noexcept {
-    return noHelpers() ? 0 : Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
+    return noHelpers() ? 0 : machineThreads() - 1;
 }
 
 // A host that plays each instance on a thread of its own starts it with LIVEWDF_NO_HELPERS=1: every block then plays on
@@ -885,8 +893,7 @@ bool LiveWDFPluginProcessor::noHelpers() noexcept {
 
 // Measuring mutes the audio, and a host may build an editor only to see whether there is one.
 void LiveWDFPluginProcessor::startCalibration(bool editorShown) const {
-    const bool hosted = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
-    noHelpers() || (hosted && !editorShown) ? void(Calibration::load()) : Calibration::start();
+    noHelpers() || (hosted_ && !editorShown) ? void(Calibration::load()) : Calibration::start();
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
@@ -916,13 +923,16 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
             const int kind = unit == chain::loopEnd ? chain::ampSlot : candidate ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
             const bool nam = unit != chain::loopEnd && (candidate ? *name == juce::String(std::string(chain::namCapture)) : this->slot(unit).playsNamCapture());
             thread.title << (thread.title.isEmpty() ? "" : "+") << (nam ? "NAM" : chain::circuitSlots[static_cast<size_t>(kind)].title);
+            const double unitUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
             if (candidate)
-                thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
+                thread.candidate = true, thread.candidateUs = unitUs;
+            const bool onLite = unit < chain::cabUnit && lite >> unit & 1u;
             // Playback groups the threads on Full costs whatever plays, so a unit on its Lite only lightens its thread.
-            if (const int liteUs = unit < chain::cabUnit && lite >> unit & 1u ? this->slot(unit).liteUs_.load(std::memory_order_relaxed) : 0; liteUs > 0)
-                thread.us += liteUs - std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
-            if (twice >> unit & 1u)
-                thread.us += std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
+            if (const int liteUs = onLite ? this->slot(unit).liteUs_.load(std::memory_order_relaxed) : 0; liteUs > 0)
+                thread.us += liteUs - unitUs;
+            const double copyUs = twice >> unit & 1u ? unitUs : 0.;
+            thread.us += copyUs;
+            thread.fullUs += onLite ? 0. : unitUs + copyUs;
         }
     }
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
@@ -1052,10 +1062,11 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 }
 
 // Auto blocks play Full in Preview while the chain plan, the other Auto blocks on their Lite, keeps every thread in its
-// share at 1.15 times the table's cost, and stay Full while it does at 1. Only the cost table and the machine's
-// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first: no
-// fit records its own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then
-// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks.
+// share at 1.15 times the table's cost, and all instances' Full blocks in the machine's, and stay Full while it does at 1.
+// Only the cost table and the machine's calibration count, never what a block measured, so what plays changes only with
+// the rigs; a host without that calibration plays Lite. Full goes worst Lite first: no fit records its own error, so by
+// kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order; one block per two
+// seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
@@ -1079,22 +1090,32 @@ void LiveWDFPluginProcessor::planAutoFull() {
             }
     }
     std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
-    const auto fits = [&](double scale, unsigned twice) {
+    const auto plan = [&](double scale, unsigned twice) {
         unsigned lite = 0;
         bool power = true;
         for (int unit = 0; unit < chain::cabUnit; ++unit) {
             const auto& circuit = slot(unit);
             const auto onLite = [&](bool preamp) {
-                return circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) >= 1 + (bits[static_cast<size_t>(unit)] >> int(preamp) & 1);
+                return preview && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) >= 1 + (bits[static_cast<size_t>(unit)] >> int(preamp) & 1);
             };
             power = unit == chain::ampSlot ? !onLite(false) : power;
             lite |= onLite(false) && (!(circuit.liteFitted() & 2) || onLite(true)) ? 1u << unit : 0u;
         }
         // The table times one channel; stereo plays each circuit twice, wherever its right side runs.
         auto threads = chainThreads(-1, nullptr, power, order, lite, twice, true);
-        for (auto& thread : threads)
-            thread.us *= scale * (*parameters_.stereo > 0.5f ? 2. : 1.);
-        return overloaded(threads).isEmpty();
+        const double channels = *parameters_.stereo > 0.5f ? 2. : 1.;
+        double fullUs = 0.;
+        for (auto& thread : threads) {
+            thread.us *= scale * channels;
+            fullUs += thread.fullUs * thread.factor * channels;
+        }
+        return std::pair(fullUs, overloaded(threads).isEmpty());
+    };
+    const bool playing = heard(), speedKnown = !hosted_ || Calibration::threads() > 0;
+    const auto others = static_cast<double>(fullShare_->others(playing));
+    const auto fits = [&](double scale, unsigned twice) {
+        const auto [fullUs, threadsFit] = plan(scale, twice);
+        return speedKnown && threadsFit && scale * (others + fullUs) <= machineThreads() * chain::helperShare * blockMicros();
     };
     // A slot taking Full warms its reloaded self up under its Full copy, so the take needs room for it twice.
     const auto tryFull = [&](const Block& block, double scale, bool take = false) {
@@ -1111,6 +1132,8 @@ void LiveWDFPluginProcessor::planAutoFull() {
         if (autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
             && slot(block.unit).sideState_.load(std::memory_order_relaxed) == 0 && tryFull(block, 1.15, true))
             autoSettled_ = autoTick_ + 20;
+    if (!quickRig_ && !ownAffineWorker_)
+        fullShare_->hold(std::lround(plan(1., 0).first), playing);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
             circuit.applyPendingCircuitOptions();
@@ -1569,8 +1592,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         liteReplan_.store(true, std::memory_order_relaxed);
         stillTicks_ = 0;
     }
-    if (chain::rig && !host_ && !isNonRealtime())
-        splitOverloadedThread();
+    if (chain::rig && !host_)
+        isNonRealtime() ? fullShare_->hold(0, false) : splitOverloadedThread();
     if (const auto swap = swap_.load(std::memory_order_relaxed); chain::rig && !host_ && !isNonRealtime() && swap != Swap::toStandIn && swap != Swap::committing)
         planAutoFull();
     if (chain::rig && !host_)
@@ -5312,6 +5335,8 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             // processor until it is done: no audio plays it and its timers, which would race the load, are stopped.
             auto built = std::make_unique<LiveWDFPluginProcessor>(false);
             built->quickRig_ = true;
+            built->hosted_ = hosted_;
+            built->fullShare_ = fullShare_;
             built->runTimers(false);
             built->setNonRealtime(isNonRealtime());
             built->setBusesLayout(getBusesLayout()); // the sidechain bus too, or it would play keyed devices on their own input
