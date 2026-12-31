@@ -176,6 +176,10 @@ public:
     void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
                        double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
                        const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+    /// An instrument's junction route: its sources all drive it, so `note`, their volts sample after sample over
+    /// `noteSamples`, stands in for the input's test signal. False, with nothing to play, where the circuit keeps the regular solve.
+    bool prepareNoteRoutes(std::span<const double> note, int outputNode);
+    static constexpr int noteSamples = 1024;
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 

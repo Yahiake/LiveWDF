@@ -1392,6 +1392,41 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     CHECK(difference < 1e-6 * peak);
 }
 
+TEST_CASE("A note's junction route plays a switching transistor and a stage behind it as the regular solve does", "[engine][circuit-plan]") {
+    const auto card = wdf::findBjtByName("2N3906")->model;
+    wdf::Circuit circuit;
+    circuit.addSrc("saw", "0");
+    circuit.addSrc("gate", "0");
+    circuit.addRes("saw", "c", 15e3);
+    circuit.addRes("gate", "b", 68e3);
+    circuit.addBjt("c", "b", "0", card);
+    circuit.addRes("c", "mix", 68e3);
+    circuit.addRes("mix", "0", 10e3);
+    circuit.addVCVS("drive", "0", "mix", "0", 3.);
+    circuit.addRes("drive", "out", 1e3);
+    circuit.addDiode("0", "out", wdf::DiodeModel(2.52e-9, 1.752, 0.));
+    circuit.addCap("out", "0", 1e-8);
+    wdf::Engine compiled(circuit, 48000.), regular(circuit, 48000.);
+    std::vector<double> note;
+    for (int n = 0; n < wdf::Engine::noteSamples; ++n)
+        note.insert(note.end(), {-12. * std::fmod(n / 109.1, 1.), n / 190 % 2 ? -15. : 0.});
+    const int out = compiled.nodeIndex("out");
+    wdf::fixedPlanScreen = 1;
+    const bool taken = compiled.prepareNoteRoutes(note, out);
+    wdf::fixedPlanScreen = 0;
+    INFO(compiled.declineReason_);
+    REQUIRE(taken);
+    for (auto* engine : {&compiled, &regular})
+        engine->useRoutes(wdf::route::Mode::preview), engine->capSolve(true);
+    double difference = 0.;
+    for (int n = 0; n < wdf::Engine::noteSamples; ++n) {
+        const double expected = regular.step(&note[size_t(2 * n)], 2, 60, wdf::Engine::kFastLiveTolerance)[size_t(out)];
+        difference = std::max(difference, std::abs(compiled.step(&note[size_t(2 * n)], 2, 60, wdf::Engine::kFastLiveTolerance)[size_t(out)] - expected));
+    }
+    CHECK(compiled.affineNodePreviewHits() > wdf::Engine::noteSamples * 9 / 10);
+    CHECK(difference < wdf::Engine::kPreviewTolerance);
+}
+
 TEST_CASE("Preview with every route off plays a random catalogue pick like Preview with all of them",
           "[engine][circuit-plan][routes]") {
     const char* replay = std::getenv("LIVEWDF_ROUTES_SEED");

@@ -11,7 +11,7 @@ namespace wdf {
 void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                        std::vector<bool>& buffers) const {
     if (linearAmps.empty() && buffers.empty()) return;
-    if (inputSource >= dcValues_.size()) {
+    if (note_.empty() && inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return;
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
@@ -27,10 +27,11 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
     constexpr double hotDrive = 4.0;
     for (int n = 0; n < quietSamples + hotSamples; ++n) {
         leaveStoppedBuild();
-        const bool hot = n >= quietSamples;
+        const bool hot = note_.empty() && n >= quietSamples;
         const double t = (n % quietSamples)/fs_;
         const double pulse = n % quietSamples < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
-        source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*1.2*pulse;
+        if (note_.empty()) source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*1.2*pulse;
+        else loadNote(n, source);
         probe.step(source, 60, 1e-7);
         if (!probe.lastConverged() || probe.lastStateRejected()) {
             if (hot) return;
@@ -55,7 +56,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
     }
 }
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
-    if (inputSource >= dcValues_.size()) {
+    if (note_.empty() && inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
@@ -91,6 +92,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     for (int b = 0; b < blocks; ++b) {
         leaveStoppedBuild();
         std::array<double, frames> input{};
+        const auto drive = [&](int i) {
+            if (note_.empty()) source[inputSource] = dcValues_[inputSource] + input[i];
+            else loadNote(b*frames + i, source);
+        };
         for (int i = 0; i < frames; ++i) {
             const double t = (b*frames+i)/fs_;
             const double a = b < 5 ? .008 : 1.2;
@@ -105,7 +110,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             Engine& engine = mode ? preview : *reference;
             const auto start = std::chrono::steady_clock::now();
             for (int i = 0; i < frames; ++i) {
-                source[inputSource] = dcValues_[inputSource] + input[i];
+                drive(i);
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
@@ -114,7 +119,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         }
         ratios[b] = times[1] / std::max(1e-12, times[0]);
         for (int i = 0; i < frames; ++i) {
-            source[inputSource] = dcValues_[inputSource] + input[i];
+            drive(i);
             std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
         }
         if (!crossedCutoffs.empty()) {
@@ -125,7 +130,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 return node(term.a) - node(term.b) + net_.roffAff[port].eval(source);
             };
             for (int i = 0; i < frames; ++i) {
-                source[inputSource] = dcValues_[inputSource] + input[i];
+                drive(i);
                 for (const auto& guard : preview.loadedJunction_.reverseCutoffs) {
                     const double vbc = voltage(guard.port + 1, i) - voltage(guard.port, i);
                     if ((bjts_[guard.device].pnp ? -vbc : vbc) > guard.maxVbc)
