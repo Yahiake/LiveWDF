@@ -1790,48 +1790,49 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
-// Four instances whose drive fits alone, beside one the user set to Full that leaves room for two: two take Full, and one
-// that rests or goes leaves its share to the next. A host without stored core speeds plays the Lite.
+// Drives of 400 us that fit alone, one instance each, share the calling thread's budget: one takes Full, a second once the
+// first no longer warms up beside its copy, and the next once a holder is gone. Beside a helper hog the user set to Full,
+// drives on helpers stop at the machine's. A host without stored core speeds plays the Lite.
 bool checkAutoFullShared(const juce::File& drive) {
-    constexpr int us = 200;
     std::vector<std::unique_ptr<LiveWDFPluginProcessor>> rigs;
     for (int i = 0; i < 5; ++i) {
         auto& rig = *rigs.emplace_back(std::make_unique<LiveWDFPluginProcessor>(false));
+        rig.hosted_ = true;
         selectMode(rig, BenchMode::CompiledPreview);
         rig.prepareToPlay(48000., 128);
-        if (!rig.slot(1).loadCircuitFromFile(drive))
-            return false;
+        for (const int unit : {1, 2})
+            if (!rig.slot(unit).loadCircuitFromFile(drive))
+                return false;
+        rig.slot(2).setBlockLite(false, 2);
         setParameter(rig, "stereo", 0.f);
     }
-    const LiveWDFPluginProcessor* resting = nullptr;
-    const auto play = [&](size_t from, size_t to, int costUs) {
-        int full = 0;
-        for (int t = 0; t < 100; ++t) {
-            full = 0;
+    // The second drive always plays its Lite; at 2000 us its Full cost puts the first on a helper.
+    const auto play = [&](size_t from, size_t to, int us, int secondUs, bool warmed = true) {
+        long full = 0;
+        for (int t = 0; t < 100; ++t, full = std::count_if(rigs.begin() + 1, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }))
             for (size_t i = from; i < to; ++i) {
-                auto& pedal = rigs[i]->slot(1);
-                pedal.costUs_ = costUs, pedal.liteUs_ = 10;
-                rigs[i]->blockStartNs_ = rigs[i].get() == resting ? 0 : std::chrono::steady_clock::now().time_since_epoch().count();
+                auto &first = rigs[i]->slot(1), &second = rigs[i]->slot(2);
+                first.costUs_ = us, second.costUs_ = secondUs, first.liteUs_ = second.liteUs_ = 10;
+                if (warmed)
+                    first.sideState_ = 0;
                 rigs[i]->planAutoFull();
-                full += pedal.autoFull_ != 0 && rigs[i].get() != resting;
             }
-        }
         return full;
     };
-    rigs[1]->hosted_ = true;
-    const int unknown = play(1, 2, us);
-    rigs[1]->hosted_ = false;
-    const int alone = play(1, 2, us);
-    // A take needs the drive's room twice at 1.15, so this leaves room for the second and not for a third.
+    const bool stored = Calibration::threads() > 0;
+    const long unknown = stored ? 0 : play(1, 5, 400, 0);
+    for (auto& rig : rigs)
+        rig->hosted_ = stored;
+    const long warming = play(1, 5, 400, 0, false), serial = play(1, 5, 400, 0);
+    rigs.erase(std::ranges::find_if(rigs.begin() + 1, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }));
+    const long left = play(1, 4, 400, 0);
     rigs[0]->slot(1).setBlockLite(false, 0);
-    play(0, 1, static_cast<int>(LiveWDFPluginProcessor::machineThreads() * chain::helperShare * rigs[0]->blockMicros() / 1.15) - 7 * us / 2);
-    const int together = play(1, 5, us);
-    resting = rigs[1].get();
-    const int rested = play(1, 5, us);
-    rigs.erase(std::ranges::find_if(rigs.begin() + 2, rigs.end(), [](const auto& rig) { return rig->slot(1).autoFull_ != 0; }));
-    const int left = play(1, 4, us);
-    std::printf("Full: unknown speeds %d, alone %d, of four %d, one resting %d, one gone %d\n", unknown, alone, together, rested, left);
-    return unknown == 0 && alone == 1 && together == 2 && rested == 2 && left == 2;
+    // A take needs its 300 us twice at 1.15, so this leaves room for two and not for a third.
+    play(0, 1, static_cast<int>(LiveWDFPluginProcessor::helperThreads() * chain::helperShare * rigs[0]->blockMicros() / 1.15) - 1050, 2000);
+    const long helped = play(1, 4, 300, 2000);
+    std::printf("Full: speeds stored %d, unknown %ld, of four warming %ld, on one thread %ld, one gone %ld, on helpers %ld\n",
+                stored, unknown, warming, serial, left, helped);
+    return unknown == 0 && warming == 1 && serial == 2 && left == 2 && (helped == 2 || LiveWDFPluginProcessor::helperThreads() == 0);
 }
 
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either

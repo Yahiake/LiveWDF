@@ -170,7 +170,7 @@ public:
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
     /// A planned thread: its table cost and a candidate's own part of it, its core's speed factor and its share of a block.
     struct Thread {
-        juce::String title; double us = 0, fullUs = 0, candidateUs = 0; bool candidate = false; double factor = 1, budgetUs = 0;
+        juce::String title; double us = 0, candidateUs = 0; bool candidate = false; double factor = 1, budgetUs = 0;
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
@@ -681,7 +681,6 @@ private:
     bool tickPending() const;
     bool calibrating_ = false;
     bool hosted_ = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
-    static int machineThreads() noexcept;
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
@@ -731,21 +730,23 @@ private:
     std::atomic<int> autoFull_{0};
     long autoTick_ = 0, autoSettled_ = 0; // the timer's 10 Hz ticks, and the one from which Auto may give the next block Full
     void planAutoFull();
-    // Core microseconds per 128 samples of what plays Full, summed over the process: by the instances audio runs through,
-    // and by the resting ones, which keep Full only in what those leave. Atomic, as a host may release or destroy an
-    // instance off the message thread.
-    struct FullShare {
-        struct Ledger { std::atomic<long> playing{0}, resting{0}; };
-        ~FullShare() { hold(0, false); }
-        void hold(long us, bool heard) noexcept {
-            ledger->playing += (heard ? us : 0) - playing.exchange(heard ? us : 0);
-            ledger->resting += (heard ? 0 : us) - resting.exchange(heard ? 0 : us);
+    int warming_ = -1; // the slot whose take still plays it twice
+    std::atomic<bool> released_{false}; // by its host, until prepared again
+    // Core microseconds per 128 samples every instance of the process books: on its calling thread, which a host may play
+    // all of them on in turn, and on its helpers. Atomic, as a host may release or destroy an instance off the message thread.
+    struct CpuShare {
+        struct Ledger { std::array<std::atomic<long>, 2> us{}; std::atomic<int> instances{0}; };
+        CpuShare() { ++ledger->instances; }
+        ~CpuShare() { book({}), --ledger->instances; }
+        void book(const std::array<double, 2>& us) noexcept {
+            for (size_t i = 0; i < us.size(); ++i)
+                ledger->us[i] += std::lround(us[i]) - own[i].exchange(std::lround(us[i]));
         }
-        long others(bool heard) const noexcept { return ledger->playing - playing + (heard ? 0 : ledger->resting - resting); }
+        double others(size_t i) const noexcept { return static_cast<double>(ledger->us[i] - own[i]); }
         juce::SharedResourcePointer<Ledger> ledger;
-        std::atomic<long> playing{0}, resting{0};
+        std::array<std::atomic<long>, 2> own{};
     };
-    std::shared_ptr<FullShare> fullShare_ = std::make_shared<FullShare>(); // a quick rig plans in its instance's
+    std::shared_ptr<CpuShare> cpuShare_ = host_ ? nullptr : std::make_shared<CpuShare>(); // a quick rig plans in its instance's
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::array<long long, 8> planThreadBlocks_{};
     bool pipelinedBlock_ = false;
