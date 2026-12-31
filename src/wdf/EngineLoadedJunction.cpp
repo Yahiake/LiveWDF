@@ -592,10 +592,10 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
     }
     double error = 0.0;
-    // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to the Preview stop in volts.
+    // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to ten Preview stops in volts.
     const auto residual = [&](int i) {
         const auto& law = p.laws[i];
-        return std::abs(p.correction[i]) * (law.pole >= 0 ? 1.0 : std::max(1.0, law.resistance * (1e-7 / kPreviewTolerance)));
+        return std::abs(p.correction[i]) * (law.pole >= 0 ? 1.0 : std::max(1.0, law.resistance * (1e-8 / kPreviewTolerance)));
     };
     constexpr int usualCorrections = 8, extraCorrections = 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
