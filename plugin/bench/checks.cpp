@@ -548,6 +548,13 @@ bool checkSteps(const juce::File& file) {
         if (!openDynamics(device, file, {}, lite))
             return false;
         for (int i = 0; i < static_cast<int>(device.getSwitchGroups().size()); ++i) {
+            // One that gates parts loads another circuit instead.
+            const auto id = device.getSwitchGroups()[static_cast<size_t>(i)].members.front().id;
+            if (std::ranges::any_of(device.getCurrentDocument().components, [&](const auto& part) {
+                    const auto gate = part.properties.find("enabledBy");
+                    return gate != part.properties.end() && (gate->second == id || gate->second == "!" + id);
+                }))
+                continue;
             const int from = device.getSwitchGroupPosition(i);
             const auto start = std::chrono::steady_clock::now();
             device.setSwitchGroupPosition(i, from == 0 ? 1 : 0);
@@ -1558,6 +1565,58 @@ bool checkKeyedGate(const juce::File& file) {
         return sidechain - unkeyed > 20.;
     }
     return false;
+}
+
+// A compressor told to follow the host's sidechain is let go by a silent one and held down by a loud one, on Full and on
+// its Lite alike; told so without the bus, it follows its own input as before.
+bool checkSidechainParameter(const juce::File& device) {
+    std::array<double, 2> held{};
+    for (const bool lite : {false, true}) {
+        LiveWDFPluginProcessor p(false);
+        p.paced_ = false;
+        setParameter(p, "match_output", 0.f);
+        p.setPlayConfigDetails(2, 2, kSampleRate, 128);
+        p.prepareToPlay(kSampleRate, 128);
+        auto& unit = p.slot(0);
+        if (!unit.loadCircuitFromFile(device))
+            return false;
+        unit.setBlockLite(false, lite ? 2 : 0);
+        const auto pots = unit.getPotGroups();
+        const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
+        if (threshold == pots.end())
+            return false;
+        unit.knobParameters().getParameter(unit.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(0.f);
+        juce::MidiBuffer midi;
+        long long sample = 0;
+        const auto level = [&](bool bus, float follows, double key) {
+            bus ? p.enableAllBuses() : p.disableNonMainBuses();
+            setParameter(p, "compressor_sidechain", follows);
+            juce::AudioBuffer<float> block(bus ? 4 : 2, 128);
+            double power = 0.;
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            for (int left = 1500, b = 0; left > 0; ++b) {
+                if (b % 37 == 0) {
+                    LikeApp::tick(p);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                if ((unit.sideState_ == 0 && !unit.gatedSwitchChanged_ && !unit.warming()) || std::chrono::steady_clock::now() > until)
+                    --left;
+                for (int i = 0; i < 128; ++i, ++sample)
+                    for (int ch = 0; ch < block.getNumChannels(); ++ch)
+                        block.setSample(ch, i, static_cast<float>((ch < 2 ? .3 : key) * std::sin(2. * kPi * (ch < 2 ? 220. : 1000.) * static_cast<double>(sample) / kSampleRate)));
+                p.processBlock(block, midi);
+                for (int i = 0; left < 375 && i < 128; ++i)
+                    power += block.getSample(0, i) * block.getSample(0, i);
+            }
+            return 10. * std::log10(power / (375 * 128) + 1e-20);
+        };
+        const double own = level(true, 0.f, .9), unplugged = level(false, 1.f, 0.), silent = level(true, 1.f, 0.), loud = level(true, 1.f, .9);
+        held[lite] = silent - loud;
+        std::printf("%s: own input %.2f dB, without the bus %.2f, silent key %.2f, loud key %.2f\n", unit.litePlaying() ? "Lite" : "Full", own, unplugged, silent, loud);
+        if (unit.litePlaying() != lite || std::abs(own - unplugged) > .1 || silent - own < 1. || held[lite] < 3.)
+            return false;
+    }
+    return std::abs(held[0] - held[1]) < 2.;
 }
 
 // The amp's jacks play what the chain plays without them: Power Amp In cabled from the rig input is the amp's power
@@ -4701,6 +4760,7 @@ const BenchCommand commands[] = {
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
+    {"--check-sidechain-parameter", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSidechainParameter(f)); }},
     {"--check-held-power-section", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldPowerSection(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},

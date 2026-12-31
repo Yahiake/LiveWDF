@@ -656,8 +656,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             const int taken = block.next[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
             const auto takeOver = std::chrono::steady_clock::now();
+            // Past a chunk's time it sleeps: that thread can be pinned to this core below this one's priority, and a spin would never let it finish.
             while (block.ready[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
-                cpuRelax();
+                if (std::chrono::steady_clock::now() - takeOver < lateLimit)
+                    cpuRelax();
+                else
+                    std::this_thread::sleep_for(std::chrono::microseconds(50));
             const auto took = std::chrono::steady_clock::now();
             waitNs_[0].fetch_add(std::max(0LL, static_cast<long long>((took - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
             CpuMeter::waitedNs() += (took - takeOver).count();
@@ -780,7 +784,8 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     // takes the left's state once the lanes part. A loop before the power Lite may hand it two different lanes.
     r.lanesShared = wantStereo && numChannels > 1 && rightFollowsLeft_ && !r.linked && !r.modulationPlays
         && (host_ || !powerAmpProfileActive_ || (ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true)))
-        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1));
+        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1))
+        && std::ranges::all_of(feed_, [&](const Lanes& feed) { return feed[0] == feed[1] || std::equal(feed[0], feed[0] + buffer.getNumSamples(), feed[1]); });
     r.processStereo = wantStereo && (rightEngine_ != nullptr || eqLight_) && !r.lightOnly && (!r.modulationPlays || (lfoRight_ && !r.modulationLite))
         && !r.linked && !r.lanesShared;
     return r;
@@ -1120,7 +1125,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 ++acSample;
             }
             for (size_t j = 0; j < setup.cabledCount; ++j)
-                sources[setup.cabled[j].first] = setup.cabled[j].second[at] * scale;
+                sources[setup.cabled[j].source] = setup.cabled[j].lanes[right][at] * scale;
             for (const auto& port : setup.cvPorts)
                 sources[port.source] = port.buffer[static_cast<size_t>(at)];
             if (setup.playsCv && engine) {
@@ -1247,9 +1252,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
-        sidechain_ = sidechainBusEnabled() ? getBusBuffer(buffer, true, 1).getReadPointer(0) : nullptr;
+        if (sidechainBusEnabled()) {
+            const auto key = getBusBuffer(buffer, true, 1);
+            sidechain_ = {key.getReadPointer(0), key.getReadPointer(key.getNumChannels() - 1)};
+        }
         processBlock(main, midiMessages);
-        sidechain_ = nullptr;
+        sidechain_ = {};
         return;
     }
     // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
@@ -1361,8 +1369,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             }
         if (const auto taken = static_cast<size_t>(numSamples); chain::rig && filled == everySlot && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
-            if (sidechain_)
-                std::copy_n(sidechain_, taken, taps_[1].begin());
+            if (sidechain_[0]) {
+                std::copy_n(sidechain_[0], taken, taps_[1].begin());
+                std::copy_n(sidechain_[1], taken, taps_[sidechainRight].begin());
+            }
         }
     }
     BlockSetup setup;
@@ -1505,12 +1515,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (dynamicsWhole_) {
         auto& left = *lightLeft_->sidechain();
+        const auto key = cabledCount > 0 && dynamicsKey_ > 0. ? DynamicsLight::Key{cabled[0].lanes, dynamicsKey_ * inputScale / presetInput} : DynamicsLight::Key{};
         if (route.linked && wantStereo)
-            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1));
+            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1), key);
         else if (twoLanes)
-            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1));
+            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1), key);
         else {
-            left.processWhole(buffer.getWritePointer(0), numSamples);
+            left.processWhole(buffer.getWritePointer(0), numSamples, nullptr, nullptr, key);
             if (numChannels > 1)
                 buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
         }
@@ -1849,15 +1860,19 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);
     inIdx = jackSources_[chainJack] >= 0 ? jackSources_[chainJack] : inSourceIndex_;
     for (size_t j = 0; j < kJacks; ++j)
-        if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
+        if (feed_[j][0] && j != chainJack && jackSources_[j] >= 0) {
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
+            if (jackSourcesRight_[j] >= 0)
+                cabled[cabledCount++] = {static_cast<size_t>(jackSourcesRight_[j]), {feed_[j][1], feed_[j][1]}};
+        }
     // Bipolar Preview is a function of the main input alone.
     using Mode = wdf::route::Mode;
     const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() && !apart ? Mode::preview : Mode::previewLive;
-    const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
-        && !route.linked && inIdx == inSourceIndex_;
-    const bool outputAlone = bipolarFits && sendNode_ < 0 && !lfoEngine_;
+    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0 && !route.linked;
+    const bool bipolarFits = stepsAlone && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
+    // Read nodes come with a junction state step alone, which plays a cabled source like any other.
+    const bool statesFit = !lfoEngine_ && ((bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty()));
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
@@ -1871,7 +1886,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (engine) {
             engine->capBlockWork(sharedCapSteps);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
-                                        (outputAlone ? ~0u : ~unsigned{wdf::route::states}));
+                                        (statesFit ? ~0u : ~unsigned{wdf::route::states}));
             engine->capSolve(compiledPreview);
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());

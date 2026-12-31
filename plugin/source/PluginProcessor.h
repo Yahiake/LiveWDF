@@ -240,6 +240,10 @@ public:
         const std::lock_guard lock(cablesMutex_);
         return cables_;
     }
+    /// Those cables, and the host's sidechain bus into the detector jack of every slot whose `<slot id>_sidechain` parameter says so.
+    std::vector<Cable> playedCables() const;
+    /// The first jack that feeds a detector; empty when the device has none.
+    juce::String detectorJack() const;
     void setCables(std::vector<Cable> cables) {
         {
             const std::lock_guard lock(cablesMutex_);
@@ -513,6 +517,7 @@ private:
     friend bool checkLiteEveryThrow(const juce::File& device);
     friend bool checkEqLiteRestored(const juce::File& device);
     friend bool checkLinkedLiteAlone(const juce::File& device);
+    friend bool checkSidechainParameter(const juce::File& device);
     friend bool checkEqLiteFollows(const juce::File& eq);
     friend bool checkEqSweep(const juce::File& eq);
     friend bool checkSwitchHeard(const juce::File& eq);
@@ -584,6 +589,7 @@ private:
     const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
+    const std::atomic<float>* slotSidechain_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     // The rig hears its own and its slots' controls move, so its timer ticks a slot only then or while the slot waits for something.
     struct Movement : juce::AudioProcessorListener {
@@ -607,9 +613,12 @@ private:
     struct Loop { int from, to; juce::String returnJack; };
     std::optional<Loop> loopOf(int owner, const chain::Order& order, const std::vector<Cable>& cables) const;
     void loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept;
-    // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send.
-    std::array<std::vector<float>, 2 + 2 * chain::circuitSlots.size()> taps_;
-    const float* sidechain_ = nullptr;
+    // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send; last the
+    // sidechain bus's right channel, which no cable names: it goes to the right lane of whatever the left one feeds.
+    static constexpr size_t sidechainRight = 2 + 2 * chain::circuitSlots.size();
+    std::array<std::vector<float>, sidechainRight + 1> taps_;
+    using Lanes = std::array<const float*, 2>;
+    Lanes sidechain_{};
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
     // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
@@ -617,7 +626,7 @@ private:
     std::atomic<std::uint32_t> feeds_{0};
     std::pair<std::string, unsigned> plugged_; // the device routeCables last threw jack switches for, a bit per plugged jack
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
-    std::array<int, kJacks> jackSources_{-1, -1, -1};
+    std::array<int, kJacks> jackSources_{-1, -1, -1}, jackSourcesRight_{-1, -1, -1}; // the right ones in a linked unit's one engine
     wdf::MidiCv midiCv_;
     std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
@@ -627,7 +636,7 @@ private:
     // LIVEWDF_SMOKE_NOTE: the smoke test has no MIDI device on Linux, so each loaded instrument holds middle C.
     bool smokeNote_ = false;
     // This chunk's cable audio per input jack, from where this slot is in the block.
-    std::array<const float*, kJacks> feed_{};
+    std::array<Lanes, kJacks> feed_{};
     int blockAt_ = 0;
     // The send jack's node, the tap it writes this chunk to, and its running DC, which the cable leaves behind.
     int sendNode_ = -1;
@@ -852,6 +861,7 @@ private:
     // The Lites come with a device's load, so a place never loaded has none.
     std::unique_ptr<SectionModel> lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
+    double dynamicsKey_ = 0.; // what a whole Lite's detector hears per unit at the detector jack, 0 without one
     bool dynamicsWhole_ = false;
     // The switches a whole Lite follows.
     struct LiteSwitchKnob { int knob, group, throws; };
@@ -1002,6 +1012,7 @@ private:
     std::atomic<int> previewLoadOverruns_{0};
     long long previewLinearRevision_ = -1, previewControlRevision_ = -1;
     bool outputOnlyPreviewAllowed_ = false;
+    std::vector<int> readNodes_;
     // The timer can service an idle engine directly. During playback the
     // callback publishes the revision and handles pending captures itself.
     static constexpr long long noAudioSinceTick = -2, adjustedAudioTransfer = -1;
@@ -1204,7 +1215,8 @@ private:
         double presetInput, inputScale, inputPower, solveTolerance;
         int inIdx;
         size_t cabledCount = 0;
-        std::array<std::pair<size_t, const float*>, kJacks> cabled{};
+        struct Cabled { size_t source; Lanes lanes; };
+        std::array<Cabled, 2 * kJacks> cabled{};
         std::span<const wdf::MidiCv::Port> cvPorts;
         std::unique_lock<std::mutex> lock;
         juce::dsp::Oversampling<float>* activeOversampler;

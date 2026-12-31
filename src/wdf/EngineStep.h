@@ -532,7 +532,7 @@ protected:
     bool tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept;
     bool playsStateStep() const noexcept { return plays(route::states) && !affineNodes_.states.panels.empty(); }
     bool tryStateStep(const double* sources, size_t count) noexcept;
-    bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode);
+    bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes = {});
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
     void loadSources(const double* sources, size_t count) noexcept;
@@ -540,10 +540,16 @@ protected:
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
     LoadedJunctionPlan loadedJunction_, railedJunction_;
+    /// While an instrument's routes are prepared: a played note, every source's volts sample after sample.
+    std::span<const double> note_;
+    void loadNote(int sample, std::vector<double>& sources) const {
+        std::copy_n(note_.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(sample) * sources.size()), sources.size(), sources.begin());
+    }
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
+    bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() const noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});

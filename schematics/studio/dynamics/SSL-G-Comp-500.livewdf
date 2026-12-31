@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "ssl-g-comp-500.json",
   "author": "LiveWDF",
-  "description": "The SSL G Series Bus Compressor 500 module: the SL 4000 G bus compressor circuit of T82026 and T82027 with the module's sidechain high-pass filter. HPF Off, 30, 60, 105, 125 and 185 Hz filters only the detector input, a 12 dB/octave unity-gain Sallen-Key stage ahead of the sidechain VCA, so low end pumps the gain reduction less while the audio path stays unfiltered. Threshold, Make-up, the stepped Attack and Release (with Auto), Ratio 2:1, 4:1 and 10:1 and IN match the 4000 G lane. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs.",
+  "description": "The SSL G Series Bus Compressor 500 module: the SL 4000 G bus compressor circuit of T82026 and T82027 with the module's sidechain high-pass filter. HPF Off, 30, 60, 105, 125 and 185 Hz filters only the detector input, a 12 dB/octave unity-gain Sallen-Key stage ahead of the sidechain VCA, so low end pumps the gain reduction less while the audio path stays unfiltered. Threshold, Make-up, the stepped Attack and Release (with Auto), Ratio 2:1, 4:1 and 10:1 and IN match the 4000 G lane. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs. The key input takes the audio feed's place in front of that filter.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1866,7 +1866,9 @@
     {
       "id": "CHP1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!EXTKEY"
+      },
       "values": {
         "value": 1e-07
       },
@@ -2281,6 +2283,7 @@
       "id": "HPFC",
       "type": "switch_res",
       "properties": {
+        "enabledBy": "!EXTKEY",
         "label": "HPF",
         "steps": "Off|30 Hz|60 Hz|105 Hz|125 Hz|185 Hz",
         "select": "0",
@@ -2319,6 +2322,117 @@
         "x": 262,
         "y": 141,
         "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXTKEY",
+      "type": "switch_res",
+      "properties": {
+        "label": "External Key",
+        "select": "0",
+        "steps": "Off|On",
+        "channel": "both"
+      },
+      "values": {},
+      "visual": {
+        "x": 205,
+        "y": 160,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEY",
+      "type": "src",
+      "properties": {
+        "label": "Key Input",
+        "jack": "Key",
+        "detector": "true",
+        "switch": "External Key",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "dc": 0
+      },
+      "visual": {
+        "x": 215,
+        "y": 160,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_KEY",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 215,
+        "y": 164,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CHP1K",
+      "type": "cap",
+      "properties": {
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "x": 225,
+        "y": 160,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET HP_M 116",
+      "type": "net_label",
+      "properties": {
+        "name": "HP_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 227,
+        "y": 162,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "HPFCK",
+      "type": "switch_res",
+      "properties": {
+        "label": "HPF",
+        "steps": "Off|30 Hz|60 Hz|105 Hz|125 Hz|185 Hz",
+        "select": "0",
+        "throws": "6",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 160,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET HP_P 117",
+      "type": "net_label",
+      "properties": {
+        "name": "HP_P"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 158,
+        "rotation": 180,
         "flipped": false
       }
     }
@@ -4290,6 +4404,34 @@
         {
           "x": 260,
           "y": 141
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 215,
+          "y": 158
+        },
+        {
+          "x": 225,
+          "y": 158
+        },
+        {
+          "x": 225,
+          "y": 155
+        },
+        {
+          "x": 253,
+          "y": 155
+        },
+        {
+          "x": 253,
+          "y": 162
+        },
+        {
+          "x": 245,
+          "y": 162
         }
       ]
     }

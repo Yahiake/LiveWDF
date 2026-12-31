@@ -549,6 +549,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_keyed_ns2_return COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         --check-keyed-gate)
+    add_test(NAME livewdf_sidechain_parameter COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
+        --check-sidechain-parameter)
     add_test(NAME livewdf_power_amp_in COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-power-amp-in
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
