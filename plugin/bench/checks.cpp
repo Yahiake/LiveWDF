@@ -889,8 +889,11 @@ bool checkVoiceRest(const juce::File& instrument) {
             allocations += threadUsage().allocs - before;
             for (size_t k = 0; !rests && !lite && k < states.size(); ++k)
                 runsFree |= std::abs(processor.leftEngine_->capacitorStates()[k] - states[k]) > .01;
-            if (b == apart - 1 && rests && !processor.voices_)
-                std::printf("%s: %s\n", lite ? "Lite" : "Full", processor.stillness_.still() ? "not solved at rest" : "solved at rest");
+            if (b == apart - 1 && rests && !lite) {
+                const bool asleep = processor.voices_ ? processor.voices_->sounding() == 0 : processor.stillness_.still();
+                std::printf("Full: %s\n", asleep ? "not solved at rest" : "solved at rest");
+                same = same && asleep;
+            }
             if (at == 10 || at == 11)
                 hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
             if (at >= 10 && at < 30)

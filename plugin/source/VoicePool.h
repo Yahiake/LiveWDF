@@ -44,8 +44,6 @@ struct VelocityCutoff {
 /// Released voices, and what they share, stop costing anything once they stay within these volts this long.
 constexpr int kQuietSamples = 4096;
 constexpr float kQuietVolts = 1e-5f;
-/// States fed noise neither settle nor repeat, so there a quiet output this long rests a solved voice alone.
-constexpr int kNoisySamples = 480000;
 
 /// LIVEWDF_VOICE_REST=0: a solved voice in the pool rests on its quiet output alone, one without a pool never.
 inline const bool kVoiceRest = [] { const char* on = std::getenv("LIVEWDF_VOICE_REST"); return !on || *on != '0'; }();
@@ -53,6 +51,7 @@ inline const bool kVoiceRest = [] { const char* on = std::getenv("LIVEWDF_VOICE_
 /// When a solved voice with no key can stop being solved: its output stands still, and every state stands still too or only
 /// repeats, as a free-running oscillator's does. An envelope still falling keeps the voice solved, so the next note finds it
 /// where the circuit would. The windows compared grow with the time since the last event, so a slower tail is watched longer.
+/// States fed noise or beating oscillators do neither, so from the window that ends nine seconds on the output alone decides.
 class Stillness {
 public:
     void prepare(const wdf::Engine& engine) {
@@ -73,12 +72,14 @@ public:
         auto* span = now_.data();
         const auto see = [&](double x) { span->low = std::min(span->low, x), span->high = std::max(span->high, x), ++span; };
         see(volts);
-        for (const double x : engine.capacitorStates())
-            see(x);
-        for (const double x : engine.inductorStates())
-            see(x);
-        for (size_t i = 0; i < static_cast<size_t>(engine.opAmpCount()); ++i)
-            see(engine.opAmpPole(i));
+        if (length_ < kLong) {
+            for (const double x : engine.capacitorStates())
+                see(x);
+            for (const double x : engine.inductorStates())
+                see(x);
+            for (size_t i = 0; i < static_cast<size_t>(engine.opAmpCount()); ++i)
+                see(engine.opAmpPole(i));
+        }
         if (--left_ > 0)
             return;
         still_ = compared_ && now_[0].high - now_[0].low < kStillVolts;
@@ -98,8 +99,8 @@ public:
     double rest() const noexcept { return rest_; }
 
 private:
-    static constexpr int kFirst = 8192;
-    static constexpr double kStillVolts = 20e-6;
+    static constexpr int kFirst = 8192, kLong = 90000;
+    static constexpr double kStillVolts = 2. * wdf::Engine::kPreviewTolerance; // Newton stops that far off to either side, so a settled circuit still ripples within it
     struct Span { double low = INFINITY, high = -INFINITY; };
     std::vector<Span> now_, before_; // the output, then the engine's states
     int skip_ = 0, length_ = kFirst, left_ = kFirst;

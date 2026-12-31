@@ -394,10 +394,9 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter
                 sum[s] += x;
                 liteSum_[s] += volts;
             }
-            const bool solvedRest = kVoiceRest && voice.engine;
-            if (solvedRest && voice.note < 0 && voice.stillness.still())
+            if (kVoiceRest && voice.engine && voice.note < 0 && voice.stillness.still())
                 voice.idle = true, voice.held = static_cast<float>(levelled(voice.stillness.rest()));
-            else if (voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= (solvedRest ? kNoisySamples : kQuietSamples))
+            else if (voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= kQuietSamples)
                 voice.idle = true;
         }
     }
