@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="LiveWDF circuit architecture, sound demos, and performance measurements for all factory presets.">
+  <meta name="description" content="LiveWDF circuit architecture, sound demos, and performance measurements for factory presets.">
   <title>LiveWDF Documentation</title>
   <link rel="stylesheet" href="style.css">
   <script src="catalog.js" defer></script>
@@ -35,7 +35,7 @@
       <div class="hero-copy">
         <p class="section-label">LiveWDF documentation</p>
         <h1 id="page-title">Real-time circuit simulation</h1>
-        <p class="lead">Pedals, amps and studio gear simulated from their schematics, played as one chain in LiveWDF Rig, or drawn yourself in the editor.</p>
+        <p class="lead">Pedals, amps and studio gear simulated from their schematics, played as one chain in LiveWDF Rig, or drawn yourself in the editor. LiveWDF Synth plays analog synths and drum machines: Minimoog Model D, Korg MS-20, Oberheim SEM, Sequential Prophet-5, Roland Juno-60, Juno-106, SH-101, TB-303, TR-808 and TR-909.</p>
         <div class="install" data-install>
           <div class="actions">
             <a class="button primary" href="https://github.com/Yahiake/LiveWDF/releases/latest">Download the latest release</a>
@@ -58,7 +58,7 @@
       <div class="section-top">
         <div>
           <h2 id="rig-heading">The Rig</h2>
-          <p>LiveWDF Rig runs as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi. The <a href="guide.html#rig">guide</a> walks through it.</p>
+          <p>LiveWDF Rig runs as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi. The chain is free: add devices where you want them and drag them into any order. The <a href="guide.html#rig">guide</a> walks through it.</p>
         </div>
       </div>
       <div class="screen-pair">
@@ -189,9 +189,7 @@
 
     <section id="benchmark" class="section benchmark" aria-labelledby="benchmark-heading">
       <h2 id="benchmark-heading">Benchmark method</h2>
-      <p>Release build at <a href="https://github.com/Yahiake/LiveWDF/commit/2f71c20e2ce2c802906cf4b9b8bdfcd889007cc1"><code>2f71c20</code></a> for the original 91 presets and on the factory amp collection branch for the 20 additions. Both runs used Linux and one logical CPU on an Intel Core Ultra 7 155H. Preview ran at the factory control positions in mono, 1×, at 48 kHz and 128 samples per block.</p>
-      <p>The <a href="https://github.com/Yahiake/LiveWDF/blob/2f71c20e2ce2c802906cf4b9b8bdfcd889007cc1/tests/regression/render_circuit.cpp">circuit renderer</a> processed three takes of the same Guitar-TECHS Sire T7 DI excerpt, starting at 6 seconds and normalized to −6 dBFS before preset input calibration. Each take discarded 1,024 silent warm-up samples and the first 32 audio blocks, then measured 512 blocks. Statistics pool 1,536 blocks per preset.</p>
-      <p>Median is the middle block CPU time. p99 is the CPU time at or below which 99% of measured blocks finished. The block budget at these settings is 2.67 ms. Amber p99 values exceed that budget. These figures measure renderer CPU time.</p>
+      <p>The app shows the cost of each device in the picker, and the live load in its CPU meter.</p>
     </section>
   </main>
 

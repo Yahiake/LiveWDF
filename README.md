@@ -4,7 +4,7 @@
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
-LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi.
+LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi. **LiveWDF Synth** plays analog synths and drum machines from MIDI: Minimoog Model D, Korg MS-20, Oberheim SEM, Sequential Prophet-5, Roland Juno-60, Juno-106, SH-101, TB-303, TR-808 and TR-909.
 
 ![LiveWDF Rig on the desktop: the chain from gate to reverb, with the Hiwatt DR103 amp open below it](docs/assets/screens/rig-desktop.webp)
 
@@ -15,16 +15,16 @@ LiveWDF simulates real circuits from their schematics, part by part: pedals, amp
 
 What's in the Rig:
 
-- A chain of gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Drag blocks to reorder them, or into the amp's effects loop.
-- 33 amps, 52 pedals and effects and 40 studio devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
+- A free chain of gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Add a device at any "+", drag blocks to reorder them, or into the amp's effects loop.
+- At least 40 amps and 100 pedals, effects and studio devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
 - Factory rig presets by player and band, your own, and four quick rigs to switch between.
 - A tuner, and Preview and Accurate modes to trade CPU for detail.
-- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Accurate plays every block Full, and exports never use a Lite.
+- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Accurate plays every block Full, and so do exports while Accurate export is on, as it is by default.
 - Cab and reverb impulse responses.
 
 The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
 
-Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases/latest) of LiveWDF Rig, the single-circuit plugin and the editor. It has a setup.exe and zip for Windows x64 and arm64, a pkg and zip for macOS arm64 and x86_64, and a deb and zip for Linux x86_64, aarch64 and armv6 (Raspberry Pi), plus an rpm and an Arch package. SHA256SUMS lists the checksums. Nightly builds are under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases/latest) of LiveWDF Rig, LiveWDF Synth, the single-circuit plugin and the editor (1.0.10 and older have no Synth). It has a setup.exe and zip for Windows x64 and arm64, a pkg and zip for macOS arm64 and x86_64, and a deb and zip for Linux x86_64, aarch64 and armv6 (Raspberry Pi), plus an rpm and an Arch package. SHA256SUMS lists the checksums. Beta builds are under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
 
 On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:
 
@@ -129,11 +129,11 @@ cmake --build build/core
 ctest --test-dir build/core --output-on-failure
 ```
 
-To build Rig, the plugin and the editor the way the beta does:
+To build Rig, Synth, the plugin and the editor the way the beta does:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF
-cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Editor
+cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Synth_VST3 LiveWDF_Synth_Standalone LiveWDF_Editor
 ```
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.

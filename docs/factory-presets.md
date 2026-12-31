@@ -1,10 +1,10 @@
 # Factory presets
 
-The Factory browser ships 111 presets in three collections.
+The searchable catalogue holds 118 presets in three collections. The tables below list 111 of them.
 
-- **Amps (25)** covers complete dry signal paths for 25 amp and channel selections. Use **Power Amp** beside **Circuit** to choose the complete amp, calibrated preamp tap or isolated power stage.
+- **Amps (26)** covers complete dry signal paths for 26 amp and channel selections. Use **Power Amp** beside **Circuit** to choose the complete amp, calibrated preamp tap or isolated power stage.
 - **Pedals (46)** covers drive, fuzz, delay, modulation, EQ, filters, and dynamics.
-- **Studio (40)** covers preamps, EQ, dynamics, and saturation or enhancement.
+- **Studio (46)** covers preamps, EQ, dynamics, and saturation or enhancement.
 
 [Sorted by mean CPU](#mean-cpu-time) · [Sorted by p99 CPU](#p99-cpu-time) · [Benchmark method](#benchmark-method)
 
