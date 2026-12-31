@@ -309,6 +309,28 @@ TEST_CASE("The Mono Voice plays note 72 in tune and keeps its 20 kHz harmonic wi
     CHECK(std::abs(20.0 * std::log10(level(38) / level(1)) - -54.49) < 0.5);
 }
 
+TEST_CASE("Preview plays the Mono Voice's key-up without a wrong sample", "[newton][robustness]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/synths/Mono Voice.livewdf", error));
+    const auto circuit = document.toCircuit();
+    std::vector<double> sources;
+    for (const auto& source : circuit.src)
+        sources.push_back(source.dc);
+    const auto gate = std::ranges::find(circuit.src, std::string("GATE"), &wdf::Src::name) - circuit.src.begin();
+    wdf::Engine engine(circuit, kFs);
+    engine.useRoutes(wdf::route::Mode::previewLive);
+    engine.capSolve(true);
+    engine.reset();
+    const auto out = static_cast<size_t>(engine.nodeIndex(document.outputNet()));
+    double peak = 0.0;
+    for (int sample = 0; sample < 24000; ++sample) {
+        sources[static_cast<size_t>(gate)] = sample % 1500 > 750 ? 5.0 : 0.0;
+        peak = std::max(peak, std::abs(engine.step(sources)[out]));
+    }
+    CHECK(peak < 0.12);
+}
+
 TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][robustness]") {
     // ngspice (engine op-amp law and BJT thermal voltage) on the engine's export, struck the same way.
     CHECK(std::abs(1200.0 * std::log2(strikeDrum("schematics/synths/TR-909 Rim Shot.livewdf", 96, 1920) / 292.02)) < 10.0);

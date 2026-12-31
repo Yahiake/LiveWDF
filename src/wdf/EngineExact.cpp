@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <numeric>
+#include <utility>
 
 // An instrument stepped exactly, module by module. Each module is a linear ODE ds/dt = A s + b(t) in its capacitor
 // voltages and op-amp poles once its devices are fixed: an op-amp follows its pole, slews or sits on a rail, a
@@ -340,7 +341,7 @@ struct ExactSection {
     std::vector<double> pr, pc, xc, qr, qc;
     std::vector<ExactModule> modules;
     long long revision = -1, liveRevision = -1, sample = 0;
-    bool ampReady = false;
+    bool ampReady = false, jumped = false;  // jumped: a source moved a port by more than a junction's knee this sample
     // scratch
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
     int nbAll = 0;
@@ -1876,7 +1877,7 @@ struct ExactSection {
                 // Preview keeps a pass for each window ahead; out of passes, one that still closes in on the devices stands.
                 const bool out = e.capSolves_ && m.passes + m.windowsAhead >= EngineStep::kMostSteps / 2;
                 if (out && !(pass == 0 ? std::isfinite(worst) : worst < lastWorst))
-                    return false;
+                    return jumped && landWindow(e, m, vLin);
                 if (settled || out) {
                     if (fast)
                         fastRecord(m);
@@ -1919,7 +1920,37 @@ struct ExactSection {
             }
             fast = fast && fastSetup(e, m);
         }
-        return false;
+        return e.capSolves_ && jumped && landWindow(e, m, vLin);
+    }
+
+    // Preview, where a source jumps (a gate throws a transistor from off into saturation): the devices at the window's
+    // end, by Newton on this module alone with its junctions limited. The whole circuit's solve would be cut before it
+    // gets there, and leave the miss in every node.
+    bool landWindow(EngineStep& e, ExactModule& m, const std::vector<double>& vLin) {
+        std::vector<double>& at = m.vPm;
+        std::copy(vLin.begin(), vLin.begin() + m.K, at.begin());
+        for (auto* v : {&m.d0, &m.d1, &m.kap})
+            std::fill(v->begin(), v->end(), 0.0);
+        m.dStepValid = false;
+        for (bool settled = false; !settled && m.passes + m.windowsAhead + 1 < EngineStep::kMostSteps;) {
+            ++m.passes;
+            tangentAt(e, m, at.data());
+            if (!march(e, m))
+                return false;
+            remainder(e, m, m.vP.data(), m.e.data());
+            settled = true;
+            for (int p = 0; p < m.K; ++p) {
+                const size_t q = static_cast<size_t>(p), g = static_cast<size_t>(m.port[q]);
+                settled &= std::abs(m.e[q]) <= kRemTol * std::abs(iTmp[g]) + 1e-11;
+                e.vt_[g] = at[q], e.dv_[g] = m.vP[q];
+            }
+            e.limitDiodePorts(e.dv_.data(), e.vt_.data());
+            e.limitBjtJunctions(e.dv_.data(), e.vt_.data());
+            for (int p = 0; p < m.K; ++p)
+                at[static_cast<size_t>(p)] = e.dv_[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
+        }
+        m.nowValid = false;
+        return std::isfinite(std::accumulate(m.vP.begin(), m.vP.begin() + m.K, 0.0));
     }
 
     const double* zData = nullptr;
@@ -2464,11 +2495,12 @@ bool EngineStep::stepExactSection() {
     // This sample's sources: the offsets of the root and capacitor voltages at zero waves and currents.
     std::fill(ii_.begin(), ii_.end(), 0.0);
     ExactSection::network(*this, adjusted);
+    x.jumped = false;
     for (int r = 0; r < K; ++r) {
         double v = vOc_[static_cast<size_t>(r)];
         for (int k = 0; k < nc; ++k)
             v -= x.pr[static_cast<size_t>(r * nc + k)] * capState_[static_cast<size_t>(k)];
-        x.qr[static_cast<size_t>(r)] = v;
+        x.jumped |= std::abs(v - std::exchange(x.qr[static_cast<size_t>(r)], v)) > 0.1;
     }
     for (int k = 0; k < nc; ++k) {
         double v = x.capVolts(*this, k);
