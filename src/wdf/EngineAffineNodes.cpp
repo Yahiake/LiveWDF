@@ -279,6 +279,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
     for (const auto& ota : otas_) read(ota.bias.pos), read(ota.bias.neg);
     for (const auto& rms : rmsDetectors_) read(rms.input.pos), read(rms.input.neg);
     for (const auto& g : plan.reverseCutoffs) map.ports.insert(map.ports.end(), {g.port, g.port + 1});
+    for (const auto& pair : plan.pairs) map.ports.insert(map.ports.end(), {pair.firstPort, pair.secondPort});
     for (const auto& b : plan.buffers) map.ports.insert(map.ports.end(), {b.port, b.port + 1});
 
     const int k = K_, m = int(plan.laws.size()), passive = nCaps_ + nInds_, affineRows = int(plan.affineRows.size());

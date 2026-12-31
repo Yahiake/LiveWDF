@@ -217,6 +217,8 @@ public:
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
+    long long junctionCorrections() const noexcept { return junctionCorrections_; }
+    long long junctionRefusals() const noexcept { return junctionRefusals_; }
 
     /// The last step's derivatives, square and row by row: the next capacitor and inductor waves, op-amp poles, `outputNode`
     /// and the volts across `resistors`, by the waves, the poles, the source `input` and a current through each of `resistors`.
@@ -551,15 +553,19 @@ protected:
     void loadNote(int sample, std::vector<double>& sources) const {
         std::copy_n(note_.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(sample) * sources.size()), sources.size(), sources.begin());
     }
-    long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
+    long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0, junctionCorrections_ = 0, junctionRefusals_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
-    bool loadedJunctionsHold() const noexcept;
+    bool loadedJunctionsHold() noexcept;
+    std::vector<LoadedJunctionPlan::OpposedPair> opposedPairs_;  ///< what the next plan plays as one law each
+    std::vector<int> junctionReads_;                            ///< nodes the caller reads while a plan plays
+    std::vector<LoadedJunctionPlan::OpposedPair> findOpposedPairs() const;
+    bool prepareJunctionPlan(size_t inputSource, bool screenBenefit);
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
                                  bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
-    bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
+    bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {}, LoadedJunctionPlan* unfolded = nullptr);
     void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                std::vector<bool>& bufferTransistors) const;
 

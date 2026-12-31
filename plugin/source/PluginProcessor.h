@@ -117,9 +117,10 @@ class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer 
 public:
     enum class AmpSection { preamp, powerAmp, both };
 
-    /// The exact circuit's rejects and recoveries, read between callbacks.
-    std::array<long long, 2> engineWork() const noexcept {
-        return {leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0};
+    /// The exact circuit's rejects and recoveries, and its junction route's corrections and refused samples, read between callbacks.
+    std::array<long long, 4> engineWork() const noexcept {
+        if (!leftEngine_) return {};
+        return {leftEngine_->stateRejectCount(), leftEngine_->recoveryCount(), leftEngine_->junctionCorrections(), leftEngine_->junctionRefusals()};
     }
     /// Samples this circuit played past its block's work cap, read between callbacks.
     long long cappedSamples() const noexcept {

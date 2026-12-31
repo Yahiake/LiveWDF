@@ -1,9 +1,12 @@
 #include "wdf/EngineStep.h"
 #include "wdf/DenseSolve.h"
 #include "wdf/LoadedJunctionMotion.h"
+#include "spice/DiodeStackFold.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
 #include <cstring>
 
@@ -55,6 +58,16 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
 
+bool foldsLeakyPairs() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
+    return on;
+}
+
+bool splitsGroups() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_SPLIT_GROUPS"); return !set || *set != '0'; }();
+    return on;
+}
+
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
@@ -84,7 +97,55 @@ void EngineStep::preparePlainBjts() {
     plainBjtsRevision_ = linearRebuilds();
 }
 
+/// Opposed zeners whose midpoint only leaks to a third node leave Newton a floating node between two exponentials. They
+/// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), in the samples the leak does not decide.
+std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
+    std::vector<Plan::OpposedPair> pairs;
+    if (!foldsLeakyPairs() || !photoresistors_.empty()) return pairs;  // a photocell's plan skips the replay screen
+    std::map<std::string, int> pins;
+    circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
+    auto reads = junctionReads_;
+    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
+    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
+    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
+    const auto volts = [&](const Port& p) { return comp_.across(p, node_) + evalOff(p.off, dcValues_.data()); };
+    for (int i = 0; i < nD_; ++i)
+        for (int j = i + 1; j < nD_; ++j) {
+            const auto &a = circuit_.diode[i], &b = circuit_.diode[j];
+            if ((a.a == b.a) == (a.b == b.b) || a.model.stack || b.model.stack || !(a.model.bv > 0.0 && b.model.bv > 0.0))
+                continue;
+            const auto& middle = a.a == b.a ? a.a : a.b;
+            int leaks = 0;
+            double conductance = 0.0, current = 0.0;
+            for (size_t k = 0; k < circuit_.res.size(); ++k) {
+                const auto& r = circuit_.res[k];
+                // 100 MOhm parts at their tolerance, up to where a resistor is an open switch throw.
+                if ((r.a == middle) == (r.b == middle) || r.value < 8e7 || r.value >= kOpenThrowOhms) continue;
+                ++leaks;
+                conductance += 1.0 / r.value;
+                current += volts(comp_.res[k].first) / (r.a == middle ? r.value : -r.value);
+            }
+            const int node = nodeIndex(middle);
+            if (node < 0 || !leaks || pins[middle] != 2 + leaks || std::ranges::find(reads, node) != reads.end()) continue;
+            using detail::StackLaw;
+            const StackLaw first{StackLaw::Kind::Diode, a.model, 0.0, {}}, second{StackLaw::Kind::Diode, b.model, 0.0, {}};
+            const double far = (a.b == middle ? current : -current) / conductance;
+            pairs.push_back({i, j, node, a.model.bv, b.model.bv, conductance, volts(comp_.of<DiodeDevice>()[i].port[0]) + far,
+                             volts(comp_.of<DiodeDevice>()[j].port[0]) + far, DiodeModel::folded(detail::tabulate(
+                {StackLaw::Kind::Series, {}, 0.0, {first, {StackLaw::Kind::Mirror, {}, 0.0, {second}}}}))});
+        }
+    return pairs;
+}
+
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
+    opposedPairs_ = findOpposedPairs();
+    if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+    if (opposedPairs_.empty()) return false;
+    opposedPairs_.clear();
+    return prepareJunctionPlan(inputSource, screenBenefit);
+}
+
+bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
@@ -103,6 +164,12 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
+        if (std::getenv("LIVEWDF_ROUTE_WHY")) {
+            std::fputs("junction groups:", stderr);
+            for (int from = 0; from < int(loadedJunction_.laws.size()); from = loadedJunction_.ends[from])
+                std::fprintf(stderr, " %d", loadedJunction_.ends[from] - from);
+            std::fputs("\n", stderr);
+        }
         if (loadedJunction_.linearPoles.empty()) return true;
         auto primary = std::move(loadedJunction_);
         bool unused = false;
@@ -120,23 +187,32 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
         loadedJunction_.fullJunctions = fullJunctions;
         return finish({});
     }
+    // The plan is held to the circuit with every pair as drawn; the fold only to that plan.
+    const auto screened = [&](std::span<const std::uint8_t> retained, std::span<std::uint8_t> crossing) {
+        if (opposedPairs_.empty()) return screenJunctionBenefit(inputSource, crossing);
+        auto pairs = std::exchange(opposedPairs_, {});
+        auto folded = std::move(loadedJunction_);
+        const bool built = buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse, retained);
+        auto drawn = std::exchange(loadedJunction_, std::move(folded));
+        opposedPairs_ = std::move(pairs);
+        return built && screenJunctionBenefit(inputSource, crossing, &drawn);
+    };
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
-    if (screenJunctionBenefit(inputSource, crossed))
+    if (screened({}, crossed))
         return finish({});
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
         if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&
-            screenJunctionBenefit(inputSource, crossed))
+            screened({}, crossed))
             return finish({});
     }
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
-    if (std::ranges::any_of(crossed, [](auto v) { return v != 0; }) &&
-        buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse, crossed) &&
-        screenJunctionBenefit(inputSource)) {
+    if (std::ranges::any_of(crossed, [](auto v) { return v != 0; })) {
         omitReverse = true;
-        return finish(crossed);
+        if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse, crossed) && screened(crossed, {}))
+            return finish(crossed);
     }
     loadedJunction_ = {};
     return false;
@@ -147,10 +223,16 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                                          bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
     Plan p;
     p.impedance = Z_;
-    p.split = !note_.empty();
+    const bool voice = !note_.empty();
+    p.split = voice || splitsGroups();
     p.constant.assign(K_, 0.0);
     std::vector<bool> used(nD_, false);
-    std::vector<int> strings(nD_, -1);
+    std::vector<int> strings(nD_, -1), pairs(nD_, -1);
+    p.pairs = opposedPairs_;
+    for (size_t n = 0; n < p.pairs.size(); ++n) {
+        pairs[p.pairs[n].first] = static_cast<int>(n);
+        used[p.pairs[n].first] = used[p.pairs[n].second] = true;
+    }
     for (int ci = 0; ci < nD_; ++ci) {
         LoadedDiodeString pair{};
         if (!used[ci] && findLoadedDiodeString(comp_, rootLayout_, ci, used, pair) &&
@@ -164,6 +246,19 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         const int r = d.portBase, ci = d.compIndex;
         const int j = static_cast<int>(p.laws.size());
         if (d.kind == RootKind::Diode) {
+            if (pairs[ci] >= 0) {
+                auto& pair = p.pairs[pairs[ci]];
+                const int second = std::ranges::find_if(rootLayout_.devices, [&](const auto& other) {
+                    return other.kind == RootKind::Diode && other.compIndex == pair.second; })->portBase;
+                pair.index = j, pair.firstPort = r, pair.secondPort = second;
+                p.laws.emplace_back();
+                p.laws.back().sense = {r, second, 1.0};
+                p.laws.back().diode = ci;
+                p.laws.back().pair = pairs[ci];
+                p.injection.push_back({r, j, .001});
+                p.injection.push_back({second, j, -.001});
+                continue;
+            }
             if (used[ci]) continue;
             p.laws.emplace_back();
             auto& law = p.laws.back();
@@ -195,7 +290,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
             const bool card = b.keepsFullCard(sign * vv_[r + 1]);
-            if (card && (!p.split || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
+            if (card && (!voice || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
             if (bufferTransistors[ci]) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
@@ -288,7 +383,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > (p.split ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
+    if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -360,6 +455,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                            law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
+        if (law.pair >= 0 && p.pairs[law.pair].leakHolds(p.pairs[law.pair].firstRest, p.pairs[law.pair].secondRest, law.resistance))
+            return decline("a leak holds an opposed pair at rest");
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.resistor >= 0 || law.fet >= 0 || law.card >= 0) continue;
         // The law in mA at junction voltage v; strings are only proven invertible within ±1.5 V.
@@ -382,7 +479,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 i = pairCurrent(v);
                 g = (i - pairCurrent(v - 1e-7)) / 1e-7;
             } else {
-                comp_.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
+                (law.pair >= 0 ? p.pairs[law.pair].law : comp_.of<DiodeDevice>()[law.diode].model).eval(v, i, g);
                 if (law.opposite >= 0) {
                     double reverse, slope;
                     comp_.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, slope);
@@ -629,7 +726,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     int most = 0;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return false;
+        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;
@@ -641,7 +738,10 @@ bool EngineStep::solveLoadedJunctions() noexcept {
 bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
     auto& p = loadedJunction_;
     const int m = static_cast<int>(p.laws.size());
-    if (p.split) std::fill(p.correction.begin(), p.correction.end(), 0.0);
+    if (p.split) {
+        std::fill(p.correction.begin(), p.correction.end(), 0.0);
+        work_ += m;
+    }
     double error = 0.0;
     // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to ten Preview stops in volts.
     const auto residual = [&](int i) {
@@ -753,6 +853,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 packed[b] = fet ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - slope * row[j];
             }
         }
+        ++junctionCorrections_;
         if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
         detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
         for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
@@ -780,9 +881,14 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
     return true;
 }
 
-/// What the plan left out stays out: cut-off junctions in cutoff, and the transistors taken as linear near their bias.
-bool EngineStep::loadedJunctionsHold() const noexcept {
+/// What the plan left out stays out: the leak of a folded pair, cut-off junctions in cutoff, and the transistors taken as linear near their bias.
+bool EngineStep::loadedJunctionsHold() noexcept {
     const auto& p = loadedJunction_;
+    for (const auto& pair : p.pairs) {
+        const double coupled = p.mutual[pair.index * (p.laws.size() + 1)], kilohms = p.laws[pair.index].resistance - coupled;
+        const double slope = p.slope[pair.index] / (1.0 - coupled * p.slope[pair.index]);
+        if (pair.leakHolds(vt_[pair.firstPort], vt_[pair.secondPort], kilohms * (1.0 - kilohms * slope))) return ++junctionRefusals_, false;
+    }
     for (const auto& guard : p.reverseCutoffs) {
         const auto& b = bjts_[guard.device];
         const double vbc = (b.pnp ? -1.0 : 1.0) * (vt_[guard.port + 1] - vt_[guard.port]);

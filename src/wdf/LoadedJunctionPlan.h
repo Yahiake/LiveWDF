@@ -31,7 +31,7 @@ struct LoadedJunctionPlan {
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
         bool forward = false, ota = false;
-        int diode = -1, opposite = -1, oppositePort = -1, string = -1;
+        int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
@@ -42,6 +42,20 @@ struct LoadedJunctionPlan {
             int octave;
             std::frexp(std::abs(x) / window, &octave);
             return side[std::min<size_t>(octave - 1, side.size() - 1)].at(x, slope);
+        }
+    };
+    /// Two opposed zeners played as one law of the voltage across both, without the current of the leak at their midpoint.
+    struct OpposedPair {
+        int first, second, middle;
+        double firstBreakdown, secondBreakdown, leak, firstRest, secondRest;
+        DiodeModel law;
+        int index = -1, firstPort = -1, secondPort = -1;
+        /// The leak holds both junctions open, or both in breakdown, and its current moves the voltage across the pair by
+        /// more than a junction notices. `a` and `b` are the zeners' voltages with the midpoint at the leak's far end, which
+        /// is where the plan leaves it; `kilohms` is what that current meets.
+        bool leakHolds(double a, double b, double kilohms) const noexcept {
+            const double held = std::max({0.0, std::min(a, b), std::min(-a - firstBreakdown, -b - secondBreakdown)});
+            return held * leak * 1000.0 * kilohms > kThermalVoltage;
         }
     };
     struct LinearPole {
@@ -78,6 +92,7 @@ struct LoadedJunctionPlan {
     std::vector<Law> laws;
     bool behind = false;  ///< a bipolar Preview plays first: only the capped solve goes on from it along this plan
     std::vector<LoadedDiodeString> strings;
+    std::vector<OpposedPair> pairs;
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;
     std::vector<Buffer> buffers;

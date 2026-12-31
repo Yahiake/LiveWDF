@@ -627,6 +627,76 @@ TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint
     }
 }
 
+TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles every sample", "[engine][circuit-plan]") {
+    struct InspectPlan : wdf::Engine {
+        using Engine::Engine;
+        size_t pairs() const { return loadedJunction_.pairs.size(); }
+        bool foldStates() { return foldJunctionStates(loadedJunction_, nodeIndex("out")); }
+    };
+    wdf::Circuit c;
+    c.addSrc("audio", "0", 0.0);
+    c.addSrc("bias", "0", 0.0);
+    c.addRes("audio", "sum", 10e3);
+    c.addRes("sum", "out", 470e3);
+    c.addCap("sum", "out", 1e-10);
+    c.addVCVS("out", "0", "0", "sum", 1e5);
+    const wdf::DiodeModel zener(1e-14, 1.0, 10.0, 0.0, 3.4, .005);
+    c.addDiode("sum", "mid", zener, "a");
+    c.addDiode("out", "mid", zener, "b");
+    c.addRes("mid", "bias", 1e8);
+    InspectPlan folded(c, 48000);
+    wdf::Engine drawn(c, 48000);
+    REQUIRE(folded.prepareLoadedJunctionPreview(0, false));
+    REQUIRE(folded.pairs() == 1);
+    folded.useRoutes(wdf::route::Mode::preview);
+    const int out = folded.nodeIndex("out"), drawnOut = drawn.nodeIndex("out");
+    for (int i = 0; i < 2000; ++i) {
+        const double sources[]{.3 * std::sin(.04 * i) + .2 * std::sin(.31 * i), 0.0};
+        const double expected = drawn.step(sources, 2, 60, 1e-9)[drawnOut];
+        REQUIRE(folded.step(sources, 2, 60, 1e-9)[out] == Approx(expected).margin(.008));
+    }
+    CHECK(folded.loadedJunctionHits() == 2000);
+
+    // Behind 10 MOhm the leak passes the signal once its far end holds the pair open, or in breakdown.
+    const auto gate = [](double supply, double breakdown) {
+        wdf::Circuit g;
+        g.addSrc("audio", "0", 0.0);
+        g.addSrc("supply", "0", supply);
+        g.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        g.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        g.addRes("mid", "supply", 1e8);
+        g.addRes("out", "0", 10e6);
+        return g;
+    };
+    for (const double breakdown : {0.0, 3.4}) {
+        InspectPlan biased(gate(9.0, breakdown), 48000);
+        biased.reset();
+        REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
+        CHECK(biased.pairs() == 0);
+    }
+    InspectPlan moved(gate(0.0, 3.4), 48000);
+    wdf::Engine exact(gate(0.0, 3.4), 48000);
+    REQUIRE(moved.prepareLoadedJunctionPreview(0, false));
+    REQUIRE(moved.pairs() == 1);
+    moved.useRoutes(wdf::route::Mode::preview);
+    for (const bool states : {false, true}) {
+        CAPTURE(states);
+        if (states) REQUIRE(moved.foldStates());
+        for (const double supply : {9.0, 0.0, -9.0, 0.0}) {
+            CAPTURE(supply);
+            const auto hits = moved.loadedJunctionHits(), refusals = moved.junctionRefusals();
+            for (int i = 0; i < 500; ++i) {
+                const double sources[]{.04 * std::sin(.04 * i), supply};
+                const double expected = exact.step(sources, 2, 60, 1e-9)[exact.nodeIndex("out")];
+                REQUIRE(moved.step(sources, 2, 60, 1e-9)[moved.nodeIndex("out")] == Approx(expected).margin(.008));
+            }
+            // Leaving the state step replays the sample before over every node, which counts as one hit.
+            CHECK((moved.loadedJunctionHits() <= hits + 1) == (supply != 0.0));
+            CHECK((moved.junctionRefusals() > refusals) == (supply != 0.0));
+        }
+    }
+}
+
 TEST_CASE("Compiled op-amp nodes keep every probe and reactive history through overload",
           "[engine][circuit-plan][opamp]") {
     struct Candidate : wdf::Engine {
@@ -841,7 +911,7 @@ TEST_CASE("Loaded junctions keep playing while twelve independent resistors chan
     }
 }
 
-TEST_CASE("Clippers that share nothing keep their own solves instead of one dense junction system",
+TEST_CASE("Clippers that share nothing solve one by one on the junction route",
           "[engine][circuit-plan]") {
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
@@ -851,8 +921,7 @@ TEST_CASE("Clippers that share nothing keep their own solves instead of one dens
         c.addDiode(i % 2 ? node : "0", i % 2 ? "0" : node, wdf::DiodeModel(2e-12, 1.1, 4.0), node);
     }
     wdf::Engine engine(c, 48000);
-    CHECK_FALSE(engine.prepareLoadedJunctionPreview(0));
-    CHECK(engine.declineReason_ == std::string("screen: not less work"));
+    CHECK(engine.prepareLoadedJunctionPreview(0));
 }
 
 TEST_CASE("The Klon dual-gang gain control preserves the coupled junction solve",

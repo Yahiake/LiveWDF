@@ -248,9 +248,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
     for (const auto& [index, slotFile] : options.slots)
         capped += processor.slot(index).cappedSamples();
     std::printf("work cap: %lld samples\n", capped);
-    const auto [rejects, recoveries] = processor.slot(livewdf::chain::ampSlot).engineWork();
-    std::printf("rejects %lld, recoveries %lld\nlate blocks %lld: waiting %lld (helper off its core %lld), computing %lld\n",
-                rejects, recoveries, late, late - lateComputing, lateDescheduled, lateComputing);
+    const auto [rejects, recoveries, corrections, refusals] = processor.slot(livewdf::chain::ampSlot).engineWork();
+    std::printf("rejects %lld, recoveries %lld, junction corrections %lld, refused %lld\nlate blocks %lld: waiting %lld (helper off its core %lld), computing %lld\n",
+                rejects, recoveries, corrections, refusals, late, late - lateComputing, lateDescheduled, lateComputing);
     std::printf("circuit skipped for the control side's lock: %d times\n", processor.cpuMeter().locked.load());
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
