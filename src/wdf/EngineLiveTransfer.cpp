@@ -166,7 +166,6 @@ bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
     reset();
     preparePlainBjts();
     note_ = note;
-    junctionReads_ = {outputNode};
     const bool taken = why("note junction", prepareLoadedJunctionPreview(), declineReason_);
     note_ = {};
     if (taken && why("note junction states", foldJunctionStates(loadedJunction_, outputNode), declineReason_))
@@ -192,6 +191,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     } else if (routes & route::junction) {
         junctionReads_.assign(readNodes.begin(), readNodes.end());
         junctionReads_.push_back(outputNode);
+        if (!allowOutputOnly && readNodes.empty()) {  // the caller does not say what else it reads
+            junctionReads_.resize(N_);
+            std::iota(junctionReads_.begin(), junctionReads_.end(), 0);
+        }
         if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
             foldJunctionStates(railedJunction_, outputNode, readNodes);

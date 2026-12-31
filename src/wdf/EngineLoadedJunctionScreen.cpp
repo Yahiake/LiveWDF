@@ -1,7 +1,5 @@
 #include "wdf/Engine.h"
 
-#include <cstdio>
-#include <cstdlib>
 #include <optional>
 
 namespace wdf {
@@ -178,8 +176,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
-    if (std::getenv("LIVEWDF_ROUTE_WHY"))
-        std::fprintf(stderr, "junction work: route %lld, generic %lld\n", work[1], work[0]);
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : work[1] >= .92 * work[0]) return decline("screen: not less work");
