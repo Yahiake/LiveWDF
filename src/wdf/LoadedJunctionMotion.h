@@ -20,6 +20,8 @@ inline const int maxJunctionRank = [] {
     const char* rank = std::getenv("LIVEWDF_JUNCTION_RANK");
     return rank ? std::atoi(rank) : 16;
 }();
+// Most rank times ports squared in one refresh: about 80 us, half of the eight samples between two. Rank four always fits.
+inline constexpr int junctionRefreshWork = 32768;
 
 inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
                                   std::span<const double> impedance,
@@ -44,12 +46,13 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
     }
     const double rounding = scale * 128 * std::numeric_limits<double>::epsilon();
     std::array<double, maxPorts> u, v, h, jacobian, projection;
+    const int maxRank = std::min(maxJunctionRank, std::max(4, junctionRefreshWork / (ports * ports)));
     for (int rank = 0;; ++rank) {
         size_t pivot = 0;
         for (size_t i = 1; i < difference.size(); ++i)
             if (std::abs(difference[i]) > std::abs(difference[pivot])) pivot = i;
         if (std::abs(difference[pivot]) <= rounding) break;
-        if (rank == maxJunctionRank) return false;
+        if (rank == maxRank) return false;
 
         const int row = static_cast<int>(pivot / ports);
         const int col = static_cast<int>(pivot % ports);
