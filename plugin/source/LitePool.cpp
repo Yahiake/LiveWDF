@@ -92,7 +92,7 @@ struct PoolWorker {
         p->setValueNotifyingHost(p->convertTo0to1(value));
     }
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
-    bool load(const wdf::LiveWDFDocument& circuit, float section) {
+    bool load(const wdf::LiveWDFDocument& circuit, float section, const std::atomic<bool>& cancel) {
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         for (auto& slot : processor.slots_)
             if (slot)
@@ -117,11 +117,11 @@ struct PoolWorker {
         set("match_output", 1);
         set("chain_input", 0);
         doc = processor.getDocumentSnapshot();
-        return settle(processor);
+        return settle(processor, cancel);
     }
     // the bench's waitForBenchmarkPlan: pump the capture and the worker until the plan is installed
     // an instrument has no input for Preview to compile against, so it plays the solver at once as the bench's instrument audit does
-    bool settle(LiveWDFPluginProcessor& p) {
+    bool settle(LiveWDFPluginProcessor& p, const std::atomic<bool>& cancel) {
         p.dynamicsCircuit_ = false;  // the gain-reduction meter's calibration simulates a second engine per load
         if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none || doc.instrument)
             return true;
@@ -135,7 +135,9 @@ struct PoolWorker {
                 p.processBlock(wet, midi);
             }
             if (p.previewPrepared_)
-                return !p.loopSplit_ || settle(*p.slots_[chain::ampSlot]);
+                return !p.loopSplit_ || settle(*p.slots_[chain::ampSlot], cancel);
+            if (cancel)
+                return false;
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         return false;
@@ -145,7 +147,7 @@ struct PoolWorker {
         auto piece = doc;  // from the loaded knobs, so a knob an earlier row set and this one leaves out (a dead one) is back at its default
         for (size_t k = 0; k < ids.size(); ++k)
             std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
-        if (!processor.loadCircuitDocument(piece) || !settle(processor))
+        if (!processor.loadCircuitDocument(piece) || !settle(processor, cancel))
             return false;
         processor.easeOffset_ = {};  // no ease from the worker's last piece: a piece renders the same on any worker
         processor.heardGeneration_ = ~0ull;
@@ -185,7 +187,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
         auto& worker = workers[t];
         if (!worker || worker->loaded != jobs[i].document) {
             (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
-            if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
+            if (!worker->load(*(worker->loaded = jobs[i].document), 2.f, cancel))
                 return false;
         }
         return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi, jobs[i].then, jobs[i].rail);
@@ -244,7 +246,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     const auto start = [&](float part) {
         return onWorkers(workers.size(), [&](auto& worker, size_t) {
             (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
-            return worker->load(doc, part);
+            return worker->load(doc, part, cancel);
         });
     };
     // the knob schedule gen_pool writes holds six decimals, and the bench reads them back with JUCE
