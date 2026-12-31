@@ -247,7 +247,9 @@ private:
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
                 jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
-                state_.store(done, std::memory_order_release);
+                // A stop asked for while the job ran must survive it, or the destructor's join never returns.
+                int expected = running;
+                state_.compare_exchange_strong(expected, done, std::memory_order_release, std::memory_order_relaxed);
                 wake();
             } else {
                 sleepWhile(state);
