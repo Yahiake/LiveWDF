@@ -118,7 +118,7 @@ double DynamicsLight::Biquad::inBand(double rate) const noexcept {
         return (b0 + z * (b1 + z * b2)) / (1. + z * (a1 + z * a2));
     };
     const double middle = std::copysign(std::abs(at(1000.)), at(1000.).real());
-    for (double hz = 20.; hz < 18000.; hz *= 1.2)
+    for (double hz = .05; hz < 18000.; hz *= 1.2)  // from there up, as a coupling capacitor keeps the source's standing volts out
         if (const auto ratio = at(hz) / middle; !(std::abs(20. * std::log10(std::abs(ratio))) < .05) || (hz > 100. && std::abs(ratio - 1.) > .15))
             return 0.;
     return middle;
@@ -170,6 +170,11 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     double half = 1., left = 1.;
     for (size_t n = 0; n < halfTick_.size(); ++n, half *= std::sqrt(keeps), left *= 1. - slow_)
         halfTick_[n] = half, memoryTick_[n] = 1. - left;
+}
+
+double greybox::Clip::operator()(double x) const noexcept {
+    const double e = quickExp(x * perVolt);
+    return ceiling * (e - 1.) / (fall + rise * e);
 }
 
 double greybox::Detector::step() noexcept {
@@ -311,15 +316,12 @@ template <class T> struct greybox::DetectorLanes {
             d.heard_ = side(ended ? before : heard), d.heardBelow_ = side(ended ? beforeBelow : below), d.last_ = side(last), d.lastBelow_ = side(lastBelow);
         }
     }
-    /// One sample; whether the tick has heard enough to move the gain.
-    bool hear(T sense) noexcept {
+    /// One sample; whether the tick has heard enough to move the gain, unless it is `alone` in its tick.
+    template <bool alone = false> bool hear(T sense) noexcept {
+        const auto conducts = [](T over) { return alone ? T{} : livewdf::conducts(over); };
         cut = low * (cut + sense - x1), x1 = sense;
         lag += high * (drive * shelf(cut) - lag);
-        const T y = clips ? lanesOf<T>([&](size_t l) {
-            const auto& clip = of[l]->clip_;
-            const double e = quickExp(at(lag, l) * clip.perVolt);
-            return clip.ceiling * (e - 1.) / (clip.fall + clip.rise * e);
-        }) : lag;
+        const T y = clips ? lanesOf<T>([&](size_t l) { return of[l]->clip_(at(lag, l)); }) : lag;
         const T step = y - y1;
         y1 = y, out = block * (out + step);
         if (kind == Kind::rectifier) {
@@ -331,7 +333,7 @@ template <class T> struct greybox::DetectorLanes {
             const T was = coupled;
             coupled = smaller(larger(coupled, out - drop), out + drop), last.over = larger(coupled - was, was - coupled);
         } else {
-            power += average * (out * out - power), last = {power, conducts(ahead + slope * overVolts(smaller(power * scale, kind == Kind::gate ? scale : T{} + 1e6)))};
+            power += average * (out * out - power), last = {power, alone ? T{} : conducts(ahead + slope * overVolts(smaller(power * scale, kind == Kind::gate ? scale : T{} + 1e6)))};
             if (kind == Kind::band)
                 whole += average * (sense * sense - whole);
         }
@@ -340,6 +342,12 @@ template <class T> struct greybox::DetectorLanes {
         return larger(laneAt(left, 0), laneAt(left, sizeof(T) / sizeof(double) - 1)) > 0.;
     }
 };
+
+double greybox::Detector::operator()(double sense) noexcept {
+    DetectorLanes<double>({this}).hear<true>(sense);
+    heardLast();
+    return step();
+}
 
 /// OutputStage of every lane at once; the clip is worked out only for a sample past its linear part.
 template <class T> struct greybox::StageLanes {
@@ -384,7 +392,7 @@ template <class T> struct greybox::StageLanes {
 };
 
 void greybox::Photocell::prepare(double rate) noexcept {
-    attack = 1. / (rate * part.attackSeconds), release = 1. / (rate * part.releaseSeconds), span = 1. / part.brightOhms - dark;
+    attack = 1. / (rate * part.attackSeconds), release = 1. / (rate * part.releaseSeconds), span = 1. / part.brightOhms - dark, conductance = dark;
 }
 
 void greybox::OutputStage::set(const Values& p, int order, int grid, double rate) noexcept {
@@ -674,7 +682,7 @@ void DynamicsLight::reset() noexcept {
         return;
     detector_ = secondDetector_ = {}, outputStage_.reset(), preGain_ = 0.;
     for (auto& cell : photocells_)
-        cell.prepare(rate_), cell.conductance = cell.dark;
+        cell.prepare(rate_);
     update();
     tone_.reset();
     control_ = photocells_.empty() ? parameters[greybox::rest] : greybox::light(photocells_, 0.);

@@ -50,6 +50,7 @@ struct Clip {
     double ceiling = 1e9, perVolt = 2e-9, rise = 1., fall = 1.;
     bool straight = true;  // no bias
     void set(double top, double shift) noexcept;
+    double operator()(double x) const noexcept;
 };
 
 /// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
@@ -141,7 +142,8 @@ inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcep
 template <class T> struct DetectorLanes;
 class Detector {
 public:
-    void set(const Values& p, double direction, Kind kind, double rate, double reach) noexcept;
+    void set(const Values& p, double direction, Kind kind, double rate, double reach = 1.) noexcept;
+    double operator()(double sense) noexcept;  // every sample exactly, as a fit plays it
     void aim() noexcept;     // a tick begins
     void heardLast() noexcept {  // the sample that ended a tick early, on its own
         heard_ = last_, heardBelow_ = lastBelow_;
