@@ -35,7 +35,7 @@ std::vector<ListPiece> bestPieces(Kind kind, int count);
 // the owner's when given. False for a section no Lite plays from pieces.
 bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type, std::vector<ListPiece> list, std::vector<float> take,
                    bool callTimers, const std::atomic<bool>& cancel, Pool& pool);
-// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces,
+// callTimers: the plan waits run the processors' whole timers (the bench), else only what builds the plan; a list renders only its pieces,
 // then the setting's corners and edges (LiteFit.h) on its first pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,

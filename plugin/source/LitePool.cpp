@@ -99,6 +99,7 @@ struct PoolWorker {
                 slot->ownAffineWorker_ = true;
         processor.setNonRealtime(false);
         processor.paced_ = false;
+        processor.runTimers(false);
         set("power_amp", section);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             set(id, 0);
@@ -127,8 +128,13 @@ struct PoolWorker {
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < deadline) {
-            if (callTimers)
+            if (callTimers) {
                 p.timerCallback();
+            } else {  // the whole timer is the window thread's
+                const std::lock_guard lock(p.loadMutex_);
+                p.deriveEqLight(true);
+                p.prepareSettledLiveTransfer();
+            }
             if (p.pendingSettledTransfer_.load(std::memory_order_acquire)) {
                 wet.setSize(2, block, false, false, true);
                 wet.clear();
