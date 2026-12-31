@@ -1143,8 +1143,6 @@ protected:
         int splitLeft = 0;             ///< the steps a split of this sample may still take
         int passes = 0;                ///< steps taken outside `budget`: the exact section's busiest module, the cheap solve
         int rest = 0;                  ///< samples until the plain pass is tried again after a miss
-        bool missed = false;
-        int missedBefore = 0;  ///< the cut samples in a row right before this one
         bool goesOn = false;
         std::vector<double> goV, goI;  ///< the iterate a cut sample left to continue from
         solver::HeldFactors factors;

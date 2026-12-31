@@ -360,20 +360,20 @@ struct OpAmpPieces {
                 n += at == n;
                 set[at] = port, weight[at] = w, series[at] = ohms, past[at] = by;
             };
-            for (const auto& dev : ctx.rootDevices) {
-                const int o = dev.portBase;
+            for (const auto& dev : ctx.rootDevices)  // the slots go to the op-amps first
                 if (dev.kind == DeviceKind::OpAmp && !ctx.opAmps[dev.compIndex].softRails) {
                     const auto& oa = ctx.opAmps[dev.compIndex];
                     const auto l = law(ctx, dev);
-                    const double at = oa.sourceVoltageFromSolverCurrent(v[o], i[o]);
-                    hold(o, oa.outputVoltageWeight(), oa.outputImpedance, at - std::clamp(at, l.lo, l.hi));
-                } else if (dev.kind == DeviceKind::Bjt || dev.kind == DeviceKind::Diode) {
+                    const double at = oa.sourceVoltageFromSolverCurrent(v[dev.portBase], i[dev.portBase]);
+                    hold(dev.portBase, oa.outputVoltageWeight(), oa.outputImpedance, at - std::clamp(at, l.lo, l.hi));
+                }
+            for (const auto& dev : ctx.rootDevices)
+                if (dev.kind == DeviceKind::Bjt || dev.kind == DeviceKind::Diode) {
                     double to[2];
                     junctions(ctx, dev, v, i, to);
                     for (int p = 0; p < (dev.kind == DeviceKind::Bjt ? 2 : 1); ++p)
-                        hold(o + p, 1.0, 0.0, v[o + p] - to[p]);
+                        hold(dev.portBase + p, 1.0, 0.0, v[dev.portBase + p] - to[p]);
                 }
-            }
             if (n == before)
                 return;
             for (int r = 0; r < n; ++r) {
