@@ -153,7 +153,8 @@ bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
     return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
 }
 
-static bool why(const char* route, bool taken, const char* reason) {
+// `reason` by reference: the call that declines sets it while the arguments are evaluated.
+static bool why(const char* route, bool taken, const char* const& reason) {
     if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "%s: %s%s\n", route, taken ? "taken" : "declined: ", taken ? "" : reason);
     return taken;
 }
