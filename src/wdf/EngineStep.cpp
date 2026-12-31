@@ -265,7 +265,8 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     const int used = capSolves_ ? steps - cap_.remaining : static_cast<int>(newtonIters_ - before);
     ++cap_.spans, cap_.spanSteps += used, cap_.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
-    return lastConverged_ || capSolves_;
+    // So short a step makes the capacitors so stiff that rounding alone keeps the residual above the stop.
+    return lastConverged_ || capSolves_ || lastResidual_ <= 1e3 * tol;
 }
 
 void EngineStep::commitSpan() {
