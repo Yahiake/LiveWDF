@@ -11,7 +11,7 @@ namespace livewdf::voicelite {
 
 class AccentEnv final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"gate", "accent"}; }
+    std::vector<std::string> inputs() const override { return {"gate", "accent", "beside"}; } // beside: another envelope on the same base, which feeds this one once it lies lower
     std::vector<std::string> knobs() const override { return {"decay", "accent"}; }
     std::vector<std::string> outputs() const override { return {"out", "slow"}; } // slow: a second capacitor behind r_slow
 
@@ -23,7 +23,7 @@ public:
         gLeak_ = gFixed_ = drum::conductance(p["r_leak"].asDouble()), rest_ = p["rest"].asDouble(), gBase_ = drum::conductance(p["r_base"].asDouble()), rEnd_ = p["r_end"].asDouble();
         hold_ = static_cast<int>(std::lround(p["hold_s"].asDouble() * sampleRate)), decay_.load(p["decay"]);
         gSlow_ = drum::conductance(p["r_slow"].asDouble()), perSlow_ = drum::conductance(p["c_slow"].asDouble() * sampleRate);
-        sink_ = p["sink"].asDouble(), sinkGain_ = p["sink_gain"].asDouble(), shut_ = p["shut"].asBool();
+        gBeside_ = drum::conductance(p["r_beside"].asDouble()), sink_ = p["sink"].asDouble(), sinkGain_ = p["sink_gain"].asDouble(), shut_ = p["shut"].asBool();
         if (const double is = p["is"].asDouble(); is > 0.)
             base_.load(p["r_base"].asDouble(), is, p["n"].asDouble() * drum::vt);
         return c > 0. && charge_ > 0. && gain_ >= 0.;
@@ -37,7 +37,8 @@ public:
             left_ = hold_ + 1;
         if (left_ > 0)
             --left_, v_ += std::max(std::min(gain_ * in[1] * knob[1], limit_) + offset_ - v_, 0.) * charge_;
-        const double onward = (v_ - slow_) * gSlow_, drives = gSlow_ > 0. ? slow_ : v_, base = base_.is > 0. ? std::max(base_.current(drives), 0.) : std::max(drives - vbe, 0.) * gBase_;
+        const double onward = (v_ - slow_) * gSlow_, drives = gSlow_ > 0. ? slow_ : v_, back = std::max(std::min((in[2] - drives) * gBeside_, (vbe - drives) * gBase_), 0.);
+        const double base = (base_.is > 0. ? std::max(base_.current(drives), 0.) : std::max(drives - vbe, 0.) * gBase_) - back;
         v_ -= ((v_ + sink_ + sinkGain_ * in[1] * knob[1]) * gLeak_ + (gSlow_ > 0. ? onward : base)) * perC_;
         v_ = std::max(v_, rest_);
         slow_ = shut_ && in[0] > threshold_ ? 0. : gSlow_ > 0. ? slow_ + (onward - base) * perSlow_ : v_;
@@ -49,7 +50,7 @@ private:
     drum::Pot decay_;
     drum::Junction base_; // the base r_base feeds; without its `is` a drop of vbe stands in
     double perC_ = 0., charge_ = 0., threshold_ = 0., gain_ = 0., limit_ = 0., offset_ = 0., gLeak_ = 0., gFixed_ = 0., rest_ = 0., gBase_ = 0., rEnd_ = 0., v_ = 0.;
-    double gSlow_ = 0., perSlow_ = 0., slow_ = 0., sink_ = 0., sinkGain_ = 0.; // the leak's far end below ground, and what the accent adds
+    double gSlow_ = 0., perSlow_ = 0., slow_ = 0., gBeside_ = 0., sink_ = 0., sinkGain_ = 0.; // the leak's far end below ground, and what the accent adds
     bool shut_ = false; // the strike's own pulse holds `slow` at ground
     int hold_ = 0, left_ = 0;
 };
