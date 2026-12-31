@@ -1468,12 +1468,12 @@ void LiveWDFPluginProcessor::timerCallback() {
         auto* device = devices.getCurrentAudioDevice();
         const int deviceBlock = device ? device->getCurrentBufferSizeSamples() : 0;
         // JUCE's JACK device does not report a changed buffer size: a larger block then plays in pieces of the old one.
-        const bool resized = deviceBlock > 0 && (resizedTicks_ = deviceBlock == getBlockSize() ? 0 : resizedTicks_ + 1) == 10;
+        const bool resized = deviceBlock > 0 && (resizedTicks_ = deviceBlock <= getBlockSize() ? 0 : resizedTicks_ + 1) == 10;
         const bool silent = !playedSincePrepare_.load(std::memory_order_relaxed) && reopens_ < 3 && ++silentTicks_ >= 10;
         if ((resized || silent)
             && (device ? deviceBlock > 0 && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
                        : reopenDevice_)) {
-            const int attempts = reopens_;
+            const int attempts = playedSincePrepare_.load(std::memory_order_relaxed) ? 0 : reopens_;
             reopens_ = -1;
             if (device) {
                 auto setup = devices.getAudioDeviceSetup();
@@ -1482,7 +1482,7 @@ void LiveWDFPluginProcessor::timerCallback() {
             } else
                 devices.restartLastAudioDevice();
             reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
-            if (reopenDevice_)
+            if (reopenDevice_ || reopens_ < 0)
                 playedSincePrepare_.store(false, std::memory_order_relaxed);
             // prepareToPlay zeroes reopens_. A reopen that prepares us or fails counts and must not re-arm the attempts;
             // one the device answers with a zero block size again is the same failed start and does not count.
