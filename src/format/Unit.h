@@ -193,7 +193,7 @@ inline LiveWDFDocument withUnit(const LiveWDFDocument& drawn, const Unit& unit) 
         std::map<std::string, double> targets;  // a value, or a factor for hfe, ia and vf
         for (const auto& [param, graded] : unit.serial != 0 ? gradedParams(drawn, part, unit.serial) : std::map<std::string, GradedParam>{})
             targets[param] = graded.draw;
-        if (part.type == "res" && targets.contains("value"))
+        if (part.type == "res" && targets.contains("value") && part.values.contains("value"))
             part.values["drawn"] = part.values.at("value");
         for (const auto& [key, value] : unit.set)
             if (key.starts_with(part.id + '.') && key.size() > part.id.size() + 1)
