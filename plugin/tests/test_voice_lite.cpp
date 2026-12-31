@@ -5,6 +5,7 @@
 #include "../source/VoiceLiteFilters.h"
 
 #include "../source/VoiceLite.h"
+#include "../source/VoiceLiteWhistle.h"
 
 #include <algorithm>
 #include <array>
@@ -196,7 +197,8 @@ bool switchesDiffer(const char* path) {
 bool whistlesInTune() {
     wdf::json::Value block;
     std::string error;
-    wdf::json::Value::parse(R"({"params": {"hz": 1000, "vs": 6.5, "k_vs": 0.6, "k_limit": 2.5, "resKnots": [0, 1], "k": [0, 5]}})", block, error);
+    wdf::json::Value::parse(R"({"type": "ota4-fast", "params": {"hz": 1000, "vs": 6.5, "k_vs": 0.6, "k_limit": 2.5, "resKnots": [0, 1], "k": [0, 5]}})", block, error);
+    block["params"]["whistle"] = livewdf::voicelite::fast::whistles(block);
     std::array<double, 2> hz{};
     for (const int at : {0, 1}) {
         const double rate = 48000. * (at + 1), in[] = {0., 2.}, knob[] = {1.};

@@ -61,17 +61,17 @@ public:
         }
         gain_[0] = gain_[1];
     }
-    void reset() noexcept { v4_ = v5_ = s1_ = s2_ = ground_ = old4_ = old5_ = ahead4_ = ahead5_ = whistles_ = F4{}; }
+    void reset() noexcept { v4_ = v5_ = s1_ = s2_ = ground_ = lift_ = old4_ = old5_ = F4{}; }
 
     /// `drive` is pin 3, `lift` the far end of pin 5's capacitor, `closed` e^(-KX / Vt) and `peak` the feedback's share of the output.
     F4 process(F4 drive, F4 lift, F4 closed, F4 peak) noexcept {
         constexpr float load4 = 2.f + kReverse + kForward, load5 = 1.f + kForward, g = static_cast<float>(1. / ms20::kVt);
         const F4 e3 = 1.f + -g * (drive * secant(-g * drive));
-        F4 v4 = v4_ + ahead4_, v5 = lift + (v5_ + ahead5_);
+        F4 v4 = 2.f * v4_ - old4_, v5 = 2.f * v5_ - old5_ + lift - std::exchange(lift_, lift);
         const F4 q4 = g * secant(-g * v4), q5 = g * secant(-g * v5);
-        // The current all junctions share, times tan(x) / x of the whistle's frequency, where the trapezoidal rule bends it
+        // The current all junctions share, times tan(x) / x of the filter's frequency, where the trapezoidal rule bends it
         const F4 den = closed + kReverse * e3 + (kReverse + kForward) * (1.f + -1.f * (v4 * q4)) + kForward * (1.f + -1.f * (v5 * q5));
-        const F4 square = 15.f * (den * den), bent = fast::least(.12f * square, bend_ + .21f * bend_ * whistles_), angle = 15.f * bent / square;
+        const F4 square = 15.f * (den * den), bent = fast::least(.12f * square, bend_);
         const F4 amps = kBias * ((square - bent) / (den * (square - 6.f * bent))), a = h1_ * amps, b = h2_ * amps;
         const F4 across = v5 - ground_, gain{gainAt(across[0]), gainAt(across[1]), 0.f, 0.f};
         const F4 j11 = 1.f + load4 * (a * q4), j12 = peak * (1.f + gain) + a * q5, j21 = b * q4, j22 = 1.f + load5 * (b * q5);
@@ -79,10 +79,6 @@ public:
         const F4 scale = -1.f / fast::least(j12 * j21 - j11 * j22, -.05f);
         v4 = (f1 * j22 + f2 * j12) * scale, v5 = (f2 * j11 + f1 * j21) * scale;
         const F4 over = v5 - ground_, y = v5 + gain * over;
-        // Carried on as a sinusoid of the whistle's frequency beside a steady part, in straight lines where its harmonics fold back
-        whistles_ = fast::least(-1.f * fast::least(-2.f + 20.f * angle, 0.f), 1.f);
-        const F4 on = 1.f + whistles_ * (1.f + angle * (-4.f + 4.f / 3.f * angle)); // 2 cos(2x), or 1
-        ahead4_ = on * (v4 - v4_) + whistles_ * (old4_ - v4_), ahead5_ = on * (v5 - v5_) + (whistles_ * (old5_ - v5_) - lift);
         old4_ = std::exchange(v4_, v4), old5_ = std::exchange(v5_, v5);
         s1_ = 2.f * (v4 - peak * y) - s1_, s2_ = 2.f * (v5 - lift) - s2_;
         ground_ = ground_ + settle_ * over;
@@ -107,7 +103,7 @@ private:
 
     std::array<float, kSize + 2> gain_{};
     float h1_ = 0.f, h2_ = 0.f, settle_ = 0.f, bend_ = 0.f;
-    F4 v4_{}, v5_{}, s1_{}, s2_{}, ground_{}, old4_{}, old5_{}, ahead4_{}, ahead5_{}, whistles_{};
+    F4 v4_{}, v5_{}, s1_{}, s2_{}, ground_{}, lift_{}, old4_{}, old5_{};
 };
 
 /// Steps every kEvery samples and slides its outputs to each new value; with a cable in, which may carry audio, every sample.

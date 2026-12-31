@@ -2,11 +2,10 @@
 
 // The `ota4-fast` module Lite: ota4's four OTA stages and resonance OTA in single precision, up to four voices side by side. Each
 // tanh is a gain at an argument carried on from the last two samples, so one pass does what takes ota4 two. The numbers are the
-// circuit's: what tunes the loops to it at any sample rate is worked out from them once, by harmonic balance.
+// circuit's, and `whistle` what VoiceLiteWhistle.h works out from them.
 
 #include "VoiceLiteFilters.h"
 
-#include <complex>
 #include <bit>
 #include <tuple>
 
@@ -15,8 +14,7 @@ namespace livewdf::voicelite {
 namespace fast {
 #ifdef __GNUC__
 typedef float F4 __attribute__((vector_size(16)));
-inline F4 least(F4 a, F4 b) noexcept { return a < b ? a : b; }
-inline F4 least(F4 a, float b) noexcept { return least(a, F4{} + b); }
+inline F4 least(F4 a, float b) noexcept { return a < b ? a : F4{} + b; }
 #else
 struct F4 {
     float v[4];
@@ -30,8 +28,7 @@ struct F4 {
     friend F4 operator*(float a, F4 b) noexcept { return F4{a, a, a, a} * b; }
     friend F4 operator/(float a, F4 b) noexcept { return F4{a, a, a, a} / b; }
 };
-inline F4 least(F4 a, F4 b) noexcept { return F4::each([&](int i) { return std::min(a[i], b[i]); }); }
-inline F4 least(F4 a, float b) noexcept { return least(a, F4{b, b, b, b}); }
+inline F4 least(F4 a, float b) noexcept { return F4::each([&](int i) { return std::min(a[i], b); }); }
 #endif
 
 template <class T> inline LIVEWDF_INLINE T exp2(T x) noexcept {
@@ -63,11 +60,19 @@ template <class T> inline LIVEWDF_INLINE T tan(T x) noexcept {
     return x * (10395.f - y * (1260.f - y * 21.f)) / (10395.f - y * (4725.f - y * (210.f - y)));
 }
 
-/// What the knobs set, one lane per voice: `hz` is over the sample rate, times pi; `vs` and `kVs` are one over the volts. What Tuning
-/// finds: a stage's share of the cutoff and the feedback, what a steady tanh adds to them, and what each `low` over the cutoff does,
-/// the corner of the coupling or the leak that turns the loop's phase at the bottom.
+/// What the knobs set, one lane per voice: `hz` is over the sample rate, times pi; `vs` and `kVs` are one over the volts. What Whistles
+/// adds: a stage's share of the cutoff and the feedback, what a steady tanh adds to them, and what `low` over the cutoff does, and
+/// what more past `hinge`: the corner of the coupling or the leak that turns the loop's phase at the bottom.
+constexpr float hinge = .06f, bottomless = .35f;
 template <class T> struct Law {
-    T hz{}, gr = T{} + 1.f, gSteady{}, gLow{}, kr{}, kSteady{}, kLow{}, low{}, limit{}, vs{}, kVs{}, c1{}, open{}, rail{};
+    T hz{}, gr = T{} + 1.f, gSteady{}, gLow{}, gLower{}, kr{}, kSteady{}, kLow{}, kLower{}, low{}, limit{}, vs{}, kVs{}, c1{}, open{}, rail{};
+
+    /// With one tanh in the feedback, which ends where its clip does.
+    Law alone() const noexcept {
+        auto law = *this;
+        law.kVs = std::max(kVs, kr / limit), law.limit = law.rail = 1e9f;
+        return law;
+    }
 };
 
 /// One over the root of x, within 0.2 %.
@@ -95,20 +100,21 @@ template <class T> struct Square {
     template <class V> LIVEWDF_INLINE V operator()(V last, V before) const noexcept { return last * (first * last + cross * before) + second * before * before; }
 };
 
-/// The bilinear rule is exact at one frequency: g puts it where the loop whistles, which Tuning makes the law's.
+/// The bilinear rule is exact at one frequency: g puts it where the loop whistles, which Whistles makes the law's.
 template <class T> struct Tuned {
     T g, k;
     Square<T> next, later; // one sample on and driven hard, two on and not
 };
 template <class V, class T> inline LIVEWDF_INLINE Tuned<T> tuned(const Law<V>& law, T cv) noexcept {
     T w = law.hz * exp2(cv), bottom = law.low / w;
-    bottom = bottom > .25f ? T{} + .25f : bottom;
+    bottom = bottom > bottomless ? T{} + bottomless : bottom;
+    const T past = bottom > hinge ? bottom - hinge : T{};
     w = tan(w > 1.41f ? T{} + 1.41f : w);
     T c = 2.f / (1.f + w * w) - 1.f;
     c = c < -.5f ? T{} - .5f : c;
-    const T far = 20.f * (1.f - c), steady = far > 1.f ? T{} + 1.f : far, moving = 1.f - steady, n = 4.f * c * c - 1.f;
-    const T power = far > 1.f ? 1.f / (1.f - c * c) : 20.f / (1.f + c), hard = driven * power, soft = light * power;
-    return {w * (law.gr + steady * law.gSteady + bottom * law.gLow), law.kr + steady * law.kSteady + bottom * law.kLow,
+    const T far = 30.f * (1.f - c) - .6f, steady = far > 1.f ? T{} + 1.f : far < 0.f ? T{} : far, moving = 1.f - steady, n = 4.f * c * c - 1.f;
+    const T power = steady / (1.f - c * c + 1e-9f), hard = driven * power, soft = light * power;
+    return {w * (law.gr + steady * law.gSteady + bottom * law.gLow + past * law.gLower), law.kr + steady * law.kSteady + bottom * law.kLow + past * law.kLower,
             {(n + 1.f) * moving + hard, -2.f * c * (2.f * moving + hard), moving + hard},
             {n * n * moving + soft, -2.f * c * (2.f * n * moving + soft), (n + 1.f) * moving + soft}};
 }
@@ -118,170 +124,31 @@ constexpr float most = 30.f;
 template <class T> inline LIVEWDF_INLINE T over(T q) noexcept { return 945.f + q * (105.f + q); }
 template <class T> inline LIVEWDF_INLINE T under(T q) noexcept { return 945.f + q * (420.f + 15.f * q); }
 
-/// How a loop of four stages whistles, by harmonic balance: its first three odd harmonics, each tanh taken over half a period.
-struct Whistle {
-    static constexpr size_t odd = 3, points = 16; // harmonics kept, and moments in half a period
-    using Harmonics = std::array<std::complex<double>, odd>;
-    double over = 1., level = 0., k = 0.; // its frequency over the cutoff, its volts at the output, and the feedback that holds it there
-    double pull = 2.;                     // how far a step in level goes
-
-    /// Finds the level `k` leads to, or with `held` the k that keeps the level. The first `saturated` stages have their tanh,
-    /// across them or, in a transistor ladder, from each node to ground; `steady` as Square has it at the top.
-    void solve(const Law<float>& law, int saturated, bool ladder, bool steady, double low, bool held) noexcept {
-        constexpr std::complex<double> j{0., 1.};
-        const auto tanhs = [&](const Harmonics& in, double per, double limit, double share) {
-            const auto gain = [&](double x) {
-                const double q = x * x * per * per;
-                return std::min(q < fast::most ? fast::over(q) / fast::under(q) : 1. / std::sqrt(q), limit / std::max(std::abs(x), 1e-12));
-            };
-            if (steady)
-                return Harmonics{in[0] * gain(std::sqrt(share) * std::abs(in[0]))};
-            Harmonics out{};
-            for (const auto& turn : turns()) {
-                const double x = at(in, turn), y = x * gain(x) / (points / 2.);
-                for (size_t h = 0; h < odd; ++h)
-                    out[h] += y * std::conj(turn[h]);
-            }
-            return out;
-        };
-        std::array<Harmonics, 4> y{};
-        y[3][0] = level;
-        for (size_t i = 3; i-- > 0;)
-            y[i][0] = y[i + 1][0] * (1. + j);
-        double stride = 0., was = 0.;
-        std::array<Harmonics, 4> cut{}; // by the rails
-        for (int round = 0; round < 40; ++round) {
-            Harmonics x;
-            for (size_t h = 0; h < odd; ++h) {
-                const auto s = j * over * (2. * static_cast<double>(h) + 1.);
-                x[h] = -y[3][h] * (ladder ? k * s / (s + low) : 1.);
-            }
-            x = tanhs(x, ladder ? law.vs : law.kVs, ladder ? 1e9 : law.limit / k, driven);
-            for (size_t i = 0; i < 4; ++i) {
-                const double load = i ? 1. : law.c1;
-                Harmonics across = y[i], through;
-                for (size_t h = 0; h < odd; ++h)
-                    across[h] = ladder ? y[i][h] : x[h] * (ladder || i ? 1. : k) - load * y[i][h];
-                through = static_cast<int>(i) < saturated ? tanhs(across, law.vs, 1e9, saturated < 4 ? driven : light) : across;
-                const auto pass = through[0] / across[0];
-                for (size_t h = 0; h < odd; ++h) {
-                    const auto s = j * over * (2. * static_cast<double>(h) + 1.), bent = through[h] - pass * across[h];
-                    y[i][h] = ladder ? (x[h] - bent) / (s + pass) : (pass * x[h] * (i ? 1. : k) + bent + (low + pass * load) * cut[i][h]) / (s + low + pass * load);
-                    x[h] = ladder ? pass * y[i][h] + bent : y[i][h];
-                }
-                if (!steady && law.rail < 1e6f) {
-                    x = railed(y[i], law.rail);
-                    for (size_t h = 0; h < odd; ++h)
-                        cut[i][h] = y[i][h] - x[h];
-                    y[i] = x;
-                }
-            }
-            const double grown = std::log(std::abs(y[3][0]) / level), turned = std::arg(y[3][0]);
-            over *= std::exp(.5 * turned);
-            if (held)
-                k *= std::exp(-grown);
-            else {
-                if (round && std::abs(stride) > 1e-9)
-                    pull = (grown < was) == (stride > 0.) ? std::clamp(stride / (was - grown), .5, 8.) : 1.;
-                was = grown, stride = std::clamp(pull * grown, -.7, .7), level *= std::exp(stride);
-            }
-            for (size_t h = 0; h < odd; ++h) {
-                const auto back = std::polar(1., -turned * (2. * static_cast<double>(h) + 1.));
-                for (size_t i = 0; i < 4; ++i)
-                    y[i][h] *= back, cut[i][h] *= back;
-            }
-            y[3][0] = level;
-            if (round > 2 && std::abs(grown) + std::abs(turned) < 1e-4)
-                break;
-        }
-    }
-
-private:
-    static double at(const Harmonics& in, const Harmonics& turn) noexcept {
-        double sum = 0.;
-        for (size_t h = 0; h < odd; ++h)
-            sum += in[h].real() * turn[h].real() - in[h].imag() * turn[h].imag();
-        return sum;
-    }
-
-    /// A capacitor's volts, stopped at the rail and leaving it as soon as the current turns.
-    static Harmonics railed(const Harmonics& in, double rail) noexcept {
-        double was = at(in, turns()[0]), volts = std::clamp(was, -rail, rail), side = 1.;
-        Harmonics out;
-        for (int half = 0; half < 3; ++half, side = -side) {
-            out = {};
-            for (const auto& turn : turns()) {
-                const double now = side * at(in, turn);
-                volts = std::clamp(volts + now - was, -rail, rail), was = now;
-                for (size_t h = 0; h < odd; ++h)
-                    out[h] += side * volts / (points / 2.) * std::conj(turn[h]);
-            }
-        }
-        return out;
-    }
-    static const std::array<Harmonics, points>& turns() noexcept {
-        static const auto all = [] {
-            std::array<Harmonics, points> at;
-            for (size_t n = 0; n < points; ++n)
-                for (size_t h = 0; h < odd; ++h)
-                    at[n][h] = std::polar(1., (static_cast<double>(n) + .5) * (2. * static_cast<double>(h) + 1.) * std::numbers::pi / points);
-            return at;
-        }();
-        return all;
-    }
-};
-
-/// The laws over the knob, each with the pitch and level its circuit whistles at: the played loop may have fewer tanh than the four.
-class Tuning {
+/// What VoiceLiteWhistle.h worked out from the module's numbers, in even steps of the resonance knob: where its circuit whistles
+/// over its cutoff, and what the played loop needs to whistle there as loudly.
+class Whistles {
 public:
-    template <class At> void set(At&& lawAt, int saturated = 4, bool ladder = false) {
-        std::array<Whistle, 2> last; // the knob's step before, to start from
-        for (size_t i = 0; i < laws_.size(); ++i) {
-            auto& law = laws_[i] = lawAt(static_cast<double>(i) / (laws_.size() - 1));
-            std::array<double, 2> g, k;
-            const auto circuit = law;
-            if (saturated < 4 && !ladder) // one tanh in the feedback, which ends where its clip does
-                law.kVs = std::max(law.kVs, law.kr / law.limit), law.limit = law.rail = 1e9f;
-            for (size_t bottom = 0; bottom < 2; ++bottom) {
-                const double at = std::clamp<double>(circuit.low / circuit.hz, 1e-3, .1), low = law.low > 0.f ? at * static_cast<double>(bottom) : 0.;
-                const auto found = [&](Whistle from, const Law<float>& loop, int with, bool steady, bool held) {
-                    from.k = circuit.kr, from.solve(loop, with, ladder, steady, low, held);
-                    return from;
-                };
-                const double quiet = 1e-3 / (ladder ? law.vs : law.kVs);
-                g[bottom] = 1., k[bottom] = circuit.kr;
-                if (circuit.kr < 1.f || found({1., quiet}, circuit, 4, false, true).k >= circuit.kr)
-                    continue;
-                auto& real = last[bottom];
-                real = found(real.level > 0. ? real : Whistle{.9, 1.5 / (ladder ? law.vs * law.kr : law.kVs)}, circuit, 4, false, false);
-                const auto played = found(real, law, saturated, false, true);
-                g[bottom] = real.over / played.over, k[bottom] = played.k;
-                if (bottom == 0) {
-                    const auto steady = found(real, law, saturated, true, true);
-                    law.hz = static_cast<float>(circuit.hz * real.over);
-                    law.gr = static_cast<float>(1. / played.over), law.gSteady = static_cast<float>(1. / steady.over - 1. / played.over);
-                    law.kSteady = static_cast<float>(steady.k - played.k);
-                }
-                if (bottom == 1)
-                    law.gLow = static_cast<float>((g[1] - g[0]) / at * law.gr / g[0]), law.kLow = static_cast<float>((k[1] - k[0]) / at);
-            }
-            law.kr = static_cast<float>(k[0]);
+    static constexpr size_t columns = 9;
+    bool load(const wdf::json::Value& rows) {
+        rows_.clear();
+        for (const auto& row : rows.arrVal) {
+            auto& to = rows_.emplace_back();
+            for (size_t i = 0; i < columns; ++i)
+                to[i] = row.arrVal.size() == columns ? static_cast<float>(row.arrVal[i].asDouble()) : 0.f;
         }
+        return rows_.size() > 1 && rows_.front()[0] > 0.f;
     }
-    Law<float> operator()(double knob) const noexcept {
-        const double at = std::clamp(knob, 0., 1.) * (laws_.size() - 1);
-        const auto i = std::min(static_cast<size_t>(at), laws_.size() - 2);
+    void tune(Law<float>& law, double knob) const noexcept {
+        const double at = std::clamp(knob, 0., 1.) * static_cast<double>(rows_.size() - 1);
+        const auto i = std::min(static_cast<size_t>(at), rows_.size() - 2);
         const auto part = static_cast<float>(at - static_cast<double>(i));
-        auto law = laws_[i];
-        for (size_t n = 0; n < sizeof(law) / sizeof(float); ++n) {
-            auto& to = reinterpret_cast<float*>(&law)[n];
-            to += part * (reinterpret_cast<const float*>(&laws_[i + 1])[n] - to);
-        }
-        return law;
+        const auto now = [&](size_t column) { return std::lerp(rows_[i][column], rows_[i + 1][column], part); };
+        law.hz *= now(0), law.gr = now(1), law.gSteady = now(2), law.gLow = now(3), law.gLower = now(4);
+        law.kr += now(5), law.kSteady = now(6), law.kLow = now(7), law.kLower = now(8);
     }
 
 private:
-    std::array<Law<float>, 65> laws_;
+    std::vector<std::array<float, columns>> rows_;
 };
 
 /// The loop for one voice, its four stages in one register and little of a sample waiting for the last one: the
@@ -357,12 +224,10 @@ public:
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        if (!numbers_.load(block["params"]))
-            return false;
-        tuning_.set([&](double knob) { return numbers_.law(knob, sampleRate); });
-        return true;
+        fs_ = sampleRate;
+        return numbers_.load(block["params"]) && whistles_.load(block["params"]["whistle"]);
     }
-    void setKnobs(const double* knob) noexcept override { law_ = tuning_(knob[0]); }
+    void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_), whistles_.tune(law_, knob[0]); }
     void reset(const double*, const double*, double* out) noexcept override { loop_ = {}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
         const double* const each[] = {in, in + 1};
@@ -376,7 +241,8 @@ private:
     // the OTA's offset: from exact silence no loop would start to whistle
     float drive(double in) const noexcept { return static_cast<float>(numbers_.gin * in) + 1e-3f; }
     fast::Numbers numbers_;
-    fast::Tuning tuning_;
+    fast::Whistles whistles_;
+    double fs_ = 48000.;
     fast::Law<float> law_{};
     fast::Lean loop_;
 };
@@ -391,13 +257,10 @@ public:
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        own_.zero = static_cast<float>(p["zero"].asDouble());
-        if (!numbers_.load(p))
-            return false;
-        tuning_.set([&](double knob) { return numbers_.law(knob, sampleRate); }, 1);
-        return true;
+        fs_ = sampleRate, own_.zero = static_cast<float>(p["zero"].asDouble());
+        return numbers_.load(p) && whistles_.load(p["whistle"]);
     }
-    void setKnobs(const double* knob) noexcept override { own_.law = tuning_(knob[0]); }
+    void setKnobs(const double* knob) noexcept override { own_.law = numbers_.law(knob[0], fs_).alone(), whistles_.tune(own_.law, knob[0]); }
     void reset(const double*, const double*, double* out) noexcept override { own_.z = {}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
         const double* const each[] = {in, in + 1};
@@ -455,7 +318,7 @@ private:
     }
     template <class T> static void play(Part<T>& part, int samples, auto&& input, auto&& volts, auto&& output) noexcept {
         const auto law = part.law;
-        const T zero = part.zero;
+        const T zero = part.zero, closed = 1.f / law.open;
         auto z = part.z;
         for (int from = 0, count; from < samples; from += count) {
             count = std::min(samples - from, 8);
@@ -466,12 +329,12 @@ private:
             const T riseG = per * (g - z.g), riseShare = per * (share - z.share), riseK = per * (k - z.k);
             for (int n = from; n < from + count; ++n) {
                 z.g += riseG, z.share += riseShare, z.k += riseK;
-                const T x = input(n), p = z.share, keep = (1.f - p) / law.open;
+                const T x = input(n), p = z.share, keep = (1.f - p) * closed;
                 const auto fed = gain(inFeedback(z.y4, z.y4Was)), first = gain(inFirst(z.d, z.was));
-                const T through = z.g * first.over, stays = z.s[0] * first.under, under = law.open * first.under + law.c1 * through, cube = p * p * p;
+                const T through = z.g * first.over, stays = z.s[0] * first.under, under = law.open * first.under + law.c1 * through, both = fed.under * under, cube = p * p * p;
                 const T rest = keep * (z.s[1] * (p * p) + (z.s[2] * p + z.s[3])), back = z.k * fed.over;
-                const T loop = fed.under * under + back * through * cube, one = 1.f / (fed.under * under * loop);
-                const T y4 = ((through * x + stays) * cube + rest * under) * (fed.under * fed.under * under * one);
+                const T loop = both + back * through * cube, one = 1.f / (both * loop);
+                const T y4 = ((through * x + stays) * cube + rest * under) * (fed.under * both * one);
                 const T u = x - back * y4 * (under * loop * one), y1 = (through * u + stays) * (fed.under * loop * one);
                 const T y2 = p * y1 + keep * z.s[1], y3 = p * y2 + keep * z.s[2];
                 z.was = z.d, z.d = u - law.c1 * y1;
@@ -485,7 +348,8 @@ private:
     }
     float drive(double in) const noexcept { return static_cast<float>(numbers_.gin * in) + 1e-3f; } // the offset a loop whistles up from
     fast::Numbers numbers_;
-    fast::Tuning tuning_;
+    fast::Whistles whistles_;
+    double fs_ = 48000.;
     Part<float> own_{};
 };
 
@@ -501,16 +365,10 @@ public:
         const auto& p = block["params"];
         const double w = 2. * p["in_tau_s"].asDouble() * sampleRate;
         hp_ = static_cast<float>(w / (1. + w)), gh_ = static_cast<float>(std::tan(std::numbers::pi * p["fh"].asDouble() / sampleRate)), zero_ = static_cast<float>(p["zero"].asDouble());
-        if (!(w > 0. && numbers_.load(p)))
-            return false;
-        tuning_.set([&](double knob) {
-            auto law = numbers_.law(knob, sampleRate);
-            law.low = gh_;
-            return law;
-        }, 0, true);
-        return true;
+        fs_ = sampleRate;
+        return w > 0. && numbers_.load(p) && whistles_.load(p["whistle"]);
     }
-    void setKnobs(const double* knob) noexcept override { law_ = tuning_(knob[0]); }
+    void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_), law_.low = gh_, whistles_.tune(law_, knob[0]); }
     void reset(const double* in, const double*, double* out) noexcept override {
         state_ = {.x = static_cast<float>(in[0])}, now_ = at(in[1]), out[0] = 0.;
     }
@@ -564,7 +422,8 @@ private:
         return {tuned.g / (1.f + tuned.g), tuned.k, tuned.next * (law_.vs * law_.vs)};
     }
     fast::Numbers numbers_;
-    fast::Tuning tuning_;
+    fast::Whistles whistles_;
+    double fs_ = 48000.;
     fast::Law<float> law_{};
     State state_;
     Loop now_{};
