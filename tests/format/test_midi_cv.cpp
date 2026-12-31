@@ -125,3 +125,24 @@ TEST_CASE("A key priority switch thrown with keys held plays the key it now pick
     cv.finish(1);
     CHECK(cv.ports()[0].buffer[0] == 0.f);
 }
+
+TEST_CASE("A calibration table is read at the pitch the range switch gives, and the range stays the oscillator's") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent pitch;
+    pitch.id = "KEY";
+    pitch.type = "src";
+    pitch.properties = {{"cv", "pitch"}, {"noteCents", "0 0 120 240"}, {"range", "Range"}, {"ranges", "1 2"}};
+    pitch.values = {{"refNote", 12.}};
+    doc.components = {pitch};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "KEY";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t on[] = {0x90, 15, 100};
+    cv.play(0, on, 3);
+    cv.finish(1);
+    CHECK(cv.ports()[0].buffer[0] == Approx(.25));
+    cv.setKnob("Range", 1.);
+    cv.finish(1);
+    CHECK(cv.ports()[0].buffer[0] == Approx(.25 + .15));
+}

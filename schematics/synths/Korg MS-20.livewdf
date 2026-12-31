@@ -686,6 +686,9 @@
       },
       "properties": {
         "cv": "pitch",
+        "noteCents": "0.01 0.02 0.03 0.04 0.06 0.08 0.11 0.16 0.23 0.32 0.45 0.64 0.91 1.28 1.81 2.56 3.63 5.13 7.26",
+        "range": "VCO1 SCALE",
+        "ranges": "0.25 0.5 1 2",
         "label": "Keyboard ladder"
       },
       "visual": {
