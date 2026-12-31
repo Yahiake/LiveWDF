@@ -418,6 +418,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       apvts_(*this, nullptr, "Parameters", createParameterLayout(chain::rig && !host)), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
+    if (hosted_ && !host_)
+        ++instances_->count;
     static constexpr const char* settings[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
                                                "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                                "lite_dynamics", "lite_drives", "lite_modulation"};
@@ -520,6 +522,8 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
+    if (hosted_ && !host_ && !quickRig_)
+        --instances_->count;
     stopTimer();
     removed_ = true;
     const auto cancelTunes = [this] {
@@ -564,6 +568,9 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
         pendingPrepare_.emplace(sampleRate, samplesPerBlock);
         return;
     }
+    // Without the stored speeds a host that never opens the editor would plan at the reference machine's.
+    if (hosted_ && !host_ && Calibration::threads() == 0)
+        Calibration::load();
     prepare(sampleRate, samplesPerBlock);
 }
 
@@ -885,8 +892,7 @@ bool LiveWDFPluginProcessor::noHelpers() noexcept {
 
 // Measuring mutes the audio, and a host may build an editor only to see whether there is one.
 void LiveWDFPluginProcessor::startCalibration(bool editorShown) const {
-    const bool hosted = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
-    noHelpers() || (hosted && !editorShown) ? void(Calibration::load()) : Calibration::start();
+    noHelpers() || (hosted_ && !editorShown) ? void(Calibration::load()) : Calibration::start();
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
@@ -1055,7 +1061,8 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // share at 1.15 times the table's cost, and stay Full while it does at 1. Only the cost table and the machine's
 // calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first: no
 // fit records its own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then
-// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks.
+// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
+// the stored core speeds and no other instance.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
@@ -1094,7 +1101,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
         auto threads = chainThreads(-1, nullptr, power, order, lite, twice, true);
         for (auto& thread : threads)
             thread.us *= scale * (*parameters_.stereo > 0.5f ? 2. : 1.);
-        return overloaded(threads).isEmpty();
+        return aloneInHost() && (!hosted_ || Calibration::threads() > 0) && overloaded(threads).isEmpty();
     };
     // A slot taking Full warms its reloaded self up under its Full copy, so the take needs room for it twice.
     const auto tryFull = [&](const Block& block, double scale, bool take = false) {
@@ -5315,6 +5322,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             // processor until it is done: no audio plays it and its timers, which would race the load, are stopped.
             auto built = std::make_unique<LiveWDFPluginProcessor>(false);
             built->quickRig_ = true;
+            built->hosted_ = hosted_;
             built->runTimers(false);
             built->setNonRealtime(isNonRealtime());
             built->setBusesLayout(getBusesLayout()); // the sidechain bus too, or it would play keyed devices on their own input
