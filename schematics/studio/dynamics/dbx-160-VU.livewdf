@@ -1321,7 +1321,7 @@
         "enabledBy": "EXTKEY"
       },
       "values": {
-        "gain": 0.5,
+        "gain": 0.45,
         "ro": 1
       },
       "visual": {
