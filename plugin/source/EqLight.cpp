@@ -446,19 +446,20 @@ Complex response(std::span<const double> taps, Complex z) {
 // Pole-zero cancellation (minreal) by what it changes at 20 to 500 Hz: the cheapest first, while all of them together
 // stay under `tolerance` in log response. A constant and a slope over frequency are free, the FIR takes them up, and
 // so is what a coupling pole does above itself, which adds up in the returned radians a sample. The FIR plays behind
-// a `clamp`, so there the level up to 20 kHz holds within 0.12 dB: at 1 dB a boost into the rail clipped up to 3.6 dB off.
-double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool blocksDc, bool clamp) {
+// the rails, so ahead of one the level from 20 Hz to 20 kHz holds within `drift` dB of what it is at 500 Hz.
+double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool blocksDc, double drift) {
     constexpr size_t low = 12, points = 20;
     using Curve = std::array<Complex, points>;
     std::array<double, points> w;
     for (size_t i = 0; i < points; ++i)
         w[i] = 2. * std::numbers::pi / rate * (i < low ? 20. * std::pow(25., static_cast<double>(i) / (low - 1))
                                                        : 500. * std::pow(std::min(20000., .45 * rate) / 500., static_cast<double>(i + 1 - low) / (points - low)));
-    const double level = clamp ? tolerance / (.006 * std::numbers::ln10) : 0.;
+    const double level = drift > 0. ? tolerance / (drift / 20. * std::numbers::ln10) : 0.;
     const auto folded = [&](Curve curve) {
         const Complex top = curve[low - 1];
         for (size_t i = 0; i < points; ++i)
-            curve[i] = i < low ? curve[i] - Complex(top.real(), top.imag() * w[i] / w[low - 1]) : Complex(level * (curve[i] - top).real());
+            curve[i] = i < low ? Complex(std::max(1., level) * (curve[i] - top).real(), curve[i].imag() - top.imag() * w[i] / w[low - 1])
+                               : Complex(level * (curve[i] - top).real());
         return curve;
     };
     struct Unit {
@@ -521,13 +522,14 @@ double reduce(Roots& poles, Roots& zeros, double tolerance, double rate, bool bl
     }
 }
 
-// The bands' own roots stay biquads and the rest goes: coupling into one high-pass, the op-amps' bandwidth, the RF
-// capacitors, `warp` and what the bands leave of each other into one FIR behind the layers. The coarsest cut that plays
-// the full layers within .05 dB and 1 degree from 20 Hz to 20 kHz; none when no cut does.
+// The bands' own roots stay biquads and the rest goes: a layer's coupling into one high-pass, the op-amps' bandwidth,
+// the RF capacitors, `warp` and what the bands leave of each other into one FIR behind the layers. The coarsest cut that
+// plays the full layers within .05 dB and 1 degree from 20 Hz to 20 kHz, and reaches every rail within .15 dB of
+// their level; none when no cut does.
 std::vector<double> reduce(std::vector<Layer>& layers, std::span<const double> warp, double rate) {
     const auto at = [&](double hz) { return std::polar(1., 2. * std::numbers::pi * hz / rate); };
     const auto whole = [&](Complex z) { return response(layers, z) * (warp.empty() ? 1. : response(warp, z)); };
-    const bool blocksDc = std::ranges::any_of(layers, [](const Layer& layer) { return std::ranges::find(layer.zeros, Complex(1.)) != layer.zeros.end(); });
+    const auto rails = static_cast<double>(std::ranges::count(layers, true, &Layer::clamp));
     constexpr size_t bins = 512, points = 100;
     // Half a bin inside DC and Nyquist, where a capacitor zeroes both sides.
     std::vector<Complex> grid, target;
@@ -544,23 +546,24 @@ std::vector<double> reduce(std::vector<Layer>& layers, std::span<const double> w
     }
     for (const double tolerance : {.3, .1, .05, .025, .012, .006, .003, .001}) {
         auto cut = layers;
-        double corner = 0.;
-        for (auto& layer : cut) corner += reduce(layer.poles, layer.zeros, tolerance, rate, blocksDc, layer.clamp);
-        while (cut.size() > 1 && !cut.back().clamp && cut.back().poles.empty() && cut.back().zeros.empty()) cut.pop_back();
-        if (blocksDc) {
-            auto& [poles, zeros, gain, clamp, low, high, biquads] = cut.back();
-            zeros.push_back(1.);
+        for (auto& layer : cut) {
+            const bool blocksDc = std::ranges::find(layer.zeros, Complex(1.)) != layer.zeros.end();
+            const double corner = reduce(layer.poles, layer.zeros, tolerance, rate, blocksDc, layer.clamp ? .14 / rails : 0.);
+            if (corner == 0.)
+                continue;
+            layer.zeros.push_back(1.);
             // Zeros can outweigh the coupling poles; a second pair then holds the pole inside the circle.
             if (const double least = 2. * std::numbers::pi * .1 / rate; corner >= least) {
-                poles.push_back(1. - corner);
+                layer.poles.push_back(1. - corner);
             } else {
-                poles.insert(poles.end(), 2, 1. - least);
-                zeros.push_back(1. - 2. * least + corner);
+                layer.poles.insert(layer.poles.end(), 2, 1. - least);
+                layer.zeros.push_back(1. - 2. * least + corner);
             }
         }
+        while (cut.size() > 1 && !cut.back().clamp && cut.back().poles.empty() && cut.back().zeros.empty()) cut.pop_back();
         for (auto& layer : cut) {
             auto kept = sections(layer.poles, layer.zeros).value();
-            layer.gain *= std::abs(response(layer.sections, at(1000.)) / response(kept, at(1000.)));
+            layer.gain *= std::abs(response(layer.sections, at(500.)) / response(kept, at(500.)));
             layer.sections = std::move(kept);
         }
         // The full layers over the cut ones are causal, so their first samples are the FIR, oldest first, the last quarter faded out.
@@ -573,6 +576,11 @@ std::vector<double> reduce(std::vector<Layer>& layers, std::span<const double> w
         for (size_t n = 0; n < taps.size() / 4; ++n)
             taps[n] *= .5 - .5 * std::cos(std::numbers::pi * static_cast<double>(n) / static_cast<double>(taps.size() / 4));
         if (std::ranges::all_of(heard, [&](const auto& point) {
+                double drift = 0.;
+                for (size_t i = 0; i < cut.size(); ++i) {
+                    drift += 20. * std::log10(std::abs(cut[i].gain * response(cut[i].sections, point.first) / (layers[i].gain * response(layers[i].sections, point.first))));
+                    if (cut[i].clamp && std::abs(drift) > .15) return false;
+                }
                 const Complex error = response(cut, point.first) * response(taps, point.first) / point.second;
                 return std::abs(20. * std::log10(std::abs(error))) <= .05 && std::abs(std::arg(error)) <= std::numbers::pi / 180.;
             })) {
@@ -729,9 +737,6 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
             taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
             taps.back().clamp = true;
         }
-    // SuperSimple holds eight layers, the last the FIR; the op-amps nearest the input keep no clamp.
-    if (taps.size() > 6)
-        taps.erase(taps.begin(), taps.end() - 6);
     const Tap out = linear->row(n);
     taps.push_back(out);
 
@@ -763,6 +768,9 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         const bool last = t + 1 == taps.size();
         std::optional<std::vector<Section>> layer;
         Roots zeros;
+        // SuperSimple holds eight layers: six clamps, the output and the FIR.
+        if (!last && derived.size() == 6)
+            continue;
         // A tap splits the output only where the rest of the way to it splits too.
         if (auto roots = zerosOf(tap); roots && (last || (outZeros && sections(*roots, *outZeros)))) {
             zeros = std::move(*roots);

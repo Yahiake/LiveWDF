@@ -37,7 +37,7 @@ public:
     static constexpr int chunk = SuperSimplePowerAmp::chunk, warpTaps = 128;
     using Moves = std::vector<std::pair<int, double>>;
     /// Raise it when a circuit derives differently, so no session plays a Lite saved before that.
-    static constexpr int version = 2;
+    static constexpr int version = 3;
     struct Model {
         SuperSimplePowerAmp layers;
         double inputDc = 0., outputDc = 0.;

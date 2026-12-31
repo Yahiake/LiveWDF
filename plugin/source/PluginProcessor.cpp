@@ -4167,14 +4167,12 @@ void LiveWDFPluginProcessor::takeEq(KeptEq taken) {
     if (eqLight_ && !leftEngine_ && !(result.model && right.model))
         return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     eqTaken_ = std::move(taken); // keeps `result`
-    if (eqLight_ && result.model && right.model) { // the correction is in its own FIR
-        warpLeft_.drop();
-        warpRight_.drop();
-    } else if (warpCorrected_ && result.warp && right.warp) {
+    if (warpCorrected_ && !(result.warp && right.warp))
+        lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
+    if (warpCorrected_ && result.warp && right.warp && !(eqLight_ && result.model && right.model)) {
         warpLeft_.offer(*result.warp);
         warpRight_.offer(*right.warp);
-    } else if (warpCorrected_) {
-        lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
+    } else { // failed, or already in the Lite's own FIR
         warpLeft_.drop();
         warpRight_.drop();
     }
