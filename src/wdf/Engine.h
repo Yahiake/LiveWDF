@@ -142,11 +142,12 @@ public:
         void build(size_t inputSource, unsigned routes = 0);
         /// Prepare the routes in `routes` from the DC point; a masked-off route is not prepared.
         void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
-                           double requestedPeak = 1.2, bool allowPad = false,
+                           double requestedPeak = 1.2, bool allowPad = false, std::span<const int> readNodes = {},
                            const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
-                                        bool allowOutputOnly, double requestedPeak, bool allowPad);
+                                        bool allowOutputOnly, double requestedPeak, bool allowPad,
+                                        std::span<const int> readNodes = {});
         bool needsLampRefinement() const noexcept;
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
@@ -173,8 +174,9 @@ public:
     /// original circuit. Build on a worker; installation keeps live DSP state.
     /// planOnly snapshots an unadjusted transfer and installs just its solver plan.
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
+    /// `readNodes`: what the caller reads beside the output; a junction state step carries them, the other output-only routes do not.
     void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
-                       double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
+                       double requestedPeak = 1.2, bool allowPad = false, std::span<const int> readNodes = {}, bool quickLamp = false,
                        const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
