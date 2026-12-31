@@ -17,7 +17,7 @@ VoicePool::Voice::Voice(const Set& s, int index, int number, const std::vector<w
         engine = std::make_unique<wdf::Engine>(*s.engine);
         if (s.in >= 0 && s.out >= 0) {
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
-                                  true, 0., false, true, nullptr, nullptr);
+                                  true, 0., false, {}, true, nullptr, nullptr);
         }
     } else { // each costs a calculation per sample, played or not
         std::erase_if(cv.ports(), [&](const wdf::MidiCv::Port& port) {
