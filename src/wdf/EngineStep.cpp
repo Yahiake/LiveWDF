@@ -613,14 +613,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     keptBest_ = false;
     lastBlockFallback_ = false;
     lastStateRejected_ = false;
-    lastAborted_ = false;
-    // A converged solve would otherwise keep starting samples past the deadline; a recovery waits for the next block.
-    if (deadline_ != deadline_.max() && blockBound() && std::chrono::steady_clock::now() >= deadline_) {
-        lastAborted_ = lastStateRejected_ = true;
-        lastConverged_ = false;
-        ++aborts_;
-        return node_;
-    }
     lastMaxNodeIndex_ = -1;
     lastMaxNodeVolts_ = 0.0;
     lastRejectNodeIndex_ = -1;
@@ -841,12 +833,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vvPrev_ = vv_;
     }
     // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
-    // from the one the last accepted root solves to this sample's, each step seeding the next. It
-    // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
-    // that fails is halved and tried again from the last drive that solved.
-    const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (!capSolves_ && K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
-        deviceEvals_ < evalCap_) {
+    // from the one the last accepted root solves to this sample's, each step seeding the next.
+    // As in ACME and guitarix, a step that fails is halved and tried again from the last drive that solved.
+    if (!capSolves_ && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
             for (int c = 0; c < K_; ++c)
@@ -858,9 +847,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const double own = lastResidual_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
-        const auto spent = [&] {
-            return deviceEvals_ >= evalCap_ || (bounded && std::chrono::steady_clock::now() >= deadline_);
-        };
+        const auto spent = [&] { return deviceEvals_ >= evalCap_; };
         double solved = 0.0, step = 0.25;
         for (int tries = 0; solved < 1.0 && tries < 16; ++tries) {
             if (spent())
@@ -940,18 +927,15 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
-    lastAborted_ = deadline_ == deadline_.min() ||
-        (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
-    // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     const bool capped = !capSolves_ && deviceEvals_ >= evalCap_;
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
-    const bool unsolved = !capSolves_ && !lastAborted_ && !stateAcceptable();
+    const bool unsolved = !capSolves_ && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
-    bool stateOk = !lastAborted_ && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
+    bool stateOk = !unsolved || (std::isfinite(lastResidual_) && !settling_);
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -1003,16 +987,15 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         vvPrev2_ = vvSafe_;
         lastConverged_ = false;
         lastStateRejected_ = true;
-        if (lastAborted_) {
-            ++aborts_;
-        } else {
-            ++stateRejections_;
-            ++consecutiveStateRejects_;
-        }
+        ++stateRejections_;
+        ++consecutiveStateRejects_;
         cap_.goesOn = false;
         // Not the last sample again: the circuit starts over from rest, whose DC solve is a copy here.
-        if (restarted())
+        if (restarted()) {
             returnToRest();
+            if (capSolves_)
+                consecutiveStateRejects_ = 0;  // uncapped, a run of them re-anchors at the controls as they are now
+        }
         tock(prof_.post);
         return node_;
     }

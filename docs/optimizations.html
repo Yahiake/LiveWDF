@@ -189,7 +189,7 @@
       </table></div>
 
       <h3>A work cap per buffer</h3>
-      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps the best one it had, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
+      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps the best one it had, and a re-anchor waits for the next buffer. Exports have no cap. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Spikes with no time limit: a long run of failing samples, retries and re-anchors in one buffer.</td></tr>
         <tr><th scope="row">Time</th><td>Bounds the worst buffer; not yet measured in real time.</td></tr>
@@ -572,16 +572,6 @@
         <tr><th scope="row">Gains most</th><td>Filter sections, median over knob settings: SSL 4000 E Black EQ 26 to 6, Sontec 28 to 6, Neve 1073 line preamp 13 to 4. The API 560 keeps 25 of 41.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Within 0.05 dB and 1 degree of the full set from 20 Hz to 20 kHz. Where no cut holds that, the full set plays.</td></tr>
       </table></div>
-
-      <h3>Full, with the profile as a safety net</h3>
-      <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>
-      <div class="facts-wrap"><table class="facts">
-        <tr><th scope="row">Gains most</th><td>Heavy amps played in Full.</td></tr>
-        <tr><th scope="row">How often</th><td>About 7% of the playing on the Peavey 5150 in Full, on hard picks.</td></tr>
-        <tr><th scope="row">Accuracy</th><td>Those chunks sound like Lite. That is the intended trade: no crackle matters more than always being exact.</td></tr>
-      </table></div>
-      <p>While the exact power section is skipped, the full circuit's preamp tap sees a frozen load and spikes. So a standby preamp, the preamp alone with the stand-in load the profile was fitted on, runs on its own thread beside the main solve and feeds the profile during those chunks. On the Deluxe, paced at 128 samples, bursts over 10 times the normal level went from 14 to 0 and bursts over 4 times from 58 to 0, with the level within 0.01 dB of unpaced Preview.</p>
-      <p>Because the fallback covers the power section's tail, Full is budgeted as the preamp's p99.9 plus the power section's p80, not its worst case.</p>
     </section>
 
     <section id="chain" class="doc-section">
@@ -599,7 +589,7 @@
       <p>In the standalone app the audio thread is pinned to the best core, and helpers to the next-best cores beside it, one per physical core. A host's audio thread is never moved. Cores within 5% of the fastest count as equal, and among those the operating system's performance cores come first: before this, noise ranked an efficiency core fastest and the audio thread landed there. Where threads cannot be pinned, half the hardware threads are used and all count at the slowest speed.</p>
 
       <h3>CPU rings and budgets</h3>
-      <p>Each thread shows a ring with its busy share of the buffer, labelled with the devices it plays. The pickers list devices that would go over budget last, instead of blocking them, since the profile fallback catches an overload, and each slot offers a featured row of iconic, light devices on top.</p>
+      <p>Each thread shows a ring with its busy share of the buffer, labelled with the devices it plays. The pickers list devices that would go over budget last, instead of blocking them, and each slot offers a featured row of iconic, light devices on top.</p>
     </section>
 
     <section id="ui" class="doc-section">
@@ -657,7 +647,7 @@
       <ul>
         <li><strong>Accurate is the reference.</strong> Preview is compared with it.</li>
         <li><strong>Tolerance changes are judged against a strict version of the same mode</strong>, not against Accurate, which would mix in Lite, LFO phase and route differences.</li>
-        <li><strong>Offline renders are deterministic.</strong> No timed fallback runs in them, so the same input always gives the same output and versions can be compared fairly.</li>
+        <li><strong>Offline renders are deterministic.</strong> The clock decides nothing in them, so the same input always gives the same output and versions can be compared fairly.</li>
         <li><strong>Every factory preset is rendered in both modes</strong> and compared with saved recordings, and control suites move every knob, so a change that moves the sound is caught.</li>
         <li><strong>Some circuits are compared with a reference circuit simulator</strong> at several frequencies, settings and clipping levels.</li>
         <li><strong>Speed is measured through the real plugin path</strong> with every plugin switch set as it plays, because a probe that skipped one switch once aimed a day of work at the wrong problem. Amps are checked dimed: every level control at maximum, treble and presence up, on a hot take. The single worst buffer is the target, not only the worst one in a hundred.</li>

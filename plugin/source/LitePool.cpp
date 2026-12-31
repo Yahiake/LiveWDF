@@ -98,7 +98,7 @@ struct PoolWorker {
             if (slot)
                 slot->ownAffineWorker_ = true;
         processor.setNonRealtime(false);
-        processor.timedFallback_ = false;
+        processor.paced_ = false;
         set("power_amp", section);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             set(id, 0);

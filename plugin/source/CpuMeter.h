@@ -24,7 +24,6 @@ struct CpuMeter {
     std::array<Thread, chain::circuitSlots.size() + 2> thread; // the callback, one per worker
     std::atomic<float> whole{0}, wholePeak{0};
     std::atomic<int> active{1};
-    std::atomic<int> cuts{0}; // blocks a unit was cut short or played its stand-in in
 
     void publish(int i, double busyNs, double budgetNs, unsigned units = 0) noexcept {
         auto& t = thread[static_cast<size_t>(i)];
@@ -36,20 +35,14 @@ struct CpuMeter {
             t.units.store(units, std::memory_order_relaxed);
     }
     void miss(int i) noexcept { thread[static_cast<size_t>(i)].misses.fetch_add(1, std::memory_order_relaxed); }
-    void cut(int unit, std::chrono::steady_clock::time_point cutoff) noexcept {
-        cuts.fetch_add(1, std::memory_order_relaxed);
-        if (int none = -1; cutUnit.compare_exchange_strong(none, unit))
-            cutoffAt = cutoff;
-    }
 
     // What one late callback did. The audio thread fills the ring, the processor's timer empties it.
     struct Late {
-        double gapNs, ranNs, cycleNs, pastCutoffNs;
+        double gapNs, ranNs, cycleNs;
         long long capped;
-        int cutUnit;
-        bool armed, locked;
+        bool locked;
         const char* cause() const noexcept {
-            return locked ? "skipped a circuit the control side held" : ranNs <= cycleNs ? "started late" : cutUnit >= 0 ? "ran long after falling back" : capped > 0 ? "work cap" : "ran long, no fallback";
+            return locked ? "skipped a circuit the control side held" : ranNs <= cycleNs ? "started late" : capped > 0 ? "work cap" : "ran long";
         }
     };
     std::array<Late, 64> late{};
@@ -57,12 +50,9 @@ struct CpuMeter {
     const char* lastCause = nullptr; // message thread
     static inline bool keepLog = true; // off in the bench, whose late blocks are not the user's
     // This callback's, from every thread playing it.
-    std::atomic<bool> armed{false};
-    std::atomic<int> cutUnit{-1};
     std::atomic<long long> capped{0};
     std::atomic<int> locked{0}; // so far: blocks, or chunks of one, a circuit was skipped in for the control side's lock
     int lockedBefore = 0;
-    std::atomic<std::chrono::steady_clock::time_point> cutoffAt{};
     std::chrono::steady_clock::time_point entered{};
     bool ranLong = true; // the callback before, or it never reached the meter
     double lastLagNs = 0, lastCycleNs = 0;
@@ -79,13 +69,11 @@ struct CpuMeter {
         const int lockedNow = locked.load(std::memory_order_relaxed);
         const bool skipped = std::exchange(lockedBefore, lockedNow) != lockedNow;
         if ((skipped || std::max(0., lastLagNs) + ranNs > cycleNs) && at - lateRead.load(std::memory_order_acquire) < late.size()) {
-            late[at % late.size()] = {gapNs, ranNs, cycleNs, std::max(0., Ns(start - cutoffAt.load()).count() + ranNs), capped, cutUnit, armed, skipped};
+            late[at % late.size()] = {gapNs, ranNs, cycleNs, capped, skipped};
             lateWritten.store(at + 1, std::memory_order_release);
         }
         entered = start;
         lastCycleNs = cycleNs;
-        armed = false;
-        cutUnit = -1;
         capped = 0;
     }
 
