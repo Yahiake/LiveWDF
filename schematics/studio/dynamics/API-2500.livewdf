@@ -424,6 +424,7 @@
       "id": "OLD_TAP",
       "type": "switch_res",
       "properties": {
+        "enabledBy": "!EXTKEY",
         "select": "0",
         "label": "Old Feedback",
         "steps": "New|Old",
@@ -2721,6 +2722,87 @@
       "visual": {
         "x": 220,
         "y": 161,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXTKEY",
+      "type": "switch_res",
+      "properties": {
+        "label": "External Key",
+        "select": "0",
+        "steps": "Off|On",
+        "channel": "both"
+      },
+      "values": {},
+      "visual": {
+        "x": 65,
+        "y": 226,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEY",
+      "type": "src",
+      "properties": {
+        "label": "Key Input",
+        "jack": "Key",
+        "detector": "true",
+        "switch": "External Key",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "dc": 0
+      },
+      "visual": {
+        "x": 75,
+        "y": 226,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_KEY",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 75,
+        "y": 230,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "OLD_TAPK",
+      "type": "switch_res",
+      "properties": {
+        "select": "0",
+        "label": "Old Feedback",
+        "steps": "New|Old",
+        "display": "Type",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 226,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KEY",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T0"
+      },
+      "values": {},
+      "visual": {
+        "x": 87,
+        "y": 228,
         "rotation": 0,
         "flipped": false
       }
@@ -5250,6 +5332,34 @@
         {
           "x": 220,
           "y": 149
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": 224
+        },
+        {
+          "x": 84,
+          "y": 224
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 13
+        },
+        {
+          "x": 95,
+          "y": 224
+        },
+        {
+          "x": 86,
+          "y": 224
         }
       ]
     }
