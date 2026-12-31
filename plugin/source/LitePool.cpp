@@ -128,6 +128,8 @@ struct PoolWorker {
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < deadline) {
+            if (cancel)
+                return false;
             if (callTimers) {
                 p.timerCallback();
             } else {  // the whole timer is the window thread's
@@ -142,8 +144,6 @@ struct PoolWorker {
             }
             if (p.previewPrepared_)
                 return !p.loopSplit_ || settle(*p.slots_[chain::ampSlot], cancel);
-            if (cancel)
-                return false;
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         return false;
