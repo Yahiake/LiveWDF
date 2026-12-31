@@ -157,7 +157,7 @@
    "id": "vcf",
    "type": "ota4-one",
    "params": {
-    "hz": 233.3,
+    "hz": 237.6,
     "resKnots": [
      0.0,
      0.1,

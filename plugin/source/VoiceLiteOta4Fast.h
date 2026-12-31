@@ -129,10 +129,10 @@ struct Whistle {
     /// across them or, in a transistor ladder, from each node to ground; `steady` as Square has it at the top.
     void solve(const Law<float>& law, int saturated, bool ladder, bool steady, double low, bool held) noexcept {
         constexpr std::complex<double> j{0., 1.};
-        const auto tanhs = [&](const Harmonics& in, double per, double most, double share) {
+        const auto tanhs = [&](const Harmonics& in, double per, double limit, double share) {
             const auto gain = [&](double x) {
                 const double q = x * x * per * per;
-                return std::min(q < fast::most ? fast::over(q) / fast::under(q) : 1. / std::sqrt(q), most / std::max(std::abs(x), 1e-12));
+                return std::min(q < fast::most ? fast::over(q) / fast::under(q) : 1. / std::sqrt(q), limit / std::max(std::abs(x), 1e-12));
             };
             if (steady)
                 return Harmonics{in[0] * gain(std::sqrt(share) * std::abs(in[0]))};
