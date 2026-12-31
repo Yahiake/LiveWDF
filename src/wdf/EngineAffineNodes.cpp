@@ -209,8 +209,8 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
         return decline("no output, photoresistor, bucket brigade, latch or held rail");
     auto& map = plan.states;
     map.nodes = {outputNode};
-    map.nodes.insert(map.nodes.end(), readNodes.begin(), readNodes.end());
     const auto read = [&](int node) { if (node >= 0) map.nodes.push_back(node); };
+    std::ranges::for_each(readNodes, read);
     for (const auto& vca : vcas_) read(vca.control), read(vca.reference);
     for (const auto& ota : otas_) read(ota.bias.pos), read(ota.bias.neg);
     for (const auto& rms : rmsDetectors_) read(rms.input.pos), read(rms.input.neg);

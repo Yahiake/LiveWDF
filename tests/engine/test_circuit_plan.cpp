@@ -1370,7 +1370,8 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
         engine->prepareLiveControls();
         REQUIRE(engine->prepareLoadedJunctionPreview(input, false));
     }
-    const std::array read{preview.nodeIndex(document.inputNet())};
+    const std::array read{preview.nodeIndex(circuit.opamp.front().out)};
+    REQUIRE(read[0] >= 0);
     REQUIRE(preview.foldJunctionStates(preview.loadedJunction_, output, read));
     preview.foldJunctionStates(preview.railedJunction_, output, read);
     const unsigned routes = wdf::route::forMode(wdf::route::Mode::preview) & ~wdf::route::states;
