@@ -97,11 +97,10 @@ struct BlockSolveContext {
     bool reductions = true;
     bool dearJointFallback = false;
     bool looseAccepted = false;
-    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
     bool joint = true;  ///< a miss goes on to the joint solve
     bool spent() const noexcept {
-        return remaining < 0 || deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+        return remaining < 0 || deviceEvals >= evalCap;
     }
 };
 

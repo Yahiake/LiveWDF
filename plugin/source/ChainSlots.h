@@ -29,7 +29,7 @@ inline constexpr bool synth = LIVEWDF_SYNTH;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
-/// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
+/// p80. liteUs is what another device with a
 /// Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
 struct Option {
     std::string_view name;
@@ -48,10 +48,10 @@ struct CircuitSlot {
 
 inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 158, 0, 476},
-    {"Altec-436C", 863, 0, 45},
-    {"SPL Transient Designer 9842 DET Model", 711},
+    {"Altec-436C", 594, 0, 45},
+    {"SPL Transient Designer 9842 DET Model", 711, 0, 27},
     {"dbx-160-VU", 657, 0, 29},
-    {"Manley-Variable-Mu", 830, 0, 98},
+    {"Manley-Variable-Mu", 587, 0, 98},
     {"API-2500", 811, 0, 54}, // its Lite and the two SSLs' measured on the home box, about a third slower than the laptop
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 811},
     {"dbx 902 De-Esser", 1013, 0, 46},
@@ -60,12 +60,12 @@ inline constexpr Option compressors[] = {
     {"SSL-4000-G-Bus-Compressor", 992, 0, 67},
     {"SSL-G-Comp-500", 1400, 0, 61},
     {"Neve-33609J", 1256, 0, 108},
-    {"Gates-Sta-Level-M5167", 1662},
+    {"Gates-Sta-Level-M5167", 1144, 0, 46},
     {"EMI-RS124", 748, 0, 73},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 45},
     {"MXR Dyna Comp CA3080", 1337, 0, 34},
-    {"Fairchild-660", 2050, 0, 94},
-    {"Teletronix-LA-2A", 2272, 0, 116},
+    {"Fairchild-660", 1370, 0, 94},
+    {"Teletronix-LA-2A", 1611, 0, 116},
     {"ADR-Compex-F760X-RS", 1246, 0, 29},
     {"UREI-1176LN-Rev-D", 6661, 0, 76},
     {"Lindell-7X-500-VIN", 7950, 0, 44},
@@ -78,45 +78,45 @@ inline constexpr Option compressors[] = {
 /// Its cost is an A1 standard capture's until a file loads and is timed.
 inline constexpr std::string_view namCapture = "NAM Capture (DSP)";
 inline constexpr Option overdrives[] = {
-    {"MXR Micro Amp", 66, 0, 112},
-    {"Ibanez TS_808", 144, 0, 123},
-    {"DOD 250 Overdrive Preamp Gray", 109, 0, 122},
-    {"Klon Centaur", 244, 0, 113},
-    {"Boss SD-1 Super OverDrive", 335, 0, 117},
-    {"API 312 Preamp VP312 Rev A", 301, 0, 105},
-    {"Colorsound Power Boost 18V", 291, 0, 127},
-    {"Dallas Rangemaster Treble Booster", 120, 0, 108}, // Full estimated from its one transistor, not measured
-    {"Marshall Bluesbreaker Mk I", 244, 0, 121},
-    {"Nobels ODR-1 Natural Overdrive", 930, 0, 111},
-    {"Neve 1073 Line Preamp EH10023", 832, 0, 96},
-    {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 118},
-    {"Boss BD-2 Blues Driver", 2267, 0, 132},
-    {"K-AD1 Azusa Driver", 332}, // the split-rail drawings' Batocera figures scaled by part count, not measured
-    {"K-MD1 Mio Driver", 337},
-    {"K-YD1 Yui Driver", 191},
+    {"MXR Micro Amp", 66, 0, 42},
+    {"Ibanez TS_808", 144, 0, 42},
+    {"DOD 250 Overdrive Preamp Gray", 109, 0, 29},
+    {"Klon Centaur", 244, 0, 42},
+    {"Boss SD-1 Super OverDrive", 335, 0, 42},
+    {"API 312 Preamp VP312 Rev A", 301, 0, 42},
+    {"Colorsound Power Boost 18V", 291, 0, 42},
+    {"Dallas Rangemaster Treble Booster", 120, 0, 29}, // Full estimated from its one transistor, not measured
+    {"Marshall Bluesbreaker Mk I", 244, 0, 42},
+    {"Nobels ODR-1 Natural Overdrive", 930, 0, 28},
+    {"Neve 1073 Line Preamp EH10023", 832, 0, 23},
+    {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 24},
+    {"Boss BD-2 Blues Driver", 2267, 0, 42},
+    {"K-AD1 Azusa Driver", 332, 0, 42}, // the split-rail drawings' Batocera figures scaled by part count, not measured
+    {"K-MD1 Mio Driver", 337, 0, 42},
+    {"K-YD1 Yui Driver", 191, 0, 42},
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
 };
 inline constexpr Option distortions[] = {
-    {"Mosrite Fuzzrite Silicon", 187, 0, 139},
-    {"Pro Co RAT LM308", 231, 0, 126},
-    {"MXR Distortion+", 110, 0, 127}, // Full estimated from the DOD 250, the same LM741 and diode pair, not measured
-    {"Marshall Guv'nor", 252, 0, 127},
-    {"Boss DS-1A Distortion", 474, 0, 123},
-    {"Fuzz Face", 485, 0, 130},
-    {"Thermionic-Culture-Vulture", 1038, 0, 128},
-    {"Roger Mayer Octavia Transistor", 1013, 0, 121},
-    {"ZVEX Fuzz Factory", 931, 0, 124},
-    {"Boss HM-2 Heavy Metal", 1028, 0, 129},
-    {"Boss MT-2 Metal Zone", 1898, 0, 134},
-    {"Boss DS-2 Turbo Distortion", 2259, 0, 130},
-    {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 126},
-    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 120},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 122},
-    {"Jordan Boss Tone", 257}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
-    {"MSA Pedal Steel Fuzz", 253},
-    {"UMI Buzz Tone & Volume Expander", 331},
+    {"Mosrite Fuzzrite Silicon", 187, 0, 35},
+    {"Pro Co RAT LM308", 231, 0, 42},
+    {"MXR Distortion+", 110, 0, 29}, // Full estimated from the DOD 250, the same LM741 and diode pair, not measured
+    {"Marshall Guv'nor", 252, 0, 42},
+    {"Boss DS-1A Distortion", 474, 0, 31},
+    {"Fuzz Face", 485, 0, 32},
+    {"Thermionic-Culture-Vulture", 724, 0, 30},
+    {"Roger Mayer Octavia Transistor", 1013, 0, 44},
+    {"ZVEX Fuzz Factory", 931, 0, 42},
+    {"Boss HM-2 Heavy Metal", 1028, 0, 42},
+    {"Boss MT-2 Metal Zone", 1898, 0, 42},
+    {"Boss DS-2 Turbo Distortion", 2259, 0, 47},
+    {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 41},
+    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 32},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 32},
+    {"Jordan Boss Tone", 257, 0, 42}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
+    {"MSA Pedal Steel Fuzz", 253, 0, 42},
+    {"UMI Buzz Tone & Volume Expander", 331, 0, 42},
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
@@ -130,46 +130,46 @@ inline constexpr Option gates[] = {
     {"Drawmer-DS201", 2124, 0, 706},
 };
 inline constexpr Option amps[] = {
-    {"Ampeg B-15N Portaflex", 64, 380, 240},
-    {"Ampeg VT-40", 862, 350, 256}, // Full estimated from the 5150 and Twin, not measured
-    {"Fender Tweed Champ 5F1", 114, 64, 247},
-    {"Fender Princeton Reverb AA1164", 150, 257, 227},
-    {"Orange OR120 Graphic MkII", 121, 462, 222},
-    {"Orange OR100", 121, 462, 228}, // Full is the OR120's, not measured
-    {"Vox AC30", 337, 392, 204},
-    {"Marshall 1959 Super Lead", 318, 435, 238},
-    {"Marshall Major 1967", 318, 435, 258}, // Full is the 1959's, not measured
-    {"Fender Bassman 5F6-A", 344, 349, 238},
-    {"Hiwatt DR103", 345, 450, 198},
-    {"Fender Twin Reverb AB763", 388, 350, 210},
-    {"Fender Dual Showman AB763", 388, 350, 231}, // Full is the Twin's, not measured
-    {"Vox AC15 No. 3 - EF86 Normal", 151, 432, 219},
-    {"ENGL E530", 582, 50, 226},
-    {"Diezel VH4", 813, 435, 229}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203", 486, 435, 256}, // Lite measured without the cab
-    {"Roland JC-120", 574, 46, 257},
-    {"Fender Deluxe Reverb AB763", 720, 476, 229}, // Lite measured without the cab
-    {"Peavey 5150", 862, 4083, 240},
-    {"EVH 5150 III 100S Stealth", 749, 1801, 208},
-    {"Marshall JTM45", 384, 467, 242},
-    {"Orange Rockerverb 50w", 548, 417, 212},
-    {"Laney GH100L", 929, 435, 287},
-    {"Mesa Boogie Dual Rectifier", 813, 557, 301},
-    {"Mesa Boogie Triple Rectifier", 813, 836, 220}, // Full is the Dual's, power scaled by six tubes over four, not measured
-    {"Fender Super Reverb AB763", 396, 273, 223},
-    {"Fender Tweed Deluxe 5E3", 1316, 248, 224},
-    {"Marshall 2555 Silver Jubilee", 1827, 317, 225},
-    {"Soldano SLO-100", 625, 435, 231},
-    {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
-    {"Peavey Decade", 1567, 0, 122}, // its Lite is the whole amp
-    {"Mesa Boogie Mark IIC+", 1338, 435, 215},
-    {"Matchless DC30", 555, 349}, // the 493/310 Batocera figures scaled by enabled part count, not re-timed
-    {"Sunn Model T", 312, 534},
-    {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
-    {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
-    {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
-    {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
-    {"Ceriatone Molecular 100", 1842, 712, 40}, // median of three on one busy P core, where the 2203 reads 345, 474, 51
+    {"Ampeg B-15N Portaflex", 45, 380, 36},
+    {"Ampeg VT-40", 607, 350, 57}, // Full estimated from the 5150 and Twin, not measured
+    {"Fender Tweed Champ 5F1", 79, 64, 50},
+    {"Fender Princeton Reverb AA1164", 105, 257, 54},
+    {"Orange OR120 Graphic MkII", 84, 462, 42},
+    {"Orange OR100", 84, 462, 56}, // Full is the OR120's, not measured
+    {"Vox AC30", 235, 392, 70},
+    {"Marshall 1959 Super Lead", 222, 435, 70},
+    {"Marshall Major 1967", 222, 435, 68}, // Full is the 1959's, not measured
+    {"Fender Bassman 5F6-A", 240, 349, 70},
+    {"Hiwatt DR103", 241, 450, 54},
+    {"Fender Twin Reverb AB763", 271, 350, 54},
+    {"Fender Dual Showman AB763", 271, 350, 37}, // Full is the Twin's, not measured
+    {"Vox AC15 No. 3 - EF86 Normal", 105, 432, 70},
+    {"ENGL E530", 406, 50, 55},
+    {"Diezel VH4", 567, 435, 59}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
+    {"Marshall JCM800 2203", 401, 435, 57},
+    {"Roland JC-120", 574, 46, 37},
+    {"Fender Deluxe Reverb AB763", 502, 476, 39},
+    {"Peavey 5150", 601, 4083, 55},
+    {"EVH 5150 III 100S Stealth", 522, 1801, 57},
+    {"Marshall JTM45", 268, 467, 41},
+    {"Orange Rockerverb 50w", 382, 417, 58},
+    {"Laney GH100L", 648, 435, 60},
+    {"Mesa Boogie Dual Rectifier", 567, 557, 53},
+    {"Mesa Boogie Triple Rectifier", 567, 836, 46}, // Full is the Dual's, power scaled by six tubes over four, not measured
+    {"Fender Super Reverb AB763", 276, 273, 70},
+    {"Fender Tweed Deluxe 5E3", 918, 248, 70},
+    {"Marshall 2555 Silver Jubilee", 1274, 317, 57},
+    {"Soldano SLO-100", 436, 435, 61},
+    {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 41},
+    {"Peavey Decade", 1567, 0, 42}, // its Lite is the whole amp
+    {"Mesa Boogie Mark IIC+", 924, 435, 60},
+    {"Matchless DC30", 387, 349, 70}, // the 493/310 Batocera figures scaled by enabled part count, not re-timed
+    {"Sunn Model T", 280, 534, 54},
+    {"Orange Thunderverb 50w", 117, 0, 29}, // no power stage in the drawing
+    {"Mike Morin Preamp", 179, 0, 42}, // the Thunderverb's scaled by part count, not measured
+    {"Ampeg VH140C", 996, 0, 27}, // the K-AD1's scaled by its heavier channel's part count, not measured
+    {"Fender MH-500 Metalhead", 901, 0, 27}, // the K-AD1's scaled by its heaviest channel's part count, not measured
+    {"Ceriatone Molecular 100", 1284, 712, 40}, // median of three on one busy P core, where the 2203 reads 345, 474, 51
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
@@ -189,33 +189,33 @@ inline constexpr Option modulations[] = {
     {"EHX Small Stone Issue J", 6428, 0, 428},
 };
 inline constexpr Option eqs[] = {
-    {"Trident Series 80B Four-Band EQ S800", 169, 0, 72},
-    {"Maag EQ4-500 Parallel Circuit Model", 185, 0, 56},
-    {"Helios Type 69 Musicland EQ", 319, 0, 67},
-    {"Harrison 32-Series 3232 Channel EQ", 539, 0, 69},
-    {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 61},
-    {"SSL 4000 E 82E242 Black EQ", 540},
-    {"API 560 Graphic EQ Gyrator Model", 675, 0, 104},
-    {"Motown Graphic EQ", 680},
-    {"Drawmer-MQ-2", 1900}, // estimated from the previous card by Preview render time, not measured
-    {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 52},
-    {"Neve 1081 Gold Label Equalizer", 748, 0, 75},
-    {"API 550A Proportional-Q Circuit Model", 869},
-    {"GML 8200 Series II Circuit Model", 981, 0, 51},
+    {"Trident Series 80B Four-Band EQ S800", 169, 0, 61},
+    {"Maag EQ4-500 Parallel Circuit Model", 185, 0, 48},
+    {"Helios Type 69 Musicland EQ", 319, 0, 57},
+    {"Harrison 32-Series 3232 Channel EQ", 539, 0, 59},
+    {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 52},
+    {"SSL 4000 E 82E242 Black EQ", 540, 0, 53},
+    {"API 560 Graphic EQ Gyrator Model", 675, 0, 88},
+    {"Motown Graphic EQ", 680, 0, 57},
+    {"Drawmer-MQ-2", 1900, 0, 27}, // estimated from the previous card by Preview render time, not measured
+    {"Pultec MEQ-5 Mid-Range Equalizer", 707, 0, 44},
+    {"Neve 1081 Gold Label Equalizer", 748, 0, 64},
+    {"API 550A Proportional-Q Circuit Model", 869, 0, 57},
+    {"GML 8200 Series II Circuit Model", 981, 0, 43},
     {"BBE 482i Sonic Maximizer Channel B", 939},
-    {"Pultec EQP-1A Program Equalizer", 797, 0, 63},
-    {"Sontec MES-432C-9 Circuit Model", 762, 0, 80},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 71},
-    {"UREI 545 Parametric Equalizer", 1837, 0, 84},
-    {"Boss GE-7 Equalizer", 1319, 0, 55},
-    {"Boss PQ-4 Parametric EQ", 1536, 0, 65},
-    {"Manley Massive Passive Standard Circuit Model", 2515},
-    {"Aphex Aural Exciter Type B", 6507, 0, 130},
-    {"Soundcraft Series 600 Mono Input", 21792, 0, 137},
+    {"Pultec EQP-1A Program Equalizer", 797, 0, 54},
+    {"Sontec MES-432C-9 Circuit Model", 762, 0, 68},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 60},
+    {"UREI 545 Parametric Equalizer", 1837, 0, 71},
+    {"Boss GE-7 Equalizer", 1319, 0, 47},
+    {"Boss PQ-4 Parametric EQ", 1536, 0, 55},
+    {"Manley Massive Passive Standard Circuit Model", 1754, 0, 57},
+    {"Aphex Aural Exciter Type B", 6507, 0, 42},
+    {"Soundcraft Series 600 Mono Input", 21792, 0, 42},
 };
 inline constexpr Option wahs[] = {
-    {"Dunlop Cry Baby GCB-95", 274, 0, 113},
-    {"Musitronics Mu-Tron III", 3145},
+    {"Dunlop Cry Baby GCB-95", 274, 0, 29},
+    {"Musitronics Mu-Tron III", 3145, 0, 31},
 };
 
 /// The Delay slot's two echoes are the rig's own DSP, not circuits, like the Leslie.
@@ -358,10 +358,8 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
-/// An all-Lite chain within this share of a block plays on the audio thread alone.
-inline constexpr double liteShare = .4;
 
-/// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
+/// An all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
 /// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
 /// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
 /// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time

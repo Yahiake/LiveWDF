@@ -106,8 +106,8 @@ public:
             for (size_t i = 0; i < waveU.size(); ++i)
                 waveU[i] = to[0] * sawU[i] + to[1] * triU[i];
         }
-        heard = knob[2] > 0. || (modulates && std::min(1. - knob[3], knob[4]) > 1e-3 && knob[5] + knob[6] > 0.);
-        if (!heard)
+        audible = knob[2] > 0. || (modulates && std::min(1. - knob[3], knob[4]) > 1e-3 && knob[5] + knob[6] > 0.);
+        if (!audible)
             core.width = -1., std::fill(ring.begin(), ring.end(), 0.);
     }
 
@@ -116,7 +116,7 @@ public:
         std::fill(ring.begin(), ring.end(), 0.);
     }
 
-    double cycles() const noexcept override { return heard ? shape.inc : 0.; }
+    double cycles() const noexcept override { return audible ? shape.inc : 0.; }
     void skip(long long samples) noexcept override { core.phase += static_cast<double>(samples) * shape.inc, core.phase -= std::floor(core.phase); }
 
     void step(const double* in, const double*, double* out) noexcept override {
@@ -125,7 +125,7 @@ public:
     }
 
     void block(const double* const* in, double* out, int samples) noexcept {
-        if (!heard)
+        if (!audible)
             return skip(samples), void(std::fill_n(out, samples, 0.));
         auto z = core;
         auto s = shape;
@@ -178,7 +178,7 @@ private:
     Shape shape;
     double fs = 48000., rangeStep = 1., range = 0.;
     const double* wave = nullptr; // how much of saw, triangle and pulse
-    bool modulates = false, heard = true;
+    bool modulates = false, audible = true;
     struct Core { double phase = 0., width = -1., last = 0.; int pos = 0; }; // width: the pulse's a sample ago, -1 for none
     Core core;
 };

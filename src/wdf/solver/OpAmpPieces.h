@@ -25,8 +25,14 @@ struct OpAmpPieces {
     void choose(const Ctx& ctx, const Devices& devices, const double* v, int it, bool free = false) noexcept {
         moved = pending = false;
         was = at;
-        // One at a time, the amp furthest past its clamp.
+        // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop gain is
+        // positive there, and the piece that holds is the other rail.
+        const auto following = [&](const RootDevice& dev, int want) {
+            return at[dev.compIndex] != 0 ? 0 : want == left[dev.compIndex] ? -want : want;
+        };
+        // Of the amps that go back to a piece one at a time, the furthest past its clamp. The others follow the chain together.
         const RootDevice* only = nullptr;
+        const auto back = [&](const RootDevice& dev, int want) { return ctx.picks->seen(dev.portBase, following(dev, want) + 1); };
         if (double most = 0.; !free && ctx.picks && ctx.picks->returned)
             devices([&](const RootDevice& dev) {
                 if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || ctx.opAmps[dev.compIndex].softRails || ctx.picks->holds(dev.portBase))
@@ -35,7 +41,7 @@ struct OpAmpPieces {
                 const double raw = l.bias + l.gain * (v[dev.portBase + 1] - v[dev.portBase + 2]);
                 const int p = at[dev.compIndex];
                 const double past = p > 0 ? l.hi - raw : p < 0 ? raw - l.lo : std::max(raw - l.hi, l.lo - raw);
-                if (past > most)
+                if (past > most && back(dev, raw > l.hi ? 1 : raw < l.lo ? -1 : 0))
                     most = past, only = &dev;
             });
         devices([&](const RootDevice& dev) {
@@ -50,6 +56,7 @@ struct OpAmpPieces {
             if (held()) {
                 p = static_cast<signed char>(ctx.picks->piece(dev.portBase) - 1);
                 left[dev.compIndex] = 0;
+                pending |= p == 0 && want != 0;  // no output stands past its rail
                 return;
             }
             if (free) {
@@ -61,7 +68,7 @@ struct OpAmpPieces {
                 left[dev.compIndex] = 0;
                 return;
             }
-            if ((it >= 8 && moved) || (only && only != &dev)) {
+            if ((it >= 8 && moved) || (only && only != &dev && back(dev, want))) {
                 pending = true;
                 return;
             }
@@ -71,15 +78,12 @@ struct OpAmpPieces {
                 return;
             }
             turns[dev.compIndex] += p != 0;
-            // From one rail the loop asked for the linear piece, whose answer falls back past that rail: the loop
-            // gain is positive there, and the piece that holds is the other rail.
-            const int from = left[dev.compIndex];
+            const int next = following(dev, want);
             left[dev.compIndex] = static_cast<signed char>(p);
-            const int next = p != 0 ? 0 : want == from ? -want : want;
             const int to = ctx.picks ? ctx.picks->go(dev.portBase, p + 1, next + 1, ctx.remaining) - 1 : next;
             moved |= to != p;
             p = static_cast<signed char>(to);
-            pending |= p != want && !held();
+            pending |= p != want && (p == 0 || !held());
         });
     }
 
@@ -143,16 +147,7 @@ struct OpAmpPieces {
     void start(const Ctx& ctx, const Devices& devices, double* v, const double* i) const noexcept {
         devices([&](const RootDevice& dev) {
             const int o = dev.portBase;
-            if (dev.kind == DeviceKind::Bjt) {
-                const auto& m = ctx.bjts[dev.compIndex];
-                const double s = m.pnp ? -1.0 : 1.0, current = std::abs(i[o]) + std::abs(i[o + 1]);
-                const double be = std::min(s * v[o + 1], ceiling(m.diode.vcrit, m.diode.nvt, m.diode.isat, 0.0, current));
-                const double bc = std::min(s * (v[o + 1] - v[o]), ceiling(m.diodeBc.vcrit, m.diodeBc.nvt, m.diodeBc.isat, 0.0, current));
-                v[o + 1] = s * be, v[o] = s * (be - bc);
-            } else if (dev.kind == DeviceKind::Diode) {
-                if (const auto& m = diode(ctx, dev); !m.stack && !(m.perveance > 0.0))
-                    v[o] = std::min(v[o], ceiling(m.vcrit, m.nvt, m.isat, m.rs, i[o]));
-            }
+            junctions(ctx, dev, v, i, v + o);
             if (dev.kind != DeviceKind::OpAmp || dev.compIndex >= at.size() || !ctx.opAmps[dev.compIndex].hasClassABOutput())
                 return;
             const auto& oa = ctx.opAmps[dev.compIndex];
@@ -348,52 +343,80 @@ struct OpAmpPieces {
         });
     }
 
-    /// A saturated output is a voltage, and a cut commits currents: bring the outputs past a rail back to it through the
-    /// network, all at once, for they drive each other.
+    /// A saturated output is a voltage, and so is a junction past what its current allows, while a cut commits currents:
+    /// bring those ports back through the network, all at once, for they drive each other.
     template<class Ctx>
     static void intoRails(const Ctx& ctx, double* v, double* i) noexcept {
-        constexpr int most = 16;
+        constexpr int most = 32;
         const auto K = static_cast<size_t>(ctx.K);
-        const RootDevice* set[most];
-        double rail[most], m[most][most + 1];
-        const auto source = [&](const RootDevice& dev) { return ctx.opAmps[dev.compIndex].sourceVoltageFromSolverCurrent(v[dev.portBase], i[dev.portBase]); };
+        int set[most];
+        double weight[most], series[most], past[most], m[most][most + 1];
         for (int round = 0, n = 0; round < 3; ++round) {
             const int before = n;
-            for (const auto& dev : ctx.rootDevices) {
-                if (dev.kind != DeviceKind::OpAmp || ctx.opAmps[dev.compIndex].softRails || n == most || std::find(set, set + before, &dev) != set + before)
-                    continue;
-                const auto l = law(ctx, dev);
-                if (const double at = source(dev), to = std::clamp(at, l.lo, l.hi); at != to)
-                    set[n] = &dev, rail[n++] = to;
-            }
+            const auto hold = [&](int port, double w, double ohms, double by) {
+                const auto at = std::find(set, set + n, port) - set;
+                if (at == n && (by == 0.0 || n == most))
+                    return;
+                n += at == n;
+                set[at] = port, weight[at] = w, series[at] = ohms, past[at] = by;
+            };
+            for (const auto& dev : ctx.rootDevices)  // the slots go to the op-amps first
+                if (dev.kind == DeviceKind::OpAmp && !ctx.opAmps[dev.compIndex].softRails) {
+                    const auto& oa = ctx.opAmps[dev.compIndex];
+                    const auto l = law(ctx, dev);
+                    const double at = oa.sourceVoltageFromSolverCurrent(v[dev.portBase], i[dev.portBase]);
+                    hold(dev.portBase, oa.outputVoltageWeight(), oa.outputImpedance, at - std::clamp(at, l.lo, l.hi));
+                }
+            for (const auto& dev : ctx.rootDevices)
+                if (dev.kind == DeviceKind::Bjt || dev.kind == DeviceKind::Diode) {
+                    double to[2];
+                    junctions(ctx, dev, v, i, to);
+                    for (int p = 0; p < (dev.kind == DeviceKind::Bjt ? 2 : 1); ++p)
+                        hold(dev.portBase + p, 1.0, 0.0, v[dev.portBase + p] - to[p]);
+                }
             if (n == before)
                 return;
             for (int r = 0; r < n; ++r) {
-                const auto& oa = ctx.opAmps[set[r]->compIndex];
                 for (int c = 0; c < n; ++c)
-                    m[r][c] = oa.outputVoltageWeight() * ctx.Z[static_cast<size_t>(set[r]->portBase) * K + set[c]->portBase] + (r == c ? oa.outputImpedance : 0.0);
-                m[r][n] = source(*set[r]) - rail[r];
+                    m[r][c] = weight[r] * ctx.Z[static_cast<size_t>(set[r]) * K + set[c]] + (r == c ? series[r] : 0.0);
+                m[r][n] = past[r];
             }
             for (int c = 0; c < n; ++c) {
                 std::swap_ranges(m[c], m[c] + n + 1, *std::max_element(m + c, m + n, [c](const auto& a, const auto& b) { return std::abs(a[c]) < std::abs(b[c]); }));
-                if (!(std::abs(m[c][c]) > 1e-12))
+                if (!std::isfinite(m[c][c]))
                     return;
+                if (!(std::abs(m[c][c]) > 1e-3 * ctx.Z[static_cast<size_t>(set[c]) * (K + 1)]))  // the others hold it already
+                    std::fill_n(m[c], n + 1, 0.0), m[c][c] = 1.0;
                 for (int r = 0; r < n; ++r)
                     if (const double f = r == c ? 0.0 : m[r][c] / m[c][c]; f != 0.0)
                         for (int k = c; k <= n; ++k)
                             m[r][k] -= f * m[c][k];
             }
             for (int c = 0; c < n; ++c) {
-                const auto o = static_cast<size_t>(set[c]->portBase);
                 const double amps = m[c][n] / m[c][c];
-                i[o] += amps;
+                i[set[c]] += amps;
                 for (size_t r = 0; r < K; ++r)
-                    v[r] -= ctx.Z[r * K + o] * amps;
+                    v[r] -= ctx.Z[r * K + set[c]] * amps;
             }
         }
     }
 
 private:
+    /// The port voltages of a transistor or diode with no junction higher than its current allows.
+    template<class Ctx>
+    static void junctions(const Ctx& ctx, const RootDevice& dev, const double* v, const double* i, double* to) noexcept {
+        const int o = dev.portBase;
+        if (dev.kind == DeviceKind::Bjt) {
+            const auto& m = ctx.bjts[dev.compIndex];
+            const double s = m.pnp ? -1.0 : 1.0, current = std::abs(i[o]) + std::abs(i[o + 1]);
+            const double be = std::min(s * v[o + 1], ceiling(m.diode.vcrit, m.diode.nvt, m.diode.isat, 0.0, current));
+            const double bc = std::min(s * (v[o + 1] - v[o]), ceiling(m.diodeBc.vcrit, m.diodeBc.nvt, m.diodeBc.isat, 0.0, current));
+            to[1] = s * be, to[0] = s * (be - bc);
+        } else if (dev.kind == DeviceKind::Diode) {
+            const auto& m = diode(ctx, dev);
+            to[0] = m.stack || m.perveance > 0.0 ? v[o] : std::min(v[o], ceiling(m.vcrit, m.nvt, m.isat, m.rs, i[o]));
+        }
+    }
     /// Placing junctions shares `placing` law evaluations a sample; spent, each placement still takes two rounds.
     template<class Ctx>
     static int rounds(const Ctx& ctx) noexcept { return ctx.placing > 0 ? 16 : 2; }
