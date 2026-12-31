@@ -1162,6 +1162,7 @@ private:
     std::uint32_t restMoves_ = 0;
     long long voiceSkipped_ = 0;
     double voiceRest_ = 0., sharedRest_ = 0.;
+    livewdf::Stillness stillness_; // a solved synth without a pool, in Preview
     std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
     double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
