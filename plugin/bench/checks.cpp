@@ -1960,6 +1960,8 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive)
                 || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(processor.slot(1), block, midi, true))
                 return;
+            // Whatever the table says: the preamp shares its thread with the Lite drive, the power section has its own.
+            processor.costUs_ = 100, processor.powerUs_ = 400, processor.slot(1).costUs_ = 100;
             processor.timerCallback();
             processor.chainStall_ = [](int, int, bool claimed) {
                 const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
