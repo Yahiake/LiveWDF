@@ -312,8 +312,6 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter
         auto& voice = *v;
         if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
             voice.idle = false, voice.stillness.wake();
-        if (kVoiceRest && voice.engine && voice.wanted != revision_) // it settles at the knobs' new volts before the next note
-            voice.wake();
         if (voice.idle && (kVoiceRest || !voice.engine))
             voice.cv.rest(samples);
         else
