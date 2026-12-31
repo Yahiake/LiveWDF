@@ -35,9 +35,12 @@ constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every d
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 6, kMaxRelinearise = 2;
 constexpr int kWindowLevel = 3;  // remainder windows of T / 8 from where a boundary input bends in a sample
+constexpr int kFinestLevel = 8, kMostWindows = 64;  // a window whose devices do not settle is halved, down to T / 256
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
 constexpr double kDiodeFirstAmps = 3e-5;
+constexpr double kLight = 1.0 / 16;  // a load this much lighter than an oscillator's output resistor does not pull it within a sample
+constexpr double kStiff = 1e-3;      // resistors this much lighter than a node's capacitor to a fixed node leave it still for a sample
 constexpr long long kFull = 1LL << kLevels, kChunk = kFull >> kChunkLevel;
 
 enum AmpMode : int { Follow, SlewUp, SlewDown, RailHigh, RailLow };
@@ -195,6 +198,7 @@ struct ExactModule {
         long long efixStamp = -1;
         std::vector<double> bw;  // a smooth module's dynamics input against the device and boundary rows, amps following
         bool bwReady = false;
+        std::vector<double> thru;  // the port voltages against a current beyond the tangent at each active device port
     };
     struct Guard {
         int kind, index;  // 0: rate of amp `index`, 1: pole of amp `index`, 2: voltage of watched port `index`
@@ -277,13 +281,16 @@ struct ExactModule {
     double remSpan() const noexcept { return static_cast<double>(rw1 - rw0) / static_cast<double>(kFull); }
     std::vector<double> kap, sMid, xm, vPm, em, wK, vwK, bK, gK;
     const Alg* midAl = nullptr;
+    bool newton = false;  // among several oscillators the remainder is solved by Newton at its knots
+    std::vector<double> newtonA, newtonB, jMid, linE, linM;
+    std::vector<int> newtonPiv;
     // the march-free sample
     std::vector<double> bFix, bnd, bndKnot, dKnot, knotRhsBuf, knotB;
     const Alg* fastAl = nullptr;
     const Dyn* fastDyn = nullptr;
     const double* fastQuad = nullptr;
     std::vector<Point> traj;
-    int trajCount = 0;
+    int trajCount = 0, trajStart = 0;
     std::vector<long long> bps;
     long long tA = 0, tE = 0;
     const Alg* segAlg = nullptr;
@@ -343,7 +350,7 @@ struct ExactSection {
     bool ampReady = false;
     // scratch
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
-    int nbAll = 0;
+    int nbAll = 0, flips = 0;
     std::vector<int> boundary, zbbPiv;
     std::vector<char> isBoundary;
     std::vector<double> zbb, bRhs;
@@ -754,7 +761,44 @@ struct ExactSection {
         }
         al.efixStamp = -1;
         al.bwReady = false;
+        for (int R = 0; m.newton && R < m.nActP; ++R) {
+            std::fill(colv, colv + na, 0.0);
+            colv[R] = 1.0;
+            al.sp.solve(al.piv.data(), colv, na);
+            double* v = al.thru.data() + R * Km;
+            std::fill(v, v + Km, 0.0);
+            for (int u = 0; u < na; ++u)
+                for (int k = m.pzStart[static_cast<size_t>(u)]; k < m.pzStart[static_cast<size_t>(u) + 1]; ++k)
+                    v[m.pzRow[static_cast<size_t>(k)]] += m.pzVal[static_cast<size_t>(k)] * colv[u];
+        }
         return true;
+    }
+
+    // Newton at one knot: the miss `miss` of the remainder there, solved with the devices' slopes `J` against what the
+    // network returns at once. A square wave into a junction moves it too far for the tangent's fixed point to close in.
+    void correct(ExactModule& m, const ExactModule::Alg& al, const std::vector<double>& J, double* miss) {
+        const int nA = m.nActP;
+        for (int r = 0; r < nA; ++r) {
+            const int lr = m.act[static_cast<size_t>(r)];
+            m.newtonB[static_cast<size_t>(r)] = miss[lr];
+            for (int c = 0; c < nA; ++c) {
+                const double* v = al.thru.data() + c * m.K;
+                double a = r == c ? 1.0 : 0.0;
+                for (int k = 0; k < m.K; ++k) {
+                    const size_t i = static_cast<size_t>(lr * m.K + k);
+                    a -= (J[i] - m.tanG[i]) * v[k];
+                }
+                m.newtonA[static_cast<size_t>(r * nA + c)] = a;
+            }
+        }
+        if (!luFactor(m.newtonA.data(), m.newtonPiv.data(), nA))
+            return;
+        luSolve(m.newtonA.data(), m.newtonPiv.data(), m.newtonB.data(), nA);
+        for (int r = 0; r < nA; ++r)
+            miss[m.act[static_cast<size_t>(r)]] = m.newtonB[static_cast<size_t>(r)];
+        for (int p = 2; p < m.K; ++p)
+            if (m.col[static_cast<size_t>(p)] < 0)  // a BJT's emitter returns the two ports before it
+                miss[p] = -(miss[p - 2] + miss[p - 1]);
     }
 
     const ExactModule::Alg* alg(ExactModule& m) {
@@ -1251,8 +1295,10 @@ struct ExactSection {
             if (m.segAlg != al)
                 segment(m, *al);
             const double f = segFrac(m, t);
+            // Mid-segment the remainder's bend counts, as in the guards: a mode picked without it is left on the next grid step.
+            const double q = m.quadratic && t > m.tA ? (m.remF(t) - m.remF(m.tA)) * (m.remF(m.tE) - m.remF(t)) : 0.0;
             for (int w = 0; w < m.nw; ++w)
-                vw[static_cast<size_t>(w)] = m.vwA[static_cast<size_t>(w)] + f * (m.vwE[static_cast<size_t>(w)] - m.vwA[static_cast<size_t>(w)]);
+                vw[static_cast<size_t>(w)] = m.vwA[static_cast<size_t>(w)] + f * (m.vwE[static_cast<size_t>(w)] - m.vwA[static_cast<size_t>(w)]) + q * m.vwK[static_cast<size_t>(w)];
             for (int j = 0; j < m.nop; ++j) {
                 const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
                 double& vp = st[m.nc + j];
@@ -1620,8 +1666,8 @@ struct ExactSection {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         const bool first = m.rw0 == 0;
-        if (first) {
-            m.trajCount = 0;
+        if (first || m.newton) {
+            m.trajCount = first ? 0 : m.trajStart;
             m.pendN = 0;
         }
         m.midValid = false;
@@ -1640,7 +1686,7 @@ struct ExactSection {
             segment(m, *al);
         if (first)
             record(m, *al, s, t);
-        int events = 0;
+        int own = 0, &events = m.switching ? flips : own;  // the oscillators' flips share one maximum a sample
         const auto pendExported = [&] {
             exported(m, *al, s, t, m.fv.data() + m.exportPort.size());
             pend(m, t, m.fv.data() + m.exportPort.size());
@@ -1787,20 +1833,35 @@ struct ExactSection {
                 tangentAt(e, m, vLin.data());
             return march(e, m);
         }
-        const size_t nWin = m.wins.size() - 1;
+        bool again = false;
         m.ampModeS = m.ampMode0;
         m.segS = m.seg0;
-        for (size_t w = 0; w < nWin; ++w) {
+        for (size_t w = 0; w + 1 < m.wins.size(); ++w) {
+            const size_t nWin = m.wins.size() - 1;
             m.windowsAhead = static_cast<int>(nWin - 1 - w);
             m.rw0 = m.wins[w];
             m.rw1 = m.wins[w + 1];
-            if (w > 0) {
+            if (w > 0 && !again) {
                 std::copy(m.s.begin(), m.s.end(), m.s0.begin());
                 std::copy(m.vP.begin(), m.vP.begin() + m.K, vLin.begin());
                 m.ampMode0 = m.ampMode;
                 m.seg0 = m.seg;
+                if (m.newton)
+                    flush(m);
+                m.trajStart = m.trajCount;
             }
             const bool ok = stepWindow(e, m, vLin);
+            again = !ok && m.newton && nWin < kMostWindows && m.rw1 - m.rw0 > kFull >> kFinestLevel;
+            if (again) {
+                const long long half = (m.rw1 - m.rw0) / 2, quarter = half / 2;
+                m.wins.insert(m.wins.begin() + static_cast<std::ptrdiff_t>(w + 1), m.rw0 + half);
+                for (long long t : {m.rw0 + quarter, m.rw0 + half + quarter})
+                    if (const auto at = std::lower_bound(m.bps.begin(), m.bps.end(), t); at == m.bps.end() || *at != t)
+                        m.bps.insert(at, t);
+                m.dStepValid = false;
+                --w;
+                continue;
+            }
             if (!ok || w + 1 == nWin) {
                 m.ampMode0 = m.ampModeS;
                 m.seg0 = m.segS;
@@ -1839,39 +1900,48 @@ struct ExactSection {
             }
         }
         bool fast = fastSetup(e, m);
+        if (m.newton) {
+            std::copy(vLin.begin(), vLin.begin() + m.K, m.linE.begin());
+            std::copy(vLin.begin(), vLin.begin() + m.K, m.linM.begin());
+        }
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             double lastWorst = 0.0;
-            for (int pass = 0; pass < kMaxPasses; ++pass) {
+            for (int pass = 0; pass < (!m.newton ? kMaxPasses : EngineStep::kMostSolves); ++pass) {
                 ++m.passes;
                 if (fast && !fastPass(e, m))
                     fast = false;
                 if (!fast && (!march(e, m) || !m.midValid))
                     return false;
-                sweep(e, m, m.vP.data());
-                remainderNow(m, m.vP.data(), m.e.data());
                 bool settled = true;
                 double worst = 0.0;  // the largest miss in tolerances
-                for (int p = 0; p < m.K; ++p) {
-                    const double dnew = m.e[static_cast<size_t>(p)];
-                    const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
-                    const double miss = std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11);
-                    worst = std::max(worst, miss);
-                    if (!(miss <= 1.0))
-                        settled = false;
-                }
-                if (!fast)
-                    fullState(m, *m.midAl, m.sMid.data(), (m.rw0 + m.rw1) / 2, m.xm.data(), m.vPm.data());
-                remainder(e, m, m.vPm.data(), m.em.data());
-                for (int p = 0; p < m.K; ++p) {
-                    const size_t q = static_cast<size_t>(p);
-                    const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
-                    const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    const double miss = std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11);
-                    worst = std::max(worst, miss);
-                    if (!(miss <= 1.0))
-                        settled = false;
-                    m.d1[q] = m.e[q];
-                    m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
+                if (m.newton) {
+                    worst = newtonPass(e, m, fast);
+                    settled = worst <= 1.0;
+                } else {
+                    sweep(e, m, m.vP.data());
+                    remainderNow(m, m.vP.data(), m.e.data());
+                    for (int p = 0; p < m.K; ++p) {
+                        const double dnew = m.e[static_cast<size_t>(p)];
+                        const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
+                        const double miss = std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11);
+                        worst = std::max(worst, miss);
+                        if (!(miss <= 1.0))
+                            settled = false;
+                    }
+                    if (!fast)
+                        fullState(m, *m.midAl, m.sMid.data(), (m.rw0 + m.rw1) / 2, m.xm.data(), m.vPm.data());
+                    remainder(e, m, m.vPm.data(), m.em.data());
+                    for (int p = 0; p < m.K; ++p) {
+                        const size_t q = static_cast<size_t>(p);
+                        const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
+                        const double i = iTmp[static_cast<size_t>(m.port[q])];
+                        const double miss = std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11);
+                        worst = std::max(worst, miss);
+                        if (!(miss <= 1.0))
+                            settled = false;
+                        m.d1[q] = m.e[q];
+                        m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
+                    }
                 }
                 // Preview keeps a pass for each window ahead; out of passes, one that still closes in on the devices stands.
                 const bool out = e.capSolves_ && m.passes + m.windowsAhead >= EngineStep::kMostSteps / 2;
@@ -1898,15 +1968,17 @@ struct ExactSection {
                             m.iKap[static_cast<size_t>(r)] = bend;
                         }
                     }
-                    m.dStepValid = true;
+                    m.dStepValid = !m.newton || m.wins.size() == 2;  // an edge's step predicts nothing after it
                     return true;
                 }
                 // Passes shrink the miss geometrically: relinearise as soon as the rate says the last pass would miss.
                 const double rate = worst / lastWorst;
-                if (pass > 0 && !(rate < 1.0 && pass + 1 + std::log(worst) / -std::log(rate) <= kMaxPasses))
+                if (pass > 0 && !m.newton && !(rate < 1.0 && pass + 1 + std::log(worst) / -std::log(rate) <= kMaxPasses))
                     break;
                 lastWorst = worst;
             }
+            if (m.newton)
+                return false;
             // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
             tangentAt(e, m, m.vPm.data());
             m.nowValid = false;
@@ -1922,6 +1994,56 @@ struct ExactSection {
         return false;
     }
 
+    // The devices at a knot, linearised where the junction limiters let them move from the last pass's point `lin`: the
+    // miss of the remainder `d` there, returned in tolerances.
+    double knotMiss(EngineStep& e, ExactModule& m, const double* v, std::vector<double>& lin, const double* d, double* miss) {
+        for (int p = 0; p < m.K; ++p) {
+            const size_t g = static_cast<size_t>(m.port[static_cast<size_t>(p)]);
+            limited[g] = v[p];
+            limitFrom[g] = lin[static_cast<size_t>(p)];
+        }
+        e.limitDiodePorts(limited.data(), limitFrom.data());
+        e.limitBjtJunctions(limited.data(), limitFrom.data());
+        for (int p = 0; p < m.K; ++p)
+            lin[static_cast<size_t>(p)] = limited[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
+        sweep(e, m, lin.data());
+        remainderNow(m, lin.data(), miss);
+        double worst = 0.0;
+        for (size_t dv = 0; dv < m.smooth.size(); ++dv) {
+            const int l0 = m.smoothBase[dv], np = m.smoothPorts[dv];
+            for (int r = l0; r < l0 + np; ++r) {
+                double away = 0.0;
+                for (int c = l0; c < l0 + np; ++c)
+                    away += (m.jNow[static_cast<size_t>(r * m.K + c)] - m.tanG[static_cast<size_t>(r * m.K + c)]) * (v[c] - lin[static_cast<size_t>(c)]);
+                miss[r] += away - d[r];
+                worst = std::max(worst, (std::abs(miss[r]) + std::abs(away)) / (kRemTol * std::abs(m.iNow[static_cast<size_t>(r)]) + 1e-11));
+            }
+        }
+        return worst;
+    }
+
+    double newtonPass(EngineStep& e, ExactModule& m, bool fast) {
+        const auto& al = fast ? *m.fastAl : *m.midAl;
+        if (!fast)
+            fullState(m, al, m.sMid.data(), (m.rw0 + m.rw1) / 2, m.xm.data(), m.vPm.data());
+        for (size_t p = 0; p < static_cast<size_t>(m.K); ++p)
+            m.dKnot[p] = 0.5 * (m.d0[p] + m.d1[p]) + 0.25 * m.kap[p];
+        const double mid = knotMiss(e, m, m.vPm.data(), m.linM, m.dKnot.data(), m.em.data());
+        m.jMid = m.jNow;
+        const double worst = std::max(mid, knotMiss(e, m, m.vP.data(), m.linE, m.d1.data(), m.e.data()));
+        if (worst > 1.0) {
+            correct(m, al, m.jMid, m.em.data());
+            correct(m, al, m.jNow, m.e.data());
+            m.nowValid = false;
+        }
+        for (size_t p = 0; p < static_cast<size_t>(m.K); ++p) {
+            m.d1[p] += m.e[p];
+            m.kap[p] = 4.0 * (m.dKnot[p] + m.em[p] - 0.5 * (m.d0[p] + m.d1[p]));
+        }
+        return worst;
+    }
+
+    std::vector<double> limited, limitFrom;
     const double* zData = nullptr;
     std::vector<double> zAct;
 };
@@ -1987,8 +2109,38 @@ void EngineStep::detectExactSection() {
             return;
         cutOwner[static_cast<size_t>(o)] = static_cast<int>(q);
     }
+    // Several oscillators each step alone, cut where a branch reads a node it cannot pull back: past an oscillator's own
+    // output resistor, and at a node its capacitor holds still (a shared supply). The rest reaches them as held values.
+    // This is waveform relaxation's partitioning by conductance ratio (White & Sangiovanni-Vincentelli, RELAX2).
+    std::vector<char> still(static_cast<size_t>(N), 0);
+    if (latches_.size() > 1) {
+        std::vector<double> load(static_cast<size_t>(N), 0.0), held(static_cast<size_t>(N), 0.0);
+        for (int j = 0; j < P_; ++j) {
+            const int ends[2] = {net_.epA[static_cast<size_t>(j)], net_.epB[static_cast<size_t>(j)]};
+            const bool fixedCap = net_.capOf[static_cast<size_t>(j)] >= 0 && !(free(ends[0]) && free(ends[1]));
+            for (int a : ends)
+                if (free(a))
+                    (fixedCap ? held : load)[static_cast<size_t>(a)] += net_.eG[static_cast<size_t>(j)];
+        }
+        for (int a = 0; a < N; ++a)
+            still[static_cast<size_t>(a)] = load[static_cast<size_t>(a)] < kStiff * held[static_cast<size_t>(a)];
+        for (const auto& ends : net_.rp)
+            for (int a : ends)
+                if (free(a))
+                    load[static_cast<size_t>(a)] = INFINITY;
+        for (int j = 0; j < P_; ++j)
+            for (const auto& latch : latches_) {
+                const int o = comp_.of<OpAmpDevice>()[latch.amp].port[0].a, a = net_.epA[static_cast<size_t>(j)], b = net_.epB[static_cast<size_t>(j)];
+                const int x = a == o ? b : b == o ? a : -1;
+                const double g = net_.eG[static_cast<size_t>(j)];
+                if (free(x) && load[static_cast<size_t>(x)] + held[static_cast<size_t>(x)] - g < kLight * g)
+                    cutOwner[static_cast<size_t>(x)] = static_cast<int>(latch.amp);
+            }
+    }
+    const auto reads = [&](int a, int b) { return free(a) && free(b) && still[static_cast<size_t>(a)] && !still[static_cast<size_t>(b)]; };
     for (int j = 0; j < P_; ++j)
-        join(net_.epA[static_cast<size_t>(j)], net_.epB[static_cast<size_t>(j)]);
+        if (const int a = net_.epA[static_cast<size_t>(j)], b = net_.epB[static_cast<size_t>(j)]; !reads(a, b) && !reads(b, a))
+            join(a, b);
     for (const auto& v : comp_.vcvs) {
         const int ends[4] = {v.outPort.a, v.outPort.b, v.inPort.a, v.inPort.b};
         for (int a : ends)
@@ -2051,6 +2203,8 @@ void EngineStep::detectExactSection() {
             continue;
         touch(a, atom);
         touch(b, atom);
+        if (reads(a, b) || reads(b, a))
+            edges.emplace_back(atomOf[static_cast<size_t>(reads(a, b) ? a : b)], atomOf[static_cast<size_t>(reads(a, b) ? b : a)]);
         if (!free(a) && !free(b) && a >= 0 && b >= 0 && a < N && b < N) {
             touch(a, ampAtom[static_cast<size_t>(cutOwner[static_cast<size_t>(b)])]);
         }
@@ -2202,17 +2356,10 @@ void EngineStep::detectExactSection() {
         const auto& m = mods[static_cast<size_t>(x->ampModule[static_cast<size_t>(j)])];
         x->latchAmpLocal.push_back(static_cast<int>(std::find(m.amp.begin(), m.amp.end(), j) - m.amp.begin()));
     }
-    // Only one switching module is supported: latches report through it.
-    {
-        int switching = 0;
-        for (const auto& m : mods)
-            switching += m.switching ? 1 : 0;
-        if (switching != (latches_.empty() ? 0 : 1))
-            return;
-        for (size_t l = 0; l < latches_.size(); ++l)
-            if (!mods[static_cast<size_t>(x->ampModule[static_cast<size_t>(x->latchAmp[l])])].switching)
-                return;
-    }
+    // Several flipping modules only when each is linear: a smooth device in one is held at a tangent through its flips.
+    if (std::ranges::count_if(mods, &ExactModule::switching) > 1 &&
+        std::ranges::any_of(mods, [](const auto& m) { return m.switching && !m.smooth.empty(); }))
+        return;
     const size_t nc = static_cast<size_t>(x->nc);
     std::vector<int> capModule(nc, -1);
     for (size_t k = 0; k < nc; ++k) {
@@ -2360,8 +2507,8 @@ void EngineStep::detectExactSection() {
         m.pendV.assign(64 * m.exportPort.size(), 0.0);
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
-        m.wins.reserve((1 << kWindowLevel) + kWindowLevel + 2);
-        m.bps.reserve(static_cast<size_t>(m.nB) * m.traj.size() + m.wins.capacity());
+        m.wins.reserve(kMostWindows + 2);
+        m.bps.reserve(static_cast<size_t>(m.nB) * m.traj.size() + 3 * m.wins.capacity());
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
@@ -2385,6 +2532,16 @@ void EngineStep::detectExactSection() {
             al.rowsFix.assign(static_cast<size_t>(m.nc + m.nw), 0.0);
             al.bw.assign(n * static_cast<size_t>(m.nAct), 0.0);
         }
+        m.newton = latches_.size() > 1 && m.quadratic;
+        if (m.newton) {
+            m.newtonA.assign(static_cast<size_t>(m.nActP * m.nActP), 0.0);
+            for (auto* v : {&m.newtonB, &m.linE, &m.linM})
+                v->assign(km, 0.0);
+            m.jMid.assign(km * km, 0.0);
+            m.newtonPiv.assign(static_cast<size_t>(m.nActP), 0);
+            for (auto& al : m.algs)
+                al.thru.assign(static_cast<size_t>(m.nActP) * km, 0.0);
+        }
         m.dyns.resize(kDynSlots);
         for (auto& dy : m.dyns) {
             dy.a.assign(n * n, 0.0);
@@ -2392,8 +2549,8 @@ void EngineStep::detectExactSection() {
             dy.g1.assign((kLevels + 1) * n * n, 0.0);
             dy.g2.assign((kLevels + 1) * n * n, 0.0);
             dy.g3.assign((kLevels + 1) * n * n, 0.0);
-            dy.quad.assign(6 * (kWindowLevel + 1) * n * n, 0.0);
-            dy.quadHave.assign(kWindowLevel + 1, 0);
+            dy.quad.assign(6 * (kFinestLevel + 1) * n * n, 0.0);
+            dy.quadHave.assign(kFinestLevel + 1, 0);
             dy.g.assign(maxGuards * n, 0.0);
             dy.guards.reserve(maxGuards);
             dy.have.assign(kLevels + 1, 0);
@@ -2414,7 +2571,7 @@ void EngineStep::detectExactSection() {
     e.modules = std::move(mods);
     const size_t k = static_cast<size_t>(K), nopAll = static_cast<size_t>(e.nopAll);
     e.zAct.reserve(k * k);
-    for (auto* v : {&e.ampI, &e.qr, &e.vb, &e.vTmp, &e.iTmp, &e.iCur, &e.vCur})
+    for (auto* v : {&e.ampI, &e.qr, &e.vb, &e.vTmp, &e.iTmp, &e.iCur, &e.vCur, &e.limited, &e.limitFrom})
         v->assign(k, 0.0);
     for (auto* v : {&e.qc, &e.cv, &e.capSaved, &e.aCur})
         v->assign(nc, 0.0);
@@ -2476,6 +2633,7 @@ bool EngineStep::stepExactSection() {
             v -= x.pc[static_cast<size_t>(k * nc + c)] * capState_[static_cast<size_t>(c)];
         x.qc[static_cast<size_t>(k)] = v;
     }
+    x.flips = 0;
     for (auto& m : x.modules) {
         if (m.na == 0)
             continue;
