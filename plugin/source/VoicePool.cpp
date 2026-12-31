@@ -63,7 +63,10 @@ void VoicePool::Voice::run() noexcept {
         for (size_t j = 0; j < feeds.size(); ++j)
             sources[feeds[j].first] = block[j * n + static_cast<size_t>(s)];
         open(*engine, velocityCutoff * block[feeds.size() * n + static_cast<size_t>(s)]);
-        output[static_cast<size_t>(s)] = static_cast<float>(engine->step(sources, maxIter, tol)[static_cast<size_t>(out)]);
+        const double volts = engine->step(sources, maxIter, tol)[static_cast<size_t>(out)];
+        if (kVoiceRest && note < 0)
+            stillness.watch(*engine, volts);
+        output[static_cast<size_t>(s)] = static_cast<float>(volts);
     }
 }
 
@@ -132,7 +135,7 @@ void VoicePool::settle() {
     for (auto& voice : voices_) {
         takeControls(*voice);
         if (voice->engine)
-            voice->turn(), voice->engine->prepareLiveControls();
+            voice->turn(), voice->engine->prepareLiveControls(), voice->stillness.prepare(*voice->engine);
         if (voice->liteVoice) { // rests where these knobs leave it, or its first note thumps
             for (const auto& [label, position] : voice->liteMoves)
                 voice->liteVoice->setKnob(label, position);
@@ -223,7 +226,7 @@ void VoicePool::turnUnison() noexcept {
         return;
     static constexpr std::uint8_t off[] = {0xb0, 123, 0};
     for (auto& voice : voices_) // all awake, so that each hears the switch
-        voice->cv.play(0, off, 3), voice->cv.setUnison(unison_), voice->note = -1, voice->idle = false, voice->quiet = 0;
+        voice->cv.play(0, off, 3), voice->cv.setUnison(unison_), voice->note = -1, voice->wake();
     for (std::uint8_t note = 0; note < keys_.size(); ++note)
         if (const std::uint8_t on[] = {0x90, note, keys_[note]}; keys_[note] > 0)
             play(0, on, 3);
@@ -243,6 +246,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         for (auto& voice : voices_) {
             voice->cv.play(offset, bytes, size);
             voice->note = voice->cv.held();
+            voice->stillness.wake(offset);
             if (voice->note >= 0)
                 voice->idle = false, voice->quiet = 0;
         }
@@ -264,8 +268,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
             }
             voice.note = note;
             voice.since = now_ + offset;
-            voice.idle = false;
-            voice.quiet = 0;
+            voice.wake(offset);
         };
         // A closed hat is also heard by the open one, which it chokes.
         bool claimed = false;
@@ -281,12 +284,13 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
                 voice->cv.play(offset, bytes, size);
                 voice->note = -1;
                 voice->since = now_ + offset;
+                voice->stillness.wake(offset);
             }
     } else {
         for (auto& voice : voices_) {
             voice->cv.play(offset, bytes, size);
             if (status == 0xb0 && (note == 120 || note == 123))
-                voice->note = -1;
+                voice->note = -1, voice->stillness.wake(offset);
         }
     }
 }
@@ -307,8 +311,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter
     for (auto& v : voices_) {
         auto& voice = *v;
         if (voice.cv.plug(ext_, samples)) // an open VCA passes it with no key
-            voice.idle = false;
-        if (voice.idle && !voice.engine)
+            voice.idle = false, voice.stillness.wake();
+        if (voice.idle && (kVoiceRest || !voice.engine))
             voice.cv.rest(samples);
         else
             voice.cv.finish(samples);
@@ -390,7 +394,10 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter
                 sum[s] += x;
                 liteSum_[s] += volts;
             }
-            if (voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= kQuietSamples)
+            const bool solvedRest = kVoiceRest && voice.engine;
+            if (solvedRest && voice.note < 0 && voice.stillness.still())
+                voice.idle = true, voice.held = static_cast<float>(levelled(voice.stillness.rest()));
+            else if (voice.note < 0 && (voice.quiet = hi - lo < kQuietVolts ? voice.quiet + samples : 0) >= (solvedRest ? kNoisySamples : kQuietSamples))
                 voice.idle = true;
         }
     }
