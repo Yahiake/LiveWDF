@@ -144,6 +144,8 @@ public:
     bool started() const noexcept { return started_.load(std::memory_order_acquire); }
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
 
+    bool busy() const noexcept { return state_.load(std::memory_order_acquire) == running; }
+
     // True when the worker had not started the job: the caller runs it.
     bool takeBack() noexcept {
         int state = posted;
@@ -245,7 +247,9 @@ private:
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
                 jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
-                state_.store(done, std::memory_order_release);
+                // A stop asked for while the job ran must survive it, or the destructor's join never returns.
+                int expected = running;
+                state_.compare_exchange_strong(expected, done, std::memory_order_release, std::memory_order_relaxed);
                 wake();
             } else {
                 sleepWhile(state);

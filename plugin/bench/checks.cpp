@@ -1866,8 +1866,8 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 }
 
 namespace livewdf {
-// A helper never holds a stage that plays its Lite in a rig with a Full stage: with the chain's workers held inside a chunk
-// across callbacks, every callback still returns and plays as loud as without the hold. 77 without realtime priority.
+// The audio thread never waits for a helper that owns no chunk: with the chain's workers held before their claim across
+// callbacks, every callback returns within its block and plays what it plays without the hold. 77 without realtime priority.
 int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -1904,7 +1904,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             processor.timerCallback();
             processor.chainStall_ = [](int, int, bool claimed) {
                 const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
-                for (bool counted = false; claimed && hold.load() && std::chrono::steady_clock::now() < until; counted = true) {
+                for (bool counted = false; !claimed && hold.load() && std::chrono::steady_clock::now() < until; counted = true) {
                     stalls += !counted;
                     std::this_thread::sleep_for(std::chrono::microseconds(200));
                 }
@@ -1931,18 +1931,12 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     }
     if (free.size() != static_cast<size_t>(clip.getNumSamples()) || heldOut.size() != free.size())
         return 1;
-    const auto rms = [](const std::vector<float>& x, int b) {
-        return std::sqrt(std::transform_reduce(x.begin() + b * 128, x.begin() + (b + 1) * 128, 0.f, std::plus<>(), [](float v) { return v * v; }) / 128.f);
-    };
-    float worst = 1.f;
-    int quietest = -1;
-    for (int b = held; b < held + 2 * heldBlocks; ++b)
-        if (const float level = std::min(rms(heldOut, b) / std::max(rms(free, b), 1e-9f), rms(free, b) / std::max(rms(heldOut, b), 1e-9f));
-            rms(free, b) > 1e-4f && level < worst)
-            worst = level, quietest = b;
-    std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f at %d\n",
-                stalls.load(), heldMs, freeMs, worst, quietest);
-    return heldMs < 20. && worst > .5f ? 0 : 1;
+    float worst = 0.f;
+    for (size_t i = 0; i < free.size(); ++i)
+        worst = std::max(worst, std::abs(heldOut[i] - free[i]));
+    std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), largest difference from unheld %g\n",
+                stalls.load(), heldMs, freeMs, worst);
+    return stalls > 0 && heldMs < 20. && worst == 0.f ? 0 : 1;
 }
 
 // With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.

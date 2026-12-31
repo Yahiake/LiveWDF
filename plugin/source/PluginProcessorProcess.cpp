@@ -509,6 +509,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     if (groups < 2)
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
+    // A helper held between chunks outlives its block. It owns no audio but still reads chainBlock_, so until it is back
+    // this thread plays the chain alone; the spin only covers one that is just leaving.
+    for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+         std::ranges::any_of(chainWorkers_, &BlockWorker::busy); cpuRelax())
+        if (std::chrono::steady_clock::now() >= until)
+            return false;
     auto& block = chainBlock_;
     if (numChannels > 2 || numSamples > block.storage.getNumSamples())
         return false;
@@ -644,8 +650,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     output(numSamples);
     for (int w = 0; w < workers; ++w) {
+        // No join: every chunk is played, and a held helper has none left to claim.
         jobs[static_cast<size_t>(w)].worker->takeBack();
-        jobs[static_cast<size_t>(w)].worker->join();
         unsigned units = 0;
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
