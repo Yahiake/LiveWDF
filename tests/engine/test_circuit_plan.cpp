@@ -627,6 +627,34 @@ TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint
     }
 }
 
+TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles every sample", "[engine][circuit-plan]") {
+    const auto clipper = [](double leak) {
+        wdf::Circuit c;
+        c.addSrc("audio", "0", 0.0);
+        c.addSrc("bias", "0", 0.0);
+        c.addRes("audio", "sum", 10e3);
+        c.addRes("sum", "out", 470e3);
+        c.addCap("sum", "out", 1e-10);
+        c.addVCVS("out", "0", "0", "sum", 1e5);
+        const wdf::DiodeModel zener(1e-14, 1.0, 10.0, 0.0, 3.4, .005);
+        c.addDiode("sum", "mid", zener, "a");
+        c.addDiode("out", "mid", zener, "b");
+        c.addRes("mid", "bias", leak);
+        return c;
+    };
+    wdf::Engine folded(clipper(1e8), 48000), drawn(clipper(9e7), 48000);
+    REQUIRE(folded.nodeIndex("mid") < 0);
+    REQUIRE(folded.prepareLoadedJunctionPreview(0, false));
+    folded.useRoutes(wdf::route::Mode::preview);
+    const int out = folded.nodeIndex("out"), drawnOut = drawn.nodeIndex("out");
+    for (int i = 0; i < 2000; ++i) {
+        const double sources[]{.3 * std::sin(.04 * i) + .2 * std::sin(.31 * i), 0.0};
+        const double expected = drawn.step(sources, 2, 60, 1e-9)[drawnOut];
+        REQUIRE(folded.step(sources, 2, 60, 1e-9)[out] == Approx(expected).margin(.008));
+    }
+    CHECK(folded.loadedJunctionHits() == 2000);
+}
+
 TEST_CASE("Compiled op-amp nodes keep every probe and reactive history through overload",
           "[engine][circuit-plan][opamp]") {
     struct Candidate : wdf::Engine {
