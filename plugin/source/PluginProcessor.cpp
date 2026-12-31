@@ -505,14 +505,16 @@ void LiveWDFPluginProcessor::buildOutputEffects() {
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
     removed_ = true;
-    {
+    const auto cancelTunes = [this] {
         // The chain's worker finishes a tune before it stops, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
         for (const auto& [key, cancel] : unitTunes_->running)
             *cancel = true;
-    }
+    };
+    cancelTunes();
     if (loading_.valid())
         loading_.wait();
+    cancelTunes(); // the load may have started one
     eqFollow_.reset(); // after the last load, which can set it
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
