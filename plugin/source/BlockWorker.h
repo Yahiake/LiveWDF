@@ -144,6 +144,8 @@ public:
     bool started() const noexcept { return started_.load(std::memory_order_acquire); }
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
 
+    bool busy() const noexcept { return state_.load(std::memory_order_acquire) == running; }
+
     // True when the worker had not started the job: the caller runs it.
     bool takeBack() noexcept {
         int state = posted;
