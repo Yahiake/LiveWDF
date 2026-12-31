@@ -44,6 +44,8 @@ struct VelocityCutoff {
 /// Released voices, and what they share, stop costing anything once they stay within these volts this long.
 constexpr int kQuietSamples = 4096;
 constexpr float kQuietVolts = 1e-5f;
+/// States fed noise neither settle nor repeat, so there a quiet output this long rests a solved voice alone.
+constexpr int kNoisySamples = 480000;
 
 /// LIVEWDF_VOICE_REST=0: a solved voice in the pool rests on its quiet output alone, one without a pool never.
 inline const bool kVoiceRest = [] { const char* on = std::getenv("LIVEWDF_VOICE_REST"); return !on || *on != '0'; }();
