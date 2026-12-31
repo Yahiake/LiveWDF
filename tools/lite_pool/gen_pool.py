@@ -36,9 +36,12 @@ def git(*args):
 def controls(doc, section):
     """(preamp knobs varied alongside, the pool's controls): every player knob grouped by label, trimmers skipped."""
     groups = {}
+    keys = {c.get("properties", {}).get("switch") for c in doc["components"] if c.get("properties", {}).get("detector") == "true"}
     for c in doc["components"]:
         p = c.get("properties", {})
         name = p.get("label") or c["id"]
+        if name in keys:  # no key plays in a pool, so its switch stays off
+            continue
         if "pos" in c.get("values", {}) and p.get("internal") != "true":
             g = groups.setdefault(name, {"name": name, "members": [], "default": float(c["values"]["pos"]), "power": p.get("powerAmp") == "1"})
         elif section == "device" and c["type"] == "switch_res":

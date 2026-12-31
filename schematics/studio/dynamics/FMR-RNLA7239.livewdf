@@ -502,7 +502,9 @@
   {
    "id": "R_SUM",
    "type": "res",
-   "properties": {},
+   "properties": {
+    "enabledBy": "!EXTKEY"
+   },
    "values": {
     "value": 20000.0
    },
@@ -2877,6 +2879,85 @@
     "rotation": 0,
     "flipped": false
    }
+  },
+  {
+   "id": "EXTKEY",
+   "type": "switch_res",
+   "properties": {
+    "label": "External Key",
+    "select": "0",
+    "steps": "Off|On",
+    "channel": "both"
+   },
+   "values": {},
+   "visual": {
+    "x": 8,
+    "y": 90,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "KEY",
+   "type": "src",
+   "properties": {
+    "label": "Key Input",
+    "jack": "Key",
+    "detector": "true",
+    "switch": "External Key",
+    "enabledBy": "EXTKEY"
+   },
+   "values": {
+    "dc": 0
+   },
+   "visual": {
+    "x": 20,
+    "y": 90,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "GND_KEY",
+   "type": "gnd",
+   "properties": {},
+   "values": {},
+   "visual": {
+    "x": 20,
+    "y": 94,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_SUMK",
+   "type": "res",
+   "properties": {
+    "enabledBy": "EXTKEY"
+   },
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "x": 30,
+    "y": 90,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL_KEY",
+   "type": "net_label",
+   "properties": {
+    "name": "SUM_N"
+   },
+   "values": {},
+   "visual": {
+    "x": 32,
+    "y": 92,
+    "rotation": 0,
+    "flipped": false
+   }
   }
  ],
  "wires": [
@@ -2913,6 +2994,18 @@
     {
      "x": 111,
      "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 20,
+     "y": 88
+    },
+    {
+     "x": 30,
+     "y": 88
     }
    ]
   }

@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "ssl-4000-g-bus.json",
   "author": "LiveWDF",
-  "description": "One signal lane of the SSL 4000 G master compressor, based on T82026 and T82027. The audio and sidechain use THAT2180 Blackmer equivalents and a precision full-wave detector. The six-position Attack and five-position Release selectors use the drawing's RC values, including the exclusive two-stage Auto network. Both VCAs share one control voltage and the three-position Ratio selector switches the detector's slope network, Compressor In/Out removes the compression control voltage, Threshold covers -15 to +15 dB and Make-up covers -5 to +15 dB. External patching, fader, panel meter electronics and autofade circuits are outside this model. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs.",
+  "description": "One signal lane of the SSL 4000 G master compressor, based on T82026 and T82027. The audio and sidechain use THAT2180 Blackmer equivalents and a precision full-wave detector. The six-position Attack and five-position Release selectors use the drawing's RC values, including the exclusive two-stage Auto network. Both VCAs share one control voltage and the three-position Ratio selector switches the detector's slope network, Compressor In/Out removes the compression control voltage, Threshold covers -15 to +15 dB and Make-up covers -5 to +15 dB. External patching, fader, panel meter electronics and autofade circuits are outside this model. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs. The key input takes A1's place in front of the sidechain VCA; SC HPF, not on the console, swaps the sidechain's coupling capacitor into its 10k load.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -372,7 +372,9 @@
     {
       "id": "R29",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!EXTKEY"
+      },
       "values": {
         "value": 138000
       },
@@ -443,6 +445,8 @@
       "id": "C18",
       "type": "cap",
       "properties": {
+        "enabledBy": "SCHPF",
+        "enabledAt": "0",
         "tol": "20% gauss3"
       },
       "values": {
@@ -1830,6 +1834,123 @@
         "x": 254,
         "y": 90,
         "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SCHPF",
+      "type": "switch_res",
+      "properties": {
+        "label": "SC HPF",
+        "select": "0",
+        "steps": "Off|60 Hz|120 Hz",
+        "throws": "3",
+        "channel": "both"
+      },
+      "values": {},
+      "visual": {
+        "x": 84,
+        "y": 150,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C18_60",
+      "type": "cap",
+      "properties": {
+        "enabledBy": "SCHPF",
+        "enabledAt": "1"
+      },
+      "values": {
+        "value": 2.7e-07
+      },
+      "visual": {
+        "x": 70,
+        "y": 148,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C18_120",
+      "type": "cap",
+      "properties": {
+        "enabledBy": "SCHPF",
+        "enabledAt": "2"
+      },
+      "values": {
+        "value": 1.3e-07
+      },
+      "visual": {
+        "x": 70,
+        "y": 152,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXTKEY",
+      "type": "switch_res",
+      "properties": {
+        "label": "External Key",
+        "select": "0",
+        "steps": "Off|On",
+        "channel": "both"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 150,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEY",
+      "type": "src",
+      "properties": {
+        "label": "Key Input",
+        "jack": "Key",
+        "detector": "true",
+        "switch": "External Key",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "dc": 0
+      },
+      "visual": {
+        "x": 22,
+        "y": 150,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_KEY",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 22,
+        "y": 154,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R29K",
+      "type": "res",
+      "properties": {
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "value": 138000
+      },
+      "visual": {
+        "x": 29,
+        "y": 148,
+        "rotation": 90,
         "flipped": false
       }
     }
@@ -3617,6 +3738,62 @@
         {
           "x": 254,
           "y": 90
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 66
+        },
+        {
+          "x": 31,
+          "y": 148
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 22,
+          "y": 148
+        },
+        {
+          "x": 27,
+          "y": 148
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 68,
+          "y": 68
+        },
+        {
+          "x": 68,
+          "y": 148
+        },
+        {
+          "x": 68,
+          "y": 152
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 72,
+          "y": 68
+        },
+        {
+          "x": 72,
+          "y": 148
+        },
+        {
+          "x": 72,
+          "y": 152
         }
       ]
     }

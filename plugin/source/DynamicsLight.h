@@ -265,10 +265,14 @@ public:
     double recovery() const noexcept { return cells_.empty() || photocells_.empty() ? control_ : cells_[cell_].at(control_).first; }
     /// The whole form's settled levels and times; `input` scales a full-scale sample to its input, `output` its output back.
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
+    /// An external key per lane, null for none, which the detectors hear at `level` in place of the sense net.
+    struct Key { std::array<const float*, 2> samples; double level; };
+    /// What the detector hears per unit of input at rest, with the controls as fitted.
+    double restSense() const noexcept { return restSense_; }
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
-    void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
+    void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr, const Key& key = {}) noexcept;
     /// The two lanes of an unlinked pair, each just as processWhole() plays it, with their arithmetic side by side.
-    void processApart(float* samples, int frames, DynamicsLight& twin, float* twinSamples) noexcept;
+    void processApart(float* samples, int frames, DynamicsLight& twin, float* twinSamples, const Key& key = {}) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
@@ -352,6 +356,7 @@ private:
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double valve_ = 0.;  // the grids' volts per unit in front of the element, 0 for one that is no valve
+    double restSense_ = 0.;
     double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     size_t cell_ = 0, cellFrom_ = 0;
     double cellMix_ = 1.;
@@ -380,7 +385,7 @@ private:
     double late_ = 0.;  // how far the line's gain was behind there, let go over the next few so that it does not step
     static void endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept;
     template <class T, bool linked> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
-                                                          const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
+                                                          const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames, const Key& key) noexcept;
     void begin() noexcept;
     void end(float* samples, int frames) noexcept;
 };

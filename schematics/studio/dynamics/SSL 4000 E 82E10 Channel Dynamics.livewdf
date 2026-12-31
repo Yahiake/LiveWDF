@@ -862,6 +862,7 @@
   {
    "id": "C1",
    "properties": {
+    "enabledBy": "!EXTKEY",
     "label": "C1 10uF 35V"
    },
    "type": "cap",
@@ -6680,6 +6681,86 @@
     "x": 78,
     "y": 220
    }
+  },
+  {
+   "id": "EXTKEY",
+   "properties": {
+    "channel": "both",
+    "label": "External Key",
+    "select": "0",
+    "steps": "Off|On"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 8,
+    "y": 236
+   }
+  },
+  {
+   "id": "KEY",
+   "properties": {
+    "detector": "true",
+    "enabledBy": "EXTKEY",
+    "jack": "Key",
+    "label": "Key Input",
+    "switch": "External Key"
+   },
+   "type": "src",
+   "values": {
+    "dc": 0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 20,
+    "y": 236
+   }
+  },
+  {
+   "id": "GND_KEY",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 20,
+    "y": 240
+   }
+  },
+  {
+   "id": "C1K",
+   "properties": {
+    "enabledBy": "EXTKEY",
+    "label": "C1 10uF 35V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 30,
+    "y": 236
+   }
+  },
+  {
+   "id": "N_C1K",
+   "properties": {
+    "name": "C1B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 32,
+    "y": 238
+   }
   }
  ],
  "description": "Channel dynamics of the SSL 4000 E, card 82E10 drawing T82010-71 issue 15 (611E/V dynamics section). Compressor: ratio, threshold, release and fast attack; expander/gate: threshold, range, release, fast attack and expand/gate. The side chain is fed from the audio input, as the motherboard does without a key. An AD536J in dB mode measures RMS level at 100 mV/dB after T2; precision rectifiers make dB over/under threshold, log-domain RC timing, and both sections diode-OR onto the pin 8 control bus at 10 dB = 2V5, which T4a and T8 scale onto the DBX 2151 audio VCA. The threshold and ratio second gangs add make-up gain. Stand-ins: THAT2180 for the DBX 2151, a log RMS detector and inverter for the AD536J, LM324 for the CA324E, TL072 for the TL074, NE5532 for the 5534N (compensation caps left out), BC182B for BC184, BC212A for BC212, 1N4148 for IS44, 1N34A for AAZ17. Left out: LED meter drivers (T5-T7, 82E16), the stereo link switch (with Stereo circuits on, both channels meet on the pin 8 control bus, so the larger reduction drives both VCAs), the VCA symmetry trim and the regulators.",
@@ -10636,6 +10717,18 @@
     {
      "x": 78,
      "y": 218
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 20,
+     "y": 234
+    },
+    {
+     "x": 30,
+     "y": 234
     }
    ]
   }
