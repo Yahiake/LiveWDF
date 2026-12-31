@@ -297,7 +297,7 @@ public:
     std::vector<std::string> jacks() const override { return {"cv", "cv2"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        if (!ms20::read(block["params"], {{"hz_per_volt", &hertz_}, {"C6", &c6_}, {"VR10", &vr10_}, {"R30", &r30_}, {"reset_s", &dead_}, {"saw_vpp", &saw_},
+        if (!ms20::read(block["params"], {{"hz_per_volt", &hertz_}, {"C6", &c6_}, {"VR10", &vr10_}, {"R30", &r30_}, {"saw_vpp", &saw_},
                                           {"diode_drop", &drop_}, {"noise_rms", &noise_}, {"pair_vt", &pairVt_}})
             || !blep_.load(block["tables"]["blep"]))
             return false;
@@ -323,7 +323,7 @@ public:
         std::array<double, 2> inc;
         for (size_t k = 0; k < 2; ++k) {
             const double hz = std::max(volts[k] * in[1] * ratio_[k], 0.);
-            inc[k] = std::min(hz / (1. + hz * dead_) / rate_, .45);
+            inc[k] = std::min(hz / rate_, .45);
         }
         // Every reset and comparator edge of the sample in time order, as the ring modulator reads both comparators
         struct Edge { double at; size_t vco; bool reset; };
@@ -430,7 +430,7 @@ private:
     std::array<double, 2> phase_{}, ratio_{}, gain_{}, rise_{};
     std::array<bool, 2> high_{};
     std::array<Wave, 2> wave_{};
-    double hertz_ = 0., c6_ = 0., vr10_ = 0., r30_ = 0., dead_ = 0., saw_ = 1., drop_ = 0., noise_ = 0., pairVt_ = 1., rate_ = 48000., glide_ = 1., cv_ = 0., pink_ = 0., pinkRate_ = 0.;
+    double hertz_ = 0., c6_ = 0., vr10_ = 0., r30_ = 0., saw_ = 1., drop_ = 0., noise_ = 0., pairVt_ = 1., rate_ = 48000., glide_ = 1., cv_ = 0., pink_ = 0., pinkRate_ = 0.;
     std::uint64_t seed_ = 0x9e3779b97f4a7c15;
     int delay_ = 0, pos_ = 0;
 };

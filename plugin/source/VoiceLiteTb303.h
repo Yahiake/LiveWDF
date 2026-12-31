@@ -117,7 +117,7 @@ private:
         const double span = tb303::kP12 - tb303::kRef;
         const double reference = span / r103_ + tm4Pos_ * span / (r102_ + tm4_ * tm4Pos_ * (1. - tm4Pos_));
         const double a = 1. / (tm5_ + r106_), b = 1. / r100_, c = 1. / (r118_ + vr2_ * tuning * (1. - tuning));
-        const double volts = (a * (cv_ - tb303::kRef) - c * tb303::kRef * (1. - tuning) - current_ / tb303::kBetaDual) / (a + b + c);
+        const double volts = (a * (cv_ - tb303::kRef) - c * tb303::kRef * (1. - tuning)) / (a + b + c);
         return std::exchange(volts_, volts) == volts ? current_ : current_ = reference * std::exp(volts / tb303::kVt);
     }
     /// Q28's source for a gate voltage: the 2SK30A-O's square law into R105.

@@ -1,7 +1,7 @@
 #pragma once
 
 // Oscillator module Lites: the player side of `wave-shapers`.
-// Per sample: phase core on the fitted pitch law, naive waveforms evaluated DELAY samples late, and the minBLEP / minBLAMP
+// Per sample: phase core tuned to exact octaves, naive waveforms evaluated DELAY samples late, and the minBLEP / minBLAMP
 // residuals of each reset and width edge scattered into a TAPS-long ring at their fractional times.
 
 #include "VoiceLite.h"
@@ -75,7 +75,7 @@ public:
             for (const auto& x : p[k].arrVal) v.push_back(x.asDouble());
             return v;
         };
-        lawV = vec("law_v"), lawL = vec("law_l2f"), grid = vec("grid");
+        grid = vec("grid");
         for (auto [k, dst] : {std::pair{"saw_j", &sawJ}, {"saw_k", &sawK}, {"tri_j", &triJ}, {"tri_k", &triK}, {"pul_hi", &hi},
                               {"pul_lo", &lo}, {"pw0", &pw0}, {"pw1", &pw1}})
             *dst = vec(k);
@@ -86,8 +86,8 @@ public:
         }
         for (const auto& row : p["select"].arrVal)
             for (const auto& x : row.arrVal) select.push_back(x.asDouble());
-        modulates = p["modulates"].asBool(), rangeStep = p["range_step"].asDouble(1.);
-        if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size() || select.size() < 6 || select.size() % 3)
+        modulates = p["modulates"].asBool(), rangeStep = p["range_step"].asDouble(1.), perSample = p["hz0"].asDouble() / fs;
+        if (!blep.load(block["tables"]["blep"]) || !(perSample > 0.) || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size() || select.size() < 6 || select.size() % 3)
             return false;
         ring.assign(static_cast<size_t>(blep.taps), 0.), waveU.resize(sawU.size());
         gridIndex.resize(grid.size());
@@ -160,7 +160,7 @@ private:
     Shape shapeAt(double vt) const noexcept {
         const auto at = [&](const std::vector<double>& values) { return table(grid, values, vt); };
         const double slope = wave[1] * at(triK);
-        return {vt, std::exp2(table(lawV, lawL, vt)) / fs, at(gridIndex), at(pw0), at(pw1), wave[0] * at(sawJ) + wave[1] * at(triJ), wave[0] * at(sawK) + slope, slope, wave[2] * at(hi), wave[2] * at(lo)};
+        return {vt, std::min(std::exp2(vt / rangeStep) * perSample, .45), at(gridIndex), at(pw0), at(pw1), wave[0] * at(sawJ) + wave[1] * at(triJ), wave[0] * at(sawK) + slope, slope, wave[2] * at(hi), wave[2] * at(lo)};
     }
 
     double res(double x, double ph) const noexcept {
@@ -174,9 +174,9 @@ private:
     }
 
     Blep blep;
-    std::vector<double> lawV, lawL, grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, waveU, select, ring;
+    std::vector<double> grid, gridIndex, sawJ, sawK, triJ, triK, hi, lo, pw0, pw1, sawU, triU, waveU, select, ring;
     Shape shape;
-    double fs = 48000., rangeStep = 1., range = 0.;
+    double fs = 48000., perSample = 0., rangeStep = 1., range = 0.;
     const double* wave = nullptr; // how much of saw, triangle and pulse
     bool modulates = false, audible = true;
     struct Core { double phase = 0., width = -1., last = 0.; int pos = 0; }; // width: the pulse's a sample ago, -1 for none

@@ -45,10 +45,7 @@ public:
                                {"r_width", &rWidth_}, {"init_width", &initWidth_}, {"r_source", &rSource_}, {"r_fm", &rFm_},
                                {"r_pwm", &rPwm_}, {"saw_low", &low_}, {"saw_span", &span_}, {"pulse_high", &high_}})
             *to = p[key].asDouble();
-        for (auto [key, to] : {std::pair{"volts", &volts_}, {"cents", &cents_}})
-            for (const auto& x : p[key].arrVal)
-                to->push_back(x.asDouble());
-        if (!blep_.load(block["tables"]["blep"]) || volts_.size() < 2 || volts_.size() != cents_.size() || !(hz0_ > 0. && span_ > 0. && rSource_ > 0.))
+        if (!blep_.load(block["tables"]["blep"]) || !(hz0_ > 0. && span_ > 0. && rSource_ > 0.))
             return false;
         delay_ = static_cast<int>(blep_.delay); // whole samples: the naive waveform waits in the ring
         saw_.resize(static_cast<size_t>(blep_.taps)), pulse_.resize(saw_.size());
@@ -72,7 +69,7 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         const double source = sem::source(knob[3], in[2], in[3]);
         const double octaves = in[0] + in[1] + tuned_ + fm_ * source;
-        const double inc = speed_(octaves, [&](double o) { return std::min(hz0_ * std::exp2(o + table(volts_, cents_, o) / 1200.) / rate_, .45); });
+        const double inc = speed_(octaves, [&](double o) { return std::min(hz0_ * std::exp2(o) / rate_, .45); });
         // the share of a period the pulse is high: where the ramp crosses the Pulse Width volts
         const double w = std::clamp(width_ - pwm_ * source, 0., 1.);
         double at = 0., sync = knob[4] > .5 ? in[4] : 0., wrapped = 0.;
@@ -102,7 +99,7 @@ public:
 private:
     Blep blep_;
     sem::CentreTap tap_;
-    std::vector<double> volts_, cents_, saw_, pulse_;
+    std::vector<double> saw_, pulse_;
     double rate_ = 48000., hz0_ = 0., supply_ = 0., pot_ = 0., rSum_ = 0., rFreq_ = 0., rWidth_ = 0., initWidth_ = 0., rSource_ = 0., rFm_ = 0.;
     double rPwm_ = 0., low_ = 0., span_ = 0., high_ = 0., phase_ = 0., tuned_ = 0., width_ = 0., fm_ = 0., pwm_ = 0.;
     Held speed_;

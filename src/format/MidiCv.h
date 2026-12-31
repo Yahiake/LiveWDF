@@ -3,9 +3,6 @@
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
 // A pitch source's `lastKeyAt` names the switch whose first throw plays the last key and whose others play the lowest.
-// Its `noteCents` is a converter's calibration table: cents added per note, every six semitones from note 12, so that the
-// oscillator's own pitch law lands on the note; the wheel and all else that bends the pitch keep the circuit's law. With a
-// table, `range` and `ranges` name the oscillator's own range switch and only move where the table is read.
 // A `noise` source is a drum machine's digital noise generator, which plays on its own; an `ext` source is an audio input jack.
 
 #include "Document.h"
@@ -77,7 +74,6 @@ public:
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
         std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; pitch, dco and sub: pitch ratios
-        std::vector<double> noteCents{};
         double range = 1.;                       // pitch, dco and sub: the ratio now
         bool linearBend = false;
         double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
@@ -118,9 +114,6 @@ public:
                 port.low = value("refVolts", 0.);
                 if (const auto last = part.properties.find("lastKeyAt"); last != part.properties.end())
                     port.lastKeyAt = last->second;
-                if (const auto table = part.properties.find("noteCents"); table != part.properties.end())
-                    for (std::istringstream in(table->second); in >> port.value;)
-                        port.noteCents.push_back(port.value);
             } else if (port.kind == Kind::gate || port.kind == Kind::trigger || port.kind == Kind::slide || port.kind == Kind::accent) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
@@ -411,22 +404,11 @@ private:
     }
 
     void tune() noexcept {
+        const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
         for (auto& port : ports_)
-            if (port.kind == Kind::pitch && sounding_ >= 0) {
-                const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_) + calibration(port) / 100.;
-                const double range = port.noteCents.empty() ? port.range : 1.;
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * range / port.hzPerVolt
-                                                 : port.low + ((note - port.refNote) / 12. + std::log2(range)) * port.perOctave;
-            }
-    }
-
-    /// The cents the port's table adds to the sounding note.
-    double calibration(const Port& port) const noexcept {
-        if (port.noteCents.size() < 2)
-            return 0.;
-        const double at = std::clamp((sounding_ - 12) / 6. + 2. * std::log2(port.range), 0., port.noteCents.size() - 1.);
-        const size_t k = std::min(static_cast<size_t>(at), port.noteCents.size() - 2);
-        return std::lerp(port.noteCents[k], port.noteCents[k + 1], at - static_cast<double>(k));
+            if (port.kind == Kind::pitch && sounding_ >= 0)
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * port.range / port.hzPerVolt
+                                                 : port.low + ((note - port.refNote) / 12. + std::log2(port.range)) * port.perOctave;
     }
 
     void sound(const Held& note, bool strike) noexcept {
