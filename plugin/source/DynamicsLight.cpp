@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <bit>
+#include <span>
 #include <cmath>
+#include <complex>
 #include <numbers>
 #include <tuple>
 #include <utility>
@@ -34,6 +36,60 @@ double quickLog(double x) noexcept {
 
 double quickTanh(double x) noexcept { return 1. - 2. / (quickExp(2. * x) + 1.); }
 
+// Two lanes side by side; one alone is a double.
+#ifdef __GNUC__ // MSVC has no vector types
+typedef double Pair __attribute__((vector_size(16)));
+#else
+struct Pair {
+    double a, b;
+    Pair(double both = 0.) noexcept : a(both), b(both) {}
+    Pair(double left, double right) noexcept : a(left), b(right) {}
+    Pair operator-() const noexcept { return {-a, -b}; }
+    double operator[](size_t lane) const noexcept { return lane ? b : a; }
+    friend Pair operator+(Pair x, Pair y) noexcept { return {x.a + y.a, x.b + y.b}; }
+    friend Pair operator-(Pair x, Pair y) noexcept { return {x.a - y.a, x.b - y.b}; }
+    friend Pair operator*(Pair x, Pair y) noexcept { return {x.a * y.a, x.b * y.b}; }
+    friend Pair operator/(Pair x, Pair y) noexcept { return {x.a / y.a, x.b / y.b}; }
+    Pair& operator+=(Pair y) noexcept { return *this = *this + y; }
+    Pair& operator*=(Pair y) noexcept { return *this = *this * y; }
+};
+Pair larger(Pair x, Pair y) noexcept { return {std::max(x.a, y.a), std::max(x.b, y.b)}; }
+Pair smaller(Pair x, Pair y) noexcept { return {std::min(x.a, y.a), std::min(x.b, y.b)}; }
+#endif
+template <class T, class F> T lanesOf(const F& value) noexcept {
+    if constexpr (sizeof(T) == sizeof(double))
+        return value(0);
+    else
+        return T{value(0), value(1)};
+}
+double laneAt(double value, size_t) noexcept { return value; }
+double laneAt(Pair value, size_t lane) noexcept { return value[lane]; }
+template <class T> T larger(T a, T b) noexcept { return a > b ? a : b; }
+template <class T> T smaller(T a, T b) noexcept { return a < b ? a : b; }
+
+// ln of a power over the one that charges a logarithmic detector, as a rational: only how its samples compare counts.
+template <class T> T overVolts(T ratio) noexcept {
+    const T r = smaller(ratio, T{} + 1e6);
+    return 3. * (r * r - 1.) / (r * r + 4. * r + 1.);
+}
+// How much a diode passes this many of its softnesses over its drop: omega to a few percent, a rational either side.
+template <class T> T conducts(T over) noexcept {
+    const T above = larger(over, T{}), under = larger(-over, T{}), root = 1. + under * (.153 + .042 * under), square = root * root;
+    return (above * (above + 2.94) + 3.86) / ((above + 6.8) * square * square);
+}
+
+template <class T> struct BiquadLanes {
+    T b0, b1, b2, a1, a2, z1, z2;
+    bool wire = false;  // only a gain, b0
+    T operator()(T x) noexcept {
+        if (wire)
+            return b0 * x;
+        const T y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2, z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
 } // namespace
 
 void DynamicsLight::design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz,
@@ -53,6 +109,19 @@ double DynamicsLight::Biquad::process(double x) noexcept {
     z1 = b1 * x - a1 * y + z2;
     z2 = b2 * x - a2 * y;
     return y;
+}
+
+// The gain of a section within .05 dB of one up to 18 kHz, such as a pole beyond hearing; 0 for any other.
+double DynamicsLight::Biquad::inBand(double rate) const noexcept {
+    const auto at = [&](double hz) {
+        const auto z = std::polar(1., -2. * std::numbers::pi * hz / rate);
+        return (b0 + z * (b1 + z * b2)) / (1. + z * (a1 + z * a2));
+    };
+    const double middle = std::copysign(std::abs(at(1000.)), at(1000.).real());
+    for (double hz = .05; hz < 18000.; hz *= 1.2)  // from there up, as a coupling capacitor keeps the source's standing volts out
+        if (const auto ratio = at(hz) / middle; !(std::abs(20. * std::log10(std::abs(ratio))) < .05) || (hz > 100. && std::abs(ratio - 1.) > .15))
+            return 0.;
+    return middle;
 }
 
 // Between the fitted positions a law moves geometrically, resting volts under zero in a straight line.
@@ -83,14 +152,7 @@ void greybox::Clip::set(double top, double shift) noexcept {
     ceiling = top, perVolt = 2. / top, straight = shift == 0., rise = 2. / (1. + std::exp(-2. * shift)), fall = 2. / (1. + std::exp(2. * shift));
 }
 
-double greybox::Clip::operator()(double x) const noexcept {
-    if (const double u = .5 * perVolt * x, u2 = u * u; straight && u2 < 1e-2)  // tanh's series, within 3e-10
-        return x * (1. - u2 * (1. / 3 - u2 * (2. / 15 - u2 * (17. / 315))));
-    const double e = quickExp(x * perVolt);
-    return ceiling * (e - 1.) / (fall + rise * e);
-}
-
-void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
+void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate, double reach) noexcept {
     const auto keep = [&](Param hz) { return std::exp(-2. * std::numbers::pi * std::exp(p[hz]) / rate); };
     low_ = keep(lowCutHz), block_ = keep(kind == Kind::band ? lowCutHz : blockHz), high_ = 1. - keep(highCutHz);
     const auto c = analog({p[shelfLow], 1., p[shelfHigh], std::exp(p[shelfHz]), std::exp(p[shelfQ])}, rate);
@@ -102,48 +164,260 @@ void greybox::Detector::set(const Values& p, double direction, Kind kind, double
     attack_ = 1. / (1. + rate * std::exp(p[attack]) + load_), passes_ = attack_ / sharpness_, hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
     average_ = -std::expm1(-1. / (rate * std::exp(p[average]))), slope_ = std::exp(p[slope]), kind_ = kind;
+    const double passes = std::min(attack_ * (1. + load_), 1. - 1e-12), keeps = std::max(hold_ - couple_, 1e-9);
+    attackRate_ = -std::log1p(-passes), releaseRate_ = -std::log(keeps), pull_ = couple_ / (1. - keeps), leak_ = releaseRate_ * sharpness_ / passes;
+    moving_ = reach / span_ / (kind == Kind::pump ? slope_ : passes_);
+    double half = 1., left = 1.;
+    for (size_t n = 0; n < halfTick_.size(); ++n, half *= std::sqrt(keeps), left *= 1. - slow_)
+        halfTick_[n] = half, memoryTick_[n] = 1. - left;
 }
 
-double greybox::Detector::operator()(double sense) noexcept {
-    cut_ = low_ * (cut_ + sense - x1_), x1_ = sense;
-    const double shelf = b0_ * cut_ + z1_;
-    z1_ = b1_ * cut_ - a1_ * shelf + z2_, z2_ = b2_ * cut_ - a2_ * shelf;
-    lag_ += high_ * (drive_ * shelf - lag_);
-    const double clipped = clip_(lag_);
-    const double step = clipped - y1_, held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
-    out_ = block_ * (out_ + clipped - y1_), y1_ = clipped;
+double greybox::Clip::operator()(double x) const noexcept {
+    if (const double u = .5 * perVolt * x, u2 = u * u; straight && u2 < 1e-2)  // tanh's series, within 3e-10
+        return x * (1. - u2 * (1. / 3 - u2 * (2. / 15 - u2 * (17. / 315))));
+    const double e = quickExp(x * perVolt);
+    return ceiling * (e - 1.) / (fall + rise * e);
+}
+
+inline double greybox::Detector::step() noexcept {
+    const double held = (held_ > 0 ? 1. : hold_) * volts_ + couple_ * (memory_ - volts_);
     const auto charge = [&](double level, double into) {
         const double over = (level - drop_ - into) * sharpness_;
         return over < -36. ? 0. : passes_ * wdf::detail::omega4(over);
     };
     if (kind_ == Kind::coupled) {
-        coupled_ = block_ * (coupled_ - step), volts_ = held;
-        for (double* side : {&out_, &coupled_}) {
-            const double passed = charge(*side, volts_);
+        volts_ = held;
+        for (auto [side, most] : {std::pair{&out_, heard_.most}, {&coupled_, heardBelow_.most}}) {
+            const double passed = charge(std::min(*side, most), volts_);
             volts_ += passed, *side -= load_ * passed;
         }
     } else if (kind_ == Kind::pump) {
-        const double before = std::exchange(coupled_, std::clamp(coupled_, out_ - drop_, out_ + drop_));
-        volts_ = held + std::min(slope_ * std::abs(coupled_ - before), attack_ * std::max(top_ - held, 0.));
+        volts_ = held + std::min(slope_ * heard_.over, attack_ * std::max(top_ - held, 0.));
     } else {
-        double level = std::abs(out_);
-        if (kind_ != Kind::rectifier) {
-            power_ += average_ * (out_ * out_ - power_);
-            level = slope_ * .5 * quickLog(power_ + 1e-20);
-            if (kind_ == Kind::band)
-                whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * quickLog(whole_ + top_ * top_);
-            if (kind_ == Kind::gate)
-                level = top_ + std::min(level, 0.), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
-        }
+        const double level = level_ = kind_ == Kind::rectifier ? heard_.most : volts(heard_.most);
+        if (kind_ == Kind::gate)
+            held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         volts_ = held + charge(level, held);
     }
     memory_ += slow_ * (volts_ - memory_);
     return rest_ + sign_ * span_ * (volts_ + share_ * (memory_ - volts_));
 }
 
+// The level a logarithmic detector charges to on a power.
+double greybox::Detector::volts(double power) const noexcept {
+    const double level = slope_ * .5 * quickLog(power + 1e-20);
+    return kind_ == Kind::band ? level - slope_ * .5 * quickLog(whole_ + top_ * top_) : kind_ == Kind::gate ? top_ + std::min(level, 0.) : level;
+}
+
+void greybox::Detector::aim() noexcept {
+    heard_ = heardBelow_ = {}, enough_ = moving_;
+    const double released = held_ > 0 ? 0. : (hold_ - 1.) * volts_ + couple_ * (memory_ - volts_);
+    floor_ = volts_ + released + drop_, leaks_ = kind_ == Kind::pump ? 0. : std::max(-released / passes_, 0.);
+    if (kind_ == Kind::logarithmic || kind_ == Kind::gate || kind_ == Kind::band) {
+        const double nearby = std::max(level_, floor_);  // the rational holds near the level it is taken from
+        ahead_ = (nearby - floor_) * sharpness_;
+        scale_ = quickExp(-2. / slope_ * (nearby - (kind_ == Kind::gate ? top_ : 0.))) / (kind_ == Kind::band ? whole_ + top_ * top_ : 1.);
+    }
+}
+
+// The current a diode takes from what is left of a level over the volts, and the volts it charges in `samples` of it.
+double greybox::Detector::charge(double over, double samples) const noexcept {
+    over *= sharpness_;
+    if (over < -36.)
+        return 0.;
+    const double scale = 1. / (sharpness_ * (1. + load_)), steps = attackRate_ * samples, current = std::max(wdf::detail::omega4(over), 1e-16);
+    if (steps < .5)
+        return steps * scale * current / (1. + .5 * steps * current / (1. + current));  // what it passed holds back only a diode in its straight part
+    // A quick attack is soon on the diode alone, which goes on creeping: d ln v = -steps / (1 + ratio v), with v one over the current, has omega for its answer too.
+    const double ratio = attackRate_ / (attack_ * (1. + load_)), before = ratio / current;
+    const double left = ratio / wdf::detail::omega4(before + quickLog(before) + steps);
+    return scale * std::max(current - left + quickLog(current / left), 0.);
+}
+
+double greybox::Detector::tick(int every) noexcept {
+    const double halfTick = halfTick_[static_cast<size_t>(every)];
+    const auto samples = [every](const Heard& heard, double under) {
+        return heard.over > 0. ? std::min(heard.over / conducts(under), static_cast<double>(every)) : every;  // none stood near the volts: only a quick release gets down to them
+    };
+    const double towards = pull_ * memory_, into = held_ > 0 ? volts_ : towards + (volts_ - towards) * halfTick, over = into + drop_;
+    double level = 0., count = every, passed = 0.;
+    bool open = false;
+    if (kind_ == Kind::coupled) {
+        const double above = charge(heard_.most - over, samples(heard_, (heard_.most - floor_) * sharpness_)),
+                     below = charge(heardBelow_.most - over, samples(heardBelow_, (heardBelow_.most - floor_) * sharpness_));
+        out_ -= load_ * above, coupled_ -= load_ * below, passed = above + below;
+    } else if (kind_ == Kind::pump) {
+        passed = std::min(slope_ * heard_.over, (1. - quickExp(-attackRate_ * every)) * std::max(top_ - into, 0.));
+    } else {
+        level = heard_.most;
+        double under = (level - floor_) * sharpness_;
+        if (kind_ != Kind::rectifier) {
+            under = ahead_ + overVolts((kind_ == Kind::gate ? std::min(heard_.most, 1.) : heard_.most) * scale_) * .5 * slope_ * sharpness_;
+            level = level_ = volts(heard_.most), open = kind_ == Kind::gate && level > .5 * top_;
+        }
+        count = samples(heard_, under);
+        // Where the release takes volts as fast as the attack brings them, both go on through the samples that charge.
+        const double leak = std::min(leak_ * (into - towards), wdf::detail::omega4(std::max((level - over) * sharpness_, -36.)));
+        if (leak > .02 && held_ <= 0) {
+            const double passes = attack_ * leak / (1. + leak), attack = -quickLog(1. - passes), apart = quickExp(-.5 * releaseRate_ * (every - count));
+            const double from = towards + (volts_ - towards) * apart, full = from + charge(level - drop_ - from, count) / (1. - quickExp(-attack * count));
+            const double ends = (passes * full + (1. - passes) * couple_ * memory_) / (1. - (1. - passes) * (hold_ - couple_));
+            volts_ = towards + (ends + (from - ends) * quickExp(-(attack + releaseRate_) * count) - towards) * apart, held_ = open ? holdFor_ : 0;
+            return control(every);
+        }
+        passed = charge(level - over, count);
+    }
+    volts_ = into + passed;
+    if (held_ <= 0)
+        volts_ = towards + (volts_ - towards) * halfTick;
+    held_ = open ? holdFor_ : std::max(held_ - every, 0);
+    return control(every);
+}
+
+double greybox::Detector::control(int every) noexcept {
+    memory_ += memoryTick_[static_cast<size_t>(every)] * (volts_ - memory_);
+    return rest_ + sign_ * span_ * (volts_ + share_ * (memory_ - volts_));
+}
+
+/// Every sample of up to two lanes' detectors.
+template <class T> struct greybox::DetectorLanes {
+    std::array<Detector*, sizeof(T) / sizeof(double)> of;
+    Kind kind = of[0]->kind_;
+    T low = all(&Detector::low_), block = all(&Detector::block_), high = all(&Detector::high_), drive = all(&Detector::drive_), average = all(&Detector::average_),
+      drop = all(&Detector::drop_), x1 = all(&Detector::x1_), cut = all(&Detector::cut_), lag = all(&Detector::lag_), y1 = all(&Detector::y1_),
+      power = all(&Detector::power_), sharp = all(&Detector::sharpness_), slope = .5 * all(&Detector::slope_) * sharp, out{}, enough{}, leaks{}, coupled{}, whole{}, floor{}, scale{}, ahead{};
+    struct Side {
+        T most, over;
+    } heard{}, below{}, before{}, beforeBelow{}, last{}, lastBelow{};
+    BiquadLanes<T> shelf{all(&Detector::b0_), all(&Detector::b1_), all(&Detector::b2_), all(&Detector::a1_), all(&Detector::a2_), all(&Detector::z1_), all(&Detector::z2_)};
+    bool clips = of[0]->clip_.ceiling < 1e3 || !of[0]->clip_.straight;  // over that it is a straight wire
+
+    explicit DetectorLanes(const std::array<Detector*, sizeof(T) / sizeof(double)>& detectors) noexcept : of(detectors) { read(); }
+    ~DetectorLanes() {
+        write(false);
+        for (size_t l = 0; l < of.size(); ++l) {
+            auto& d = *of[l];
+            d.x1_ = at(x1, l), d.cut_ = at(cut, l), d.lag_ = at(lag, l), d.y1_ = at(y1, l), d.power_ = at(power, l), d.z1_ = at(shelf.z1, l), d.z2_ = at(shelf.z2, l);
+        }
+    }
+    T all(double Detector::*value) const noexcept { return lanesOf<T>([&](size_t l) { return of[l]->*value; }); }
+    static double at(T value, size_t l) noexcept { return laneAt(value, l); }
+    // What a tick reads and moves.
+    void read() noexcept {
+        out = all(&Detector::out_), coupled = all(&Detector::coupled_), whole = all(&Detector::whole_), floor = all(&Detector::floor_), scale = all(&Detector::scale_), ahead = all(&Detector::ahead_),
+        enough = all(&Detector::enough_), leaks = all(&Detector::leaks_);
+        const auto side = [this](Detector::Heard Detector::*which) { return Side{lanesOf<T>([&](size_t l) { return (of[l]->*which).most; }), lanesOf<T>([&](size_t l) { return (of[l]->*which).over; })}; };
+        heard = side(&Detector::heard_), below = side(&Detector::heardBelow_);
+    }
+    /// `ended` by its last sample, which is then heard on its own.
+    void write(bool ended) const noexcept {
+        for (size_t l = 0; l < of.size(); ++l) {
+            auto& d = *of[l];
+            const auto side = [&](const Side& which) { return Detector::Heard{at(which.most, l), at(which.over, l)}; };
+            d.enough_ = at(enough, l), d.out_ = at(out, l), d.coupled_ = at(coupled, l), d.whole_ = at(whole, l);
+            d.heard_ = side(ended ? before : heard), d.heardBelow_ = side(ended ? beforeBelow : below), d.last_ = side(last), d.lastBelow_ = side(lastBelow);
+        }
+    }
+    /// A sample heard on its own goes to the detectors, whose step() may take from its coupling capacitors.
+    void hand() const noexcept {
+        for (size_t l = 0; l < of.size(); ++l) {
+            auto& d = *of[l];
+            d.heard_ = {at(last.most, l), at(last.over, l)};
+            if (kind == Kind::band)
+                d.whole_ = at(whole, l);
+            if (kind == Kind::coupled)
+                d.heardBelow_.most = at(lastBelow.most, l), d.out_ = at(out, l), d.coupled_ = at(coupled, l);
+        }
+    }
+    void take() noexcept {
+        if (kind == Kind::coupled)
+            out = all(&Detector::out_), coupled = all(&Detector::coupled_);
+    }
+    /// One sample; whether the tick has heard enough to move the gain, unless it is `alone` in its tick.
+    template <bool alone = false> bool hear(T sense) noexcept {
+        const auto conducts = [](T over) {
+            const T passes = over + 36.;  // or the diode passes nothing, as step() has it
+            return alone || larger(laneAt(passes, 0), laneAt(passes, sizeof(T) / sizeof(double) - 1)) < 0. ? T{} : livewdf::conducts(over);
+        };
+        cut = low * (cut + sense - x1), x1 = sense;
+        lag += high * (drive * shelf(cut) - lag);
+        const T y = clips ? lanesOf<T>([&](size_t l) { return of[l]->clip_(at(lag, l)); }) : lag;
+        const T step = y - y1;
+        y1 = y, out = block * (out + step);
+        if (kind == Kind::rectifier) {
+            last.most = larger(out, -out), last.over = conducts((last.most - floor) * sharp);
+        } else if (kind == Kind::coupled) {
+            coupled = block * (coupled - step), last = {out, conducts((out - floor) * sharp)}, lastBelow = {coupled, conducts((coupled - floor) * sharp)};
+        } else if (kind == Kind::pump) {
+            const T was = coupled;
+            coupled = smaller(larger(coupled, out - drop), out + drop), last.over = larger(coupled - was, was - coupled);
+        } else {
+            power += average * (out * out - power), last = {power, alone ? T{} : conducts(ahead + slope * overVolts(smaller(power * scale, kind == Kind::gate ? scale : T{} + 1e6)))};
+            if (kind == Kind::band)
+                whole += average * (sense * sense - whole);
+        }
+        if constexpr (alone)
+            return false;
+        before = heard, heard = {larger(heard.most, last.most), heard.over + last.over};
+        if (kind == Kind::coupled)
+            beforeBelow = below, below = {larger(below.most, coupled), below.over + lastBelow.over};
+        const T left = larger(heard.over, below.over) - (enough += leaks);
+        return larger(laneAt(left, 0), laneAt(left, sizeof(T) / sizeof(double) - 1)) > 0.;
+    }
+};
+
+double greybox::Detector::operator()(double sense) noexcept {
+    DetectorLanes<double>({this}).hear<true>(sense);
+    heardLast();
+    return step();
+}
+
+/// OutputStage of every lane at once; the clip is worked out only for a sample past its linear part.
+template <class T> struct greybox::StageLanes {
+    std::array<OutputStage*, sizeof(T) / sizeof(double)> of;
+    int order = of[0]->clip_.order;
+    double grid = of[0]->grid_;
+    T up = all([](const OutputStage& s) { return linearPart(s.clip_.order) * s.clip_.up; }), down = all([](const OutputStage& s) { return linearPart(s.clip_.order) * s.clip_.down; }),
+      most = all([](const OutputStage& s) { return std::max(s.clip_.up, s.clip_.down); }), volts = all([](const OutputStage& s) { return s.volts_; }),
+      charge = all([](const OutputStage& s) { return s.grid_ * s.charge_; }), kept = all([](const OutputStage& s) { return s.keep_; }), pass = all([](const OutputStage& s) { return s.pass_; }),
+      bias = all([](const OutputStage& s) { return s.bias_; }), in = all([](const OutputStage& s) { return s.in_; }), out = all([](const OutputStage& s) { return s.out_; });
+
+    template <class F> T all(const F& value) const noexcept { return lanesOf<T>([&](size_t l) { return value(*of[l]); }); }
+    static double linearPart(int order) noexcept { return order > 3 ? .3 : order > 2 ? .1 : 0.; }
+    static bool any(T positive) noexcept {
+        bool found = laneAt(positive, 0) > 0.;
+        if constexpr (sizeof(T) > sizeof(double))
+            found = found || laneAt(positive, 1) > 0.;
+        return found;
+    }
+    T clip(T x) const noexcept {
+        return any(larger(x - up, -down - x)) ? lanesOf<T>([&](size_t l) { return of[l]->clip_(laneAt(x, l)); }) : x;
+    }
+    T operator()(T x) noexcept {
+        if (order == 0)
+            return x;
+        if (grid == 0.) {
+            const T added = clip(x) - x;
+            out = smaller(larger(pass * (out + added - in), added - most), added + most), in = added;
+            return x + out;
+        }
+        const T driven = x - bias, over = grid * driven - volts, level = clip(driven);
+        bias *= kept;
+        if (any(over))
+            bias += charge * larger(over, T{});
+        out = pass * (out + level - in), in = level;
+        return out;
+    }
+    void keep() const noexcept {
+        for (size_t l = 0; l < of.size(); ++l)
+            of[l]->bias_ = laneAt(bias, l), of[l]->in_ = laneAt(in, l), of[l]->out_ = laneAt(out, l);
+    }
+};
+
 void greybox::Photocell::prepare(double rate) noexcept {
-    attack = -std::expm1(-1. / (rate * part.attackSeconds)), release = -std::expm1(-1. / (rate * part.releaseSeconds)), span = 1. / part.brightOhms - dark,
-    conductance = dark;
+    for (size_t n = 0; n < attack.size(); ++n)
+        attack[n] = -std::expm1(-static_cast<double>(n) / (rate * part.attackSeconds)), release[n] = -std::expm1(-static_cast<double>(n) / (rate * part.releaseSeconds));
+    span = 1. / part.brightOhms - dark, conductance = dark;
 }
 
 void greybox::OutputStage::set(const Values& p, int order, int grid, double rate) noexcept {
@@ -158,14 +432,14 @@ void greybox::Tone::set(const Values& p, double rate) noexcept {
     lowTo_ = std::pow(10., p[toneLow] / 20.), highTo_ = std::pow(10., p[toneHigh] / 20.), mix_ = g / (1. + g), glide_ = -std::expm1(-1. / (.01 * rate));
 }
 
-double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
+double greybox::light(std::vector<Photocell>& cells, double volts, int samples) noexcept {
     double sum = 0., lit = 0.;
     for (size_t i = 0; i < cells.size(); ++i) {
         auto& cell = cells[i];
         if (i == 0 || cell.part.gamma != cells[i - 1].part.gamma || cell.part.referenceVolts != cells[i - 1].part.referenceVolts)
             lit = volts <= 0. ? 0. : cell.part.gamma == 1. ? std::min(volts / cell.part.referenceVolts, 1.) : quickExp(cell.part.gamma * quickLog(std::min(volts / cell.part.referenceVolts, 1.)));
         const double target = cell.dark + cell.span * lit;
-        sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
+        sum += cell.conductance += (target > cell.conductance ? cell.attack : cell.release)[static_cast<size_t>(samples)] * (target - cell.conductance);
     }
     return sum;
 }
@@ -210,6 +484,8 @@ void greybox::Cell::integrate() {
         gain.push_back(1. / a);
     for (size_t i = 1; i < gain.size(); ++i)
         area.push_back(area.back() + (gain[i - 1] + gain[i]) / 2);
+    for (size_t i = 1; i < gain.size(); ++i)
+        steepest = std::max(steepest, 2. * std::abs(gain[i] - gain[i - 1]) / (gain[i] + gain[i - 1]) / step);
 }
 
 double greybox::Cell::bend(double control, double swing) const noexcept {
@@ -240,6 +516,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.fitWarped = root["fit_warped"].asBool(false);
         next.direction_ = number(whole["direction"], 1.);
         next.dry_ = number(whole["dry"], 0.);
+        next.tickMoves_ = number(whole["tick_moves"], next.tickMoves_);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
         next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false), next.inputClipBehind_ = whole["input_clip_behind_element"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
@@ -309,6 +586,7 @@ bool DynamicsLight::load(const std::string& json, double) {
             if (cell.attenuation.size() < 2 || cell.sense.size() != cell.attenuation.size())
                 return false;
             cell.integrate();
+            next.steepest_ = std::max(next.steepest_, cell.steepest);
             next.cells_.push_back(std::move(cell));
         }
         next.valve_ = number(whole["valve"], 0.);
@@ -369,6 +647,7 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
     for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&lowShape_, &low_}, {&postShape_, &post_}}) {
         const auto c = greybox::analog(*shape, rate_);
         std::tie(biquad->b0, biquad->b1, biquad->b2, biquad->a1, biquad->a2) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
+        biquad->wire = biquad->inBand(rate_);
     }
     dirty_ = true;
     whole_ ? reset() : update();
@@ -392,12 +671,13 @@ void DynamicsLight::update() noexcept {
         restGlide_ += parameters[rest];
         parameters = valuesOf(first_);
         restGlide_ -= parameters[rest];
-        detector_.set(parameters, direction_, first_.kind, rate_);
+        const double reach = photocells_.empty() ? tickMoves_ / steepest_ : .05 * photocells_[0].part.referenceVolts;
+        detector_.set(parameters, direction_, first_.kind, rate_, reach);
         if (twoSidechains_) {
             auto second = valuesOf(second_);
             if (second_.direction == 0.)
                 second[rest] = parameters[rest];
-            secondDetector_.set(second, second_.direction == 0. ? direction_ : second_.direction, second_.kind, rate_);
+            secondDetector_.set(second, second_.direction == 0. ? direction_ : second_.direction, second_.kind, rate_, reach);
         }
         preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         dryTarget_ = dry_ * std::pow(10., parameters[dryDb] / 20.);
@@ -470,48 +750,224 @@ bool DynamicsLight::bypassed() const noexcept {
 }
 
 void DynamicsLight::begin() noexcept {
-    if (dirty_)
+    const bool moved = std::exchange(dirty_, false);
+    if (moved)
         update();
     const size_t cell = cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)));
-    if (preGain_ <= 0.)
+    const bool fresh = preGain_ <= 0.;
+    if (fresh)
         cell_ = cell, cellMix_ = 1., bypassMix_ = bypassed() ? 1. : 0., preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
+    if (fresh && !filter_)
+        tickAt_ = 0, aim(1), tickAt_ = 1, aim(1);  // twice: the lines start level
+    else if (moved && !filter_)
+        aim(1);
     glide_ = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
     if (cell != cell_ && cellMix_ >= 1.)  // a throw during the glide waits for its end
         cellFrom_ = cell_, cell_ = cell, cellMix_ = 0.;
 }
 
-float DynamicsLight::play(float x) noexcept {
-    if (filter_)
-        return static_cast<float>((*filter_)(x, control_, photocells_, glide_));
-    preGain_ += glide_ * (preTarget_ - preGain_), makeup_ += glide_ * (makeupTarget_ - makeup_), dryGain_ += glide_ * (dryTarget_ - dryGain_), restGlide_ -= glide_ * restGlide_;
-    const double heard = pre_.process(x), in = inputOrder_ <= 0 || inputClipBehind_ ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
-    const auto through = [&](const greybox::Cell& cell) {
-        const auto [attenuation, share] = cell.at(control_);
-        return std::pair{in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.), share};
-    };
-    auto [handed, senseShare] = through(cells_[cell_]);
+inline double DynamicsLight::listen(int samples) noexcept {
+    const auto volts = [samples](greybox::Detector& detector) { return samples == 1 ? detector.step() : detector.tick(samples); };
+    double control = volts(detector_);
+    if (twoSidechains_)
+        control = direction_ > 0. ? std::max(control, volts(secondDetector_)) : std::min(control, volts(secondDetector_));
+    control += restGlide_ *= 1. - glide_ * samples;
+    return photocells_.empty() ? control : greybox::light(photocells_, control, samples);
+}
+
+inline std::pair<double, double> DynamicsLight::element(int heard) noexcept {
+    auto [attenuation, share] = cells_[cell_].at(control_);
+    double gain = 1. / attenuation;
     if (cellMix_ < 1.) {
-        cellMix_ = std::min(cellMix_ + glide_, 1.);
-        const auto [handedBefore, shareBefore] = through(cells_[cellFrom_]);
-        handed += (1. - cellMix_) * (handedBefore - handed), senseShare += (1. - cellMix_) * (shareBefore - senseShare);
+        cellMix_ = std::min(cellMix_ + glide_ * heard, 1.);
+        const auto [attenuationBefore, shareBefore] = cells_[cellFrom_].at(control_);
+        gain += (1. - cellMix_) * (1. / attenuationBefore - gain), share += (1. - cellMix_) * (shareBefore - share);
     }
-    const double out = inputClipBehind_ ? inputClip_(handed) : handed;
-    control_ = detector_(out * senseShare);
-    if (twoSidechains_) {
-        const double other = secondDetector_(out * senseShare);
-        control_ = direction_ > 0. ? std::max(control_, other) : std::min(control_, other);
+    return {gain, inputClipBehind_ || valve_ > 0. ? share : gain * share};
+}
+
+void DynamicsLight::aim(int next) noexcept {
+    const int heard = std::exchange(tickAt_, 0);
+    every_ = next, detector_.aim();
+    if (twoSidechains_)
+        secondDetector_.aim();
+    const auto [gain, share] = element(heard);
+    gainLine_.to(gain, heard, every_), senseLine_.to(share, heard, every_), controlLine_.to(control_, heard, every_);
+}
+
+inline int DynamicsLight::move(std::span<DynamicsLight* const> lanes, int samples) noexcept {
+    const auto& a = *lanes[0];
+    const double rest = a.photocells_.empty() ? a.parameters[greybox::rest] : 0.;
+    double furthest = lanes[0]->listen(samples);
+    for (auto* lane : lanes.subspan(1))  // linked detectors diode-OR into one
+        if (const double control = lane->listen(samples); std::abs(control - rest) >= std::abs(furthest - rest))
+            furthest = control;
+    // A release moves the gain without a charge, and photocells go on brightening long after the volts have settled.
+    const double moved = std::abs(furthest - a.control_) * a.steepest_, much = 1.5 * a.tickMoves_ * (a.photocells_.empty() ? 1. : a.steepest_ * a.control_);
+    for (auto* lane : lanes)
+        lane->control_ = furthest;
+    if (a.every_ == 1)  // a tick of two costs more than its samples one by one
+        return moved > .25 * much ? 1 : std::min(4, greybox::longestTick);
+    return moved > much ? (a.every_ > 4 ? 4 : 1) : moved > .5 * much ? a.every_ : greybox::longestTick;
+}
+
+void DynamicsLight::endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept {
+    const int samples = lanes[0]->tickAt_;
+    for (auto* lane : lanes)
+        if (enough) {
+            if (samples > 1)
+                lane->listen(samples - 1);
+            lane->detector_.heardLast(), lane->secondDetector_.heardLast();
+        }
+    const int next = move(lanes, enough ? 1 : samples);
+    for (auto* lane : lanes)
+        lane->aim(enough ? 1 : next);
+}
+
+template <class T>
+void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes, const std::array<float*, sizeof(T) / sizeof(double)>& samples,
+                              int frames) noexcept {
+    auto& a = *lanes[0];
+    const auto at = [](T value, size_t l) { return laneAt(value, l); };
+    const auto all = [&](const auto& value) { return lanesOf<T>([&](size_t l) { return static_cast<double>(value(*lanes[l])); }); };
+    const auto biquad = [&](Biquad DynamicsLight::*which) {
+        const auto one = [&](double Biquad::*value) { return all([&](DynamicsLight& lane) { return lane.*which.*value; }); };
+        const bool wire = (a.*which).wire != 0.;
+        return BiquadLanes<T>{one(wire ? &Biquad::wire : &Biquad::b0), one(&Biquad::b1), one(&Biquad::b2), one(&Biquad::a1), one(&Biquad::a2), one(&Biquad::z1), one(&Biquad::z2), wire};
+    };
+    const auto keep = [&](const BiquadLanes<T>& from, Biquad DynamicsLight::*which) {
+        for (size_t l = 0; l < lanes.size(); ++l)
+            (lanes[l]->*which).z1 = at(from.z1, l), (lanes[l]->*which).z2 = at(from.z2, l);
+    };
+    // A level on its way to where a knob put it, sample by sample; a constant once there.
+    struct Glide {
+        T now, to;
+        double mix;
+        T operator()() noexcept { return mix == 0. ? to : now += mix * (to - now); }
+    };
+    const auto glide = [&](double DynamicsLight::*level, double DynamicsLight::*target) {
+        const bool there = std::ranges::all_of(lanes, [&](DynamicsLight* lane) { return std::abs(lane->*target - lane->*level) <= 1e-7 * std::abs(lane->*target); });
+        const T to = all([&](DynamicsLight& lane) { return lane.*target; });
+        return Glide{there ? to : all([&](DynamicsLight& lane) { return lane.*level; }), to, there ? 0. : a.glide_};
+    };
+    const auto keepLevel = [&](const Glide& from, double DynamicsLight::*level) {
+        for (size_t l = 0; l < lanes.size(); ++l)
+            lanes[l]->*level = at(from.now, l);
+    };
+    const auto detectors = [&](greybox::Detector DynamicsLight::*which) {
+        std::array<greybox::Detector*, sizeof(T) / sizeof(double)> of;
+        for (size_t l = 0; l < lanes.size(); ++l)
+            of[l] = &(lanes[l]->*which);
+        return of;
+    };
+    auto pre = biquad(&DynamicsLight::pre_), low = biquad(&DynamicsLight::low_), post = biquad(&DynamicsLight::post_);
+    {
+        greybox::DetectorLanes<T> first(detectors(&DynamicsLight::detector_));
+        std::optional<greybox::DetectorLanes<T>> second;
+        if (a.twoSidechains_)
+            second.emplace(detectors(&DynamicsLight::secondDetector_));
+        std::array<greybox::OutputStage*, sizeof(T) / sizeof(double)> stages;
+        for (size_t l = 0; l < lanes.size(); ++l)
+            stages[l] = &lanes[l]->outputStage_;
+        greybox::StageLanes<T> stage{stages};
+        const bool dried = a.dryTarget_ != 0. || a.dryGain_ != 0.;
+        auto level = glide(&DynamicsLight::preGain_, &DynamicsLight::preTarget_), makeUp = glide(&DynamicsLight::makeup_, &DynamicsLight::makeupTarget_),
+             dryLevel = glide(&DynamicsLight::dryGain_, &DynamicsLight::dryTarget_);
+        // What is in front of the element and behind it plays in the time the detector waits for its own last sample.
+        const bool clips = a.inputOrder_ > 0 && !a.inputClipBehind_;
+        const auto clipped = [&](T x) { return clips ? lanesOf<T>([&](size_t l) { return lanes[l]->inputClip_(at(x, l)); }) : x; };
+        T dry{};
+        const auto enter = [&](int i) {
+            dry = lanesOf<T>([&](size_t l) { return static_cast<double>(samples[l][i]); });
+            const T x = pre(dry);
+            return a.inputClipFirst_ ? clipped(x) * level() : clipped(x * level());
+        };
+        const auto leave = [&](int i, T s) {
+            const auto withMakeUp = [&](T wet) { return dried ? makeUp() * wet + dryLevel() * dry : makeUp() * wet; };
+            const T shaped = post(low(a.clipFirst_ ? withMakeUp(stage(s)) : stage(withMakeUp(s))));
+            for (size_t l = 0; l < lanes.size(); ++l)
+                samples[l][i] = static_cast<float>(a.toned_ ? lanes[l]->tone_(at(shaped, l)) : at(shaped, l));
+        };
+        const bool behind = a.inputClipBehind_ || a.valve_ > 0.;
+        const auto played = [&](T in, T gain, const auto& control) {
+            const T s = in * gain;
+            return !behind ? s : lanesOf<T>([&](size_t l) {
+                const auto& lane = *lanes[l];
+                const double bent = lane.valve_ > 0. ? at(s, l) * lane.cells_[lane.cell_].bend(control(lane), lane.valve_ * at(in, l)) : at(s, l);
+                return lane.inputClipBehind_ ? lane.inputClip_(bent) : bent;
+            });
+        };
+        for (int from = 0, m; from < frames; from += m) {
+            if (a.every_ == 1) {  // while the gain moves this fast each sample is played on its own, without a tick's lines and levels
+                std::array<std::pair<double, double>, sizeof(T) / sizeof(double)> now;
+                double control = 0.;
+                for (m = 0; from + m < frames && a.every_ == 1; ++m) {
+                    for (size_t l = 0; l < lanes.size(); ++l)
+                        now[l] = lanes[l]->element(1);
+                    control = a.control_;
+                    const T in = enter(from + m), s = played(in, lanesOf<T>([&](size_t l) { return now[l].first; }), [](const DynamicsLight& lane) { return lane.control_; });
+                    const T sense = (behind ? s : in) * lanesOf<T>([&](size_t l) { return now[l].second; });
+                    first.template hear<true>(sense), first.hand();
+                    if (second)
+                        second->template hear<true>(sense), second->hand();
+                    a.every_ = move(lanes, 1), leave(from + m, s);
+                    first.take();
+                    if (second)
+                        second->take();
+                }
+                if (a.every_ == 1)
+                    continue;
+                first.write(false);
+                if (second)
+                    second->write(false);
+                for (size_t l = 0; l < lanes.size(); ++l)
+                    lanes[l]->gainLine_ = {now[l].first, 0.}, lanes[l]->senseLine_ = {now[l].second, 0.}, lanes[l]->controlLine_ = {control, 0.}, lanes[l]->aim(a.every_);
+                first.read();
+                if (second)
+                    second->read();
+                continue;
+            }
+            m = std::min(frames - from, a.every_ - a.tickAt_);
+            const auto line = [&](Line DynamicsLight::*which) {
+                return std::pair{all([&](DynamicsLight& lane) { return (lane.*which).from; }), all([&](DynamicsLight& lane) { return (lane.*which).step; })};
+            };
+            const auto [gain, gainStep] = line(&DynamicsLight::gainLine_);
+            const auto [share, shareStep] = line(&DynamicsLight::senseLine_);
+            double place = a.tickAt_;
+            bool enough = false;
+            for (int i = 0; i < m && !enough; ++i) {
+                place += 1.;
+                const T in = enter(from + i), s = played(in, gain + gainStep * place, [&](const DynamicsLight& lane) { return lane.controlLine_.from + lane.controlLine_.step * place; });
+                const T sense = (behind ? s : in) * (share + shareStep * place);
+                enough = first.hear(sense);
+                if (second)
+                    enough = second->hear(sense) || enough;
+                leave(from + i, s);
+            }
+            m = static_cast<int>(place) - a.tickAt_;
+            for (auto* lane : lanes)
+                lane->tickAt_ = static_cast<int>(place);
+            if (!enough && a.tickAt_ < a.every_)
+                continue;
+            first.write(enough);
+            if (second)
+                second->write(enough);
+            endTick(lanes, enough);
+            first.read();
+            if (second)
+                second->read();
+        }
+        stage.keep();
+        keepLevel(level, &DynamicsLight::preGain_), keepLevel(makeUp, &DynamicsLight::makeup_), keepLevel(dryLevel, &DynamicsLight::dryGain_);
     }
-    control_ += restGlide_;
-    if (!photocells_.empty())
-        control_ = greybox::light(photocells_, control_);
-    const double dry = dryGain_ * x, driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
-    const double shaped = post_.process(low_.process(driven));
-    return static_cast<float>(toned_ ? tone_(shaped) : shaped);
+    for (auto* lane : lanes)
+        lane->tickAt_ = a.tickAt_;
+    keep(pre, &DynamicsLight::pre_), keep(low, &DynamicsLight::low_), keep(post, &DynamicsLight::post_);
 }
 
 void DynamicsLight::end(float* samples, int frames) noexcept {
     // A bad host sample would stay in the filters and mute the device for good.
-    if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
+    if (frames > 0 && !(detector_.finite() && secondDetector_.finite() && std::isfinite(control_ + samples[frames - 1])))
         reset(), std::fill_n(samples, frames, 0.f);
 }
 
@@ -556,9 +1012,14 @@ std::optional<CompressorCurve> DynamicsLight::curve(double input, double output,
 }
 
 void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {
+    if (const std::array lanes{this, twin}; tickAt_ > 0 && (dirty_ || (twin != nullptr && twin->dirty_)))  // what it heard was measured by the old knobs
+        endTick(std::span(lanes).first(twin != nullptr ? 2 : 1), false);
     begin();
-    if (twin != nullptr)
+    if (twin != nullptr) {
         twin->begin();
+        if (twin->every_ != every_ || twin->tickAt_ != tickAt_)  // just linked, or only one knob moved
+            aim(1), twin->aim(1);
+    }
     const bool bypass = bypassed();
     if (bypass && bypassMix_ >= 1.) {
         for (int n = 0; n < frames; ++n) {
@@ -569,12 +1030,29 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
         return;
     }
     const double rest = filter_ ? filter_->rest() : photocells_.empty() ? parameters[greybox::rest] : 0.;
-    for (int n = 0; n < frames; ++n) {
+    if (!filter_) {
+        std::array<float, greybox::longestTick> dry, twinDry;
+        for (int done = 0, n; done < frames; done += n) {
+            const bool blends = bypass || bypassMix_ > 0.;
+            n = blends ? std::min(greybox::longestTick, frames - done) : frames - done;
+            if (blends)
+                std::copy_n(samples + done, n, dry.begin()), std::copy_n(twin ? twinSamples + done : samples + done, n, twinDry.begin());
+            twin ? playTicks<Pair>({this, twin}, {samples + done, twinSamples + done}, n) : playTicks<double>({this}, {samples + done}, n);
+            for (int i = 0; blends && i < n; ++i) {
+                const float mix = static_cast<float>(bypassMix_ = std::clamp(bypassMix_ + (bypass ? glide_ : -glide_), 0., 1.));
+                const auto blend = [&](float& wet, float in) { wet += mix * (in * static_cast<float>(bypassGain_) - wet); };
+                blend(samples[done + i], dry[static_cast<size_t>(i)]);
+                if (twin != nullptr)
+                    blend(twinSamples[done + i], twinDry[static_cast<size_t>(i)]), twin->bypassMix_ = bypassMix_;
+            }
+        }
+    }
+    for (int n = 0; filter_ && n < frames; ++n) {
         const float mix = static_cast<float>(bypassMix_ = std::clamp(bypassMix_ + (bypass ? glide_ : -glide_), 0., 1.));
         const auto blend = [&](float dry, float wet) { return mix > 0.f ? wet + mix * (dry * static_cast<float>(bypassGain_) - wet) : wet; };
-        samples[n] = blend(samples[n], play(samples[n]));
+        samples[n] = blend(samples[n], static_cast<float>((*filter_)(samples[n], control_, photocells_, glide_)));
         if (twin != nullptr) {
-            twinSamples[n] = blend(twinSamples[n], twin->play(twinSamples[n]));
+            twinSamples[n] = blend(twinSamples[n], static_cast<float>((*twin->filter_)(twinSamples[n], twin->control_, twin->photocells_, twin->glide_)));
             twin->bypassMix_ = bypassMix_;
             control_ = twin->control_ = std::abs(twin->control_ - rest) > std::abs(control_ - rest) ? twin->control_ : control_;
         }

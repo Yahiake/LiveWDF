@@ -15,6 +15,8 @@
 
 namespace livewdf {
 
+class DynamicsLight;
+
 /// A dynamics device's whole Lite, part by part as its circuit is drawn: the sidechain's amplifier, the capacitor its rectifier
 /// charges, the gain element at the volts that reach its own control pin, and the audio path. Each part is fitted on the nets of
 /// Full that bound it (identification by parts: Eichas and Zoelzer's optocoupler, AES 2016; the gain trace instead of the
@@ -70,6 +72,7 @@ struct OutputClip {
     }
 };
 
+template <class T> struct StageLanes;
 /// An output stage: the clip behind a coupling capacitor that a conducting grid charges on one side (`grid`: -1, 1, 0 for none), which
 /// shifts the bias under loud passages and lets it back after them, and an output capacitor that takes the mean a lopsided clip makes.
 class OutputStage {
@@ -93,6 +96,7 @@ public:
     }
 
 private:
+    template <class T> friend struct StageLanes;
     OutputClip clip_;
     double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
 };
@@ -113,6 +117,7 @@ private:
     double low_ = 1., high_ = 1., lowTo_ = 1., highTo_ = 1., mix_ = 0., glide_ = 1., state_ = 0.;
 };
 
+inline constexpr int longestTick = 8;  // samples
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
 /// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
@@ -131,12 +136,36 @@ inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "cou
 inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcept {
     p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
 }
+template <class T> struct DetectorLanes;
+/// The filters hear every sample; the volts move once per tick on the highest level in it: the capacitor charges for as many samples as the
+/// level stood over it, between two halves of the tick's release. A tick ends early on the sample whose charge would move the gain by `reach`.
 class Detector {
 public:
-    void set(const Values& p, double direction, Kind kind, double rate) noexcept;
-    double operator()(double sense) noexcept;
+    void set(const Values& p, double direction, Kind kind, double rate, double reach = 1.) noexcept;
+    double operator()(double sense) noexcept;  // every sample exactly, as a fit plays it
+    void aim() noexcept;     // a tick begins
+    void heardLast() noexcept {  // the sample that ended a tick early, on its own
+        heard_ = last_, heardBelow_ = lastBelow_;
+    }
+    double tick(int every) noexcept;  // and ends with the control volts, `every` samples on
+    bool finite() const noexcept { return std::isfinite(out_ + power_ + volts_); }
 
 private:
+    template <class T> friend struct DetectorLanes;
+    friend DynamicsLight;
+    /// The highest level of a tick on one half wave, and the sum over its samples and the highest of how far they stand over the volts.
+    struct Heard {
+        double most = -1e9, over = 0.;
+    };
+    double attackRate_ = 0., releaseRate_ = 0., leak_ = 0.;  // of the volts, per sample, and the diode's current that holds them against the release, per volt
+    double pull_ = 0., moving_ = 0., enough_ = 0.;           // the memory's share the release ends on; the charge that moves the gain, and that ends this tick, as Heard::over
+    std::array<double, longestTick + 1> halfTick_{}, memoryTick_{};  // what half a tick of so many samples leaves of the volts, and gives the memory
+    double floor_ = 0., scale_ = 0., ahead_ = 0., leaks_ = 0., level_ = -1e9;
+    Heard heard_, heardBelow_, last_, lastBelow_;
+    double charge(double over, double samples) const noexcept;
+    double control(int every) noexcept;
+    double step() noexcept;  // a tick of one sample, solved exactly
+    double volts(double power) const noexcept;
     double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., sharpness_ = 20., attack_ = 1., passes_ = .05, hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
@@ -148,11 +177,12 @@ private:
 /// A photocell lit by the control volts: its conductance follows the light with its own attack and release (Circuit.h).
 struct Photocell {
     wdf::PhotoresistorControl part;
-    double dark = 1e-7, span = 0., attack = 1., release = 1., conductance = 1e-7;
+    double dark = 1e-7, span = 0., conductance = 1e-7;
+    std::array<double, longestTick + 1> attack{}, release{};  // the shares of the way gone in so many samples
     void prepare(double rate) noexcept;
 };
 /// Lights every cell with the control volts and returns their summed conductance; cells of one kind share the light's power law.
-double light(std::vector<Photocell>& cells, double volts) noexcept;
+double light(std::vector<Photocell>& cells, double volts, int samples = 1) noexcept;
 
 /// The gain element: attenuation of the output and the sense's level over the output's, evenly spaced over its control (volts, or
 /// the photocells' conductance), both 1 at rest. A shunt element's attenuation is linear between the points.
@@ -165,7 +195,7 @@ struct Cell {
     double bend(double control, double swing) const noexcept;
     void integrate();  // once the table is filled
     std::vector<double> gain{}, area{};
-    double perStep = 1.;
+    double perStep = 1., steepest = 1e-9;  // nepers per control volt
     int last = 1;
 };
 
@@ -277,7 +307,8 @@ public:
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
-        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
+        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0., wire = 0.;
+        double inBand(double rate) const noexcept;
         double process(double x) noexcept;
         double settle(double x) noexcept;
     };
@@ -322,13 +353,31 @@ private:
     double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     size_t cell_ = 0, cellFrom_ = 0;
     double cellMix_ = 1.;
-    double glide_ = 1.;
+    double glide_ = 1.;  // per sample
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
     double controlAt(double level) const noexcept;
     bool bypassed() const noexcept;
+    /// A tick lasts longestTick samples, or until what it heard moves the gain by this many nepers (the light, by a share of the brightest):
+    /// then samples are solved one by one until the gain stands still enough for four. A profile whose sound needs it finer has its own.
+    double tickMoves_ = .02;
+    double steepest_ = 1e-9;  // of the cells
+    int every_ = 1, tickAt_ = 0;  // samples in this tick, and how many of them are heard
+    /// The element's gain and what the sense net hears of its input (of its output, where a clip or a valve is in between), and the
+    /// control: straight lines over a tick, towards what the last one ended on.
+    struct Line {
+        double from = 1., step = 0.;
+        void to(double next, int heard, int samples) noexcept { from += step * heard, step = (next - from) / samples; }
+    };
+    Line gainLine_, senseLine_, controlLine_;
+    double listen(int samples) noexcept;
+    std::pair<double, double> element(int heard) noexcept;  // the two lines' ends at the control, `heard` samples further into a cell's glide
+    static int move(std::span<DynamicsLight* const> lanes, int samples) noexcept;  // the control; returns the next tick's length
+    void aim(int next) noexcept;
+    static void endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept;
+    template <class T> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
+                                             const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
     void begin() noexcept;
-    float play(float x) noexcept;
     void end(float* samples, int frames) noexcept;
 };
 
