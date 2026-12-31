@@ -1107,7 +1107,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
         double scale = paddedInputScale, gainMakeup = makeup;
         const auto controls = [&](int at) {
             if (!setup.route.processStereo) {
-                advanceControls(true);
+                if (advanceControls(true) && p.eqLight_)
+                    p.turnEq(false);
                 scale = paddedInputScale;
                 gainMakeup = makeup;
                 return;
@@ -1116,6 +1117,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (engine)
                 p.replayStep(*engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
                              right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
+            if (p.eqLight_ && step.potRow >= 0)
+                p.turnEq(right, p.potLog_[static_cast<size_t>(step.potRow)].data());
             scale = step.scale;
             gainMakeup = step.makeup;
         };
@@ -1191,15 +1194,12 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         auto& eq = right ? p.eqRight_ : p.eqLeft_;
         for (int n = 0; eqAlone() && from < to && (n = eq.ready(to - from)) > 0; from += n) {
-            const bool turning = p.potsMoving_;
             std::array<double, EqLight::chunk> volts, makeups;
             for (int i = 0; i < n; ++i) {
                 controls(from + i);
                 volts[static_cast<size_t>(i)] = data[from + i] * scale;
                 makeups[static_cast<size_t>(i)] = gainMakeup;
             }
-            if (!setup.route.processStereo && turning)
-                p.turnEq(EqLight::warpTaps);
             eq.play(volts.data(), n);
             for (int i = 0; i < n; ++i) {
                 const auto at = static_cast<size_t>(i);
@@ -1234,8 +1234,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.potLog_[static_cast<size_t>(row)].back() = p.glideAt();
             p.controlLog_[static_cast<size_t>(s - from)] = {paddedInputScale, makeup, padSettled, row};
         }
-        if (potRows > 0 && p.eqLight_)
-            p.turnEq(EqLight::warpTaps);
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
         p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
@@ -1862,8 +1860,11 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (const int steps = static_cast<int>(std::lround(numSamples * eqRate_ / sampleRate_)); isNonRealtime()
         && ((eqLight_ && eqLeft_.takesWithin(steps)) || (warps() && warpLeft_.takesWithin(steps))) && eqRests(numSamples))
         deriveEqLight(true);
-    if (eqLight_ || warps())
-        turnEq(eqLight_ ? EqLight::warpTaps : numSamples);
+    if (eqLight_ || warps()) {
+        turnEq(false);
+        if (eqLight_ ? !rightIdle_ : !warpFollows_)
+            turnEq(true);
+    }
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);

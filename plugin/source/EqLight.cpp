@@ -947,19 +947,19 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     return std::nullopt;
 }
 
-void EqLight::offer(const Model& model, std::vector<double> knobs, const std::shared_ptr<const EqMotion>& motion) {
+void EqLight::offer(const Model& model, Model::At at) {
     auto fresh = std::make_unique<Model>(model);
-    fresh->knobs = std::move(knobs);
-    const bool other = motion != offeredMotion_; // none takes the last one's place too
-    auto moving = motion && other ? motion->lane() : nullptr;
+    fresh->at = std::move(at);
     const std::lock_guard lock(mutex_);
     std::swap(pending_, fresh);
-    if (other) {
-        std::swap(pendingMotion_, moving);
-        offeredMotion_ = motion;
-        freshMotion_.store(true, std::memory_order_release);
-    }
     hasPending_.store(true, std::memory_order_release);
+}
+
+void EqLight::offer(const std::shared_ptr<const EqMotion>& motion) {
+    auto fresh = motion ? motion->lane() : nullptr;
+    const std::lock_guard lock(mutex_);
+    std::swap(pendingMotion_, fresh);
+    freshMotion_.store(true, std::memory_order_release);
 }
 
 void EqLight::clear() {
@@ -969,7 +969,6 @@ void EqLight::clear() {
     next_.reset();
     moving_.reset();
     pendingMotion_.reset();
-    offeredMotion_.reset();
     freshMotion_ = false, away_ = false;
     motionMix_ = 0.;
     warming_ = 0;
@@ -991,7 +990,7 @@ void EqLight::take(const EqLight* heard) noexcept {
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
         if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)
             && !(heard && heard->hasPending_.load(std::memory_order_acquire))) {
-            const bool first = !current_;
+            const bool first = !current_ || motionMix_ >= 1.; // behind a full motion no fade is heard
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
             fade_ = first ? 0 : next_->fadeSamples;
@@ -999,25 +998,33 @@ void EqLight::take(const EqLight* heard) noexcept {
         }
 }
 
-void EqLight::turn(std::span<const double> knobs, int frames) noexcept {
+void EqLight::takeMotion() noexcept {
+    if (!freshMotion_.load(std::memory_order_acquire))
+        return;
+    if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock()) {
+        std::swap(moving_, pendingMotion_);
+        freshMotion_.store(false, std::memory_order_relaxed);
+    }
+}
+
+void EqLight::turn(std::span<const double> knobs) noexcept {
     take();
     const bool starts = !moves();
-    // One playing stays, as its bias is where its states are.
-    if (starts && freshMotion_.load(std::memory_order_acquire))
-        if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock()) {
-            std::swap(moving_, pendingMotion_);
-            freshMotion_.store(false, std::memory_order_relaxed);
-        }
+    if (starts) // one playing stays, as its bias is where its states are
+        takeMotion();
     const auto* model = fade_ > 0 ? next_.get() : current_.get();
-    away_ = moving_ && model && !std::ranges::equal(model->knobs, knobs);
+    // Once a switch is thrown the model for it takes over at once, and that throw's own motion follows.
+    const bool thrown = !moving_ || !model || model->at.throws != moving_->throws();
+    away_ = !thrown && !std::ranges::equal(model->at.knobs, knobs);
     if (!moves())
         return;
-    // The model has filled its filters by the time it takes over again.
-    if (away_)
-        warming_ = 10 * model->fadeSamples;
+    // Else the model has filled its filters by the time it takes over again.
+    if (away_ || thrown)
+        warming_ = thrown ? 0 : 10 * model->fadeSamples;
     if (starts)
-        moving_->start();
-    moving_->turn(knobs, frames);
+        moving_->start(model->at.taps);
+    if (!thrown)
+        moving_->turn(knobs);
 }
 
 // `volts` from the current model, `fresh` from the next one while it fades in.
@@ -1119,8 +1126,9 @@ void EqLight::follow(const EqLight& heard) noexcept {
         *next_ = *heard.next_;
     fade_ = fades ? heard.fade_ : 0;
     leaving_ = heard.leaving_;
-    // Both lanes were offered one motion, or the twin its own unit's: that one starts from rest as the first did.
-    if (heard.moving_ && heard.offeredMotion_ == offeredMotion_ && moving_)
+    takeMotion();
+    // A unit with its own values has its own motion, which starts from rest as the first did.
+    if (heard.moving_ && moving_ && moving_->isCopyOf(*heard.moving_))
         *moving_ = *heard.moving_;
     away_ = moving_ && heard.away_;
     motionMix_ = moving_ ? heard.motionMix_ : 0.;

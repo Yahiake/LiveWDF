@@ -11,7 +11,7 @@
 namespace livewdf {
 
 std::shared_ptr<const EqMotion> EqMotion::of(const wdf::Circuit& circuit, double rate, const std::vector<Knob>& knobs, const Moves& pots, const Moves& varRes,
-                                             const Moves& resistors, const std::vector<double>& sources, size_t input, int output, bool steps, bool warp) try {
+                                             const Moves& resistors, const std::vector<double>& sources, size_t input, int output, bool steps, bool warp, std::string& error) try {
     auto motion = std::make_shared<EqMotion>();
     std::vector<int> ports;
     const auto linearised = [&](wdf::Engine& engine) {
@@ -37,7 +37,7 @@ std::shared_ptr<const EqMotion> EqMotion::of(const wdf::Circuit& circuit, double
         motion->dials_.push_back(std::move(dial));
     }
     if (ports.empty() || std::ranges::find(ports, -1) != ports.end())
-        return nullptr;
+        return error = "a knob moves no resistor", nullptr;
     const size_t count = ports.size(), across = count + 1;
     // The transfers from the input and the ports to the output and the ports, by the states' Hessenberg form.
     std::vector<std::complex<float>> transfers;
@@ -65,17 +65,18 @@ std::shared_ptr<const EqMotion> EqMotion::of(const wdf::Circuit& circuit, double
         }
     };
     const auto usable = [](const std::vector<double>& matrix) { return !matrix.empty() && std::ranges::all_of(matrix, [](double v) { return std::isfinite(v); }); };
+    constexpr auto flat = "the circuit does not linearise around its operating point";
     if (warp) {
         const int over = std::max(2, static_cast<int>(std::lround(192000. / rate)));
         wdf::Engine finer(circuit, rate * over);
         const auto fine = linearised(finer);
         if (!usable(fine))
-            return nullptr;
+            return error = flat, nullptr;
         read(fine, 1. / over);
     }
     const auto matrix = linearised(engine);
     if (!usable(matrix))
-        return nullptr;
+        return error = flat, nullptr;
     if (warp) {
         read(matrix, 1.);
         // The log gain straight between the bins, and its even cosine series.
@@ -108,10 +109,12 @@ std::shared_ptr<const EqMotion> EqMotion::of(const wdf::Circuit& circuit, double
     } else
         motion->outputDc_ = 0.;
     for (const int port : ports) motion->conductance_.push_back(1. / engine.resistors()[static_cast<size_t>(port)].value);
+    for (const auto& move : resistors) motion->throws_.push_back(move.second);
     motion->delta_.resize(count);
-    motion->taps_.back() = 1.;
+    motion->knobs_.resize(knobs.size());
     return motion;
-} catch (const std::exception&) {
+} catch (const std::exception& e) {
+    error = e.what();
     return nullptr;
 }
 
@@ -122,36 +125,53 @@ std::unique_ptr<EqMotion> EqMotion::lane() const {
     return lane;
 }
 
-void EqMotion::start() noexcept {
+void EqMotion::start(std::span<const double> taps) noexcept {
     std::ranges::fill(state_, 0.);
     if (!state_.empty())
         state_.back() = 1.;
     past_.fill(0.);
+    taps_.fill(0.);
+    taps_.back() = 1.;
+    if (taps.size() == warpTaps)
+        std::ranges::copy(taps, taps_.begin());
     bin_ = 0, gliding_ = 0;
-    fresh_ = true;
+    since_ = wait_ = 0;
+    turned_ = stale_ = true;
 }
 
-void EqMotion::turn(std::span<const double> knobs, int frames) noexcept {
+void EqMotion::turn(std::span<const double> knobs) noexcept {
+    if (knobs.size() != knobs_.size() || std::ranges::equal(knobs, knobs_))
+        return;
+    std::ranges::copy(knobs, knobs_.begin());
+    turned_ = stale_ = true;
+}
+
+void EqMotion::refresh() noexcept {
     active_.clear();
-    for (size_t k = 0; k < std::min(knobs.size(), dials_.size()); ++k) {
+    for (size_t k = 0; k < dials_.size(); ++k) {
         auto& dial = dials_[k];
-        if (knobs[k] == dial.at.position)
+        if (knobs_[k] == dial.at.position)
             continue;
         std::array<double, 5> ohms{};
         if (dial.at.varRes)
-            ohms[0] = wdf::VarRes::resistance(dial.rheostat.maxResistance, knobs[k], dial.rheostat.taper, dial.rheostat.taperMid);
+            ohms[0] = wdf::VarRes::resistance(dial.rheostat.maxResistance, knobs_[k], dial.rheostat.taper, dial.rheostat.taperMid);
         else
-            dial.pot.position = std::clamp(knobs[k], 0., 1.), ohms = dial.pot.segments();
+            dial.pot.position = std::clamp(knobs_[k], 0., 1.), ohms = dial.pot.segments();
         for (size_t i = 0; i < dial.ports; ++i)
             if (const double delta = 1. / ohms[i] - conductance_[dial.port + i]; delta != 0.) {
                 delta_[active_.size()] = delta;
                 active_.push_back(dial.port + i);
             }
     }
-    if (!ratio_.empty())
-        correct(frames);
-    if (states_ > 0)
+    const size_t m = active_.size(), n = states_;
+    since_ = 0;
+    wait_ = m > 8 || m * m * m / 3 + (n + 2) * (m * m + (n + 1) * m) > 25000 ? 128 : 32;
+    if (std::exchange(turned_, false) && states_ > 0)
         fold();
+    if (ratio_.empty())
+        stale_ = false;
+    else
+        correct();
 }
 
 // The moved ports' currents by the states, the input and 1, put back into the step.
@@ -177,10 +197,12 @@ void EqMotion::fold() noexcept {
     step_.assign(folded_, static_cast<int>(columns));
 }
 
-// As `EqLight::warpCorrection`, on fewer bins. Many knobs at once take several turns to get through them.
-void EqMotion::correct(int frames) noexcept {
+// As `EqLight::warpCorrection`, on fewer bins. Many knobs at once take several refreshes to get through them.
+void EqMotion::correct() noexcept {
     if (gliding_ > 0)
         return;
+    if (bin_ == 0)
+        stale_ = false;
     using Complex = std::complex<double>;
     const size_t m = active_.size(), across = conductance_.size() + 1, width = m + 1;
     const auto times = [](Complex x, Complex y) { return Complex{x.real() * y.real() - x.imag() * y.imag(), x.real() * y.imag() + x.imag() * y.real()}; };
@@ -212,7 +234,7 @@ void EqMotion::correct(int frames) noexcept {
         }
         return std::norm(out);
     };
-    for (size_t work = 0; bin_ <= bins && (fresh_ || work < 15000); ++bin_, work += (m + 2) * (m + 2) * (m + 2)) {
+    for (size_t work = 0; bin_ <= bins && work < 15000; ++bin_, work += (m + 2) * (m + 2) * (m + 2)) {
         const double log = .5 * std::log(power(0) / power(1));
         ratio_[bin_] = std::isfinite(log) ? std::clamp(log, -std::log(4.), std::log(4.)) : 0.;
     }
@@ -229,7 +251,7 @@ void EqMotion::correct(int frames) noexcept {
         for (size_t k = 1; k <= n; ++k) sum += slope[k] * impulse[n - k];
         impulse[n] = sum / static_cast<double>(n);
     }
-    gliding_ = std::exchange(fresh_, false) ? 1 : std::max(1, frames);
+    gliding_ = warpTaps;
     for (size_t tap = 0; tap < warpTaps; ++tap) {
         const double fade = tap < warpTaps * 3 / 4 ? 1. : .5 + .5 * std::cos(std::numbers::pi * static_cast<double>(tap + 1 - warpTaps * 3 / 4) / (warpTaps / 4));
         auto& now = taps_[warpTaps - 1 - tap];
@@ -238,6 +260,8 @@ void EqMotion::correct(int frames) noexcept {
 }
 
 double EqMotion::play(double volts) noexcept {
+    if (++since_ >= wait_ && (turned_ || stale_ || bin_ > 0))
+        refresh();
     if (states_ > 0) {
         state_[states_] = volts - inputDc_;
         step_.apply(state_);

@@ -47,7 +47,8 @@ public:
         double gyratorRatio = 0.;
         /// All of the above, so a saved model is built again bit for bit; none when they make no model.
         std::vector<double> numbers;
-        std::vector<double> knobs = {}; // from `offer`
+        /// The knobs, the switches' contacts and the top end correction it is for.
+        struct At { std::vector<double> knobs, throws, taps; } at = {};
         static std::unique_ptr<Model> from(std::vector<double> numbers);
     };
 
@@ -72,12 +73,13 @@ public:
                                         const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                                         const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network = nullptr);
 
-    /// `knobs` are the positions the model is for, and `motion` plays while they are at others.
-    void offer(const Model& model, std::vector<double> knobs, const std::shared_ptr<const EqMotion>& motion);
+    void offer(const Model& model, Model::At at);
+    /// `motion` plays while the knobs are not where the model is for; none when there is none for these switches.
+    void offer(const std::shared_ptr<const EqMotion>& motion);
     /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.
     bool takesWithin(int steps) const noexcept { return fade_ < steps; }
-    /// Where the knobs are, for the next `frames`. Audio thread only.
-    void turn(std::span<const double> knobs, int frames) noexcept;
+    /// Where the knobs are. Audio thread only.
+    void turn(std::span<const double> knobs) noexcept;
     /// Whether `process` has a model to play.
     bool loaded() noexcept { return take(), current_ != nullptr; }
     void clear();
@@ -103,6 +105,7 @@ public:
 private:
     // Behind a `heard` lane it takes only what that one took: every change must reach the heard lane first.
     void take(const EqLight* heard = nullptr) noexcept;
+    void takeMotion() noexcept;
     void mixMotion(const double* moved, double* volts, int frames) noexcept;
     bool moves() const noexcept { return away_ || motionMix_ > 0.; }
     double step(double volts, double fresh) noexcept;
@@ -112,7 +115,6 @@ private:
     std::unique_ptr<Model> pending_, current_, next_;
     // `moving_` is the audio thread's; `pendingMotion_` waits as `pending_` does.
     std::unique_ptr<EqMotion> moving_, pendingMotion_;
-    std::shared_ptr<const EqMotion> offeredMotion_;
     std::atomic<bool> freshMotion_{false};
     bool away_ = false;
     double motionMix_ = 0.;
