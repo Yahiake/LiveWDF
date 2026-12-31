@@ -101,14 +101,15 @@ void EngineStep::preparePlainBjts() {
 /// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), in the samples the leak does not decide.
 std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     std::vector<Plan::OpposedPair> pairs;
-    if (!foldsLeakyPairs() || !photoresistors_.empty()) return pairs;  // a photocell's plan skips the replay screen
+    // A photocell's plan skips the replay screen, and an instrument's meters may read any node.
+    if (!foldsLeakyPairs() || !photoresistors_.empty() || !note_.empty()) return pairs;
     std::map<std::string, int> pins;
     circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
     auto reads = junctionReads_;
     for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
     for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
     for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
-    const auto volts = [&](const Port& p) { return comp_.across(p, node_) + evalOff(p.off, dcValues_.data()); };
+    for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
     for (int i = 0; i < nD_; ++i)
         for (int j = i + 1; j < nD_; ++j) {
             const auto &a = circuit_.diode[i], &b = circuit_.diode[j];
@@ -116,22 +117,18 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
                 continue;
             const auto& middle = a.a == b.a ? a.a : a.b;
             int leaks = 0;
-            double conductance = 0.0, current = 0.0;
-            for (size_t k = 0; k < circuit_.res.size(); ++k) {
-                const auto& r = circuit_.res[k];
+            double conductance = 0.0;
+            for (const auto& r : circuit_.res) {
                 // 100 MOhm parts at their tolerance, up to where a resistor is an open switch throw.
                 if ((r.a == middle) == (r.b == middle) || r.value < 8e7 || r.value >= kOpenThrowOhms) continue;
                 ++leaks;
                 conductance += 1.0 / r.value;
-                current += volts(comp_.res[k].first) / (r.a == middle ? r.value : -r.value);
             }
             const int node = nodeIndex(middle);
             if (node < 0 || !leaks || pins[middle] != 2 + leaks || std::ranges::find(reads, node) != reads.end()) continue;
             using detail::StackLaw;
             const StackLaw first{StackLaw::Kind::Diode, a.model, 0.0, {}}, second{StackLaw::Kind::Diode, b.model, 0.0, {}};
-            const double far = (a.b == middle ? current : -current) / conductance;
-            pairs.push_back({i, j, node, a.model.bv, b.model.bv, conductance, volts(comp_.of<DiodeDevice>()[i].port[0]) + far,
-                             volts(comp_.of<DiodeDevice>()[j].port[0]) + far, DiodeModel::folded(detail::tabulate(
+            pairs.push_back({i, j, node, a.model.breakdownV, b.model.breakdownV, conductance, DiodeModel::folded(detail::tabulate(
                 {StackLaw::Kind::Series, {}, 0.0, {first, {StackLaw::Kind::Mirror, {}, 0.0, {second}}}}))});
         }
     return pairs;
@@ -443,6 +440,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return decline("non-finite network response");
         for (int i = 0; i < k; ++i) p.affineMap[i * affineRows + j] = x[i];
     }
+    // The leak loads either end alone too, which nothing checks while playing: under a hundredth of its resistance that is no matter.
+    for (const auto& pair : p.pairs)
+        for (const int r : {pair.firstPort, pair.secondPort}) {
+            double ohms = 0.0;  // the end's, through the leak
+            for (int j = 0; j < k; ++j) ohms += p.openMap[r * k + j] * Z_[j * k + r];
+            if (!(ohms * pair.leak <= 1.01)) return decline("a leak loads one end of an opposed pair");
+        }
     double reachable = 2.0;
     for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
@@ -455,8 +459,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                            law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
-        if (law.pair >= 0 && p.pairs[law.pair].leakHolds(p.pairs[law.pair].firstRest, p.pairs[law.pair].secondRest, law.resistance))
-            return decline("a leak holds an opposed pair at rest");
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.resistor >= 0 || law.fet >= 0 || law.card >= 0) continue;
         // The law in mA at junction voltage v; strings are only proven invertible within ±1.5 V.
