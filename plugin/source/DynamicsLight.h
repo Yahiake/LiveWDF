@@ -50,7 +50,6 @@ struct Clip {
     double ceiling = 1e9, perVolt = 2e-9, rise = 1., fall = 1.;
     bool straight = true;  // no bias
     void set(double top, double shift) noexcept;
-    double operator()(double x) const noexcept;
 };
 
 /// An output stage's or a gain element's input's clip, a ceiling per side, linear up to a knee as sharp as its order: x over the 2^order-th root of
@@ -129,6 +128,7 @@ private:
 /// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
 /// A gate is a logarithmic one that has charged to `ceiling` where the level reaches 1 and keeps its capacitor for `holdFor` after it leaves.
 /// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
+inline constexpr int longestTick = 8;
 enum class Kind { rectifier, logarithmic, pump, coupled, gate, band };
 inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "coupled", "gate", "band"};
 /// A gate opens to the same volts wherever a range knob rests it.
@@ -136,15 +136,17 @@ inline void keepOpenEnd(Values& p, double restAsDrawn, double direction) noexcep
     p[ceiling] = std::log(std::max(std::exp(p[ceiling]) + direction * (restAsDrawn - p[rest]), 1e-9));
 }
 ///
-/// At a control rate the filters still hear every sample, and the volts move once per tick of `every` samples on the highest level in it:
-/// the capacitor charges for as many samples as the level stood over it, between two halves of the tick's release.
+/// The filters hear every sample; the volts move once per tick on the highest level in it: the capacitor charges for as many samples as the
+/// level stood over it, between two halves of the tick's release. A tick ends early on the sample whose charge would move the gain by `reach`.
 template <class T> struct DetectorLanes;
 class Detector {
 public:
-    void set(const Values& p, double direction, Kind kind, double rate, int every = 1) noexcept;
-    double operator()(double sense) noexcept;
+    void set(const Values& p, double direction, Kind kind, double rate, double reach) noexcept;
     void aim() noexcept;     // a tick begins
-    double tick() noexcept;  // and ends with the control volts
+    void heardLast() noexcept {  // the sample that ended a tick early, on its own
+        heard_ = last_, heardBelow_ = lastBelow_;
+    }
+    double tick(int every) noexcept;  // and ends with the control volts, `every` samples on
     bool finite() const noexcept { return std::isfinite(out_ + power_ + volts_); }
 
 private:
@@ -152,13 +154,17 @@ private:
     friend DynamicsLight;
     /// The highest level of a tick on one half wave, and the sum over its samples and the highest of how far they stand over the volts.
     struct Heard {
-        double most = 0., over = 0.;
+        double most = -1e9, over = 0.;
     };
-    int every_ = 1;
-    std::array<double, 4> half_{1., 0., 0., 1.};  // the volts and the memory over half a tick
-    double kept_ = 0., into_ = 0., floor_ = 0., scale_ = 0.;
-    Heard heard_, heardBelow_;
-    void halfRelease() noexcept;
+    double attackRate_ = 0., releaseRate_ = 0., leak_ = 0.;  // of the volts, per sample, and the diode's current that holds them against the release, per volt
+    double pull_ = 0., moving_ = 0., enough_ = 0.;           // the memory's share the release ends on; the charge that moves the gain, and that ends this tick, as Heard::over
+    std::array<double, longestTick + 1> halfTick_{}, memoryTick_{};  // what half a tick of so many samples leaves of the volts, and gives the memory
+    double floor_ = 0., scale_ = 0., ahead_ = 0., leaks_ = 0., level_ = -1e9;
+    Heard heard_, heardBelow_, last_, lastBelow_;
+    double charge(double over, double samples) const noexcept;
+    double control(int every) noexcept;
+    double step() noexcept;  // a tick of one sample, solved exactly
+    double volts(double power) const noexcept;
     double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., sharpness_ = 20., attack_ = 1., passes_ = .05, hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., load_ = 0., span_ = 1., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
@@ -174,7 +180,7 @@ struct Photocell {
     void prepare(double rate) noexcept;
 };
 /// Lights every cell with the control volts and returns their summed conductance; cells of one kind share the light's power law.
-double light(std::vector<Photocell>& cells, double volts) noexcept;
+double light(std::vector<Photocell>& cells, double volts, int samples = 1) noexcept;
 
 /// The gain element: attenuation of the output and the sense's level over the output's, evenly spaced over its control (volts, or
 /// the photocells' conductance), both 1 at rest. A shunt element's attenuation is linear between the points.
@@ -187,7 +193,7 @@ struct Cell {
     double bend(double control, double swing) const noexcept;
     void integrate();  // once the table is filled
     std::vector<double> gain{}, area{};
-    double perStep = 1.;
+    double perStep = 1., steepest = 1e-9;  // nepers per control volt
     int last = 1;
 };
 
@@ -261,8 +267,6 @@ public:
     void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
-
-    static constexpr int longestTick = 32;
 
     bool fitWarped = false;  // as SuperSimplePowerAmp's
     double sense = 0.;
@@ -347,25 +351,29 @@ private:
     double bypassGain_ = 1., bypassMix_ = 0., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     size_t cell_ = 0, cellFrom_ = 0;
     double cellMix_ = 1.;
-    double glide_ = 1., tickKeep_ = 1.;  // per sample; what is left after a tick
+    double glide_ = 1.;  // per sample
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
     double controlAt(double level) const noexcept;
     bool bypassed() const noexcept;
-    int ticksEvery_ = 1, every_ = 1, tickAt_ = 0;  // samples per tick at 48 kHz and at this rate, and how many of this one are heard
+    /// A tick lasts longestTick samples, or until what it heard moves the gain by this many nepers (the light, by this part of the brightest):
+    /// then the next one is a single sample, solved exactly, and they double again from there.
+    static constexpr double tickMoves = .02, gainMoves = .03;
+    double steepest_ = 1e-9;  // of the cells
+    int every_ = 1, tickAt_ = 0;  // samples in this tick, and how many of them are heard
     /// The element's gain and what the sense net hears of its input (of its output, where a clip or a valve is in between), and the
     /// control: straight lines over a tick, towards what the last one ended on.
     struct Line {
         double from = 1., step = 0.;
-        void to(double next, int samples) noexcept { from += step * samples, step = (next - from) / samples; }
+        void to(double next, int heard, int samples) noexcept { from += step * heard, step = (next - from) / samples; }
     };
     Line gainLine_, senseLine_, controlLine_;
-    double listen() noexcept;
-    void aim() noexcept;
+    double listen(int samples) noexcept;
+    void aim(int next) noexcept;
+    static void endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept;
     template <class T> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
                                              const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
     void begin() noexcept;
-    float play(float x) noexcept;
     void end(float* samples, int frames) noexcept;
 };
 
