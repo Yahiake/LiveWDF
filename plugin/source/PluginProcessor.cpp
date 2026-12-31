@@ -3671,11 +3671,11 @@ void LiveWDFPluginProcessor::routeCables() {
         target.feeds_.store(word | static_cast<std::uint32_t>(chainJack % std::max<size_t>(jacks.size(), 1)) << 24, std::memory_order_relaxed);
         const auto groups = target.getSwitchGroups();
         const auto before = std::exchange(target.plugged_, {target.currentDoc_.name, 0});
-        const bool holds = target.slotSidechain_ && target.slotSidechain_->load(std::memory_order_relaxed) > .5f;
+        const bool holds = target.slotSidechain_ && target.slotSidechain_->load(std::memory_order_relaxed) > .5f && std::ranges::any_of(jacks, &Jack::detector);
         for (size_t j = 1; j < jacks.size(); ++j) {
             const unsigned position = (word >> (8 * j) & 255u) > 0 || chainJack == j;
             target.plugged_.second |= position << j;
-            if (position == (before.first == target.currentDoc_.name ? before.second >> j & 1u : 0u) && !(holds && jacks[j].detector))
+            if (position == (before.first == target.currentDoc_.name ? before.second >> j & 1u : 0u) && !holds)
                 continue;
             if (const auto group = std::ranges::find(groups, jacks[j].switchName.toStdString(), &wdf::LiveControlGroup::name);
                 group != groups.end() && target.getSwitchGroupPosition(static_cast<int>(group - groups.begin())) != static_cast<int>(position))
