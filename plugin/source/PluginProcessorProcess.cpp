@@ -431,8 +431,8 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
-// one and the output effects. The audio thread takes over a job no helper has claimed in time, and a claimed one only
-// past the block's cutoff.
+// one and the output effects. The audio thread takes over a job no helper has claimed in time and a claimed one past the
+// block's cutoff; a chunk its helper is late to start it plays itself, and the helper carries on with the next.
 bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept {
     if (isNonRealtime())
         return false;
@@ -582,7 +582,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     bool tookUnclaimed = false, tookLate = false;
     // A helper's misses count blocks: the audio thread can take its stage back every chunk.
-    unsigned missed = 0;
+    unsigned missed = 0, away = 0; // away: the helpers whose last chunk this thread played, so it does not wait for them again
     const auto miss = [&](int late) {
         if (!(std::exchange(missed, missed | 1u << late) >> late & 1u))
             cpu_.miss(1 + late);
@@ -609,11 +609,33 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             bool claimed = true;
             for (int w = 0; claimed && w <= late; ++w)
                 claimed = jobs[static_cast<size_t>(w)].worker->claimed();
-            if (std::chrono::steady_clock::now() < (claimed ? cutoff : deadline)) {
+            // The first stage without this chunk is the one everything waits for.
+            int blocked = lo - 1;
+            while (blocked > 0 && block.ready[static_cast<size_t>(blocked - 1)].load(std::memory_order_acquire) < to)
+                --blocked;
+            int owner = late;
+            while (jobs[static_cast<size_t>(owner)].lo > blocked)
+                --owner;
+            if (claimed && block.next[static_cast<size_t>(blocked)].load(std::memory_order_relaxed) >= to) {
+                deadline = spun + lateLimit;
+                away &= ~(1u << owner);
+            } else if (claimed && (spun >= std::min(cutoff, deadline) || (away >> owner & 1u))) {
+                if (int claim = from; block.next[static_cast<size_t>(blocked)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
+                    miss(owner);
+                    tookLate = true;
+                    away |= 1u << owner;
+                    run(blocked, from, to);
+                    block.ready[static_cast<size_t>(blocked)].store(to, std::memory_order_release);
+                    deadline = std::chrono::steady_clock::now() + lateLimit;
+                }
+                continue;
+            }
+            if (spun < (claimed ? cutoff : deadline)) {
                 // The finished samples' output effects instead of spinning, so they overlap a slow helper.
-                if (from - outputDone >= outputPiece)
+                if (from - outputDone >= outputPiece) {
                     output(from);
-                else {
+                    deadline += std::chrono::steady_clock::now() - spun;
+                } else {
                     cpuRelax();
                     CpuMeter::waitedNs() += (std::chrono::steady_clock::now() - spun).count();
                 }
@@ -695,30 +717,33 @@ void LiveWDFPluginProcessor::playChainStage(ChainBlock& block, int k, int from, 
 }
 
 void LiveWDFPluginProcessor::playChainJob(ChainJob& job) noexcept {
-    const int numSamples = job.block->samples;
-    for (int from = 0, to, lo = job.lo, hi = job.hi; from < numSamples && lo <= hi; from = to) {
+    auto& block = *job.block;
+    const int numSamples = block.samples;
+    for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
+        // Until stage k can play this chunk, its own last one included, or the audio thread has claimed it.
+        const auto waitFor = [&](int k) {
+            while (((k > 0 && block.ready[static_cast<size_t>(k - 1)].load(std::memory_order_acquire) < to)
+                    || block.ready[static_cast<size_t>(k)].load(std::memory_order_acquire) < from)
+                   && block.next[static_cast<size_t>(k)].load(std::memory_order_relaxed) == from)
+                cpuRelax();
+        };
         const auto spun = std::chrono::steady_clock::now();
-        while (lo > 0 && job.block->ready[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-            if (job.block->next[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from)
-                return;
-            cpuRelax();
-        }
+        waitFor(job.lo);
         const auto ready = std::chrono::steady_clock::now();
-        waitNs_[1].fetch_add(std::max(0LL, static_cast<long long>((ready - std::max(spun, job.block->cutoff)).count())), std::memory_order_relaxed);
+        waitNs_[1].fetch_add(std::max(0LL, static_cast<long long>((ready - std::max(spun, block.cutoff)).count())), std::memory_order_relaxed);
         CpuMeter::waitedNs() += (ready - spun).count();
         if (chainStall_)
-            chainStall_(lo, from, false);
-        for (int k = lo; k <= hi; ++k) {
+            chainStall_(job.lo, from, false);
+        for (int k = job.lo; k <= job.hi; ++k) {
+            waitFor(k);
             int claim = from;
-            if (!job.block->next[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
-                hi = k - 1;
-                break;
-            }
+            if (!block.next[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed))
+                continue;
             if (chainStall_)
                 chainStall_(k, from, true);
-            playChainStage(*job.block, k, from, to, &job.busyNs);
-            job.block->ready[static_cast<size_t>(k)].store(to, std::memory_order_release);
+            playChainStage(block, k, from, to, &job.busyNs);
+            block.ready[static_cast<size_t>(k)].store(to, std::memory_order_release);
         }
     }
 }
