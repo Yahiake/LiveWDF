@@ -126,6 +126,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
+        source/EqMotion.cpp
+        source/EqMotion.h
         source/EqNetwork.cpp
         source/EqLight.h
         source/FollowedCurve.h
@@ -393,7 +395,7 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_eq_network COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-eq-network)
     add_test(NAME livewdf_export_knob_stop COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-export-knob-stop)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Trident Series 80B Four-Band EQ S800.livewdf" --check-export-knob-stop)
     add_test(NAME livewdf_eq_lite_many_sections COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf" --check-eq-lite-many-sections)
     add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench

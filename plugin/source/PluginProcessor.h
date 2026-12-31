@@ -1345,6 +1345,11 @@ private:
         return controlMoves(potControls_, potTargets_, switchTargets_, switchGroupStates_, pots, varRes, resistors);
     }
     void deriveEqLight(bool wait);
+    /// Sends a lane of an EQ Lite, or of the correction behind another Lite or Full, where the knobs are, or were at a `logged` step.
+    void turnEq(bool right, const double* logged = nullptr) noexcept;
+    bool wantsEqMotion(const std::vector<double>& key, const EqLight::Moves& resistors) const;
+    void takeEqMotion();
+    bool eqRests(int frames);
     bool followEqKnobs();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
@@ -1369,17 +1374,25 @@ private:
                            const EqLight::Moves& varRes, const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                            const std::vector<std::string>& series, const EqNetworks& networks, bool eq, bool warp);
     void takeEq(KeptEq taken);
+    std::function<KeptEq()> eqMotionJob(const std::vector<double>& key, const EqLight::Moves& pots, const EqLight::Moves& varRes, const EqLight::Moves& resistors);
     juce::String savedEq();
     void restoreEq(const juce::String& saved);
     KeptEq eqTaken_;
     EqNetworks eqNetworks_;
-    std::future<KeptEq> eqJob_;
+    std::future<KeptEq> eqJob_; // an empty one made a motion
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
     bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
     int warpRamp_ = -1; // samples into its fade; -1 after a load, which starts it full with a curve and at 0 without
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
+    // What plays while knobs turn: linearised at `knobs`, good at any others until a switch is thrown.
+    struct EqMotions { std::vector<EqMotion::Knob> knobs; EqLight::Moves resistors; std::shared_ptr<const EqMotion> left, right; std::string error; };
+    std::shared_ptr<EqMotions> eqMotions_;
+    bool eqMotionDue_ = false; // derived since the last one was made
+    std::array<std::vector<double>, 2> eqKnobs_;
+    std::vector<double> eqHeardKey_;
+    int eqStill_ = 0;
     std::optional<std::vector<double>> eqDerivedKey_; // none until derived: a device without knobs has an empty key
     std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();

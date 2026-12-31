@@ -198,29 +198,31 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
 // By Gaussian elimination with partial pivoting.
 std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, Complex z,
                                size_t below) {
-    std::vector<Complex> m(n * (n + 1));
+    const size_t columns = b.size() / n, width = n + columns;
+    std::vector<Complex> m(n * width);
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j)
-            m[i * (n + 1) + j] = (i == j ? z : Complex{}) - a[i * n + j];
-        m[i * (n + 1) + n] = b[i];
+            m[i * width + j] = (i == j ? z : Complex{}) - a[i * n + j];
+        for (size_t c = 0; c < columns; ++c) m[i * width + n + c] = b[i * columns + c];
     }
     for (size_t k = 0; k < n; ++k) {
         const size_t end = std::min(n, k + 1 + below);
         size_t pivot = k;
         for (size_t i = k + 1; i < end; ++i)
-            if (std::abs(m[i * (n + 1) + k]) > std::abs(m[pivot * (n + 1) + k])) pivot = i;
-        for (size_t j = k; j <= n; ++j) std::swap(m[k * (n + 1) + j], m[pivot * (n + 1) + j]);
+            if (std::abs(m[i * width + k]) > std::abs(m[pivot * width + k])) pivot = i;
+        for (size_t j = k; j < width; ++j) std::swap(m[k * width + j], m[pivot * width + j]);
         for (size_t i = k + 1; i < end; ++i) {
-            const Complex f = m[i * (n + 1) + k] / m[k * (n + 1) + k];
-            for (size_t j = k; j <= n; ++j) m[i * (n + 1) + j] -= f * m[k * (n + 1) + j];
+            const Complex f = m[i * width + k] / m[k * width + k];
+            for (size_t j = k; j < width; ++j) m[i * width + j] -= f * m[k * width + j];
         }
     }
-    std::vector<Complex> x(n);
-    for (size_t i = n; i-- > 0;) {
-        Complex sum = m[i * (n + 1) + n];
-        for (size_t j = i + 1; j < n; ++j) sum -= m[i * (n + 1) + j] * x[j];
-        x[i] = sum / m[i * (n + 1) + i];
-    }
+    std::vector<Complex> x(n * columns);
+    for (size_t c = 0; c < columns; ++c)
+        for (size_t i = n; i-- > 0;) {
+            Complex sum = m[i * width + n + c];
+            for (size_t j = i + 1; j < n; ++j) sum -= m[i * width + j] * x[j * columns + c];
+            x[i * columns + c] = sum / m[i * width + i];
+        }
     return x;
 }
 
@@ -945,11 +947,19 @@ std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, 
     return std::nullopt;
 }
 
-void EqLight::offer(const Model& model) {
+void EqLight::offer(const Model& model, Model::At at) {
     auto fresh = std::make_unique<Model>(model);
+    fresh->at = std::move(at);
     const std::lock_guard lock(mutex_);
     std::swap(pending_, fresh);
     hasPending_.store(true, std::memory_order_release);
+}
+
+void EqLight::offer(const std::shared_ptr<const EqMotion>& motion) {
+    auto fresh = motion ? motion->lane() : nullptr;
+    const std::lock_guard lock(mutex_);
+    std::swap(pendingMotion_, fresh);
+    freshMotion_.store(true, std::memory_order_release);
 }
 
 void EqLight::clear() {
@@ -957,6 +967,11 @@ void EqLight::clear() {
     pending_.reset();
     current_.reset();
     next_.reset();
+    moving_.reset();
+    pendingMotion_.reset();
+    freshMotion_ = false, away_ = false;
+    motionMix_ = 0.;
+    warming_ = 0;
     hasPending_.store(false, std::memory_order_relaxed);
     fade_ = 0;
 }
@@ -975,12 +990,41 @@ void EqLight::take(const EqLight* heard) noexcept {
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
         if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)
             && !(heard && heard->hasPending_.load(std::memory_order_acquire))) {
-            const bool first = !current_;
+            const bool first = !current_ || motionMix_ >= 1.; // behind a full motion no fade is heard
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
             fade_ = first ? 0 : next_->fadeSamples;
             leaving_ = 0;
         }
+}
+
+void EqLight::takeMotion() noexcept {
+    if (!freshMotion_.load(std::memory_order_acquire))
+        return;
+    if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock()) {
+        std::swap(moving_, pendingMotion_);
+        freshMotion_.store(false, std::memory_order_relaxed);
+    }
+}
+
+void EqLight::turn(std::span<const double> knobs) noexcept {
+    take();
+    const bool starts = !moves();
+    if (starts) // one playing stays, as its bias is where its states are
+        takeMotion();
+    const auto* model = fade_ > 0 ? next_.get() : current_.get();
+    // Once a switch is thrown the model for it takes over at once, and that throw's own motion follows.
+    const bool thrown = !moving_ || !model || model->at.throws != moving_->throws();
+    away_ = !thrown && !std::ranges::equal(model->at.knobs, knobs);
+    if (!moves())
+        return;
+    // Else the model has filled its filters by the time it takes over again.
+    if (away_ || thrown)
+        warming_ = thrown ? 0 : 10 * model->fadeSamples;
+    if (starts)
+        moving_->start(model->at.taps);
+    if (!thrown)
+        moving_->turn(knobs);
 }
 
 // `volts` from the current model, `fresh` from the next one while it fades in.
@@ -1004,13 +1048,8 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
     take();
     if (!current_)
         return std::nullopt;
-    const auto play = [&](Model& model) {
-        auto sample = static_cast<float>(inputVolts - model.inputDc);
-        model.layers.process(&sample, 1);
-        return model.outputDc + sample;
-    };
-    const double volts = play(*current_);
-    return step(volts, fade_ > 0 ? play(*next_) : 0.);
+    play(&inputVolts, 1);
+    return inputVolts;
 }
 
 int EqLight::ready(int frames, const EqLight* heard) noexcept {
@@ -1019,22 +1058,37 @@ int EqLight::ready(int frames, const EqLight* heard) noexcept {
 }
 
 void EqLight::play(double* volts, int frames) noexcept {
-    std::array<float, chunk> played, fresh{};
+    // Behind a full motion no model is heard: one that comes in meanwhile starts from rest as the motion fades.
+    const bool moving = moves(), alone = away_ && motionMix_ >= 1.;
+    std::array<double, chunk> moved;
+    for (int i = 0; moving && i < frames; ++i) moved[static_cast<size_t>(i)] = moving_->play(volts[i]);
+    std::array<float, chunk> played{}, fresh{};
     const auto run = [&](Model& model, std::array<float, chunk>& out) {
         for (int i = 0; i < frames; ++i)
             out[static_cast<size_t>(i)] = static_cast<float>(volts[i] - model.inputDc);
         model.layers.process(out.data(), frames);
     };
-    run(*current_, played);
-    if (fade_ > 0)
+    if (!alone)
+        run(*current_, played);
+    if (!alone && fade_ > 0)
         run(*next_, fresh);
     const double dc = current_->outputDc, freshDc = fade_ > 0 ? next_->outputDc : 0.;
     for (int i = 0; i < frames; ++i)
         volts[i] = step(dc + played[static_cast<size_t>(i)], freshDc + fresh[static_cast<size_t>(i)]);
+    if (moving)
+        mixMotion(moved.data(), volts, frames);
+}
+
+void EqLight::mixMotion(const double* moved, double* volts, int frames) noexcept {
+    for (int i = 0; i < frames; ++i) {
+        const bool stays = away_ || (warming_ > 0 && warming_-- > 0);
+        motionMix_ = std::clamp(motionMix_ + (stays ? 1. : -1.) / current_->fadeSamples, 0., 1.);
+        volts[i] += motionMix_ * (moved[i] - volts[i]);
+    }
 }
 
 void EqLight::playBoth(double* volts, EqLight& twin, double* twinVolts, int frames) noexcept {
-    if (fade_ > 0 || twin.fade_ > 0) {
+    if (fade_ > 0 || twin.fade_ > 0 || moves() || twin.moves()) {
         play(volts, frames);
         twin.play(twinVolts, frames);
         return;
@@ -1072,6 +1126,13 @@ void EqLight::follow(const EqLight& heard) noexcept {
         *next_ = *heard.next_;
     fade_ = fades ? heard.fade_ : 0;
     leaving_ = heard.leaving_;
+    if (!moving_)
+        takeMotion();
+    if (heard.moving_ && moving_)
+        *moving_ = *heard.moving_;
+    away_ = moving_ && heard.away_;
+    motionMix_ = moving_ ? heard.motionMix_ : 0.;
+    warming_ = heard.warming_;
 }
 
 void EqLight::process(float* samples, int frames) noexcept {
@@ -1083,6 +1144,9 @@ void EqLight::process(float* samples, int frames) noexcept {
         float* const block = samples + at;
         std::array<float, chunk> dry, played, fresh;
         std::copy_n(block, n, dry.begin());
+        const bool moving = moves();
+        std::array<double, chunk> moved;
+        for (int i = 0; moving && i < n; ++i) moved[static_cast<size_t>(i)] = moving_->play(block[i]);
         const auto play = [&](Model& model, std::array<float, chunk>& out) {
             for (int i = 0; i < n; ++i)
                 out[static_cast<size_t>(i)] = static_cast<float>(dry[static_cast<size_t>(i)] - model.inputDc);
@@ -1095,8 +1159,10 @@ void EqLight::process(float* samples, int frames) noexcept {
         // Once the fade ends the next model is current; once Full has taken over there is none.
         for (int i = 0; i < n && current_; ++i) {
             const auto& now = current_.get() == first ? played : fresh;
-            const double volts = step(current_->outputDc + now[static_cast<size_t>(i)],
+            double volts = step(current_->outputDc + now[static_cast<size_t>(i)],
                                       fade_ > 0 ? next_->outputDc + fresh[static_cast<size_t>(i)] : 0.);
+            if (moving && current_)
+                mixMotion(&moved[static_cast<size_t>(i)], &volts, 1);
             block[i] = static_cast<float>(volts + fullShare_ * (dry[static_cast<size_t>(i)] - volts));
         }
     }

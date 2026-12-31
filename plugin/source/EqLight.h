@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EqMotion.h"
 #include "EqNetwork.h"
 #include "HostDisplay.h"
 #include "SuperSimplePowerAmp.h"
@@ -22,7 +23,7 @@ struct LiveWDFDocument;
 
 namespace livewdf {
 
-/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one.
+/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one and `b` may have several columns.
 std::vector<std::complex<double>> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, std::complex<double> z,
                                             size_t below = std::numeric_limits<int>::max());
 /// To one diagonal under the main one, `rows` the outputs' that go with the states.
@@ -46,6 +47,8 @@ public:
         double gyratorRatio = 0.;
         /// All of the above, so a saved model is built again bit for bit; none when they make no model.
         std::vector<double> numbers;
+        /// The knobs, the switches' contacts and the top end correction it is for.
+        struct At { std::vector<double> knobs, throws, taps; } at = {};
         static std::unique_ptr<Model> from(std::vector<double> numbers);
     };
 
@@ -70,9 +73,13 @@ public:
                                         const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                                         const Model* warp, const std::atomic<bool>& cancelled, const EqNetwork* network = nullptr);
 
-    void offer(const Model& model);
+    void offer(const Model& model, Model::At at);
+    /// `motion` plays while the knobs are not where the model is for; none when there is none for these switches.
+    void offer(const std::shared_ptr<const EqMotion>& motion);
     /// Whether a model offered now is heard within `steps`, not replaced before the fade playing ends. Audio thread only.
     bool takesWithin(int steps) const noexcept { return fade_ < steps; }
+    /// Where the knobs are. Audio thread only.
+    void turn(std::span<const double> knobs) noexcept;
     /// Whether `process` has a model to play.
     bool loaded() noexcept { return take(), current_ != nullptr; }
     void clear();
@@ -98,12 +105,20 @@ public:
 private:
     // Behind a `heard` lane it takes only what that one took: every change must reach the heard lane first.
     void take(const EqLight* heard = nullptr) noexcept;
+    void takeMotion() noexcept;
+    void mixMotion(const double* moved, double* volts, int frames) noexcept;
+    bool moves() const noexcept { return away_ || motionMix_ > 0.; }
     double step(double volts, double fresh) noexcept;
     std::mutex mutex_;
     std::atomic<bool> hasPending_{false}, drop_{false};
     // The audio thread swaps pointers only; the model it lets go waits in `pending_` to be freed off it.
     std::unique_ptr<Model> pending_, current_, next_;
-    int fade_ = 0, leaving_ = 0;
+    // `moving_` is the audio thread's; `pendingMotion_` waits as `pending_` does.
+    std::unique_ptr<EqMotion> moving_, pendingMotion_;
+    std::atomic<bool> freshMotion_{false};
+    bool away_ = false;
+    double motionMix_ = 0.;
+    int fade_ = 0, leaving_ = 0, warming_ = 0;
     double fullShare_ = 0.;
 };
 
