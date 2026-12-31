@@ -40,6 +40,7 @@ public:
     static std::bitset<64> allowedCpus() noexcept;
 
 private:
+    friend bool checkAutoFullShared(const juce::File& drive);
     static bool before(int a, int b) noexcept;
     static void measure();
     static juce::File store();
