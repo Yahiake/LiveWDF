@@ -104,6 +104,11 @@ int performance(int cpu) {
 
 std::array<std::atomic<int>, 64> performances{};
 
+void readPerformances() {
+    for (int cpu = 0; cpu < static_cast<int>(performances.size()); ++cpu)
+        performances[static_cast<size_t>(cpu)].store(performance(cpu), std::memory_order_relaxed);
+}
+
 } // namespace
 
 // The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
@@ -216,10 +221,9 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
 }
 
 bool Calibration::load() {
-    for (int cpu = 0; cpu < static_cast<int>(performances.size()); ++cpu)
-        performances[static_cast<size_t>(cpu)].store(performance(cpu), std::memory_order_relaxed);
     if (const auto saved = speeds(store());
         !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
+        readPerformances();
         const auto allowed = allowedCpus();
         for (int i = 0; i < saved.size(); ++i)
             factors_[static_cast<size_t>(i)].store(allowed[static_cast<size_t>(i)] ? saved[i].getDoubleValue() : 0.);
@@ -241,6 +245,7 @@ void Calibration::start(bool again) {
 }
 
 void Calibration::measure() {
+    readPerformances();
     wdf::LiveWDFDocument full, preamp;
     std::string error;
     const auto file = FactorySchematics::folder().getChildFile("amps").getChildFile("Marshall JCM800 2203.livewdf");

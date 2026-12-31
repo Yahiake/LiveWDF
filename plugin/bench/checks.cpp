@@ -1790,6 +1790,37 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
+// In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
+bool checkAutoFullShared(const juce::File& drive) {
+    const auto hosted = [&] {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+        selectMode(*rig, BenchMode::CompiledPreview);
+        rig->prepareToPlay(48000., 128);
+        rig->slot(1).loadCircuitFromFile(drive), rig->slot(2).loadCircuitFromFile(drive);
+        rig->slot(2).setBlockLite(false, 0);
+        return rig;
+    };
+    // Bits: 1 the drive on Auto plays Full, 2 the one set to Full does.
+    const auto full = [](LiveWDFPluginProcessor& rig) {
+        for (int t = 0; t < 50; ++t)
+            rig.slot(1).sideState_ = 0, rig.planAutoFull(); // no audio runs to end a switch
+        return int(!rig.slot(1).playsLite()) | int(!rig.slot(2).playsLite()) << 1;
+    };
+    const auto first = hosted();
+    std::ranges::fill(Calibration::factors_, 0.);
+    const int unknown = full(*first);
+    std::fill_n(Calibration::factors_.begin(), 2, .1);
+    const int alone = full(*first);
+    auto second = hosted();
+    const int both = full(*first) | full(*second) << 2;
+    second.reset();
+    const int again = full(*first);
+    std::printf("Full bits: no speeds %d, alone %d, two instances %d, alone again %d\n", unknown, alone, both, again);
+    return unknown == 2 && alone == 3 && both == 10 && again == 3;
+}
+
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
 // side and solves neither Full again: from Full, and while Full fades back in after a turn on the Lite.
 bool checkModulationToLite(const juce::File& modulation) {
@@ -4698,6 +4729,7 @@ const BenchCommand commands[] = {
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
     {"--check-auto-full", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]))); }},
+    {"--check-auto-full-shared", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAutoFullShared(f)); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
