@@ -506,7 +506,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
     removed_ = true;
     const auto cancelTunes = [this] {
-        // The chain's worker finishes a tune before it stops, so a quit waits for none.
+        // The chain's workers finish their tunes before they stop, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
         for (const auto& [key, cancel] : unitTunes_->running)
             *cancel = true;
@@ -2183,6 +2183,8 @@ static std::vector<double> readTune(const juce::File& file) {
 
 // The 64 last played stay, so rolling units does not grow the folder.
 static void keepTune(const juce::File& file, const std::vector<double>& values) {
+    static std::mutex mutex; // a file deleted while another tune sorts them changes its date
+    const std::lock_guard lock(mutex);
     std::ostringstream out;
     out.precision(17);
     for (const double value : values)

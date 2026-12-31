@@ -237,6 +237,8 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     FactorySchematics::ensureInstalled();
     const size_t n = static_cast<size_t>(pieces);
     const int renders = section == Section::power ? 2 : 1;
+    // pieces at the document's own knobs need no knob's effect or level
+    const bool probes = list.empty() || extra.corners || extra.edges || std::ranges::any_of(list, [](const ListPiece& p) { return p.row >= 0; });
     std::atomic<size_t> finished{0};
     size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
@@ -276,14 +278,14 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             return worker->render(ids, rows[i], in.data() + i * static_cast<size_t>(samples), y.data() + i * static_cast<size_t>(samples), samples, cancel);
         });
     };
-    if (!start(section == Section::preamp ? 0.f : 2.f)) {  // a power knob is probed through the whole amp
+    if (!start(section == Section::preamp || (section == Section::power && !probes) ? 0.f : 2.f)) {  // a power knob is probed through the whole amp
         error = cancel ? "" : "the circuit did not load";
         return false;
     }
 
     // gen_pool.py probe(): each knob at 0 and at 1 on the signal's loudest second, against the default, through the whole section
-    std::vector<double> energy(signal.size() + 1);
-    for (size_t i = 0; i < signal.size(); ++i)
+    std::vector<double> energy(probes ? signal.size() + 1 : 1);
+    for (size_t i = 0; i + 1 < energy.size(); ++i)
         energy[i + 1] = energy[i] + static_cast<double>(signal[i]) * static_cast<double>(signal[i]);
     size_t loudest = 0;
     for (size_t i = 1; i + probe < energy.size(); ++i)
@@ -293,7 +295,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     std::vector<size_t> knobs;
     for (size_t j = 0; j < all.size(); ++j) {
         defaults.push_back(all[j].defaultValue);
-        if (!all[j].isSwitch)
+        if (probes && !all[j].isSwitch)
             knobs.push_back(j);
     }
     std::vector<std::vector<double>> probeRows{defaults};
@@ -303,7 +305,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     std::vector<float> probeIn, probeOut;
     for (size_t r = 0; r < probeRows.size(); ++r)
         probeIn.insert(probeIn.end(), signal.begin() + static_cast<std::ptrdiff_t>(loudest), signal.begin() + static_cast<std::ptrdiff_t>(loudest + probe));
-    if (!render(probeRows, probeIn, probeOut, probe))
+    if (probes && !render(probeRows, probeIn, probeOut, probe))
         return false;
     const auto db = [&](size_t row, const float* minus) {
         double sum = 0;
@@ -430,7 +432,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         positions = std::move(listed);
     }
     std::vector<float> y;
-    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, length))
+    if ((section == Section::power && probes && !start(0.f)) || !render(positions, x, y, length))
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
@@ -570,7 +572,7 @@ bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type
     PoolRender rendered;
     std::string error;
     const bool ok = renderPool(document, part->second.second, flac("nam-v3-training-signal.flac"), 1, 1, callTimers, cancel, {}, rendered, error, list,
-                               take.empty() ? flac("livewdf-take-143950-di.flac") : take);
+                               take.empty() && std::ranges::any_of(list, &ListPiece::source) ? flac("livewdf-take-143950-di.flac") : take);
     pool = std::move(rendered.pool);
     return ok;
 }
