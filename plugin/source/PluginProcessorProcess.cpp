@@ -780,7 +780,8 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     // takes the left's state once the lanes part. A loop before the power Lite may hand it two different lanes.
     r.lanesShared = wantStereo && numChannels > 1 && rightFollowsLeft_ && !r.linked && !r.modulationPlays
         && (host_ || !powerAmpProfileActive_ || (ampPart == AmpPart::whole && !loopSplit_ && !loopHas(order_, true)))
-        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1));
+        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1))
+        && std::ranges::all_of(feed_, [&](const Lanes& feed) { return feed[0] == feed[1] || std::equal(feed[0], feed[0] + buffer.getNumSamples(), feed[1]); });
     r.processStereo = wantStereo && (rightEngine_ != nullptr || eqLight_) && !r.lightOnly && (!r.modulationPlays || (lfoRight_ && !r.modulationLite))
         && !r.linked && !r.lanesShared;
     return r;
@@ -1112,7 +1113,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 ++acSample;
             }
             for (size_t j = 0; j < setup.cabledCount; ++j)
-                sources[setup.cabled[j].first] = setup.cabled[j].second[at] * scale;
+                sources[setup.cabled[j].source] = setup.cabled[j].lanes[right][at] * scale;
             for (const auto& port : setup.cvPorts)
                 sources[port.source] = port.buffer[static_cast<size_t>(at)];
             if (setup.playsCv && engine) {
@@ -1234,9 +1235,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
-        sidechain_ = sidechainBusEnabled() ? getBusBuffer(buffer, true, 1).getReadPointer(0) : nullptr;
+        if (sidechainBusEnabled()) {
+            const auto key = getBusBuffer(buffer, true, 1);
+            sidechain_ = {key.getReadPointer(0), key.getReadPointer(key.getNumChannels() - 1)};
+        }
         processBlock(main, midiMessages);
-        sidechain_ = nullptr;
+        sidechain_ = {};
         return;
     }
     // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
@@ -1348,8 +1352,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             }
         if (const auto taken = static_cast<size_t>(numSamples); chain::rig && filled == everySlot && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
-            if (sidechain_)
-                std::copy_n(sidechain_, taken, taps_[1].begin());
+            if (sidechain_[0]) {
+                std::copy_n(sidechain_[0], taken, taps_[1].begin());
+                std::copy_n(sidechain_[1], taken, taps_[sidechainRight].begin());
+            }
         }
     }
     BlockSetup setup;
@@ -1492,12 +1498,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (dynamicsWhole_) {
         auto& left = *lightLeft_->sidechain();
+        const auto key = cabledCount > 0 && dynamicsKey_ > 0. ? DynamicsLight::Key{cabled[0].lanes, dynamicsKey_ * inputScale / presetInput} : DynamicsLight::Key{};
         if (route.linked && wantStereo)
-            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1));
+            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1), key);
         else if (twoLanes)
-            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1));
+            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1), key);
         else {
-            left.processWhole(buffer.getWritePointer(0), numSamples);
+            left.processWhole(buffer.getWritePointer(0), numSamples, nullptr, nullptr, key);
             if (numChannels > 1)
                 buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
         }
@@ -1835,8 +1842,11 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);
     inIdx = jackSources_[chainJack] >= 0 ? jackSources_[chainJack] : inSourceIndex_;
     for (size_t j = 0; j < kJacks; ++j)
-        if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
+        if (feed_[j][0] && j != chainJack && jackSources_[j] >= 0) {
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
+            if (jackSourcesRight_[j] >= 0)
+                cabled[cabledCount++] = {static_cast<size_t>(jackSourcesRight_[j]), {feed_[j][1], feed_[j][1]}};
+        }
     // Bipolar Preview is a function of the main input alone.
     using Mode = wdf::route::Mode;
     const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);

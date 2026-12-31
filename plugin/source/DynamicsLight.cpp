@@ -594,6 +594,17 @@ bool DynamicsLight::load(const std::string& json, double) {
         for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.lowShape_, "low"}, {&next.postShape_, "post"}})
             for (size_t i = 0; i < 5; ++i)
                 (*shape)[i] = number(whole[name].arrVal.size() == 5 ? whole[name].arrVal[i] : wdf::json::Value{}, (*shape)[i]);
+        if (!next.cells_.empty()) {
+            const auto fitted = next.valuesOf(next.first_);
+            const auto at = next.cellSwitch_ < 0 ? 0 : std::lround(next.controls[static_cast<size_t>(next.cellSwitch_)].position * static_cast<float>(next.cells_.size() - 1));
+            double dark = 0.;
+            for (const auto& photo : next.photocells_)
+                dark += photo.dark;
+            const auto [attenuation, share] = next.cells_[static_cast<size_t>(at)].at(next.photocells_.empty() ? fitted[greybox::rest] : dark);
+            const auto& [low, band, high, hz, q] = next.preShape_;
+            const std::complex<double> s{0., 1000. / hz};
+            next.restSense_ = std::abs((low + band * s / q + high * s * s) / (1. + s / q + s * s)) * std::pow(10., fitted[greybox::preDb] / 20.) * share / attenuation;
+        }
         *this = std::move(next);
         return true;
     }
@@ -833,7 +844,7 @@ void DynamicsLight::endTick(std::span<DynamicsLight* const> lanes, bool enough) 
 
 template <class T, bool linked>
 void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes, const std::array<float*, sizeof(T) / sizeof(double)>& samples,
-                              int frames) noexcept {
+                              int frames, const Key& key) noexcept {
     auto& a = *lanes[0];
     constexpr size_t together = linked ? 1 : sizeof(T) / sizeof(double);  // ticks: linked lanes share theirs
     const auto each = [&](const auto& tick) {
@@ -909,6 +920,9 @@ void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeo
                 return lane.inputClipBehind_ ? lane.inputClip_(bent) : bent;
             });
         };
+        const auto heard = [&](int i, T sense) {
+            return key.samples[0] == nullptr ? sense : lanesOf<T>([&](size_t l) { return key.level * static_cast<double>(key.samples[l][i]); });
+        };
         const auto handAll = [&] { first.hand(); if (second) second->hand(); };
         const auto takeAll = [&] { first.take(); if (second) second->take(); };
         const auto writeAll = [&](T over) { first.write(over); if (second) second->write(over); };
@@ -927,7 +941,7 @@ void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeo
                     for (size_t l = 0; l < lanes.size(); ++l)
                         look(l);
                     const T in = enter(from + m), s = played(in, lanesOf<T>(late), [&](size_t l) { return control[l]; });
-                    const T sense = (behind ? s : in) * lanesOf<T>([&](size_t l) { return now[l].second; });
+                    const T sense = heard(from + m, (behind ? s : in) * lanesOf<T>([&](size_t l) { return now[l].second; }));
                     first.template hear<true>(sense);
                     if (second)
                         second->template hear<true>(sense);
@@ -966,7 +980,7 @@ void DynamicsLight::playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeo
                     gainNow = lanesOf<T>([&](size_t l) { return l == single ? late(l) : at(gainNow, l); }), shareNow = lanesOf<T>([&](size_t l) { return l == single ? now[l].second : at(shareNow, l); });
                 }
                 const T in = enter(from + i), s = played(in, gainNow, [&](size_t l) { return l == single ? control[l] : lanes[l]->controlLine_.from + lanes[l]->controlLine_.step * at(place, l); });
-                const T sense = (behind ? s : in) * shareNow;
+                const T sense = heard(from + i, (behind ? s : in) * shareNow);
                 over = first.hear(sense);
                 if (second)
                     over = larger(over, second->hear(sense));
@@ -1048,7 +1062,7 @@ std::optional<CompressorCurve> DynamicsLight::curve(double input, double output,
     return curve;
 }
 
-void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples) noexcept {
+void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin, float* twinSamples, const Key& key) noexcept {
     if (const std::array lanes{this, twin}; tickAt_ > 0 && (dirty_ || (twin != nullptr && twin->dirty_)))  // what it heard was measured by the old knobs
         endTick(std::span(lanes).first(twin != nullptr ? 2 : 1), false);
     begin();
@@ -1074,7 +1088,10 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
             n = blends ? std::min(greybox::longestTick, frames - done) : frames - done;
             if (blends)
                 std::copy_n(samples + done, n, dry.begin()), std::copy_n(twin ? twinSamples + done : samples + done, n, twinDry.begin());
-            twin ? playTicks<Pair, true>({this, twin}, {samples + done, twinSamples + done}, n) : playTicks<double, true>({this}, {samples + done}, n);
+            auto now = key;
+            for (auto& lane : now.samples)
+                lane = lane ? lane + done : nullptr;
+            twin ? playTicks<Pair, true>({this, twin}, {samples + done, twinSamples + done}, n, now) : playTicks<double, true>({this}, {samples + done}, n, now);
             for (int i = 0; blends && i < n; ++i) {
                 const float mix = static_cast<float>(bypassMix_ = std::clamp(bypassMix_ + (bypass ? glide_ : -glide_), 0., 1.));
                 const auto blend = [&](float& wet, float in) { wet += mix * (in * static_cast<float>(bypassGain_) - wet); };
@@ -1099,16 +1116,16 @@ void DynamicsLight::processWhole(float* samples, int frames, DynamicsLight* twin
         twin->end(twinSamples, frames);
 }
 
-void DynamicsLight::processApart(float* samples, int frames, DynamicsLight& twin, float* twinSamples) noexcept {
+void DynamicsLight::processApart(float* samples, int frames, DynamicsLight& twin, float* twinSamples, const Key& key) noexcept {
     const std::array lanes{this, &twin};
     if (std::ranges::any_of(lanes, [](const DynamicsLight* lane) { return lane->filter_ || lane->bypassed() || lane->bypassMix_ > 0.; }))
-        return processWhole(samples, frames), twin.processWhole(twinSamples, frames);
+        return processWhole(samples, frames, nullptr, nullptr, key), twin.processWhole(twinSamples, frames, nullptr, nullptr, {{key.samples[1], nullptr}, key.level});
     for (auto* lane : lanes) {
         if (lane->tickAt_ > 0 && lane->dirty_)
             endTick({&lane, 1}, false);
         lane->begin();
     }
-    playTicks<Pair, false>(lanes, {samples, twinSamples}, frames);
+    playTicks<Pair, false>(lanes, {samples, twinSamples}, frames, key);
     end(samples, frames), twin.end(twinSamples, frames);
 }
 

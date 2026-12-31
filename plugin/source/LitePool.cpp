@@ -68,6 +68,9 @@ std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
         if (!knob && part.type != "switch_res")
             continue;
         const auto name = property(part, "label").empty() ? part.id : property(part, "label");
+        // No key plays in a pool, so the switch that hands the detector over to one stays off.
+        if (std::ranges::any_of(doc.components, [&](const auto& jack) { return property(jack, "detector") == "true" && property(jack, "switch") == name; }))
+            continue;
         auto group = std::ranges::find(groups, name, &Control::name);
         if (group == groups.end())
             group = groups.insert(groups.end(), {name, {}, knob ? part.values.at("pos") : std::stod(property(part, "select").empty() ? "0" : property(part, "select")), 0,

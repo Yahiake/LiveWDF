@@ -629,7 +629,9 @@
     {
       "id": "C11",
       "type": "cap",
-      "properties": {},
+      "properties": {
+         "enabledBy": "!EXTKEY"
+      },
       "values": {
         "value": 3.3e-07
       },
@@ -1243,6 +1245,88 @@
       "visual": {
         "x": 120,
         "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXTKEY",
+      "type": "switch_res",
+      "properties": {
+        "label": "External Key",
+        "select": "0",
+        "steps": "Off|On",
+        "channel": "both"
+      },
+      "values": {},
+      "visual": {
+        "x": 4,
+        "y": 136,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEY",
+      "type": "src",
+      "properties": {
+        "label": "Key Input",
+        "jack": "Key",
+        "detector": "true",
+        "switch": "External Key",
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "dc": 0
+      },
+      "visual": {
+        "x": 12,
+        "y": 136,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_KEY",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 140,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C11K",
+      "type": "cap",
+      "properties": {
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "value": 3.3e-07
+      },
+      "visual": {
+        "x": 30,
+        "y": 136,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEYG",
+      "type": "vcvs",
+      "properties": {
+        "enabledBy": "EXTKEY"
+      },
+      "values": {
+        "gain": 0.45,
+        "ro": 1
+      },
+      "visual": {
+        "x": 22,
+        "y": 136,
         "rotation": 0,
         "flipped": false
       }
@@ -2907,6 +2991,50 @@
         {
           "x": 98,
           "y": 85
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 12,
+          "y": 134
+        },
+        {
+          "x": 19,
+          "y": 134
+        },
+        {
+          "x": 19,
+          "y": 136
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 25,
+          "y": 136
+        },
+        {
+          "x": 28,
+          "y": 136
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": 136
+        },
+        {
+          "x": 36,
+          "y": 136
+        },
+        {
+          "x": 36,
+          "y": 92
         }
       ]
     }
