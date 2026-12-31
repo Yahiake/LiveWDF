@@ -855,7 +855,7 @@ bool checkVoiceRest(const juce::File& instrument) {
     }
     if (sweeps) // a free running LFO makes every note its own
         return true;
-    bool same = true;
+    bool same = true, runsFree = false; // a solved oscillator of its own starts each note at another phase
     std::vector<float> awake;
     for (const auto [lite, rests] : {std::pair{0, false}, {0, true}, {2, false}, {2, true}}) {
         LiveWDFPluginProcessor processor(false);
@@ -881,9 +881,14 @@ bool checkVoiceRest(const juce::File& instrument) {
             if (!rests && b % 400 == 0)
                 midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 0), 0);
             block.clear();
+            const auto states = b == apart - 1 && processor.leftEngine_ ? processor.leftEngine_->capacitorStates() : std::vector<double>{};
             const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
             allocations += threadUsage().allocs - before;
+            for (size_t k = 0; !rests && !lite && k < states.size(); ++k)
+                runsFree |= std::abs(processor.leftEngine_->capacitorStates()[k] - states[k]) > .01;
+            if (b == apart - 1 && rests && !processor.voices_)
+                std::printf("%s: %s\n", lite ? "Lite" : "Full", processor.stillness_.still() ? "not solved at rest" : "solved at rest");
             if (at == 10 || at == 11)
                 hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
@@ -900,7 +905,7 @@ bool checkVoiceRest(const juce::File& instrument) {
         }
         const double firstDb = juce::Decibels::gainToDecibels(first / peak, -200.f), turnedDb = juce::Decibels::gainToDecibels(turned / peak, -200.f);
         std::printf("%s: against the second hit, the first or an awake one %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
-        same = same && firstDb < (processor.voices_ || !lite ? -90. : -30.) && turnedDb > -40. && allocations == 0;
+        same = same && ((runsFree && !lite) || firstDb < (processor.voices_ || !lite ? -90. : -30.)) && turnedDb > -40. && allocations == 0;
     }
     return same;
 }
