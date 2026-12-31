@@ -809,7 +809,7 @@ TEST_CASE("Loaded junction preview follows a live pot and its return under clipp
     }
 }
 
-TEST_CASE("Loaded junction updates accept four independent resistor changes and decline five",
+TEST_CASE("Loaded junctions keep playing while five independent resistors change at once",
           "[engine][circuit-plan][live-junction]") {
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
@@ -833,8 +833,8 @@ TEST_CASE("Loaded junction updates accept four independent resistor changes and 
         const double input = 2.;
         const auto& ref = accurate.step(&input, 1);
         const auto& signal = preview.step(&input, 1);
-        CHECK(preview.hasLoadedJunctionPreview() == (rank <= 4));
-        CHECK(preview.loadedJunctionHits() == (rank <= 4 ? 1 : 0));
+        CHECK(preview.hasLoadedJunctionPreview());
+        CHECK(preview.loadedJunctionHits() == 1);
         for (auto n : {"a", "b", "c", "d", "e"})
             CHECK(signal[accurate.nodeIndex(n)] == Approx(ref[accurate.nodeIndex(n)]).margin(1e-5));
     }
