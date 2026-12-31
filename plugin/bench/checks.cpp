@@ -2836,7 +2836,7 @@ bool checkEqNetwork(const juce::File& eq, const juce::File& writeTo) {
     return worst < 1e-6 && p.loadCircuitDocument(edited, false) && p.eqNetworks_[0] && p.eqNetworks_[0]->sameTapers(p.settledControlCircuit_);
 }
 
-// An export derives nothing while a knob turns, and once it stops it ends on its own. A switch thrown meanwhile is heard at once.
+// An export derives at its start and not again while a knob turns, and once it stops it ends on its own. A switch thrown meanwhile is heard at once.
 bool checkExportKnobStop(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
     prepareCalibrationProcessor(p, false, 2.f, false, 64);
@@ -2862,7 +2862,7 @@ bool checkExportKnobStop(const juce::File& device) {
     }
     for (int still = 0; still < 40; ++still)
         settled();
-    if (derived > 0 || stopped || !settled())
+    if (derived != 1 || stopped || !settled())
         return false;
     // The first switch thrown at a block of a ramp, 16 to 32 ms on: as if it had been thrown before the ramp.
     const auto thrownAt = [&](int at) {
