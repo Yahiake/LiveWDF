@@ -1219,12 +1219,13 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear",
-        "taperNote": "DS201: no local drawing; 10K Linear no code, kept \u2014 undecidable"
+        "taper": "Log",
+        "taperNote": "Service Fig. 1: 10k Threshold, key filter to top, ground at bottom, no taper printed. Manual p.8 dial: infinity CCW, 0 dB at 0.2, -54 dB CW, about 10 dB per 30 degrees; mid set so half turn is the dial's -26 dB. Default is the 0 dB drawn on pp.8-11. The alternative was Linear, which puts +10 to -40 dB in the first fifth"
       },
       "values": {
         "totalR": 10000,
-        "pos": 0.025
+        "taperMid": 0.04,
+        "pos": 0.2
       },
       "visual": {
         "x": 139,
