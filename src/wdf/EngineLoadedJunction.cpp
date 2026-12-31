@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
 #include <cstring>
 
@@ -55,6 +57,11 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
 
+bool splitsGroups() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_SPLIT_GROUPS"); return !set || *set != '0'; }();
+    return on;
+}
+
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
@@ -103,6 +110,12 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
+        if (std::getenv("LIVEWDF_ROUTE_WHY")) {
+            std::fputs("junction groups:", stderr);
+            for (int from = 0; from < int(loadedJunction_.laws.size()); from = loadedJunction_.ends[from])
+                std::fprintf(stderr, " %d", loadedJunction_.ends[from] - from);
+            std::fputs("\n", stderr);
+        }
         if (loadedJunction_.linearPoles.empty()) return true;
         auto primary = std::move(loadedJunction_);
         bool unused = false;
@@ -147,7 +160,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                                          bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
     Plan p;
     p.impedance = Z_;
-    p.split = !note_.empty();
+    const bool voice = !note_.empty();
+    p.split = voice || splitsGroups();
     p.constant.assign(K_, 0.0);
     std::vector<bool> used(nD_, false);
     std::vector<int> strings(nD_, -1);
@@ -195,7 +209,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
             const bool card = b.keepsFullCard(sign * vv_[r + 1]);
-            if (card && (!p.split || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
+            if (card && (!voice || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
             if (bufferTransistors[ci]) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
@@ -288,7 +302,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > (p.split ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
+    if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -626,7 +640,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     int most = 0;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return false;
+        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;
@@ -747,6 +761,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 packed[b] = fet ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - slope * row[j];
             }
         }
+        ++junctionCorrections_;
         if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
         detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
         for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];

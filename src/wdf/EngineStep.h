@@ -217,6 +217,8 @@ public:
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
+    long long junctionCorrections() const noexcept { return junctionCorrections_; }
+    long long junctionRefusals() const noexcept { return junctionRefusals_; }
 
     void prepareCircuitPlan();
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
@@ -545,7 +547,7 @@ protected:
     void loadNote(int sample, std::vector<double>& sources) const {
         std::copy_n(note_.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(sample) * sources.size()), sources.size(), sources.begin());
     }
-    long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
+    long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0, junctionCorrections_ = 0, junctionRefusals_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool swapRailedJunctions() noexcept;
     bool solveLoadedJunctions() noexcept;
