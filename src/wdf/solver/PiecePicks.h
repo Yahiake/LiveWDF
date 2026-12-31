@@ -16,7 +16,7 @@ struct PiecePicks {
     static constexpr unsigned char kFree = 255;
     static constexpr std::uint64_t kSeed = 0x9e3779b97f4a7c15;
     std::uint64_t seed = kSeed;  ///< a reset starts the draws over, so a second render is the first one again
-    bool returned = false;  ///< a device came back in this sample: from then on one changes per solve
+    bool returned = false;  ///< a device came back in this sample: from then on those that go back change one per solve
 
     void reserve(int ports) {
         visits.assign(static_cast<size_t>(ports), {}), last.assign(static_cast<size_t>(ports), kFree), held = last;
@@ -32,6 +32,7 @@ struct PiecePicks {
     }
     bool holds(int port) const noexcept { return held[static_cast<size_t>(port)] != kFree; }
     int piece(int port) const noexcept { return held[static_cast<size_t>(port)]; }
+    bool seen(int port, int piece) const noexcept { return visits[static_cast<size_t>(port)][static_cast<size_t>(piece)]; }
     /// The piece a device on `from` takes that asks for `to`.
     int go(int port, int from, int to, int stepsLeft) noexcept {
         const auto& seen = visits[static_cast<size_t>(port)];

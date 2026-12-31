@@ -113,7 +113,6 @@ soldano-slo-100-preamp.json
 spl-transient-designer-9842-det-model.json
 mci-jh-400b-channel-summing-amplifier-43e241-trim-range-1.json
 mci-jh-400b-channel-summing-amplifier-43e241.json
-ssl-4000-82e26-mix-amplifier.json
 sunn-model-t-input-0-preamp.json
 sunn-model-t-input-2-preamp.json
 sunn-model-t.json

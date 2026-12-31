@@ -29,7 +29,7 @@ inline constexpr bool synth = LIVEWDF_SYNTH;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
-/// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
+/// p80. liteUs is what another device with a
 /// Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
 struct Option {
     std::string_view name;
@@ -358,10 +358,8 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
-/// An all-Lite chain within this share of a block plays on the audio thread alone.
-inline constexpr double liteShare = .4;
 
-/// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
+/// An all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
 /// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
 /// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
 /// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time

@@ -54,6 +54,7 @@ public:
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
+        choosePlainBjts();  // the laws the samples play, or a second reset lands on other last bits than the first
         prepareHeldRails();
         resetPreviewState();
         std::vector<double> node, rootV;
@@ -182,8 +183,8 @@ public:
         resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
-        cap_.goesOn = cap_.missed = cap_.factors.held = false;
-        cap_.rest = cap_.missedBefore = 0;
+        cap_.goesOn = cap_.factors.held = false;
+        cap_.rest = 0;
         cap_.picks.seed = solver::PiecePicks::kSeed;
         iiBefore_ = ii_;
         std::ranges::fill(keptV_, NAN);
@@ -242,7 +243,7 @@ public:
         ctrlResValues_ = other.ctrlResValues_;
         opAmpVp_ = other.opAmpVp_;
         cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
-        cap_.rest = other.cap_.rest, cap_.missed = other.cap_.missed, cap_.missedBefore = other.cap_.missedBefore;
+        cap_.rest = other.cap_.rest;
         cap_.picks.seed = other.cap_.picks.seed, blockFallbackCooldown_ = other.blockFallbackCooldown_;
         iiBefore_ = other.iiBefore_, keptV_ = other.keptV_, J_ = other.J_;
         loadedJunction_.cooldown = other.loadedJunction_.cooldown, loadedJunction_.misses = other.loadedJunction_.misses;
@@ -300,6 +301,8 @@ protected:
     std::vector<HeldRail> heldRails_;
     std::vector<double> heldSources_;
 
+    void choosePlainBjts() noexcept { plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds(); }
+
     void prepareHeldRails() {
         heldRails_.clear();
         for (size_t s = 0; s < circuit_.src.size(); ++s)
@@ -345,6 +348,8 @@ protected:
     }
 
     void resetPreviewState() {
+        if (loadedJunction_.linearPoles.empty())  // back to the plan the first sample plays
+            swapRailedJunctions();
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         resetAffineMotion();
         loadedJunction_.seed = true;
@@ -363,12 +368,11 @@ protected:
         vv_ = vvPrev_ = vvPrev2_ = rest_.volts;
         std::copy_n(rest_.nodes.begin(), N_, node_.begin());
         std::ranges::fill(keptV_, NAN);
-        consecutiveStateRejects_ = 0;
         resetSolverHistory();
         resetSwitchLatches();
     }
     /// A rejected sample went back to rest, whole.
-    bool restarted() const noexcept { return capSolves_ && lastStateRejected_ && !lastAborted_ && !settling_; }
+    bool restarted() const noexcept { return lastStateRejected_ && !settling_; }
 
     void resetSolverHistory() {
         blockFallbackCooldown_ = 0;

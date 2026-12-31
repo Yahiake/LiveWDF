@@ -7,6 +7,7 @@
 // `ms20-vcf`: the two KORG35 filters, each two transistors as current-steered resistors with its feedback through diodes
 // across the amplifier, then the transistor VCA and its output amplifier.
 
+#include "VoiceLiteOta4Fast.h"
 #include "VoiceLiteTb303.h"
 
 #include "spice/Circuit.h"
@@ -26,27 +27,28 @@ inline double depth(double position) noexcept {
     const double t = audio(position);
     return t / (1. + t * (1. - t));
 }
-/// (e^x - 1) / x for the filters' few millivolts.
+/// (e^x - 1) / x for a few millivolts.
 inline double secant(double x) noexcept {
     x = std::clamp(x, -2.5, 2.5);
     const double square = x * x;
-    return 1. + x / 2. + square * (1. / 6. + x / 24. + square * (1. / 120. + x / 720.));
+    return 1. + x / 2. + square * (1. / 6. + x * (1. / 24.) + square * (1. / 120. + x * (1. / 720.)));
 }
 /// The volts at a jack: its normal's until a plug lifts it, then the cable's.
 inline double plugged(const double* jack, double normal) noexcept { return normal * (1. - jack[1]) + jack[0]; }
 } // namespace ms20
 
-/// A KORG35 with its parts: Q2 from pin 3 to pin 4 and Q3 from pin 4 to pin 5 share a base, so each conducts by its ends'
-/// voltages and all of them, and the base currents, load R3. Each curve is the chord to its expected voltage, so a linear step
-/// stays bounded where the diodes hold the oscillation.
-class Korg35 {
+/// The two KORG35s with their parts, a lane of a register each, the high-pass first: Q2 from pin 3 to pin 4 and Q3 from pin 4
+/// to pin 5 share a base, so each conducts by its ends' voltages and all of them, and the base currents, load R3. Each curve is
+/// the chord to its expected voltage, so a linear step stays bounded where the diodes hold the oscillation.
+class Korg35Pair {
 public:
-    static constexpr double kForward = 1. / 206.7, kReverse = 1. / 4.21, kBias = 3.11e-5, kOpen = kReverse + 1. / 207.7;
+    using F4 = fast::F4;
+    static constexpr float kForward = 1.f / 206.7f, kReverse = 1.f / 4.21f, kBias = 3.11e-5f, kOpen = kReverse + 1.f / 207.7f;
 
     void set(double sampleRate, double c1, double c2) {
-        h1_ = .5 / (c1 * sampleRate), h2_ = .5 / (c2 * sampleRate), settle_ = 1. / (sampleRate * 4.7e3 * 10e-6);
+        h1_ = static_cast<float>(.5 / (c1 * sampleRate)), h2_ = static_cast<float>(.5 / (c2 * sampleRate)), settle_ = static_cast<float>(1. / (sampleRate * 4.7e3 * 10e-6));
         const double track = .4 * kBias / (sampleRate * ms20::kVt * std::sqrt(c1 * c2));
-        bend_ = track * track;
+        bend_ = static_cast<float>(track * track);
         // the amplifier's gain by the volts across its 4.7K: 270K beside two 1S1555
         double v = 0.;
         for (int i = 1; i <= kSize + 1; ++i) {
@@ -55,42 +57,53 @@ public:
                 const double e = v / tb303::kDiodeVt, f = v / 270e3 + 2. * tb303::kDiodeIs * std::sinh(e) - x / 4.7e3;
                 v -= std::clamp(f / (1. / 270e3 + 2. * tb303::kDiodeIs / tb303::kDiodeVt * std::cosh(e)), -.02, .02);
             }
-            gain_[static_cast<size_t>(i)] = v / x;
+            gain_[static_cast<size_t>(i)] = static_cast<float>(v / x);
         }
         gain_[0] = gain_[1];
     }
-    void reset() noexcept { v4_ = v5_ = s1_ = s2_ = ground_ = lift_ = old4_ = old5_ = 0.; }
+    void reset() noexcept { v4_ = v5_ = s1_ = s2_ = ground_ = lift_ = old4_ = old5_ = F4{}; }
 
     /// `drive` is pin 3, `lift` the far end of pin 5's capacitor, `closed` e^(-KX / Vt) and `peak` the feedback's share of the output.
-    double process(double drive, double lift, double closed, double peak) noexcept {
-        constexpr double load4 = 2. + kReverse + kForward, load5 = 1. + kForward, g = 1. / ms20::kVt;
-        const double e3 = 1. - drive * g * ms20::secant(-drive * g);
-        double v4 = 2. * v4_ - old4_, v5 = 2. * v5_ - old5_ + lift - std::exchange(lift_, lift);
-        const double q4 = g * ms20::secant(-v4 * g), q5 = g * ms20::secant(-v5 * g);
+    F4 process(F4 drive, F4 lift, F4 closed, F4 peak) noexcept {
+        constexpr float load4 = 2.f + kReverse + kForward, load5 = 1.f + kForward, g = static_cast<float>(1. / ms20::kVt);
+        const F4 e3 = 1.f + -g * (drive * secant(-g * drive));
+        F4 v4 = 2.f * v4_ - old4_, v5 = 2.f * v5_ - old5_ + lift - std::exchange(lift_, lift);
+        const F4 q4 = g * secant(-g * v4), q5 = g * secant(-g * v5);
         // The current all junctions share, times tan(x) / x of the filter's frequency, where the trapezoidal rule bends it
-        const double den = closed + e3 * kReverse + (1. - v4 * q4) * (kReverse + kForward) + (1. - v5 * q5) * kForward;
-        const double square = 15. * den * den, bent = std::min(bend_, square * .12);
-        const double amps = kBias * (square - bent) / (den * (square - 6. * bent)), a = h1_ * amps, b = h2_ * amps;
-        const double at = std::min(std::abs(v5 - ground_) * (kSize / kRange), double(kSize));
-        const auto i = static_cast<size_t>(static_cast<int>(at));
-        const double gain = gain_[i] + (gain_[i + 1] - gain_[i]) * (at - static_cast<double>(static_cast<int>(at)));
-        const double j11 = 1. + a * load4 * q4, j12 = peak * (1. + gain) + a * q5, j21 = b * q4, j22 = 1. + b * load5 * q5;
-        const double f1 = s1_ - peak * gain * ground_ + a * (load4 - 1. - e3), f2 = lift + s2_ + b * (load5 - 1.);
-        const double scale = 1. / std::max(j11 * j22 - j12 * j21, .05);
+        const F4 den = closed + kReverse * e3 + (kReverse + kForward) * (1.f + -1.f * (v4 * q4)) + kForward * (1.f + -1.f * (v5 * q5));
+        const F4 square = 15.f * (den * den), bent = fast::least(.12f * square, bend_);
+        const F4 amps = kBias * ((square - bent) / (den * (square - 6.f * bent))), a = h1_ * amps, b = h2_ * amps;
+        const F4 across = v5 - ground_, gain{gainAt(across[0]), gainAt(across[1]), 0.f, 0.f};
+        const F4 j11 = 1.f + load4 * (a * q4), j12 = peak * (1.f + gain) + a * q5, j21 = b * q4, j22 = 1.f + load5 * (b * q5);
+        const F4 f1 = s1_ - peak * gain * ground_ + a * ((load4 - 1.f) + -1.f * e3), f2 = lift + s2_ + (load5 - 1.f) * b;
+        const F4 scale = -1.f / fast::least(j12 * j21 - j11 * j22, -.05f);
         v4 = (f1 * j22 + f2 * j12) * scale, v5 = (f2 * j11 + f1 * j21) * scale;
-        const double y = v5 + gain * (v5 - ground_);
+        const F4 over = v5 - ground_, y = v5 + gain * over;
         old4_ = std::exchange(v4_, v4), old5_ = std::exchange(v5_, v5);
-        s1_ = 2. * (v4 - peak * y) - s1_, s2_ = 2. * (v5 - lift) - s2_;
-        ground_ += (v5 - ground_) * settle_;
+        s1_ = 2.f * (v4 - peak * y) - s1_, s2_ = 2.f * (v5 - lift) - s2_;
+        ground_ = ground_ + settle_ * over;
         return y;
     }
 
 private:
-    static constexpr double kRange = .2;
+    static constexpr float kRange = .2f;
     static constexpr int kSize = 1024;
 
-    std::array<double, kSize + 2> gain_{};
-    double h1_ = 0., h2_ = 0., settle_ = 0., bend_ = 0., v4_ = 0., v5_ = 0., s1_ = 0., s2_ = 0., ground_ = 0., lift_ = 0., old4_ = 0., old5_ = 0.;
+    static F4 secant(F4 x) noexcept {
+        x = -1.f * fast::least(-1.f * fast::least(x, 2.5f), 2.5f);
+        const F4 square = x * x;
+        return 1.f + .5f * x + square * (1.f / 6.f + 1.f / 24.f * x + square * (1.f / 120.f + 1.f / 720.f * x));
+    }
+    float gainAt(float volts) const noexcept {
+        const float at = std::min(std::abs(volts) * (kSize / kRange), static_cast<float>(kSize));
+        const int i = static_cast<int>(at);
+        const float* const near = &gain_[static_cast<size_t>(i)];
+        return near[0] + (near[1] - near[0]) * (at - static_cast<float>(i));
+    }
+
+    std::array<float, kSize + 2> gain_{};
+    float h1_ = 0.f, h2_ = 0.f, settle_ = 0.f, bend_ = 0.f;
+    F4 v4_{}, v5_{}, s1_{}, s2_{}, ground_{}, lift_{}, old4_{}, old5_{};
 };
 
 /// Steps every kEvery samples and slides its outputs to each new value; with a cable in, which may carry audio, every sample.
@@ -125,24 +138,14 @@ public:
         std::ranges::copy(now_, out);
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        if (wait_ == 0) {
-            now_ = to_;
-            const double* jack = in + 1;
-            bool cabled = false;
-            for (int k = 0; k < jackCount; ++k)
-                cabled |= jack[2 * k + 1] > 0.;
-            if (const int every = cabled ? 1 : kEvery; every != every_)
-                pace(every);
-            advance(in[0] > 2.5, jack, knob);
-            for (size_t i = 0; i < slope_.size(); ++i)
-                slope_[i] = (to_[i] - now_[i]) / every_;
-            wait_ = every_;
-        }
-        --wait_;
-        for (size_t i = 0; i < slope_.size(); ++i)
-            out[i] = now_[i] += slope_[i];
+    void setKnobs(const double* knob) noexcept override { std::copy_n(knob, count, knob_.begin()); }
+    void step(const double* in, const double*, double* out) noexcept override {
+        std::array<const double*, 1 + 2 * jackCount> each;
+        for (size_t i = 0; i < each.size(); ++i)
+            each[i] = in + i;
+        play(each.data(), out, 1, 1);
     }
+    void block(const double* const* in, double* out, int samples) noexcept { play(in, out, Factory::kRun, samples); }
 
 private:
     static constexpr int kEvery = 16;
@@ -150,6 +153,31 @@ private:
     enum Knob { tune, fmMg, fmEg1, hpf, hpfMg, hpfEg2, lpf, lpfMg, lpfEg2, mgWave, mgRate, delay1, attack1, release1, hold2, attack2, decay2, sustain2, release2, wheel, momentary, count };
     enum Jack { total, freq, hpfFreq, lpfFreq, gain, trig, trig1, sample, clock, mvca, mvcaControl, jackCount };
 
+    /// Its outputs `stride` apart.
+    void play(const double* const* in, double* out, size_t stride, int samples) noexcept {
+        for (int n = 0, run; n < samples; n += run) {
+            if (wait_ == 0) {
+                now_ = to_;
+                std::array<double, 2 * jackCount> jack;
+                bool cabled = false;
+                for (size_t k = 0; k < jack.size(); ++k)
+                    jack[k] = in[k + 1][n], cabled |= k % 2 == 1 && jack[k] > 0.;
+                if (const int every = cabled ? 1 : kEvery; every != every_)
+                    pace(every);
+                advance(in[0][n] > 2.5, jack.data(), knob_.data());
+                for (size_t i = 0; i < slope_.size(); ++i)
+                    slope_[i] = (to_[i] - now_[i]) / every_;
+                wait_ = every_;
+            }
+            run = std::min(wait_, samples - n), wait_ -= run;
+            for (size_t i = 0; i < slope_.size(); ++i) {
+                double* const line = out + i * stride + n;
+                for (int k = 0; k < run; ++k)
+                    line[k] = now_[i] + (k + 1) * slope_[i];
+                now_[i] += run * slope_[i];
+            }
+        }
+    }
     void pace(int every) noexcept { every_ = every, dt_ = every / rate_, turned_[0] = NAN; }
 
     void turn(const double* knob) noexcept {
@@ -229,7 +257,7 @@ private:
             const double volts = std::clamp((offset_[k] + (depth_[2 + 2 * k] * mg + depth_[3 + 2 * k] * eg) / 100e3) / sum_[k] * (1. + 100. / 4.7), -ms20::kSwing, ms20::kSwing);
             // the KORG35's R1 and R2 into its diode-connected transistor, which carries R3's current
             constexpr double g = 1. / 47e3 + 1. / 896.8;
-            to_[1 + k] = Korg35::kOpen * std::exp(-(volts / 47e3 + vfn_ * 220. / 15220. / 896.8 + 3.1e-5) / g / ms20::kVt);
+            to_[1 + k] = Korg35Pair::kOpen * std::exp(-(volts / 47e3 + vfn_ * 220. / 15220. / 896.8 + 3.1e-5) / g / ms20::kVt);
         }
         // D22 lifts the node between EG2's 100K and the base's 1M, whose 0.6 V loads it
         const double lift = jacks[2 * gain + 1] > 0. ? lift_.current(jacks[2 * gain] - (ec2_ / 1.1 * 1e6 + .6 * 90.9e3) / 1.0909e6, 83.3e3) * 90.9e3 : 0.;
@@ -252,7 +280,7 @@ private:
     double retrigger_ = 0., vfn_ = 0., pairVt_ = 1., rate_ = 48000., dt_ = 0.;
     std::array<double, 2> trim_{}, rate1_{}, offset_{}, sum_{1., 1.};
     std::array<double, 6> depth_{};
-    std::array<double, count> turned_{};
+    std::array<double, count> turned_{}, knob_{};
     double ohms39_ = 1., rate17_ = 0., rate39_ = 0., empty39_ = 0., rate42_ = 0., rateAttack_ = 0., rateDecay_ = 0., rateRelease_ = 0., sustain_ = 0., rise_ = 0., fall_ = 0., fixed_ = 0.;
     double t2_ = 0., c39_v_ = 0., ec1_ = 0., c42_v_ = 0., ec2_ = 0., triangle_ = 0., strike_ = 0., sampled_ = 0., light_ = 0.;
     bool down_ = false, struck_ = false, high1_ = false, releasing_ = true, attacking_ = false, rising_ = true;
@@ -417,8 +445,7 @@ public:
         double c1, c2, c34;
         if (!ms20::read(block["params"], {{"C26", &c1}, {"C15", &c2}, {"C35", &c35_}, {"C34", &c34}, {"R118", &r118_}, {"beta_f", &forward_}, {"beta_r", &reverse_}}))
             return false;
-        for (auto& filter : filter_)
-            filter.set(sampleRate, c1, c2);
+        filters_.set(sampleRate, c1, c2);
         dt_ = 1. / sampleRate;
         const double g = std::tan(.5 * dt_ / (r118_ * c34));
         smooth_ = g / (1. + g);
@@ -427,9 +454,8 @@ public:
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
-        for (auto& filter : filter_)
-            filter.reset();
-        high_ = low_ = emitter_ = amps_ = held_ = coupled_ = 0.;
+        filters_.reset();
+        high_ = low_ = 0.f, emitter_ = amps_ = held_ = coupled_ = 0.;
         std::fill_n(out, 3, 0.);
         std::ranges::fill(turned_, NAN);
     }
@@ -439,7 +465,7 @@ public:
             std::copy_n(knob, turned_.size(), turned_.begin());
             for (size_t k = 0; k < 2; ++k) {
                 const double p = std::clamp(knob[k], 1e-4, 1. - 1e-4), low = ms20::parallel(10e3 * p, 5.82e3);
-                peak_[k] = low / (low + ms20::parallel(10e3 * (1. - p), 2.2e3)) * 220. / 5820.;
+                peak_[k] = static_cast<float>(low / (low + ms20::parallel(10e3 * (1. - p), 2.2e3)) * 220. / 5820.);
             }
             // 1K and VOLUME, whose wiper carries the phones amplifiers' two 4.7K
             const double low = ms20::parallel(10e3 * std::clamp(knob[2], 1e-4, 1.), 2.35e3), all = 1e3 + 10e3 * (1. - knob[2]) + low;
@@ -447,8 +473,10 @@ public:
         }
         // Each stage takes the one before it a sample late, so a processor works on all three at once
         out[0] = amplify(low_, in[3]);
-        low_ = filter_[1].process(high_ * 47. / 2247., 0., in[2], peak_[1]);
-        high_ = filter_[0].process(0., in[0] * 47. / 20047., in[1], peak_[0]);
+        using F4 = fast::F4;
+        const F4 y = filters_.process(F4{0.f, high_ * (47.f / 2247.f), 0.f, 0.f}, F4{static_cast<float>(in[0]) * (47.f / 20047.f), 0.f, 0.f, 0.f},
+                                      F4{static_cast<float>(in[1]), static_cast<float>(in[2]), 1.f, 1.f}, F4{peak_[0], peak_[1], 0.f, 0.f});
+        high_ = y[0], low_ = y[1];
         coupled_ += (out[0] - coupled_) * couple_;
         out[1] = (out[0] - coupled_) * level_, out[2] = std::clamp(-27. / 4.7 * out[1], -ms20::kSwing, ms20::kSwing);
     }
@@ -468,11 +496,12 @@ private:
         return y;
     }
 
-    std::array<Korg35, 2> filter_;
+    Korg35Pair filters_;
     std::array<double, 3> turned_{};
-    std::array<double, 2> peak_{};
+    std::array<float, 2> peak_{};
+    float high_ = 0.f, low_ = 0.f;
     double c35_ = 1., r118_ = 0., forward_ = 1., reverse_ = 1., dt_ = 0., smooth_ = 1.;
-    double high_ = 0., low_ = 0., emitter_ = 0., amps_ = 0., held_ = 0., coupled_ = 0., couple_ = 0., level_ = 0.;
+    double emitter_ = 0., amps_ = 0., held_ = 0., coupled_ = 0., couple_ = 0., level_ = 0.;
 };
 
 } // namespace livewdf::voicelite

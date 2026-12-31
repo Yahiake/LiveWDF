@@ -100,7 +100,7 @@ void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, boo
                                  bool powerAmpProfile, int blockSize) {
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.setNonRealtime(!livePreview);
-    processor.timedFallback_ = false;
+    processor.paced_ = false;
     set("power_amp", section);
     for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
         set(id, powerAmpProfile ? 2.f : 0.f);

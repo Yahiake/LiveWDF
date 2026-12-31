@@ -61,12 +61,6 @@ namespace engine {
 class DenseDc;
 }
 
-/// LIVEWDF_BLOCK_BOUND=off: a step past its deadline still starts, and a converged one is kept, as before the bound.
-inline bool blockBound() {
-    static const bool bound = [] { const char* bound = std::getenv("LIVEWDF_BLOCK_BOUND"); return bound == nullptr || std::string_view(bound) != "off"; }();
-    return bound;
-}
-
 /// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
 /// device, before its remaining samples keep their last iterate.
 constexpr long long kWorkCapPerStep = 64;
@@ -306,15 +300,10 @@ public:
     /// Did the last `step()` finish by restoring an earlier iterate with a lower residual?
     bool lastKeptBest() const { return keptBest_; }
     /// Was the last `step()` rejected because its state was non-finite or outside
-    /// the plausible voltage range? The previous accepted state was restored.
+    /// the plausible voltage range? The circuit started over from rest.
     bool lastStateRejected() const { return lastStateRejected_; }
     /// Total rejected samples since construction (diagnostic only).
     long long stateRejectCount() const { return stateRejections_; }
-    /// The solve stops at this wall-clock time, and a sample it leaves unsolved is rolled back like a reject
-    /// without counting toward recovery. `max()` means none; `min()` aborts every step (a test's forced abort).
-    void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
-    /// Offline, a failed sample may retry without a deadline bounding the cost.
-    void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
     /// Starts a played block of `steps` steps under one work cap shared by all its solves; 0 means none (offline).
     void capBlockWork(int steps) {
         blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
@@ -322,9 +311,6 @@ public:
     }
     /// Samples that ran past their block's work cap; each still plays its own best iterate.
     long long cappedCount() const { return capped_; }
-    /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
-    bool lastAborted() const { return lastAborted_; }
-    long long abortCount() const { return aborts_; }
     long long recoveryCount() const { return recoveries_; }
 
     /// The largest node voltage magnitude seen by the last `step()` and which
@@ -1143,8 +1129,6 @@ protected:
         int splitLeft = 0;             ///< the steps a split of this sample may still take
         int passes = 0;                ///< steps taken outside `budget`: the exact section's busiest module, the cheap solve
         int rest = 0;                  ///< samples until the plain pass is tried again after a miss
-        bool missed = false;
-        int missedBefore = 0;  ///< the cut samples in a row right before this one
         bool goesOn = false;
         std::vector<double> goV, goI;  ///< the iterate a cut sample left to continue from
         solver::HeldFactors factors;
@@ -1182,13 +1166,9 @@ protected:
     bool lastStateRejected_ = false;
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
-    std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
-    bool unboundedRetry_ = false;
     bool settling_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
     long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
-    bool lastAborted_ = false;
-    long long aborts_ = 0;
     long long recoveries_ = 0;
     // Recovery runs on the audio thread, so its DC solve starts from this
     // engine's last answer, never the shared start cache (lock and disk).

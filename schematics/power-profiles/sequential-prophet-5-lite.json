@@ -3,6 +3,9 @@
  "fingerprint": "",
  "sampleRate": 48000,
  "out": "vca.out",
+ "defaults": {
+  "none": 0
+ },
  "modules": [
   {
    "id": "glide",
@@ -21,6 +24,7 @@
   {
    "id": "filter_env",
    "type": "cem3310",
+   "every": 8,
    "params": {
     "threshold": 2.3,
     "tau0": 0.000949716,
@@ -44,6 +48,7 @@
   {
    "id": "amp_env",
    "type": "cem3310",
+   "every": 8,
    "params": {
     "threshold": 2.3,
     "tau0": 0.000949716,
@@ -95,8 +100,8 @@
    "id": "osc_b",
    "type": "cem3340",
    "params": {
-    "hz0": 9.609,
-    "octaves_per_volt": 1.00045,
+    "hz0": 9.62478,
+    "octaves_per_volt": 1.0,
     "supply": 10.67,
     "pot": 10.0,
     "r_freq": 16.675,
@@ -115,6 +120,12 @@
     "r_wheel_width": 15000.0
    },
    "knobs": {
+    "saw": "Osc B Saw",
+    "tri": "Osc B Triangle",
+    "pulse": "Osc B Pulse",
+    "mix": "Mixer Osc B",
+    "mod": "Poly-Mod Osc B",
+    "sync": "Osc A Sync",
     "freq": "Osc B Frequency",
     "width": "Osc B Pulse Width",
     "keyboard": "Osc B Keyboard",
@@ -166,8 +177,8 @@
    "id": "osc_a",
    "type": "cem3340",
    "params": {
-    "hz0": 9.609,
-    "octaves_per_volt": 1.00045,
+    "hz0": 9.62478,
+    "octaves_per_volt": 1.0,
     "supply": 10.67,
     "pot": 10.0,
     "r_freq": 16.675,
@@ -185,6 +196,12 @@
     "r_wheel_width": 15000.0
    },
    "knobs": {
+    "saw": "Osc A Saw",
+    "tri": "none",
+    "pulse": "Osc A Pulse",
+    "mix": "Mixer Osc A",
+    "mod": "none",
+    "sync": "none",
     "freq": "Osc A Frequency",
     "width": "Osc A Pulse Width",
     "mod_freq": "Poly-Mod Freq A",

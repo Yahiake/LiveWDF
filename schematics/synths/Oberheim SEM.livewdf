@@ -16886,7 +16886,7 @@
       "values": {
         "value": 2200.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 80,
         "y": 672,
@@ -16928,7 +16928,7 @@
       "values": {
         "value": 6.8e-06
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 96,
         "y": 672,
@@ -16970,7 +16970,7 @@
       "values": {
         "value": 47000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 112,
         "y": 672,
@@ -17431,6 +17431,14 @@
       "model": {
         "file": "oberheim-sem-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "oberheim-sem-shared-lite.json"
+      },
+      "fingerprint": "0cb61ee95b209aa4"
     }
   ]
 }
