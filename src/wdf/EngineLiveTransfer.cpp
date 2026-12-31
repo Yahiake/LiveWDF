@@ -73,8 +73,8 @@ void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
 }
 
 void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
-                                              double requestedPeak, bool allowPad, const Engine* lampSource,
-                                              const Engine* junctionSource) {
+                                              double requestedPeak, bool allowPad, std::span<const int> readNodes,
+                                              const Engine* lampSource, const Engine* junctionSource) {
     if (!prepared_)
         return;
     routes_ = routes;
@@ -85,16 +85,16 @@ void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode
         prepared_->capState_ = capState_;
         prepared_->indState_ = indState_;
     }
-    prepared_->prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, refreshLamp_,
+    prepared_->prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, refreshLamp_,
                              lampSource, junctionSource);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
                                                            int outputNode, bool allowOutputOnly,
-                                                           double requestedPeak, bool allowPad) {
+                                                           double requestedPeak, bool allowPad, std::span<const int> readNodes) {
     const bool fresh = !routes_ && !peer.routes_;
     const unsigned routes = route::forMode(route::Mode::previewLive);
-    prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad);
+    prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes);
     const auto sameValues = [](const auto& a, const auto& b, auto field) {
         return std::ranges::equal(a, b, {}, field, field);
     };
@@ -109,7 +109,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
     const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
-        peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, prepared_.get(),
+        peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, prepared_.get(),
                            junction);
         return false;
     }
@@ -123,7 +123,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         peer.routes_ = routes;
         return true;
     }
-    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
+    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, nullptr, junction);
     return false;
 }
 
@@ -174,8 +174,8 @@ bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
 }
 
 void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
-                           double requestedPeak, bool allowPad, bool quickLamp, const Engine* lampSource,
-                           const Engine* junctionSource) {
+                           double requestedPeak, bool allowPad, std::span<const int> readNodes, bool quickLamp,
+                           const Engine* lampSource, const Engine* junctionSource) {
     if (routes & route::packed)
         preparePackedDrive();
     preparePlainBjts();
@@ -189,9 +189,9 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
-        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && states) {
-            why("junction states", foldJunctionStates(loadedJunction_, outputNode));
-            foldJunctionStates(railedJunction_, outputNode);
+        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
+            why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
+            foldJunctionStates(railedJunction_, outputNode, readNodes);
         }
     }
     loadedJunction_.behind = bipolar;

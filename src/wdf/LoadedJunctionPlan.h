@@ -66,7 +66,7 @@ struct LoadedJunctionPlan {
         int row, col;
         double value;
     };
-    // The same solve from one sample's states to the next, for a caller that reads the output alone (EngineAffineNodes.cpp):
+    // The same solve from one sample's states to the next, for a caller that reads the output and a few more nodes (EngineAffineNodes.cpp):
     // `drives` gives the laws' drives and the FET gates, `rest` the next states, linear poles, `nodes` and `ports`.
     struct StateMap {
         detail::TransferMap drives, rest;
