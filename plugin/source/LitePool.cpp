@@ -567,6 +567,12 @@ bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type
     return ok;
 }
 
+std::string shippedLite(const wdf::ProfileSection& section) {
+    FactorySchematics::ensureInstalled();
+    return !section.modelInline.empty() ? section.modelInline : section.modelFile.empty() ? std::string()
+         : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
+}
+
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
     return prepareLite(document, section, threads, cancel, progress, false, {}, 1);

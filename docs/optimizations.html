@@ -686,6 +686,7 @@
         <div><dt>2026-12-31</dt><dd>The Juno-60 and Juno-106 Lites: the filter keeps a saturator at the first stage and one in the feedback instead of five, the control sums step every eighth sample, and the chorus is one delay read between samples through a fitted kernel instead of the chip simulated clock by clock.</dd></div>
         <div><dt>2026-12-30</dt><dd>The desk Lites play the same sound in fewer cycles: the FIR runs on AVX2 where the processor has it, a Lite of sections alone plays both sides together, and a compressor's detector uses short exp, ln and tanh series. Its cost is the wait for its own last sample, so playing the parts around the detector a block at a time gained nothing and was dropped.</dd></div>
         <div><dt>2026-12-31</dt><dd>A compressor's Lite moves its detector and gain once every eight samples instead of every sample, on the highest level in between, with the gain a straight line across. A sample loud enough to move the gain ends that stretch at once and is solved on its own, so a quick attack stays as quick. The filters still hear every sample, and both sides of a stereo unit go through together.</dd></div>
+        <div><dt>2026-12-31</dt><dd>The two sides of a compressor that does not link them also go through together, each still on its own detector and its own timing, with the sound the same to the bit. Where the gain starts moving again after a calm stretch, what it was behind is let go over a few samples instead of in one step.</dd></div>
       </dl>
     </section>
   </main>

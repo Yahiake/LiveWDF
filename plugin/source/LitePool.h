@@ -63,6 +63,9 @@ wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::stri
 std::pair<std::string, int> pinOf(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 
+// the JSON of the Lite a section plays now, which a refit starts from or takes what it does not fit from; empty without one
+std::string shippedLite(const wdf::ProfileSection& section);
+
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,

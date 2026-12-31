@@ -1491,12 +1491,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         playPowerProfile(buffer, twoLanes);
     }
     if (dynamicsWhole_) {
-        auto* linked = route.linked && wantStereo ? lightRight_->sidechain() : nullptr;
-        lightLeft_->sidechain()->processWhole(buffer.getWritePointer(0), numSamples, linked, linked ? buffer.getWritePointer(1) : nullptr);
-        if (twoLanes && !linked)
-            lightRight_->sidechain()->processWhole(buffer.getWritePointer(1), numSamples);
-        else if (numChannels > 1 && !linked)
-            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        auto& left = *lightLeft_->sidechain();
+        if (route.linked && wantStereo)
+            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1));
+        else if (twoLanes)
+            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1));
+        else {
+            left.processWhole(buffer.getWritePointer(0), numSamples);
+            if (numChannels > 1)
+                buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        }
     }
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
