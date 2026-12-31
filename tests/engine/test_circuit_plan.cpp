@@ -657,36 +657,43 @@ TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles ev
     }
     CHECK(folded.loadedJunctionHits() == 2000);
 
-    // The leak's far end moves until the leak holds the pair open, then in breakdown: those samples are solved as drawn.
-    for (const bool states : {false, true}) {
-        CAPTURE(states);
-        if (states) REQUIRE(folded.foldStates());
-        for (const double bias : {-6.0, 0.0, 9.0, 0.0}) {
-            CAPTURE(bias);
-            const auto hits = folded.loadedJunctionHits(), refusals = folded.junctionRefusals();
-            for (int i = 0; i < 500; ++i) {
-                const double sources[]{.04 * std::sin(.04 * i), bias};
-                const double expected = drawn.step(sources, 2, 60, 1e-9)[drawnOut];
-                REQUIRE(folded.step(sources, 2, 60, 1e-9)[out] == Approx(expected).margin(.008));
-            }
-            CHECK((folded.junctionRefusals() > refusals) == (bias != 0.0));
-            CHECK((folded.loadedJunctionHits() == hits) == (bias != 0.0));
-        }
-    }
-
-    // A pull-up that biases the pair on is what passes the signal.
+    // Behind 10 MOhm the leak passes the signal once its far end holds the pair open, or in breakdown.
+    const auto gate = [](double supply, double breakdown) {
+        wdf::Circuit g;
+        g.addSrc("audio", "0", 0.0);
+        g.addSrc("supply", "0", supply);
+        g.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        g.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        g.addRes("mid", "supply", 1e8);
+        g.addRes("out", "0", 10e6);
+        return g;
+    };
     for (const double breakdown : {0.0, 3.4}) {
-        wdf::Circuit gate;
-        gate.addSrc("audio", "0", 0.0);
-        gate.addSrc("supply", "0", 9.0);
-        gate.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
-        gate.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
-        gate.addRes("mid", "supply", 1e8);
-        gate.addRes("out", "0", 10e6);
-        InspectPlan biased(gate, 48000);
+        InspectPlan biased(gate(9.0, breakdown), 48000);
         biased.reset();
         REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
         CHECK(biased.pairs() == 0);
+    }
+    InspectPlan moved(gate(0.0, 3.4), 48000);
+    wdf::Engine exact(gate(0.0, 3.4), 48000);
+    REQUIRE(moved.prepareLoadedJunctionPreview(0, false));
+    REQUIRE(moved.pairs() == 1);
+    moved.useRoutes(wdf::route::Mode::preview);
+    for (const bool states : {false, true}) {
+        CAPTURE(states);
+        if (states) REQUIRE(moved.foldStates());
+        for (const double supply : {9.0, 0.0, -9.0, 0.0}) {
+            CAPTURE(supply);
+            const auto hits = moved.loadedJunctionHits(), refusals = moved.junctionRefusals();
+            for (int i = 0; i < 500; ++i) {
+                const double sources[]{.04 * std::sin(.04 * i), supply};
+                const double expected = exact.step(sources, 2, 60, 1e-9)[exact.nodeIndex("out")];
+                REQUIRE(moved.step(sources, 2, 60, 1e-9)[moved.nodeIndex("out")] == Approx(expected).margin(.008));
+            }
+            // Leaving the state step replays the sample before over every node, which counts as one hit.
+            CHECK((moved.loadedJunctionHits() <= hits + 1) == (supply != 0.0));
+            CHECK((moved.junctionRefusals() > refusals) == (supply != 0.0));
+        }
     }
 }
 

@@ -98,7 +98,7 @@ void EngineStep::preparePlainBjts() {
 }
 
 /// Opposed zeners whose midpoint only leaks to a third node leave Newton a floating node between two exponentials. They
-/// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), as long as the leak holds neither state.
+/// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), in the samples the leak does not decide.
 std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     std::vector<Plan::OpposedPair> pairs;
     if (!foldsLeakyPairs() || !photoresistors_.empty()) return pairs;  // a photocell's plan skips the replay screen
@@ -129,11 +129,10 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
             if (node < 0 || !leaks || pins[middle] != 2 + leaks || std::ranges::find(reads, node) != reads.end()) continue;
             using detail::StackLaw;
             const StackLaw first{StackLaw::Kind::Diode, a.model, 0.0, {}}, second{StackLaw::Kind::Diode, b.model, 0.0, {}};
-            Plan::OpposedPair pair{i, j, node, a.model.bv, b.model.bv, DiodeModel::folded(detail::tabulate(
-                {StackLaw::Kind::Series, {}, 0.0, {first, {StackLaw::Kind::Mirror, {}, 0.0, {second}}}}))};
             const double far = (a.b == middle ? current : -current) / conductance;
-            if (!pair.leakHolds(volts(comp_.of<DiodeDevice>()[i].port[0]) + far, volts(comp_.of<DiodeDevice>()[j].port[0]) + far))
-                pairs.push_back(std::move(pair));
+            pairs.push_back({i, j, node, a.model.bv, b.model.bv, conductance, volts(comp_.of<DiodeDevice>()[i].port[0]) + far,
+                             volts(comp_.of<DiodeDevice>()[j].port[0]) + far, DiodeModel::folded(detail::tabulate(
+                {StackLaw::Kind::Series, {}, 0.0, {first, {StackLaw::Kind::Mirror, {}, 0.0, {second}}}}))});
         }
     return pairs;
 }
@@ -251,7 +250,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 auto& pair = p.pairs[pairs[ci]];
                 const int second = std::ranges::find_if(rootLayout_.devices, [&](const auto& other) {
                     return other.kind == RootKind::Diode && other.compIndex == pair.second; })->portBase;
-                pair.firstPort = r, pair.secondPort = second;
+                pair.index = j, pair.firstPort = r, pair.secondPort = second;
                 p.laws.emplace_back();
                 p.laws.back().sense = {r, second, 1.0};
                 p.laws.back().diode = ci;
@@ -456,6 +455,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                            law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
+        if (law.pair >= 0 && p.pairs[law.pair].leakHolds(p.pairs[law.pair].firstRest, p.pairs[law.pair].secondRest, law.resistance))
+            return decline("a leak holds an opposed pair at rest");
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.resistor >= 0 || law.fet >= 0 || law.card >= 0) continue;
         // The law in mA at junction voltage v; strings are only proven invertible within ±1.5 V.
@@ -883,8 +884,11 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
 /// What the plan left out stays out: the leak of a folded pair, cut-off junctions in cutoff, and the transistors taken as linear near their bias.
 bool EngineStep::loadedJunctionsHold() noexcept {
     const auto& p = loadedJunction_;
-    for (const auto& pair : p.pairs)
-        if (pair.leakHolds(vt_[pair.firstPort], vt_[pair.secondPort])) return ++junctionRefusals_, false;
+    for (const auto& pair : p.pairs) {
+        const double coupled = p.mutual[pair.index * (p.laws.size() + 1)], kilohms = p.laws[pair.index].resistance - coupled;
+        const double slope = p.slope[pair.index] / (1.0 - coupled * p.slope[pair.index]);
+        if (pair.leakHolds(vt_[pair.firstPort], vt_[pair.secondPort], kilohms * (1.0 - kilohms * slope))) return ++junctionRefusals_, false;
+    }
     for (const auto& guard : p.reverseCutoffs) {
         const auto& b = bjts_[guard.device];
         const double vbc = (b.pnp ? -1.0 : 1.0) * (vt_[guard.port + 1] - vt_[guard.port]);
