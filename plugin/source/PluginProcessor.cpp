@@ -315,7 +315,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     addBool("report_latency", 1, "Report Latency", true, false);
     addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Preview"}, 1);
-    addBool("accurate_export", 1, "Accurate export", true);
+    addBool("accurate_export", 1, "Accurate export", false);
     addBool("export_4x", 1, "4x export", true);
     // No longer read: Preview is solve_quality alone. Registered so host projects that saved or automate it still load.
     addBool("compiled_preview", 1, "Compiled Preview", true);

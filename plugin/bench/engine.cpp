@@ -521,6 +521,7 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     if (!render() || !(probe() < .375 && probe() > padded)) return false;
     for (int i = 0; i < 6; ++i) if (!render()) return false;
     if (std::abs(probe() - padded) > 1.e-6) return false;
+    set("accurate_export", 1);
     processor.setNonRealtime(true);
     if (!render() || std::abs(probe() - .375) > 1.e-6) return false;
     set("accurate_export", 0);
