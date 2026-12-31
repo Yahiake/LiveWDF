@@ -525,6 +525,7 @@ private:
     friend bool checkExportKnobStop(const juce::File& device);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive);
+    friend bool checkAutoFullShared(const juce::File& drive);
     friend bool checkModulationToLite(const juce::File& modulation);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
@@ -679,6 +680,12 @@ private:
     int stillTicks_ = 0;
     bool tickPending() const;
     bool calibrating_ = false;
+    // A plugin cannot know which threads its host plays the instances on, so none plans beside another. Only the wrapper
+    // creates one as hosted: a pool's processor is not, and a quick rig takes it over from its instance.
+    struct Instances { std::atomic<int> count{0}; };
+    juce::SharedResourcePointer<Instances> instances_;
+    bool hosted_ = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
+    bool aloneInHost() const noexcept { return !hosted_ || instances_->count == 1; }
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
@@ -1173,6 +1180,7 @@ private:
     std::uint32_t restMoves_ = 0;
     long long voiceSkipped_ = 0;
     double voiceRest_ = 0., sharedRest_ = 0.;
+    livewdf::Stillness stillness_; // a solved synth without a pool, in Preview
     std::array<VelocityCutoff, 2> openCutoff_; // each lane's engine, for a synth without a pool
     double velocityGain_ = 1.;
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.

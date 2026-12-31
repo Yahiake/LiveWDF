@@ -553,7 +553,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     int workers = 0;
     for (int k = lead; k < end; ++k) {
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
-        if (starts[static_cast<size_t>(k)] && !(owned && audioOwned(k)) && slotPlaying(unitAt(k)) && workers < freeCores
+        // The thread's first stage may be a Lite this thread plays: its first Full stage then starts the helper.
+        if ((starts[static_cast<size_t>(k)] || k == lead) && !(owned && audioOwned(k)) && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {this, &worker, workers == 0 ? lead : k, k, 0, 0, &block};
             ++workers;
@@ -575,8 +576,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         block.next[static_cast<size_t>(k)].store(numSamples, std::memory_order_relaxed);
         block.ready[static_cast<size_t>(k)].store(numSamples, std::memory_order_relaxed);
     }
+    // Ranks count per instance, so several would pin their heaviest helpers to the same core.
+    const bool pins = aloneInHost();
     for (int w = 0; w < workers; ++w) {
-        jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const ChainJob>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
+        jobs[static_cast<size_t>(w)].worker->place(pins ? chain::rank(std::span<const ChainJob>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)) : -1);
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
@@ -1085,6 +1088,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
             ++p.sharedQuiet_;
         return result;
     }
+    OutputSample solveAlone(wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+        if (p.stillness_.still())
+            return {p.stillness_.rest(), nullptr};
+        const auto result = solve(engine, sources, sample, scale);
+        if (p.midiCv_.held() < 0)
+            p.stillness_.watch(engine, result.volts);
+        return result;
+    }
     // One lane over host samples [from, to): mono advances the controls before each host sample, stereo replays them.
     float runChannel(bool right, int from, int to) {
         auto* const engine = right ? p.rightEngine_.get() : p.leftEngine_.get(); // none beside an EQ Lite chosen by hand
@@ -1133,8 +1144,13 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
-            const auto result = !right && p.voices_ && !setup.route.processStereo && !setup.route.linked && !rightLite ? solveShared(*engine, sources, x, scale)
-                                                                                                                       : solve(*engine, sources, x, scale);
+            const bool mono = !right && !setup.route.processStereo && !setup.route.linked && !rightLite;
+            const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays
+                && p.sendNode_ < 0; // a send jack reads a solved node
+            if (!right && !alone && p.stillness_.still()) // solved for another reason, it may no longer stand where it rested
+                p.stillness_.wake();
+            const auto result = mono && p.voices_ ? solveShared(*engine, sources, x, scale)
+                : alone ? solveAlone(*engine, sources, x, scale) : solve(*engine, sources, x, scale);
             if (right)
                 return result;
             lastLeft = result;
@@ -1666,6 +1682,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             if (voices_)
                 voices_->play(offset, bytes, size);
             voiceQuiet_ = sharedQuiet_ = 0;
+            stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             play(0, held.bytes.data(), held.size);

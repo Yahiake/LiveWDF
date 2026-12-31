@@ -862,8 +862,9 @@ bool checkVoiceRest(const juce::File& instrument) {
     }
     if (sweeps) // a free running LFO makes every note its own
         return true;
-    bool same = true;
+    bool same = true, runsFree = false; // a solved oscillator of its own starts each note at another phase, so only its level compares
     std::vector<float> awake;
+    double awakePower = 0.;
     for (const auto [lite, rests] : {std::pair{0, false}, {0, true}, {2, false}, {2, true}}) {
         LiveWDFPluginProcessor processor(false);
         processor.paced_ = false;
@@ -873,6 +874,7 @@ bool checkVoiceRest(const juce::File& instrument) {
             return false;
         juce::AudioBuffer<float> block(2, 128);
         std::array<std::vector<float>, 3> hits;
+        std::array<double, 3> power{};
         long long allocations = 0;
         constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
         for (int b = 0; b < 3 * apart; ++b) {
@@ -888,14 +890,24 @@ bool checkVoiceRest(const juce::File& instrument) {
             if (!rests && b % 400 == 0)
                 midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 0), 0);
             block.clear();
+            const auto states = b == apart - 1 && processor.leftEngine_ ? processor.leftEngine_->capacitorStates() : std::vector<double>{};
             const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
             allocations += threadUsage().allocs - before;
+            for (size_t k = 0; !rests && !lite && k < states.size(); ++k)
+                runsFree |= std::abs(processor.leftEngine_->capacitorStates()[k] - states[k]) > .01;
+            if (b == apart - 1 && rests && !lite) {
+                const bool asleep = processor.voices_ ? processor.voices_->sounding() == 0 : processor.stillness_.still();
+                std::printf("Full: %s\n", asleep ? "not solved at rest" : "solved at rest");
+                same = same && asleep;
+            }
             if (at == 10 || at == 11)
                 hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            if (at >= 10 && at < 30)
+                power[static_cast<size_t>(b / apart)] += std::pow(block.getRMSLevel(0, 0, 128), 2.);
         }
         if (!rests) {
-            awake = hits[1];
+            awake = hits[1], awakePower = power[1];
             continue;
         }
         const auto& other = processor.voices_ ? hits[0] : awake;
@@ -906,8 +918,9 @@ bool checkVoiceRest(const juce::File& instrument) {
             peak = std::max(peak, std::abs(hits[1][i]));
         }
         const double firstDb = juce::Decibels::gainToDecibels(first / peak, -200.f), turnedDb = juce::Decibels::gainToDecibels(turned / peak, -200.f);
-        std::printf("%s: against the second hit, the first or an awake one %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
-        same = same && firstDb < (processor.voices_ || !lite ? -90. : -30.) && turnedDb > -40. && allocations == 0;
+        const double levelDb = 10. * std::log10(power[1] / (processor.voices_ ? power[0] : awakePower));
+        std::printf("%s: against the second hit, the first or an awake one %.1f dB (level %.1f dB), a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, levelDb, turnedDb, allocations);
+        same = same && (runsFree && !lite ? std::abs(levelDb) < 3. : firstDb < (processor.voices_ || !lite ? -90. : -30.)) && turnedDb > -40. && allocations == 0;
     }
     return same;
 }
@@ -1488,6 +1501,7 @@ bool checkPolyphony(const juce::File& voice) {
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
+// Without the key the Lite then shuts as Full does, keyed by the slot's sidechain parameter.
 bool checkKeyedGate(const juce::File& file) {
     LiveWDFPluginProcessor processor(false);
     // A loaded machine would cut the gate at its wall-clock cutoff, so the levels would measure the cut, not the key.
@@ -1524,13 +1538,13 @@ bool checkKeyedGate(const juce::File& file) {
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
-    const auto play = [&](int from) {
+    const auto play = [&](int from, double keyLevel = .05) {
         processor.setCables({{from, slot, key->name}});
         double power = 0.;
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < block.getNumChannels(); ++ch)
-                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+                    block.setSample(ch, i, static_cast<float>((ch < 2 ? .05 : keyLevel) * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
@@ -1549,7 +1563,21 @@ bool checkKeyedGate(const juce::File& file) {
         block.setSize(4, 128);
         const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
         std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
-        return sidechain - unkeyed > 20.;
+        if (sidechain - unkeyed < 20.)
+            return false;
+        setParameter(processor, "solve_quality", 1.f), setParameter(processor, "gate_sidechain", 1.f);
+        std::array<double, 2> open{}, shut{};
+        for (const bool lite : {false, true}) {
+            gate.setBlockLite(false, lite ? 2 : 0);
+            for (int s = 0; s < 30 && (s < 3 || gate.litePlaying() != lite); ++s)
+                LikeApp::tick(processor), open[lite] = play(LiveWDFPluginProcessor::hostSidechain);
+            for (int s = 0; s < 3; ++s)
+                shut[lite] = play(LiveWDFPluginProcessor::hostSidechain, 0.);
+            std::printf("%s: keyed %.1f dB, three seconds after the key %.1f dB\n", gate.litePlaying() ? "Lite" : "Full", open[lite], shut[lite]);
+            if (gate.litePlaying() != lite || open[lite] - shut[lite] < 20.)
+                return false;
+        }
+        return shut[1] < shut[0] + 10.;
     }
     return false;
 }
@@ -1790,6 +1818,37 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
+// In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
+bool checkAutoFullShared(const juce::File& drive) {
+    const auto hosted = [&] {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+        selectMode(*rig, BenchMode::CompiledPreview);
+        rig->prepareToPlay(48000., 128);
+        rig->slot(1).loadCircuitFromFile(drive), rig->slot(2).loadCircuitFromFile(drive);
+        rig->slot(2).setBlockLite(false, 0);
+        return rig;
+    };
+    // Bits: 1 the drive on Auto plays Full, 2 the one set to Full does.
+    const auto full = [](LiveWDFPluginProcessor& rig) {
+        for (int t = 0; t < 50; ++t)
+            rig.slot(1).sideState_ = 0, rig.planAutoFull(); // no audio runs to end a switch
+        return int(!rig.slot(1).playsLite()) | int(!rig.slot(2).playsLite()) << 1;
+    };
+    const auto first = hosted();
+    std::ranges::fill(Calibration::factors_, 0.);
+    const int unknown = full(*first);
+    std::fill_n(Calibration::factors_.begin(), 2, .1);
+    const int alone = full(*first);
+    auto second = hosted();
+    const int both = full(*first) | full(*second) << 2;
+    second.reset();
+    const int again = full(*first);
+    std::printf("Full bits: no speeds %d, alone %d, two instances %d, alone again %d\n", unknown, alone, both, again);
+    return unknown == 2 && alone == 3 && both == 10 && again == 3;
+}
+
 // A stereo modulation pedal going to its Lite, different tones left and right, plays on without a step or a drift on either
 // side and solves neither Full again: from Full, and while Full fades back in after a turn on the Lite.
 bool checkModulationToLite(const juce::File& modulation) {
@@ -1960,6 +2019,8 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive)
                 || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(processor.slot(1), block, midi, true))
                 return;
+            // Whatever the table says: the preamp shares its thread with the Lite drive, the power section has its own.
+            processor.costUs_ = 100, processor.powerUs_ = 400, processor.slot(1).costUs_ = 100;
             processor.timerCallback();
             processor.chainStall_ = [](int, int, bool claimed) {
                 const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
@@ -4696,6 +4757,7 @@ const BenchCommand commands[] = {
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
     {"--check-auto-full", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]))); }},
+    {"--check-auto-full-shared", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkAutoFullShared(f)); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
