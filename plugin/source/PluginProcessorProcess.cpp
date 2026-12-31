@@ -1137,7 +1137,10 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
             const bool mono = !right && !setup.route.processStereo && !setup.route.linked && !rightLite;
-            const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays;
+            const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays
+                && p.sendNode_ < 0; // a send jack reads a solved node
+            if (!right && !alone && p.stillness_.still()) // solved for another reason, it may no longer stand where it rested
+                p.stillness_.wake();
             const auto result = mono && p.voices_ ? solveShared(*engine, sources, x, scale)
                 : alone ? solveAlone(*engine, sources, x, scale) : solve(*engine, sources, x, scale);
             if (right)
