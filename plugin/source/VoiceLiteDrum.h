@@ -32,13 +32,40 @@ struct Pot {
 
 inline double conductance(double ohms) { return ohms > 0. ? 1. / ohms : 0.; } // a resistor left out of the profile is not there
 
+/// wdf::wrightOmega's values and slopes, eight cells to the unit up to 56 and whole ones above.
+inline constexpr int kFine = 768, kCoarse = 544;
+inline const auto omegas = [] {
+    std::array<std::array<double, 2>, kFine + kCoarse + 2> table;
+    for (int i = 0; i < static_cast<int>(table.size()); ++i) {
+        const bool fine = i <= kFine;
+        const double w = wdf::wrightOmega(fine ? i / 8. - 40. : i - kFine - 1 + 56.);
+        table[static_cast<size_t>(i)] = {w, w / (1. + w) * (fine ? .125 : 1.)};
+    }
+    return table;
+}();
+/// The solution of w + ln(w) = z, within a millionth of itself.
+inline double omega(double z) noexcept {
+    const bool fine = z < 56.;
+    const double at = fine ? (z + 40.) * 8. : z - 56.;
+    if (!(at > 0.))
+        return 0.;
+    if (!fine && at >= kCoarse)
+        return wdf::wrightOmega(z);
+    const int i = static_cast<int>(at);
+    const double t = at - i;
+    const auto* const near = &omegas[static_cast<size_t>(fine ? i : i + kFine + 1)];
+    const auto [a, rise] = near[0];
+    const auto [b, end] = near[1];
+    return a + t * (rise + t * (3. * (b - a) - 2. * rise - end + t * (rise + end - 2. * (b - a))));
+}
+
 /// Current of a junction behind a resistor: is (exp(v / nvt) - 1), solved in closed form.
 struct Junction {
     double is = 0., perVolt = 0., scale = 0., shift = 0.;
     void load(double ohms, double saturation, double nvt) noexcept {
         is = saturation, perVolt = 1. / nvt, scale = nvt / ohms, shift = std::log(is / scale) + is / scale;
     }
-    double current(double volts) const noexcept { return scale * wdf::wrightOmega(shift + volts * perVolt) - is; }
+    double current(double volts) const noexcept { return scale * omega(shift + volts * perVolt) - is; }
 };
 } // namespace drum
 
@@ -76,7 +103,7 @@ public:
         const double g = on ? 1. : gLoad_ + drains * gOff_, j = on ? height_ : drains * offVolts_ * gOff_;
         const double sum = gc_ + gThrough_ + g, history = gc_ * y_ + current_;
         const double a = gGround_ + g - g * g / sum, b = g * (history + j) / sum - j + is_;
-        double shaped = (is_ > 0. ? nvt_ * wdf::wrightOmega(b / (a * nvt_) + std::log(is_ / (a * nvt_))) : 0.) - b / a;
+        double shaped = (is_ > 0. ? nvt_ * drum::omega(b / (a * nvt_) + std::log(is_ / (a * nvt_))) : 0.) - b / a;
         if (shaped > diodeDrop)
             shaped = (diodeDrop * gBeyond_ - b) / (a + gBeyond_);
         y_ = (history + j - shaped * g) / sum;
@@ -269,7 +296,7 @@ public:
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        k1_ = .5 / (p["c1"].asDouble() * sampleRate), k2_ = .5 / (p["c2"].asDouble() * sampleRate), gBridge_ = 1. / p["r_bridge"].asDouble();
+        k1_ = .5 / (p["c1"].asDouble() * sampleRate), k2_ = .5 / (p["c2"].asDouble() * sampleRate), gBridge_ = 1. / p["r_bridge"].asDouble(), perA_ = 1. / (1. + k1_ * gBridge_);
         rShunt_ = p["r_shunt"].asDouble(), gShunt_ = 1. / rShunt_, gBack_ = drum::conductance(p["r_back"].asDouble());
         drop_ = p["drop"].asDouble(), divide_ = p["divide"].asDouble(1.), limit_ = p["limit"].asDouble();
         lag_ = sampleRate / (std::numbers::pi * p["gbw"].asDouble()), share_ = 1. / (1. + lag_);
@@ -289,6 +316,7 @@ public:
         }
         const double plus = divide_ * (drop_ > 0. ? std::max(in[0] - drop_, 0.) : in[0]), open = (plus + lag_ * y_ + error_) * share_;
         double x1 = 0., x2 = 0., y = 0.;
+        const double b = k1_ * gBridge_, a = 1. + b, c = h1_ + k1_ * in[1];
         for (bool again = true; again;) {
             double g = gShunt_ + gBack_, j = 0.;
             if (is_ > 0.) {
@@ -297,13 +325,16 @@ public:
                 const double slope = past_ * past_ * pair / (rPast_ + nvt_ / (forward + is_));
                 j = std::copysign(past_ * forward * pair, comm_) - slope * comm_, g += slope;
             }
-            const double a = 1. + k1_ * gBridge_, b = a - 1., c = h1_ + k1_ * in[1];
-            const auto solve = [&](double d, double e, double f) { x2 = (a * f - d * c) / (a * e - b * d), x1 = (c - b * x2) / a; };
-            solve(k2_ * (gBridge_ - (g + gBack_) * share_), 1. + k2_ * (gBridge_ + g * (1. - share_) - gBack_ * share_),
-                  h2_ + k2_ * (in[1] - j - (g + gBack_) * open));
+            if (std::exchange(solved_, g) != g) {
+                const auto row = [&](double d, double e) { return Row{d, 1. / (a * e - b * d)}; };
+                free_ = row(k2_ * (gBridge_ - (g + gBack_) * share_), 1. + k2_ * (gBridge_ + g * (1. - share_) - gBack_ * share_));
+                railed_ = row(k2_ * gBridge_, 1. + k2_ * (gBridge_ + g));
+            }
+            const auto solve = [&](const Row& row, double f) { x2 = (a * f - row.d * c) * row.scale, x1 = (c - b * x2) * perA_; };
+            solve(free_, h2_ + k2_ * (in[1] - j - (g + gBack_) * open));
             if (y = open - (x1 + x2) * share_; std::abs(y) > limit_) {
                 y = std::copysign(limit_, y);
-                solve(k2_ * gBridge_, 1. + k2_ * (gBridge_ + g), h2_ + k2_ * (in[1] - j - (g + gBack_) * y));
+                solve(railed_, h2_ + k2_ * (in[1] - j - (g + gBack_) * y));
             }
             again = is_ > 0. && std::abs(y + x2 - comm_) > .05; // a strike's jump takes a new tangent
             comm_ = y + x2;
@@ -314,8 +345,13 @@ public:
     }
 
 private:
+    struct Row {
+        double d = 0., scale = 1.;
+    };
     drum::Pot tuning_;
     drum::Junction diode_;
+    Row free_, railed_; // the second capacitor's equation at the conductance `solved_`, the op-amp free and at its rail
+    double solved_ = NAN, perA_ = 1.;
     double k1_ = 0., k2_ = 0., gBridge_ = 0., rShunt_ = 0., gShunt_ = 0., gBack_ = 0., drop_ = 0., divide_ = 1., limit_ = 0.;
     double is_ = 0., nvt_ = 0., past_ = 0., rPast_ = 0., h1_ = 0., h2_ = 0., comm_ = 0.;
     double lag_ = 0., share_ = 0., y_ = 0., error_ = 0.;

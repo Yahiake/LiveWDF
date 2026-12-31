@@ -26279,7 +26279,7 @@
       "values": {
         "value": 1000000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 80,
         "y": 1024,
@@ -26319,7 +26319,7 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {"section": "shared"},
       "visual": {
         "x": 80,
         "y": 1064,
@@ -31537,6 +31537,14 @@
       "model": {
         "file": "sequential-prophet-5-lite.json"
       }
+    },
+    {
+      "id": "shared",
+      "type": "voice",
+      "model": {
+        "file": "sequential-prophet-5-shared-lite.json"
+      },
+      "fingerprint": "1982ff3b5e72cb9a"
     }
   ]
 }

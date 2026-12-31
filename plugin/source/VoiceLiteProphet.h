@@ -6,7 +6,7 @@
 // the poly-mod bus and the filter's frequency summer; `cem3320`, the filter with its resonance pair on ota4's loop;
 // `prophet-vca`, the final VCA into the voice summer. A switch with no label is on.
 
-#include "VoiceLiteFilters.h"
+#include "VoiceLiteOta4Fast.h"
 #include "VoiceLiteOsc.h"
 #include "devices/WrightOmega.h"
 
@@ -29,6 +29,12 @@ struct Pot {
     }
 };
 
+/// What a pair passes of its bias at `volts` across it: tanh(volts / 2 VT), a rational that vectorises.
+inline double pair(double volts) noexcept {
+    const double x = std::clamp(volts / (2. * vt), -3., 3.), q = x * x;
+    return x * (27. + q) / (27. + 9. * q);
+}
+
 /// A control voltage through `r` into a grounded-base PNP: an OTA's bias current.
 struct Bias {
     Held log, amps;
@@ -46,7 +52,7 @@ inline bool read(const wdf::json::Value& p, std::initializer_list<std::pair<cons
 class Cem3340 final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"pitch", "bend", "mod", "wheel", "wheel_width", "sync"}; }
-    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width", "fine", "wheel_freq", "wheel_pw", "synced"}; }
+    std::vector<std::string> knobs() const override { return {"freq", "width", "keyboard", "low", "mod_freq", "mod_width", "fine", "wheel_freq", "wheel_pw", "synced", "saw", "tri", "pulse", "mix", "mod", "sync"}; }
     /// `sync`: where in the sample the saw fell, 0 where it did not.
     std::vector<std::string> outputs() const override { return {"saw", "tri", "pulse", "sync"}; }
 
@@ -79,6 +85,10 @@ public:
         keyboard_ = prophet::on(knob[2]), synced_ = prophet::on(knob[9]), modFreq_ = prophet::on(knob[4]), modWidth_ = prophet::on(knob[5]);
         wheelFreq_ = prophet::on(knob[7]) * rSum_ / rWheelFreq_, wheelWidth_ = prophet::on(knob[8]) / rWheelWidth_;
         widthVolts_ = width_.volts(knob[1]) / width_.load, still_ = width(0., 0.);
+        for (size_t i = 0; i < 3; ++i)
+            if (heard_[i] = knob[10 + i] >= .5 && knob[13] + knob[14] > 0.; !heard_[i])
+                std::ranges::fill(rings_[i], 0.);
+        syncs_ = knob[15] >= .5;
     }
 
     void reset(const double*, const double*, double* out) noexcept override {
@@ -89,35 +99,64 @@ public:
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const double series = tune_ + in[1] + lowVolts_;
-        const double sum = freqVolts_ + series * rSum_ / sumLoad_ + keyboard_ * in[0] + modFreq_ * in[2] * rSum_ / rModFreq_ + wheelFreq_ * in[3];
-        const double inc = speed_(sum, [&](double volts) { return std::min(hz0_ * std::exp2(octaves_ * volts), .45); }), w = modWidth_ + wheelWidth_ > 0. ? width(in[2], in[4]) : still_;
-        const auto jump = [&](size_t wave, double when, double height, double slope) { blep_.add(rings_[wave].data(), pos_, std::max(when, 1e-9), height, slope); };
-        out[3] = 0.;
-        double at = 0., pulled = synced_ * in[5];
-        for (;;) {
-            if (const bool up = phase_ < w; up != up_)
-                up_ = up, jump(2, at, up ? high_ : -high_, 0.);
-            const double edge = std::min(up_ && w < 1. ? w : 1., phase_ < .5 ? .5 : 1.), next = at + (edge - phase_) / inc;
-            if (const double stop = pulled > 0. ? pulled : 1.; next > stop) {
-                phase_ += (stop - at) * inc;
-                if (pulled == 0.)
-                    break;
-                jump(0, stop, -2. * peak_ * phase_, 0.), jump(1, stop, -2. * peak_ * std::min(phase_, 1. - phase_), phase_ > .5 ? 4. * peak_ * inc : 0.);
-                at = stop, phase_ = pulled = 0.;
+        const double* const each[] = {in, in + 1, in + 2, in + 3, in + 4, in + 5};
+        double all[4 * Factory::kRun];
+        block(each, all, 1);
+        for (size_t o = 0; o < 4; ++o)
+            out[o] = all[o * Factory::kRun];
+    }
+
+    /// A wave nobody hears is not made, and an oscillator nobody hears at all only keeps its phase.
+    void block(const double* const* in, double* out, int samples) noexcept {
+        std::fill_n(out, 4 * Factory::kRun, 0.);
+        const bool silent = !(heard_[0] || heard_[1] || heard_[2] || syncs_), moves = modWidth_ + wheelWidth_ > 0.;
+        const double fixed = freqVolts_ + (tune_ + lowVolts_) * rSum_ / sumLoad_, bend = rSum_ / sumLoad_, modulated = modFreq_ * rSum_ / rModFreq_;
+        double phase = phase_, inc = inc_, volts = volts_;
+        int pos = pos_;
+        for (int n = 0; n < samples; ++n) {
+            if (const double sum = fixed + in[1][n] * bend + keyboard_ * in[0][n] + modulated * in[2][n] + wheelFreq_ * in[3][n]; sum != volts)
+                volts = sum, inc = std::min(hz0_ * std::exp2(octaves_ * sum), .45);
+            if (silent) {
+                phase += inc - (phase + inc >= 1. ? 1. : 0.);
                 continue;
             }
-            at = next, phase_ = edge;
-            if (edge == 1.)
-                phase_ = 0., out[3] = at, jump(0, at, -2. * peak_, 0.), jump(1, at, 0., 4. * peak_ * inc);
-            else if (edge == .5)
-                jump(1, at, 0., -4. * peak_ * inc);
+            const double w = moves ? width(in[2][n], in[4][n]) : still_;
+            const auto jump = [&](size_t wave, double when, double height, double slope) {
+                if (heard_[wave])
+                    blep_.add(rings_[wave].data(), pos, std::max(when, 1e-9), height, slope);
+            };
+            double at = 0., pulled = synced_ * in[5][n];
+            // most samples pass no edge
+            for (bool edges = pulled > 0. || (phase < w) != up_ || phase + inc >= (phase < .5 ? .5 : 1.) || (up_ && phase + inc >= w);;) {
+                if (!edges) {
+                    phase += inc;
+                    break;
+                }
+                if (const bool up = phase < w; up != up_)
+                    up_ = up, jump(2, at, up ? high_ : -high_, 0.);
+                const double edge = std::min(up_ && w < 1. ? w : 1., phase < .5 ? .5 : 1.), next = at + (edge - phase) / inc;
+                if (const double stop = pulled > 0. ? pulled : 1.; next > stop) {
+                    phase += (stop - at) * inc;
+                    if (pulled == 0.)
+                        break;
+                    jump(0, stop, -2. * peak_ * phase, 0.), jump(1, stop, -2. * peak_ * std::min(phase, 1. - phase), phase > .5 ? 4. * peak_ * inc : 0.);
+                    at = stop, phase = pulled = 0.;
+                    continue;
+                }
+                at = next, phase = edge;
+                if (edge == 1.)
+                    phase = 0., out[3 * Factory::kRun + static_cast<size_t>(n)] = at, jump(0, at, -2. * peak_, 0.), jump(1, at, 0., 4. * peak_ * inc);
+                else if (edge == .5)
+                    jump(1, at, 0., -4. * peak_ * inc);
+            }
+            const auto now = static_cast<size_t>(pos), later = static_cast<size_t>(pos + delay_ < blep_.taps ? pos + delay_ : pos + delay_ - blep_.taps);
+            const std::array<double, 3> naive{2. * peak_ * phase, 2. * peak_ * std::min(phase, 1. - phase), up_ ? high_ : 0.};
+            for (size_t i = 0; i < 3; ++i)
+                if (heard_[i])
+                    rings_[i][later] += naive[i], out[i * Factory::kRun + static_cast<size_t>(n)] = std::exchange(rings_[i][now], 0.);
+            pos = pos + 1 < blep_.taps ? pos + 1 : 0;
         }
-        const auto now = static_cast<size_t>(pos_), later = static_cast<size_t>(pos_ + delay_ < blep_.taps ? pos_ + delay_ : pos_ + delay_ - blep_.taps);
-        rings_[0][later] += 2. * peak_ * phase_, rings_[1][later] += 2. * peak_ * std::min(phase_, 1. - phase_), rings_[2][later] += up_ ? high_ : 0.;
-        for (size_t i = 0; i < rings_.size(); ++i)
-            out[i] = std::exchange(rings_[i][now], 0.);
-        pos_ = pos_ + 1 < blep_.taps ? pos_ + 1 : 0;
+        phase_ = phase, pos_ = pos, inc_ = inc, volts_ = volts;
     }
 
 private:
@@ -131,9 +170,10 @@ private:
     std::array<std::vector<double>, 3> rings_;
     double hz0_ = 0., octaves_ = 1., rSum_ = 0., tune_ = 0., low_ = 0., fine_ = 0., rModFreq_ = 0., rWidthSum_ = 0., rModWidth_ = 0., rWheelFreq_ = 0., rWheelWidth_ = 0., peak_ = 0., high_ = 0., phase_ = 0., start_ = 0.;
     double freqVolts_ = 0., sumLoad_ = 1., lowVolts_ = 0., keyboard_ = 0., synced_ = 0., modFreq_ = 0., modWidth_ = 0., wheelFreq_ = 0., wheelWidth_ = 0., widthVolts_ = 0., still_ = 0.;
-    Held speed_;
+    double volts_ = NAN, inc_ = 0.; // the summer's last, and the cycles a sample it makes
+    std::array<bool, 3> heard_{true, true, true};
     int delay_ = 0, pos_ = 0;
-    bool up_ = true;
+    bool up_ = true, syncs_ = true;
 };
 
 class Cem3310 final : public Module {
@@ -246,27 +286,29 @@ public:
         lfo_ = load * prophet::Bias{}(lfoVolts_ - mix, rLfo_, is_), noise_ = load * prophet::Bias{}(mix, rNoise_, is_);
     }
 
-    void reset(const double*, const double*, double* out) noexcept override { pink_ = out[0] = out[1] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { pink_ = smooth_ = out[0] = out[1] = 0.; }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        if (lfo_ + noise_ == 0. && std::abs(out[0]) < 1e-9) {
-            out[0] = out[1] = 0.;
-            return;
+        const double* const each[] = {in, in + 1, in + 2, in + 3};
+        double both[2 * Factory::kRun];
+        block(each, both, 1);
+        out[0] = both[0], out[1] = both[Factory::kRun];
+    }
+    void block(const double* const* in, double* out, int samples) noexcept {
+        if (lfo_ + noise_ == 0. && std::abs(smooth_) < 1e-9)
+            return std::fill_n(out, 2 * Factory::kRun, 0.), void(smooth_ = 0.);
+        for (int n = 0; n < samples; ++n) {
+            pink_ += (noiseGain_ * (in[3][n] - noiseMean_) - pink_) * share_;
+            const double direct = lfo_ * prophet::pair(fed_[0] * in[0][n] + fed_[1] * in[1][n] + fed_[2] * in[2][n]) + noise_ * prophet::pair(pink_);
+            out[n] = smooth_ += (direct - smooth_) * share_, out[static_cast<int>(Factory::kRun) + n] = direct;
         }
-        const auto ota = [](double volts) {
-            const double x = volts / (2. * prophet::vt);
-            return x * filters::gain(x);
-        };
-        pink_ += (noiseGain_ * (in[3] - noiseMean_) - pink_) * share_;
-        out[1] = lfo_ * ota(fed_[0] * in[0] + fed_[1] * in[1] + fed_[2] * in[2]) + noise_ * ota(pink_);
-        out[0] += (out[1] - out[0]) * share_;
     }
 
 private:
     std::vector<double> weights_;
     std::array<double, 3> fed_{}; // the weights of the waves switched on
     double supply_ = 0., is_ = 0., lfoVolts_ = 0., rLfo_ = 0., rNoise_ = 0., rLoad_ = 0., noiseMean_ = 0., noiseGain_ = 0., share_ = 0.;
-    double lfo_ = 0., noise_ = 0., pink_ = 0.;
+    double lfo_ = 0., noise_ = 0., pink_ = 0., smooth_ = 0.;
 };
 
 /// Volts at the filter's first input resistor `r_filter`.
@@ -294,12 +336,14 @@ public:
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const auto fed = [&](size_t i) { return fed_[i] * (in[i] - (i == 3 ? triOffset_ : 0.)); };
-        const auto ota = [&](size_t osc, double volts) {
-            const double x = volts / (2. * prophet::vt);
-            return amps_[osc] * x * filters::gain(x);
-        };
-        out[0] = rFilter_ * prophet::transport * (ota(0, fed(0) + fed(1)) + ota(1, fed(2) + fed(3) + fed(4)) + noise_ * (in[5] - noiseMean_));
+        const double* const each[] = {in, in + 1, in + 2, in + 3, in + 4, in + 5};
+        block(each, out, 1);
+    }
+    void block(const double* const* in, double* out, int samples) const noexcept {
+        for (int n = 0; n < samples; ++n) {
+            const double a = fed_[0] * in[0][n] + fed_[1] * in[1][n], b = fed_[2] * in[2][n] + fed_[3] * (in[3][n] - triOffset_) + fed_[4] * in[4][n];
+            out[n] = rFilter_ * prophet::transport * (amps_[0] * prophet::pair(a) + amps_[1] * prophet::pair(b) + noise_ * (in[5][n] - noiseMean_));
+        }
     }
 
 private:
@@ -336,10 +380,19 @@ public:
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double*, double* out) noexcept override {
-        const double osc = fed_[0] * in[2] + fed_[1] * (in[3] - triOffset_) + fed_[2] * in[4], x = osc / (2. * prophet::vt);
-        const double bus = modEnv_ * std::min(in[1] / modEnvFull_, 1.) + modOsc_ * x * filters::gain(x);
-        out[0] = std::clamp(rBus_ * bus, -prophet::rail, prophet::rail);
-        out[1] = offset_ + std::clamp(cutoff_ + wheel_ * in[5], -prophet::rail, prophet::rail) + keyboard_ * (in[0] + keyboardOffset_) + rSum_ * (env_ * std::min(in[1] / envFull_, 1.) + toFilter_ * out[0] / rModFilter_);
+        const double* const each[] = {in, in + 1, in + 2, in + 3, in + 4, in + 5};
+        double both[2 * Factory::kRun];
+        block(each, both, 1);
+        out[0] = both[0], out[1] = both[Factory::kRun];
+    }
+    void block(const double* const* in, double* out, int samples) const noexcept {
+        double* const cutoff = out + Factory::kRun;
+        for (int n = 0; n < samples; ++n) {
+            const double osc = fed_[0] * in[2][n] + fed_[1] * (in[3][n] - triOffset_) + fed_[2] * in[4][n];
+            const double bus = modEnv_ * std::min(in[1][n] / modEnvFull_, 1.) + modOsc_ * prophet::pair(osc);
+            out[n] = std::clamp(rBus_ * bus, -prophet::rail, prophet::rail);
+            cutoff[n] = offset_ + std::clamp(cutoff_ + wheel_ * in[5][n], -prophet::rail, prophet::rail) + keyboard_ * (in[0][n] + keyboardOffset_) + rSum_ * (env_ * std::min(in[1][n] / envFull_, 1.) + toFilter_ * out[n] / rModFilter_);
+        }
     }
 
 private:
@@ -350,45 +403,44 @@ private:
     double offset_ = 0., keyboardOffset_ = 0., triOffset_ = 0.;
 };
 
-/// ota4's loop with the frequency as a law instead of a table, and a feedback whose clip is the resonance control's own
-/// current.
-class Cem3320 final : public filters::OnLoop<Cem3320> {
+/// Four OTA stages with the frequency as a law, and a feedback whose clip is the resonance control's own current.
+class Cem3320 final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"in", "cv"}; }
     std::vector<std::string> knobs() const override { return {"resonance"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        double tau = 0.;
-        if (!prophet::read(block["params"], {{"hz", &hz_}, {"swing", &loop_.vs}, {"supply", &pot_.supply}, {"pot", &pot_.ohms}, {"r_control", &pot_.load},
-                                             {"r_emitter", &rEmitter_}, {"r_filter", &rFilter_}, {"feedback", &feedback_}, {"gain", &gain_}, {"tau_out", &tau}}))
+        double tau = 0., hz = 0., swing = 0.;
+        if (!prophet::read(block["params"], {{"hz", &hz}, {"swing", &swing}, {"supply", &pot_.supply}, {"pot", &pot_.ohms}, {"r_control", &pot_.load},
+                                             {"r_emitter", &rEmitter_}, {"r_filter", &rFilter_}, {"feedback", &feedback_}, {"gain", &gain_}, {"tau_out", &tau}})
+            || !(hz > 0. && swing > 0.))
             return false;
-        fs_ = sampleRate;
-        loop_.gh = std::tan(1. / (2. * tau * sampleRate));
-        return hz_ > 0. && loop_.vs > 0.;
+        law_ = {.hz = static_cast<float>(std::numbers::pi * hz / sampleRate), .gr = 1.f, .limit = 1e9f, .vs = static_cast<float>(1. / swing), .c1 = 1.f, .open = 1.f, .rail = 1e9f, .lead = 1.f, .kLead = .5f};
+        loop_.settle = static_cast<float>(1. / (tau * sampleRate));
+        return true;
     }
 
     void setKnobs(const double* knob) noexcept override {
-        tail_ = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm_ = feedback_ / (rEmitter_ + 2. * prophet::vt / tail_);
+        const double tail = std::max(pot_.volts(knob[0]) / pot_.load, 1e-12), gm = feedback_ / (rEmitter_ + 2. * prophet::vt / tail);
+        law_.kr = static_cast<float>(rFilter_ * gm), law_.kVs = static_cast<float>(gm / tail);
     }
 
-    void reset(const double* in, const double*, double* out) noexcept override {
-        loop_ = {false, 1, 1., loop_.vs, loop_.gh, {in[0], in[0], in[0], in[0]}, {}, in[0]};
-        heard_ = out[0] = 0.;
+    void reset(const double* in, const double*, double* out) noexcept override { rest_ = in[0], loop_ = {.settle = loop_.settle}, out[0] = 0.; }
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
     }
-
-    Feed feed(const double* in, const double*) noexcept {
-        return {in[0], g_(in[1], [&](double cv) { return std::tan(std::numbers::pi * std::clamp(hz_ * std::exp2(cv), 1., .45 * fs_) / fs_); }), rFilter_ * gm_ * filters::gain(gm_ * heard_ / tail_)};
-    }
-    double heard(double y, double held) noexcept {
-        heard_ = (y - held) / (1. + loop_.gh);
-        return std::clamp(gain_ * heard_, -prophet::rail, prophet::rail);
+    void block(const double* const* in, double* out, int samples) noexcept {
+        loop_.block(law_, in[1], samples, [&](int n) { return static_cast<float>(in[0][n] - rest_); },
+                    [&](int n, float y, float held) { out[n] = std::clamp(gain_ * (y - held), -prophet::rail, prophet::rail); });
     }
 
 private:
-    Held g_;
     prophet::Pot pot_;
-    double fs_ = 48000., hz_ = 0., rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., heard_ = 0., tail_ = 1., gm_ = 0.;
+    fast::Law<float> law_{};
+    fast::Lean loop_;
+    double rEmitter_ = 0., rFilter_ = 0., feedback_ = 0., gain_ = 0., rest_ = 0.;
 };
 
 /// The input is linear up to its diodes' whole current, `in_full` volts.
@@ -399,15 +451,27 @@ public:
     bool load(const wdf::json::Value& block, double) override {
         return prophet::read(block["params"], {{"in_full", &full_}, {"r_bias", &rBias_}, {"pnp_is", &is_}, {"r_out", &rOut_}, {"summer", &summer_}});
     }
-    void reset(const double*, const double*, double* out) noexcept override { out[0] = 0.; }
+    void reset(const double* in, const double*, double* out) noexcept override { gain_ = bias_(in[1], rBias_, is_), out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
-        const double volts = rOut_ * prophet::transport * bias_(in[1], rBias_, is_) * std::clamp(in[0] / full_, -1., 1.);
-        out[0] = summer_ * std::clamp(volts, -prophet::rail, prophet::rail);
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+    /// The bias in straight lines over eight samples.
+    void block(const double* const* in, double* out, int samples) noexcept {
+        for (int from = 0, count; from < samples; from += count) {
+            count = std::min(samples - from, 8);
+            const double to = bias_(in[1][from + count - 1], rBias_, is_), rise = (to - gain_) / count;
+            for (int n = 0; n < count; ++n) {
+                const double volts = rOut_ * prophet::transport * (gain_ + (n + 1) * rise) * std::clamp(in[0][from + n] / full_, -1., 1.);
+                out[from + n] = summer_ * std::clamp(volts, -prophet::rail, prophet::rail);
+            }
+            gain_ = to;
+        }
     }
 
 private:
     prophet::Bias bias_;
-    double full_ = 1., rBias_ = 1., is_ = 0., rOut_ = 0., summer_ = 0.;
+    double full_ = 1., rBias_ = 1., is_ = 0., rOut_ = 0., summer_ = 0., gain_ = 0.;
 };
 
 } // namespace livewdf::voicelite

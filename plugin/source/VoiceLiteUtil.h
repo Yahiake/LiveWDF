@@ -2,6 +2,7 @@
 
 // Utility module Lites: the players of `contour`, `glide`, `sample-hold`, `mixer`, `noise` and `lfo`.
 
+#include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
 
 #include "spice/Circuit.h"
@@ -279,7 +280,7 @@ public:
         pd -= std::floor(pd);
         out[0] = (pd < c ? thi + s1 * pd : tlo + s2 * (pd - c)) + rt[pos];
         out[1] = (pd < c ? hi : lo) + rq[pos];
-        out[2] = sine * std::tanh(drive * out[0]);
+        out[2] = sine * drive * out[0] * filters::gain(drive * out[0]);
         rt[pos] = rq[pos] = 0.;
         pos = (pos + 1) % T;
     }

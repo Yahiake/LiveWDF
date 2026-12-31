@@ -1,0 +1,13 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "modules": [
+    {"id": "output", "type": "network", "params": {"parts": [{"r": 2200.0, "a": "in1", "b": "mid"}, {"c": 6.8e-06, "a": "mid", "b": "out"}, {"r": 47000.0, "a": "out", "b": ""}], "out": "out"}, "knobs": {}}
+  ],
+  "wires": [
+    {"from": "midi.shared", "to": "output.in1"}
+  ]
+}

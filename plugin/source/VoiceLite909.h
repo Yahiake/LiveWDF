@@ -113,8 +113,8 @@ public:
             const double across = std::exp(-v_ / back_ - skew), on = base / (forward_ + reverse_ * across);
             const double into = on * (1. - across * (1. + reverse_)), slope = on * across * (1. + reverse_ + (1. - across * (1. + reverse_)) * reverse_ / (forward_ + reverse_ * across)) / back_;
             const double move = std::clamp((v_ - open + rCollector_ * into) / (1. + rCollector_ * slope), -.05, .05);
-            v_ -= move, current = on * (1. - across + forward_), source = slope / (1. + rCollector_ * slope);
-            if (std::abs(move) < 1e-6)
+            v_ -= move, current = on * (1. - across + forward_) - slope * move, source = slope / (1. + rCollector_ * slope);
+            if (std::abs(move) < 1e-4) // the slope takes the current the rest of the way
                 break;
         }
         out[0] = current * rOut_, out[1] = shaped, out[2] = source;

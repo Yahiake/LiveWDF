@@ -314,55 +314,56 @@ public:
         const double tail = in[1], bent = std::min(std::numbers::pi / rate_ * tail / scale_ * std::numbers::sqrt2, 1.4);
         const double warp = (15. - bent * bent) / (15. - 6. * bent * bent); // tan(x) / x
         const double x = in_.process(in[0]) * inGain_;
-        std::array<double, 4> w{};
         // one pass, each tanh's slope taken where the last two samples lead
-        std::array<double, 6> bend;
+        std::array<float, 8> bend;
         for (size_t k = 0; k < bend.size(); ++k)
-            bend[k] = gain(2. * last_[k] - before_[k]);
+            bend[k] = gain(2.f * last_[k] - before_[k]);
         before_ = last_;
         const double unit = tail / (2. * tb303::kVt);
-        // each level from the one above: w[k] = a[k] + b[k] * (current drawn at the bottom) + e[k] * w[k + 1]
-        std::array<double, 4> a{}, b{}, e{};
-        double aBelow = 0., bBelow = 1., eBelow = 0.;
+        // The levels' tridiagonal equations, C dw/dt = (g (w[k+1] - w[k]) - below) / 2 with below = gBelow (w[k] - w[k-1]) or
+        // the input pair's current, by their continuants, so nothing is divided on the way up:
+        // whole[k] w[k] = own[k] + drawn[k] * (current drawn at the bottom) + up[k] * whole[k-1] * w[k+1]
+        std::array<double, 4> own, drawn, up;
+        std::array<double, 5> whole{1.}; // from k = -1
         for (size_t k = 0; k < 4; ++k) {
-            const double h = step_[k] * warp, g = unit * bend[k + 1], gBelow = k ? unit * bend[k] : 0.;
-            // C dw/dt = (g (w[k+1] - w[k]) - below) / 2, below = gBelow (w[k] - w[k-1]) or the input pair's current
-            // and Q21's input takes its share from the top
+            const double h = step_[k] * warp, below = k ? h * unit * bend[k] : 0.;
+            // Q21's input takes its share from the top
             const double taken = k == 3 ? drain_ * warp * pair_.gain() : 0.;
-            const double d = 1. / (1. + h * g + h * gBelow * (1. - eBelow) + taken);
-            a[k] = (state_[k] + h * gBelow * aBelow + taken * pair_.s) * d;
-            b[k] = (k ? h * gBelow * bBelow : -h) * d;
-            e[k] = h * g * d;
-            aBelow = a[k], bBelow = b[k], eBelow = e[k];
+            up[k] = h * unit * bend[k + 1];
+            whole[k + 1] = (1. + up[k] + below + taken) * whole[k] - (k ? below * up[k - 1] * whole[k - 1] : 0.);
+            own[k] = (state_[k] + taken * pair_.s) * whole[k] + (k ? below * own[k - 1] : 0.);
+            drawn[k] = k ? below * drawn[k - 1] : -h;
         }
-        // w[3] = a + b * tail * tanh(x - fed back); the loop's high-passes are each gain * input - what they hold
+        // the current drawn is tail * tanh(x - fed back); the loop's high-passes are each gain * input - what they hold
         const double g0 = unit * bend[0];
         const double through = -amp_ / (2. * tb303::kVt) * bend[5];
         const double lift = through * output_.gain() * wiperGain_ * wiper_.gain() * returnGain_ * return_.gain() * pair_.gain();
         const double held = -(((through * pair_.gain() * pair_.s + output_.s) * output_.gain() * wiperGain_ + wiper_.s) * wiper_.gain() * returnGain_
                               + returnGain_ * return_.s) * return_.gain();
-        w[3] = (a[3] + b[3] * g0 * (x - held)) / (1. + b[3] * g0 * lift);
-        const double input = x - lift * w[3] - held, drawn = g0 * input;
-        for (int k = 2; k >= 0; --k)
-            w[static_cast<size_t>(k)] = a[static_cast<size_t>(k)] + b[static_cast<size_t>(k)] * drawn + e[static_cast<size_t>(k)] * w[static_cast<size_t>(k) + 1];
+        std::array<double, 4> w;
+        w[3] = (own[3] + drawn[3] * g0 * (x - held)) / (whole[4] + drawn[3] * g0 * lift);
+        const double input = x - lift * w[3] - held, current = g0 * input;
+        for (size_t k = 3; k-- > 0;)
+            w[k] = (own[k] + drawn[k] * current + up[k] * whole[k] * w[k + 1]) * (1. / whole[k + 1]);
         const double pair = pair_.gain() * (w[3] - pair_.s), driven = through * pair;
         constexpr double unit2 = 1. / (2. * tb303::kVt);
-        last_ = {input * unit2, (w[1] - w[0]) * unit2, (w[2] - w[1]) * unit2, (w[3] - w[2]) * unit2, -w[3] * unit2, pair * unit2};
+        const auto turned = [](double volts) { return static_cast<float>(volts * unit2); };
+        last_ = {turned(input), turned(w[1] - w[0]), turned(w[2] - w[1]), turned(w[3] - w[2]), turned(-w[3]), turned(pair)};
         for (size_t k = 0; k < 4; ++k)
             state_[k] = 2. * w[k] - state_[k];
         pair_.process(w[3]);
         const double vcf = output_.process(driven);
         return_.process(wiper_.process(vcf * wiperGain_));
         const double v = vca_[0].process(vcf) * vcaGain_[0] + vca_[1].process(vcf) * vcaGain_[1];
-        const double u = v / (2. * tb303::kVt);
+        const double u = v * unit2;
         out[0] = tb303::kRef + in[2] * load_ * u * gain(u);
     }
 
 private:
     /// tanh(x) / x: Lambert's fraction, within 1e-4 over the range it is used in
-    static double gain(double x) noexcept {
-        const double q = x * x;
-        return q > 24. ? 1. / std::sqrt(q) : (135135. + q * (17325. + q * (378. + q))) / (135135. + q * (62370. + q * (3150. + 28. * q)));
+    template <class T> static T gain(T x) noexcept {
+        const T q = x * x, over = 135135 + q * (17325 + q * (378 + q)), under = 135135 + q * (62370 + q * (3150 + 28 * q));
+        return (q > 24 ? T(1) : over) / (q > 24 ? std::abs(x) : under);
     }
     static double parallel(double a, double b) noexcept { return tb303::parallel(a, b); }
     struct Highpass {
@@ -379,7 +380,7 @@ private:
     std::array<Highpass, 2> vca_;
     std::array<double, 2> vcaGain_{};
     std::array<double, 4> step_{}, state_{};
-    std::array<double, 6> last_{}, before_{};
+    std::array<float, 8> last_{}, before_{}; // the last two idle: a whole register is quicker
     double rate_ = 48000., scale_ = 1., inGain_ = 0., amp_ = 0., vr4_ = 0., c15_ = 0., r67_ = 0., r99_ = 0., returnGain_ = 0., load_ = 0., drain_ = 0.;
     double resonance_ = NAN, wiperGain_ = 0.;
 };

@@ -358,33 +358,49 @@ public:
                filters::read(p["a"], a_) && filters::read(p["vs"], vs_) && filters::read(p["cd"], cd_) && filters::read(p["vd"], vd_);
     }
 
+    void setKnobs(const double* knob) noexcept override { cutoff_ = knob[0], damp_ = table(resKnots_, d_, knob[1]); }
+
     void reset(const double* in, const double*, double* out) noexcept override {
-        s1_ = hp_ = bp_ = 0.;
+        s1_ = hp_ = bp_ = 0., g_ = law_.g(in[1], cutoff_);
         s2_ = -a_ * in[0];
         out[0] = s2_;
         out[1] = out[2] = 0.;
     }
 
-    void step(const double* in, const double* knob, double* out) noexcept override {
-        const double g = law_.g(in[1], knob[0]);
-        const double g1 = g * filters::gain(hp_ / vs_), g2 = g * filters::gain(bp_ / vs_);
-        const double D = res_(knob[1], [&](double r) { return table(resKnots_, d_, r); }) + cd_ * (1. - filters::gain(bp_ / vd_));
-        hp_ = -(a_ * in[0] + s2_ + (g2 + D) * s1_) / (1. + g1 * (g2 + D));
-        bp_ = g1 * hp_ + s1_;
-        const double lp = g2 * bp_ + s2_;
-        s1_ = 2. * bp_ - s1_;
-        s2_ = 2. * lp - s2_;
-        out[0] = lp;
-        out[1] = bp_;
-        out[2] = hp_;
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double* const each[] = {in, in + 1};
+        play(each, out, 1, 1);
     }
+    void block(const double* const* in, double* out, int samples) noexcept { play(in, out, Factory::kRun, samples); }
 
 private:
+    /// The cutoff in straight lines over eight samples, the outputs `stride` apart.
+    void play(const double* const* in, double* out, size_t stride, int samples) noexcept {
+        const double swing = 1. / vs_, bent = 1. / vd_;
+        double s1 = s1_, s2 = s2_, hp = hp_, bp = bp_, g = g_; // on the stack: the core need not wait for memory between samples
+        for (int from = 0, count; from < samples; from += count) {
+            count = std::min(samples - from, 8);
+            const double to = law_.g(in[1][from + count - 1], cutoff_), rise = (to - g) / count;
+            for (int n = from; n < from + count; ++n) {
+                g += rise;
+                const double g1 = g * filters::gain(hp * swing), g2 = g * filters::gain(bp * swing);
+                const double loss = g2 + damp_ + cd_ * (1. - filters::gain(bp * bent));
+                hp = -(a_ * in[0][n] + s2 + loss * s1) / (1. + g1 * loss);
+                bp = g1 * hp + s1;
+                const double lp = g2 * bp + s2;
+                s1 = 2. * bp - s1, s2 = 2. * lp - s2;
+                double* const at = out + n;
+                at[0] = lp, at[stride] = bp, at[2 * stride] = hp;
+            }
+            g = to;
+        }
+        s1_ = s1, s2_ = s2, hp_ = hp, bp_ = bp, g_ = g;
+    }
+
     filters::CutoffLaw law_;
     std::vector<double> resKnots_, d_;
     double a_ = 0.45, vs_ = 23., cd_ = 0., vd_ = 1.;
-    double s1_ = 0., s2_ = 0., hp_ = 0., bp_ = 0.;
-    Held res_;
+    double s1_ = 0., s2_ = 0., hp_ = 0., bp_ = 0., cutoff_ = 0., damp_ = 0., g_ = 0.;
 };
 
 /// sallen-key: TPT Sallen-Key low-pass, tanh at both OTA inputs, diode-limited feedback into the first capacitor.

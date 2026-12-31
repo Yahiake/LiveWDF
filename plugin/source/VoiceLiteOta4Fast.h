@@ -14,6 +14,21 @@ namespace livewdf::voicelite {
 namespace fast {
 #ifdef __GNUC__
 typedef float F4 __attribute__((vector_size(16)));
+inline F4 least(F4 a, float b) noexcept { return a < b ? a : F4{} + b; }
+#else
+struct F4 {
+    float v[4];
+    float operator[](int i) const noexcept { return v[i]; }
+    template <class Op> static F4 each(Op&& op) noexcept { return {op(0), op(1), op(2), op(3)}; }
+    friend F4 operator+(F4 a, F4 b) noexcept { return each([&](int i) { return a[i] + b[i]; }); }
+    friend F4 operator-(F4 a, F4 b) noexcept { return each([&](int i) { return a[i] - b[i]; }); }
+    friend F4 operator*(F4 a, F4 b) noexcept { return each([&](int i) { return a[i] * b[i]; }); }
+    friend F4 operator/(F4 a, F4 b) noexcept { return each([&](int i) { return a[i] / b[i]; }); }
+    friend F4 operator+(float a, F4 b) noexcept { return F4{a, a, a, a} + b; }
+    friend F4 operator*(float a, F4 b) noexcept { return F4{a, a, a, a} * b; }
+    friend F4 operator/(float a, F4 b) noexcept { return F4{a, a, a, a} / b; }
+};
+inline F4 least(F4 a, float b) noexcept { return F4::each([&](int i) { return std::min(a[i], b); }); }
 #endif
 
 template <class T> inline LIVEWDF_INLINE T exp2(T x) noexcept {
@@ -47,7 +62,7 @@ template <class T> inline LIVEWDF_INLINE T tan(T x) noexcept {
 
 /// What the knobs and the tuning set, one lane per voice.
 template <class T> struct Law {
-    T hz, gr, ga, gb, kr, kg, limit, vs, kVs, c1, open, rail, lead, kLead, top = T{} + 1.41f;
+    T hz{}, gr{}, ga{}, gb{}, kr{}, kg{}, limit{}, vs{}, kVs{}, c1{}, open{}, rail{}, lead{}, kLead{}, top = T{} + 1.41f;
 };
 
 template <class T> struct State {
@@ -106,6 +121,39 @@ template <class T> inline LIVEWDF_INLINE T step(const Law<T>& law, State<T>& z, 
     return y[3];
 }
 
+/// The same loop for one voice, its four stages in one register and little of a sample waiting for the last one: a stage's tanh
+/// is (27 + v^2) / (27 + 9 v^2) where the two samples before the last lead, and the feedback returns y less `held`.
+struct Lean {
+    F4 s{}, d{}, was{}, old{}; // what drove each stage one, two and three samples ago
+    float y4 = 0.f, y4Was = 0.f, held = 0.f, settle = 0.f; // `held`: the mean the feedback leaves out, at `settle` a sample
+
+    LIVEWDF_INLINE float step(const Law<float>& law, float x, float g, float full) noexcept {
+        const float w = ((1.f + law.kLead) * y4 - law.kLead * y4Was - held) * law.kVs, size = std::abs(w), r = w * w;
+        const float k = std::min(full * (r < 9.f ? (27.f + r) / (27.f + 9.f * r) : 1.f / size), law.limit * law.kVs / size);
+        const F4 v = (1.f + 2.f * law.lead) * law.vs * was + -2.f * law.lead * law.vs * old, q = least(v * v, 9.f), c = g * F4{law.c1, 1.f, 1.f, 1.f};
+        const F4 share = 1.f / (27.f * law.open + 27.f * c + q * (9.f * law.open + c)), G = g * (27.f + q) * share, S = s * (27.f + 9.f * q) * share;
+        const float g1 = G[0] * G[1], g3 = G[2] * G[3], a = g1 * g3, s1 = S[0] * G[1] + S[1], b = s1 * g3 + (S[2] * G[3] + S[3]);
+        const float in = x + k * held, last = (b + a * in) * (1.f / (1.f + k * a)), u = in - k * last;
+        const float y1 = G[0] * u + S[0], y2 = g1 * u + s1, y3 = g1 * G[2] * u + (s1 * G[2] + S[2]);
+        const auto rail = [&](float y) { return std::clamp(y, -law.rail, law.rail); };
+        s = 2.f * F4{rail(y1), rail(y2), rail(y3), rail(last)} - s;
+        old = was, was = d, d = F4{u - law.c1 * y1, y1 - y2, y2 - y3, y3 - last};
+        y4Was = y4, y4 = last, held += (last - held) * settle;
+        return last;
+    }
+
+    /// Up to a run of Factory's.
+    template <class In, class Out> void block(const Law<float>& law, const double* cv, int samples, In&& in, Out&& out) noexcept {
+        float g[Factory::kRun], most[Factory::kRun];
+        for (int n = 0; n < samples; ++n)
+            g[n] = swept(law, static_cast<float>(cv[n]), most[n]);
+        Lean z = *this; // on the stack: the core need not wait for memory between samples
+        for (int n = 0; n < samples; ++n)
+            out(n, z.step(law, in(n), g[n], law.kr + law.kg * most[n]), z.held);
+        *this = z;
+    }
+};
+
 /// The module's numbers, and the law they make of a resonance knob.
 struct Numbers {
     double hz = 0., vs = 1., kVs = 1., limit = 1., c1 = 1., leak = 0., rail = 1e9, lead = 1., kLead = 0., gin = 1., gout = 1.;
@@ -134,13 +182,20 @@ public:
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
-        fs_ = sampleRate;
+        fs_ = sampleRate, lean_ = block["params"]["lean"].asBool();
         return numbers_.load(block["params"]);
     }
     void setKnobs(const double* knob) noexcept override { law_ = numbers_.law(knob[0], fs_); }
-    void reset(const double*, const double*, double* out) noexcept override { state_ = {}, out[0] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { state_ = {}, loop_ = {}, out[0] = 0.; }
     void step(const double* in, const double*, double* out) noexcept override {
-        out[0] = numbers_.gout * fast::step(law_, state_, drive(in[0]), static_cast<float>(in[1]));
+        const double* const each[] = {in, in + 1};
+        block(each, out, 1);
+    }
+    void block(const double* const* in, double* out, int samples) noexcept {
+        if (lean_)
+            return loop_.block(law_, in[1], samples, [&](int n) { return drive(in[0][n]); }, [&](int n, float y, float) { out[n] = numbers_.gout * y; });
+        for (int n = 0; n < samples; ++n)
+            out[n] = numbers_.gout * fast::step(law_, state_, drive(in[0][n]), static_cast<float>(in[1][n]));
     }
 
 #ifdef __GNUC__
@@ -180,6 +235,8 @@ private:
     fast::Numbers numbers_;
     fast::Law<float> law_{};
     fast::State<float> state_{};
+    fast::Lean loop_;
+    bool lean_ = false; // for an instrument of one voice, which has no others to share registers with
     double fs_ = 48000.;
 };
 
