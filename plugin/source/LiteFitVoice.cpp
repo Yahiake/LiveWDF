@@ -3,7 +3,6 @@
 // research/voice-lite-fit.md): an oscillator runs free, so its phase never matches Full's and a waveform loss would punish a right
 // timbre. Pitch is not fitted, spectral losses give no usable gradient for it (Turian and Henry 2020): the oscillator keeps its tuning.
 // A voice with no pitch source is a drum: single hits at three accents and the knobs' ends.
-#include "FactorySchematics.h"
 #include "LiteFitCore.h"
 #include "LitePool.h"
 #include "VoiceLite.h"
@@ -90,12 +89,9 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& drawing, const wdf::ProfileS
     const auto began = std::chrono::steady_clock::now();
     const auto log = [&](const std::string& line) { if (say) say(line); };
     Result result;
-    FactorySchematics::ensureInstalled();
     Value shipped;
     std::string error;
-    const auto text = !section.modelInline.empty() ? section.modelInline
-                    : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
-    if (!Value::parse(text, shipped, error) || shipped["kind"].asString() != "voice") {
+    if (!Value::parse(shippedLite(section), shipped, error) || shipped["kind"].asString() != "voice") {
         result.outcome = Result::Outcome::notCovered;
         result.message = "a voice refits the modules of its voice Lite, and this document has none";
         return result;

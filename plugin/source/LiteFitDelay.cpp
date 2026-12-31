@@ -4,7 +4,6 @@
 // poles (log2 Hz), knob curves, compander and clip numbers. The loss is the voice's multi-resolution log spectra plus, on a
 // delay, each repeat's level: the clock is modulated, so the repeats are not phase-stable and a waveform term would punish a right one.
 #include "BbdLite.h"
-#include "FactorySchematics.h"
 #include "LiteFitCore.h"
 #include "LitePool.h"
 #include "format/Document.h"
@@ -64,12 +63,9 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     Result result;
     J base;
     std::string error;
-    FactorySchematics::ensureInstalled();
-    const auto text = !section.modelInline.empty() ? section.modelInline : section.modelFile.empty() ? std::string()
-                    : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
     if (take.size() < 2 * length)
         return result.message = "the training signal is missing", result;
-    if ((!J::parse(text, base, error) || base["kind"].asString() != "bbd-lite")
+    if ((!J::parse(shippedLite(section), base, error) || base["kind"].asString() != "bbd-lite")
         && !J::parse(deriveBbdLite(document), base, error))
         return result.message = "no bucket-brigade chain in the circuit", result;
 

@@ -267,6 +267,8 @@ public:
     std::optional<CompressorCurve> curve(double input, double output, const std::atomic<bool>& cancelled);
     /// `twin` plays the other lane of a linked pair, whose detectors diode-OR into one: the lane further from rest drives both.
     void processWhole(float* samples, int frames, DynamicsLight* twin = nullptr, float* twinSamples = nullptr) noexcept;
+    /// The two lanes of an unlinked pair, each just as processWhole() plays it, with their arithmetic side by side.
+    void processApart(float* samples, int frames, DynamicsLight& twin, float* twinSamples) noexcept;
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
@@ -374,9 +376,11 @@ private:
     std::pair<double, double> element(int heard) noexcept;  // the two lines' ends at the control, `heard` samples further into a cell's glide
     static int move(std::span<DynamicsLight* const> lanes, int samples) noexcept;  // the control; returns the next tick's length
     void aim(int next) noexcept;
+    void fall() noexcept;  // back to samples one by one
+    double late_ = 0.;  // how far the line's gain was behind there, let go over the next few so that it does not step
     static void endTick(std::span<DynamicsLight* const> lanes, bool enough) noexcept;
-    template <class T> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
-                                             const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
+    template <class T, bool linked> static void playTicks(const std::array<DynamicsLight*, sizeof(T) / sizeof(double)>& lanes,
+                                                          const std::array<float*, sizeof(T) / sizeof(double)>& samples, int frames) noexcept;
     void begin() noexcept;
     void end(float* samples, int frames) noexcept;
 };

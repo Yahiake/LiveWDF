@@ -11,6 +11,7 @@
 #include "LitePool.h"
 #include "format/ControlGroups.h"
 #include "format/Document.h"
+#include "format/Json.h"
 #include "format/PartLibrary.h"
 
 #include <algorithm>
@@ -2115,9 +2116,14 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             s << (i ? ", " : "") << v[i];
         s << "]";
     };
+    wdf::json::Value shipped;
+    std::string unread;
+    wdf::json::Value::parse(shippedLite(given), shipped, unread);
     s << R"({"format": "livewdf-dynamics-light", "fit_warped": false, "version": )" << (kind == gb::Kind::gate || (second && second->side.kind == gb::Kind::gate) ? 3 : 2) << R"(, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
-      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false")
-      << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
+      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputPlace == Place::knob ? "true" : "false") << R"(, "input_clip_behind_element": )" << (inputPlace == Place::behind ? "true" : "false");
+    if (const auto& moves = shipped["whole"]["tick_moves"]; moves.isNumber())
+        s << R"(, "tick_moves": )" << moves.asDouble();
+    s << R"(, "valve": )" << gridSwing << R"(, "dry": )" << dry << R"(, "controls": [)";
     auto shown = controls;
     if (second)
         for (const auto& c : second->controls)
@@ -2295,6 +2301,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto secondly = fitDynamics(alone, found[1], pool, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f / 2); }, say, nullptr, &second);
     if (secondly.outcome != Result::Outcome::ok)
         return secondly;
+    found[0].modelFile = given.modelFile, found[0].modelInline = given.modelInline;
     return fitDynamics(document, found[0], pool, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, .5 + f / 2); }, say, &second, nullptr);
 }
 
