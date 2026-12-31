@@ -65,14 +65,14 @@ inline constexpr Option compressors[] = {
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 45},
     {"MXR Dyna Comp CA3080", 1337, 0, 34},
     {"Fairchild-660", 1370, 0, 94},
-    {"Teletronix-LA-2A", 1104, 0, 116},
+    {"Teletronix-LA-2A", 1212, 0, 116},
     {"ADR-Compex-F760X-RS", 1246, 0, 29},
-    {"UREI-1176LN-Rev-D", 1221, 0, 76},
-    {"Lindell-7X-500-VIN", 396, 0, 44},
+    {"UREI-1176LN-Rev-D", 1341, 0, 76},
+    {"Lindell-7X-500-VIN", 435, 0, 44},
     {"Drawmer-OC1", 450, 0, 39},
     {"FMR-RNLA7239", 700, 0, 36}, // 700 is estimated from the Drawmer OC1 by Preview render time, not measured
-    {"Boss CS-3 Compression Sustainer (August 1986)", 379, 0, 868},
-    {"UREI-LA-3A", 2267, 0, 42},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 416, 0, 868},
+    {"UREI-LA-3A", 2490, 0, 42},
 };
 /// A Neural Amp Modeler capture the player loads from a file, offered in the drive and amp slots; desktop only for now.
 /// Its cost is an A1 standard capture's until a file loads and is timed.
@@ -90,7 +90,7 @@ inline constexpr Option overdrives[] = {
     {"Nobels ODR-1 Natural Overdrive", 930, 0, 28},
     {"Neve 1073 Line Preamp EH10023", 832, 0, 23},
     {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 24},
-    {"Boss BD-2 Blues Driver", 777, 0, 42},
+    {"Boss BD-2 Blues Driver", 853, 0, 42},
     {"K-AD1 Azusa Driver", 332, 0, 42}, // the split-rail drawings' Batocera figures scaled by part count, not measured
     {"K-MD1 Mio Driver", 337, 0, 42},
     {"K-YD1 Yui Driver", 191, 0, 42},
@@ -109,10 +109,10 @@ inline constexpr Option distortions[] = {
     {"Roger Mayer Octavia Transistor", 1013, 0, 44},
     {"ZVEX Fuzz Factory", 931, 0, 42},
     {"Boss HM-2 Heavy Metal", 1028, 0, 42},
-    {"Boss MT-2 Metal Zone", 249, 0, 42},
-    {"Boss DS-2 Turbo Distortion", 775, 0, 47},
-    {"EHX Big Muff Pi Ram's Head Violet", 135, 0, 41},
-    {"Sola Sound Tone Bender Professional Mk II", 116, 0, 32},
+    {"Boss MT-2 Metal Zone", 273, 0, 42},
+    {"Boss DS-2 Turbo Distortion", 851, 0, 47},
+    {"EHX Big Muff Pi Ram's Head Violet", 148, 0, 41},
+    {"Sola Sound Tone Bender Professional Mk II", 127, 0, 32},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 32},
     {"Jordan Boss Tone", 257, 0, 42}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
     {"MSA Pedal Steel Fuzz", 253, 0, 42},
@@ -126,8 +126,8 @@ inline constexpr std::string_view noiseGate = "NS-2 (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945, 0, 905},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 830, 0, 684},
-    {"Drawmer-DS201", 1369, 0, 706},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 912, 0, 684},
+    {"Drawmer-DS201", 1503, 0, 706},
 };
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 45, 380, 36},
@@ -146,11 +146,11 @@ inline constexpr Option amps[] = {
     {"Vox AC15 No. 3 - EF86 Normal", 105, 432, 70},
     {"ENGL E530", 406, 50, 55},
     {"Diezel VH4", 567, 435, 59}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203", 107, 307, 57},
+    {"Marshall JCM800 2203", 401, 435, 57},
     {"Roland JC-120", 574, 46, 37},
-    {"Fender Deluxe Reverb AB763", 121, 362, 39},
-    {"Peavey 5150", 132, 480, 55},
-    {"EVH 5150 III 100S Stealth", 210, 268, 57},
+    {"Fender Deluxe Reverb AB763", 502, 476, 39},
+    {"Peavey 5150", 601, 4083, 55},
+    {"EVH 5150 III 100S Stealth", 522, 1801, 57},
     {"Marshall JTM45", 268, 467, 41},
     {"Orange Rockerverb 50w", 382, 417, 58},
     {"Laney GH100L", 648, 435, 60},
@@ -161,7 +161,7 @@ inline constexpr Option amps[] = {
     {"Marshall 2555 Silver Jubilee", 1274, 317, 57},
     {"Soldano SLO-100", 436, 435, 61},
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 41},
-    {"Peavey Decade", 179, 0, 42}, // its Lite is the whole amp
+    {"Peavey Decade", 1567, 0, 42}, // its Lite is the whole amp
     {"Mesa Boogie Mark IIC+", 924, 435, 60},
     {"Matchless DC30", 387, 349, 70}, // the 493/310 Batocera figures scaled by enabled part count, not re-timed
     {"Sunn Model T", 280, 534, 54},
@@ -182,11 +182,11 @@ inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 1370, 0, 580}, // Lite: laptop paced p99.9 / 0.861
     {"EHX Small Clone MN3007", 933, 0, 626}, // Lite: laptop paced p99.9 / 0.861
     {"Boss CE-2 Chorus", 980, 0, 567},
-    {"Boss TR-2 Tremolo", 513, 0, 1051},
-    {"MXR Phase 90 Script", 574, 0, 268},
-    {"MXR M234 Analog Chorus", 1059, 0, 427},
-    {"Shin-ei Univox Uni-Vibe 915", 1026, 0, 1479},
-    {"EHX Small Stone Issue J", 1988, 0, 428},
+    {"Boss TR-2 Tremolo", 563, 0, 1051},
+    {"MXR Phase 90 Script", 630, 0, 268},
+    {"MXR M234 Analog Chorus", 1163, 0, 427},
+    {"Shin-ei Univox Uni-Vibe 915", 1127, 0, 1479},
+    {"EHX Small Stone Issue J", 2183, 0, 428},
 };
 inline constexpr Option eqs[] = {
     {"Trident Series 80B Four-Band EQ S800", 169, 0, 61},
@@ -197,7 +197,7 @@ inline constexpr Option eqs[] = {
     {"SSL 4000 E 82E242 Black EQ", 540, 0, 53},
     {"API 560 Graphic EQ Gyrator Model", 675, 0, 88},
     {"Motown Graphic EQ", 680, 0, 57},
-    {"Drawmer-MQ-2", 4447, 0, 27},
+    {"Drawmer-MQ-2", 4884, 0, 27},
     {"Pultec MEQ-5 Mid-Range Equalizer", 707, 0, 44},
     {"Neve 1081 Gold Label Equalizer", 748, 0, 64},
     {"API 550A Proportional-Q Circuit Model", 869, 0, 57},
@@ -206,16 +206,16 @@ inline constexpr Option eqs[] = {
     {"Pultec EQP-1A Program Equalizer", 797, 0, 54},
     {"Sontec MES-432C-9 Circuit Model", 762, 0, 68},
     {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 60},
-    {"UREI 545 Parametric Equalizer", 293, 0, 71},
+    {"UREI 545 Parametric Equalizer", 322, 0, 71},
     {"Boss GE-7 Equalizer", 1319, 0, 47},
-    {"Boss PQ-4 Parametric EQ", 938, 0, 55},
-    {"Manley Massive Passive Standard Circuit Model", 1456, 0, 57},
-    {"Aphex Aural Exciter Type B", 327, 0, 42},
-    {"Soundcraft Series 600 Mono Input", 368, 0, 42},
+    {"Boss PQ-4 Parametric EQ", 1030, 0, 55},
+    {"Manley Massive Passive Standard Circuit Model", 1599, 0, 57},
+    {"Aphex Aural Exciter Type B", 359, 0, 42},
+    {"Soundcraft Series 600 Mono Input", 404, 0, 42},
 };
 inline constexpr Option wahs[] = {
     {"Dunlop Cry Baby GCB-95", 274, 0, 29},
-    {"Musitronics Mu-Tron III", 479, 0, 31},
+    {"Musitronics Mu-Tron III", 526, 0, 31},
 };
 
 /// The Delay slot's two echoes are the rig's own DSP, not circuits, like the Leslie.
@@ -224,8 +224,8 @@ inline constexpr Option delays[] = {
     {digitalEcho, 30}, // estimated from its code, not measured
     {tapeEcho, 40},    // estimated from its code, not measured
     {"EHX Deluxe Memory Man", 1251, 0, 600}, // Lite: laptop paced p99.9 / 0.861
-    {"Boss DM-2 Analog Delay", 788, 0, 359}, // Lite: laptop paced p99.9 / 0.861
-    {"MXR Carbon Copy Analog Delay", 1228, 0, 825},
+    {"Boss DM-2 Analog Delay", 865, 0, 359}, // Lite: laptop paced p99.9 / 0.861
+    {"MXR Carbon Copy Analog Delay", 1349, 0, 825},
 };
 
 inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
