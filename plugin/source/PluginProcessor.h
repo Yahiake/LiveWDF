@@ -1225,7 +1225,6 @@ private:
         return lock;
     }
     static constexpr int PIPELINE_CHUNK = 16;
-    std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
@@ -1263,6 +1262,8 @@ private:
         std::array<std::atomic<int>, chain::circuitSlots.size() + 1> next{}, ready{};
     };
     ChainBlock chainBlock_;
+    // After chainBlock_, so that they stop before it goes; the last one plays a split amp's tail.
+    std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_;
     void playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs = nullptr) noexcept;
     void playChainJob(ChainJob& job) noexcept;
 
