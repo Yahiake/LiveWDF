@@ -97,10 +97,10 @@ void EngineStep::preparePlainBjts() {
     plainBjtsRevision_ = linearRebuilds();
 }
 
-/// Opposed diodes whose midpoint carries nothing else but a leak to a third node, which leaves the Newton solve to place a
+/// Opposed zeners whose midpoint carries nothing else but a leak to a third node, which leaves the Newton solve to place a
 /// floating node between two exponentials. The pair plays as one monotone law (Werner, Nangia, Smith and Abel, DAFx 2015)
-/// without the leak's current. That holds only while the leak biases neither junction, so at rest it must drop less than
-/// the thermal voltage; the screen then checks every other node against the circuit as drawn.
+/// without the leak's current. It conducts through its own breakdown; plain diodes would pass only what the leak lets them.
+/// A leak that pulls both junctions forward at rest does the same for zeners, so that pair stays as drawn too.
 std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     std::vector<Plan::OpposedPair> pairs;
     if (!foldsLeakyPairs()) return pairs;
@@ -110,10 +110,13 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
     for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
     for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
+    const auto volts = [&](const Port& p) { return comp_.across(p, node_) + evalOff(p.off, dcValues_.data()); };
+    const auto& diodes = comp_.of<DiodeDevice>();
     for (int i = 0; i < nD_; ++i)
         for (int j = i + 1; j < nD_; ++j) {
             const auto &a = circuit_.diode[i], &b = circuit_.diode[j];
-            if ((a.a == b.a) == (a.b == b.b) || a.model.stack || b.model.stack || a.model.perveance > 0.0 || b.model.perveance > 0.0)
+            if ((a.a == b.a) == (a.b == b.b) || a.model.stack || b.model.stack ||
+                !(a.model.bv > 0.0 && b.model.bv > 0.0))
                 continue;
             const auto& middle = a.a == b.a ? a.a : a.b;
             const int node = nodeIndex(middle);
@@ -122,8 +125,9 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
                 const auto& r = circuit_.res[k];
                 // A unit's tolerance must not move a part drawn at the limit across it.
                 const double ohms = r.drawn > 0.0 && std::abs(r.value / r.drawn - 1.0) < .5 ? r.drawn : r.value;
+                const double pull = volts(comp_.res[k].first) * ((r.a == middle) == (a.b == middle) ? 1.0 : -1.0);
                 leaks += (r.a == middle) != (r.b == middle) && ohms >= 1e8 && ohms < kOpenThrowOhms &&
-                         std::abs(comp_.across(comp_.res[k].first, node_) + evalOff(comp_.res[k].first.off, dcValues_.data())) < kThermalVoltage;
+                         std::min(volts(diodes[i].port[0]), volts(diodes[j].port[0])) + pull < kThermalVoltage;
             }
             if (node < 0 || !leaks || pins[middle] != 2 + leaks || std::ranges::find(reads, node) != reads.end()) continue;
             using detail::StackLaw;

@@ -657,16 +657,19 @@ TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles ev
     CHECK(folded.loadedJunctionHits() == 2000);
 
     // A pull-up that biases the pair on is what passes the signal.
-    wdf::Circuit gate;
-    gate.addSrc("audio", "0", 0.0);
-    gate.addSrc("supply", "0", 9.0);
-    gate.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0));
-    gate.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0));
-    gate.addRes("mid", "supply", 1e8);
-    gate.addRes("out", "0", 10e6);
-    InspectPlan biased(gate, 48000);
-    REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
-    CHECK(biased.pairs() == 0);
+    for (const double breakdown : {0.0, 3.4}) {
+        wdf::Circuit gate;
+        gate.addSrc("audio", "0", 0.0);
+        gate.addSrc("supply", "0", 9.0);
+        gate.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        gate.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
+        gate.addRes("mid", "supply", 1e8);
+        gate.addRes("out", "0", 10e6);
+        InspectPlan biased(gate, 48000);
+        biased.reset();
+        REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
+        CHECK(biased.pairs() == 0);
+    }
 }
 
 TEST_CASE("Compiled op-amp nodes keep every probe and reactive history through overload",
