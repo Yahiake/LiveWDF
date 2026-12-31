@@ -571,6 +571,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             const double second = -v - first;
             double current, derivative;
             comp_.of<DiodeDevice>()[pair.first].model.eval(first, current, derivative);
+            work_ += lawWork;
             const double total = current + pair.firstShunt*first;
             iv_[pair.firstPort] = current;
             iv_[pair.secondPort] = total - pair.secondShunt*second;
@@ -582,6 +583,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         if (law.opposite < 0) continue;
         double reverse, conductance;
         comp_.of<DiodeDevice>()[law.opposite].model.eval(-vt_[law.sense.port], reverse, conductance);
+        work_ += lawWork;
         iv_[law.oppositePort] = reverse;
         iv_[law.sense.port] += reverse;
     }

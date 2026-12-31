@@ -726,7 +726,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     choosePlainBjts();
     const bool routed = !folded && (capSolves_ ? (plays(route::junction) && tryLoadedJunctionRoot()) || solveLoneOpAmp(kSolveCap, tol)
                                                : solveRootByRoute(maxIter, tol));
-    work_ += lawWork * deviceEvals_;
     cap_.goesOn &= !routed;
     if (cap_.remaining < 0)  // the route's steps come out of the split, the closing solve stays
         cap_.passes -= cap_.remaining, cap_.remaining = 0;
@@ -886,8 +885,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     if (lamp_.length)
         stepLampReplay();
-    if (!routed)
-        work_ += lawWork * deviceEvals_;
+    work_ += lawWork * deviceEvals_;
     tock(prof_.solve);
 
     // A block that had to fall back is not paying for itself. Spend a few
