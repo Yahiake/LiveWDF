@@ -202,6 +202,11 @@ int delaySamples(double rate, float milliseconds) noexcept {
     return std::isfinite(milliseconds) ? juce::roundToInt(rate * milliseconds * 0.001) : 0;
 }
 
+void walkRing(wdf::StateWalk& walk, Buffer& ring) {
+    for (int ch = 0; ch < ring.getNumChannels(); ++ch)
+        walk.move(ring.getWritePointer(ch), sizeof(float) * static_cast<size_t>(ring.getNumSamples()));
+}
+
 class Delay {
 public:
     Delay(const juce::dsp::ProcessSpec& spec, float maxMs)
@@ -270,6 +275,11 @@ public:
         }
     }
 
+    void walkState(wdf::StateWalk& walk) {
+        walk(position_), walk(filled_), walk(previous_), walk(target_), walk(remaining_), walk(tape_);
+        walkRing(walk, ring_);
+    }
+
 private:
     float head(std::array<float, 2>& state, float x, float lowpass) const noexcept {
         state[0] += lowpass * (x - state[0]);
@@ -329,6 +339,11 @@ public:
             }
             position_ = (position_ + 1) & mask;
         }
+    }
+
+    void walkState(wdf::StateWalk& walk) {
+        walk(phase_), walk(position_), walk(used_), walk(lowpassState_);
+        walkRing(walk, ring_);
     }
 
 private:
@@ -404,12 +419,43 @@ struct OutputEffects::PreparedRoom {
 // far, so a signal that turns stereo has no gap in its history. A cab that starts on a stereo signal plays both as they are.
 struct OutputEffects::Cabinet {
     void reset() noexcept {
+        restart();
+        inputs.clear();
+    }
+
+    void restart() noexcept {
         convolution.reset();
         started = false;
         rightDrain = 0;
     }
 
+    // JUCE's convolution has no state to copy, so its last inputs play through it again.
+    void walkState(wdf::StateWalk& walk, Buffer& scratch) {
+        walk(inputAt), walk(drain);
+        walkRing(walk, inputs);
+        if (walk.mode != wdf::StateWalk::restore)
+            return;
+        restart();
+        for (int left = drain > 0 ? inputs.getNumSamples() : 0, n; left > 0; left -= n) {
+            n = std::min({left, inputs.getNumSamples() - inputAt, scratch.getNumSamples()});
+            for (int ch = 0; ch < inputs.getNumChannels(); ++ch)
+                scratch.copyFrom(ch, 0, inputs, ch, inputAt, n);
+            process(Block(scratch).getSubsetChannelBlock(0, static_cast<size_t>(inputs.getNumChannels())).getSubBlock(0, static_cast<size_t>(n)));
+        }
+    }
+
+    void keep(Block block) noexcept {
+        const int length = inputs.getNumSamples(), frames = static_cast<int>(block.getNumSamples());
+        for (int at = 0, n; length > 0 && at < frames; at += n) {
+            n = std::min(frames - at, length - inputAt);
+            for (int ch = 0; ch < static_cast<int>(block.getNumChannels()); ++ch)
+                inputs.copyFrom(ch, inputAt, block.getChannelPointer(static_cast<size_t>(ch)) + at, n);
+            inputAt = (inputAt + n) % length;
+        }
+    }
+
     void process(Block block) noexcept {
+        keep(block);
         const auto play = [this](Block lanes) { convolution.process(juce::dsp::ProcessContextReplacing<float>(lanes)); };
         if (!oneResponse || block.getNumChannels() != 2)
             return play(block);
@@ -434,6 +480,10 @@ struct OutputEffects::Cabinet {
     Convolution convolution;
     bool oneResponse = false, leftOnly = false, started = false;
     size_t history = 0, rightDrain = 0;
+    static constexpr size_t longestKept = 8192;
+    Buffer inputs; // the last `history` of them, none for a longer cab
+    int inputAt = 0;
+    size_t drain = 0; // samples until it rings out unfed
 };
 
 struct OutputEffects::Prepared {
@@ -452,6 +502,8 @@ struct OutputEffects::Prepared {
                                                 stereo, Convolution::Trim::no, Convolution::Normalise::no);
         cabinet.convolution.prepare({spec.sampleRate, static_cast<juce::uint32>(scratch.getNumSamples()), spec.numChannels});
         cabinet.history = static_cast<size_t>(cabinet.convolution.getCurrentIRSize()) + spec.maximumBlockSize;
+        if (cabinet.history <= Cabinet::longestKept)
+            cabinet.inputs.setSize(static_cast<int>(spec.numChannels), static_cast<int>(cabinet.history)), cabinet.inputs.clear();
     }
 
     int roomFrames() const noexcept { return reverb ? reverb->frames : 0; }
@@ -464,7 +516,7 @@ struct OutputEffects::Prepared {
 
     void process(Block audio, const Settings& settings, bool offline, int parts) noexcept {
         if (parts == allParts && !settings.cabinet && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
-            && cabDrain == 0 && (!reverb || reverb->drain == 0)) {
+            && cabinet.drain == 0 && (!reverb || reverb->drain == 0)) {
             echo.reset();
             preDelay.reset();
             fadeRemaining = 0;
@@ -483,12 +535,12 @@ struct OutputEffects::Prepared {
             const bool cab = parts & cabinetPart, echoing = parts & echoPart, room = parts & reverbPart;
             if (cab && settings.cabinet) {
                 cabinet.process(block);
-                cabDrain = cabinet.history;
-            } else if (cab && cabDrain > 0) {
+                cabinet.drain = cabinet.history;
+            } else if (cab && cabinet.drain > 0) {
                 auto wet = lane(0);
                 wet.clear();
                 cabinet.process(wet);
-                cabDrain -= std::min(cabDrain, frames);
+                cabinet.drain -= std::min(cabinet.drain, frames);
             }
             if (echoing && settings.echoLevel > 0.0f) {
                 auto wet = lane(1);
@@ -579,7 +631,6 @@ struct OutputEffects::Prepared {
     double tapeDelay = 0.0;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
-    size_t cabDrain = 0;
     int fadeRemaining = 0;
 };
 
@@ -913,6 +964,21 @@ void OutputEffects::takePending() noexcept {
             active_.reset(next);
         }
     }
+}
+
+void OutputEffects::walkState(wdf::StateWalk& walk, bool echo) {
+    if (!active_)
+        return;
+    auto& p = *active_;
+    if (echo)
+        p.echo.walkState(walk), p.chorus.walkState(walk), walk(p.wowPhase), walk(p.flutterPhase), walk(p.tapeDelay);
+    else
+        p.cabinet.walkState(walk, p.scratch);
+}
+
+bool OutputEffects::canSnapshot(const Settings& settings) const noexcept {
+    return !active_ || ((active_->cabinet.drain == 0 || active_->cabinet.inputs.getNumSamples() > 0)
+                        && (!active_->reverb || (settings.reverbLevel == 0.0f && active_->reverb->drain == 0)));
 }
 
 void OutputEffects::clear(int parts) noexcept {
