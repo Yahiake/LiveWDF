@@ -287,15 +287,16 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
 
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
 bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes) {
-    if (outputNode < 0 || !plan.built() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
-        !latches_.empty() || exact_ || !heldRails_.empty())
-        return decline("no output, photoresistor, bucket brigade, latch or held rail");
+    if (outputNode < 0 || !plan.built() || plan.fullJunctions || !photoresistors_.empty() || !latches_.empty() || exact_ ||
+        !heldRails_.empty())
+        return decline("no output, photoresistor, latch or held rail");
     auto& map = plan.states;
     map.nodes = {outputNode};
     const auto read = [&](int node) { if (node >= 0) map.nodes.push_back(node); };
     std::ranges::for_each(readNodes, read);
     for (const auto& vca : vcas_) read(vca.control), read(vca.reference);
     for (const auto& ota : otas_) read(ota.bias.pos), read(ota.bias.neg);
+    for (const auto& bbd : bucketBrigades_) read(bbd.input.pos), read(bbd.input.neg), read(bbd.clock.pos), read(bbd.clock.neg);
     for (const auto& rms : rmsDetectors_) read(rms.input.pos), read(rms.input.neg);
     for (const auto& g : plan.reverseCutoffs) map.ports.insert(map.ports.end(), {g.port, g.port + 1});
     for (const auto& pair : plan.pairs) map.ports.insert(map.ports.end(), {pair.firstPort, pair.secondPort});
@@ -422,9 +423,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         if (p.laws[i].pole >= 0) opAmpVp_[p.laws[i].pole] = p.q[i];
     for (const int n : map.nodes) node_[n] = *row++;
     map.controls = ctrlResValues_;
-    updateVcas(node_, sources, count);
-    updateOtas(node_, sources, count);
-    for (auto& rms : rmsDetectors_) rms.detector.step(rms.input.voltage(node_, sources, count));
+    stepHeldDevices(sources, count);
     map.inputs.swap(map.played);
     map.ahead = true;
     p.accepted = p.q;
