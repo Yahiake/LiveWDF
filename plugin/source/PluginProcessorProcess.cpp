@@ -242,7 +242,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
 void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool toLite) noexcept {
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     // A reload while playing, All Sound Off, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within a fade in.
-    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite || std::exchange(cut_, false)) && heard != ~0ull && numSamples > 0)
+    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (std::exchange(cut_, false) || heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
             easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - (1.f - easeMix_[static_cast<size_t>(ch)]) * buffer.getSample(ch, 0);
     ease(buffer, lastHeard_, easeOffset_, easeMix_, held_);
@@ -1680,6 +1680,12 @@ void LiveWDFPluginProcessor::silenceVoices() noexcept {
     for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
         if (engine)
             engine->silence();
+    halfBandOversamplerL_.reset();
+    halfBandOversamplerR_.reset();
+    halfBandPadding_.reset();
+    liteDelay_.reset();
+    if (auto* oversampler = activePolyphaseOversampler())
+        oversampler->reset();
     cut_ = true;
 }
 
@@ -1908,8 +1914,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // The voices play first, the shared parts after from their sums.
     int sharedCapSteps = capSteps;
     if (voices_ && playsCv) {
-        const int voiceCapSteps = voices_->lite() ? 0 : capSteps / 2;
-        sharedCapSteps -= voiceCapSteps;
+        const int voiceCapSteps = voices_->lite() ? 0 : (capSteps + 1) / 2;
+        if (capSteps > 1) // 0 would lift the cap
+            sharedCapSteps -= voiceCapSteps;
         for (size_t i = 0; i < patches_.size() && patches_[i]; ++i)
             voices_->patch(i, juce::roundToInt(patches_[i]->load(std::memory_order_relaxed)));
         voices_->plug(*extNoise_ > .5f ? nullptr : buffer.getReadPointer(0));
