@@ -3132,6 +3132,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // From rest a gate opens and a compressor sets its gain only once heard, so Full first plays what its Lite does, unheard, at the knobs' moves.
     std::atomic<int> shadowed{0};
     std::array sources{baseSources, baseSources};
+    const double tolerance = playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance);
     const std::function<void(const juce::AudioBuffer<float>&, double, bool)> shadow = [&](const juce::AudioBuffer<float>& in, double volts, bool stereo) {
         for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, groups.size()); ++i)
             if (const double now = newControls[i].position.getCurrentValue(), to = newControls[i].targetPosition(knobValues_[i]->load()); now != to)
@@ -3146,7 +3147,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 for (const auto [source, ch] : {std::pair(linkIn, 1), std::pair(inSrcIdx, static_cast<int>(lane))})
                     if (source >= 0)
                         sources[lane][static_cast<size_t>(source)] = in.getSample(std::min(ch, in.getNumChannels() - 1), i / factor) * volts;
-                engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
+                engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, tolerance);
             }
         };
         stereo ? rightWorker_.runBeside([&] { play(0); }, [&] { play(1); }) : play(0);
