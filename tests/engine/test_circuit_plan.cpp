@@ -1846,3 +1846,18 @@ TEST_CASE("Preview with every route off plays a random catalogue pick like Previ
         CHECK(10. * std::log10(difference / signal + 1e-300) < -84.);
     }
 }
+
+TEST_CASE("Six laws in two halves that hardly feel each other are solved as two blocks in turns", "[circuit-plan]") {
+    wdf::LoadedJunctionPlan plan;
+    plan.split = true;
+    plan.laws.resize(6);
+    plan.order.resize(6);
+    plan.ends.resize(6);
+    plan.mutual.assign(36, 0.);
+    for (int i = 0; i < 6; ++i)
+        for (int j = 0; j < 6; ++j) plan.mutual[size_t(i * 6 + j)] = i / 3 == j / 3 ? 1. : 1e-5;
+    plan.orderLaws();
+    CHECK(plan.ends[0] == 3);
+    CHECK(plan.ends[3] == 6);
+    CHECK(plan.resweep);
+}
