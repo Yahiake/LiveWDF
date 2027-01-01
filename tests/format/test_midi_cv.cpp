@@ -223,6 +223,7 @@ TEST_CASE("A keyboard steps its arpeggio by the clock whatever the blocks, and l
         part.properties["cv"] = cv;
     }
     for (const std::uint8_t lift : {64, 121}) {
+        doc.instrument->retrigger = lift == 64;
         wdf::Keyboard keyboard(doc, 48000.);
         wdf::MidiCv cv(doc, sources, 48000.);
         const auto play = [&](int offset, std::uint8_t status, std::uint8_t data, std::uint8_t value) {
@@ -232,7 +233,11 @@ TEST_CASE("A keyboard steps its arpeggio by the clock whatever the blocks, and l
         play(0, 0xb0, 64, 127);
         for (const std::uint8_t note : {67, 60, 64})
             play(0, 0x90, note, 100), play(1, 0x80, note, 0);
+        play(100, 0x90, 60, 100); // again under the pedal: a single-trigger synth stays legato
         cv.finish(200);
+        CHECK(cv.ports()[1].buffer[100] == (doc.instrument->retrigger ? 0.f : 5.f));
+        CHECK(cv.ports()[1].buffer[199] == 5.f);
+        play(0, 0x80, 60, 0);
         play(10, 0xb0, lift, 0);
         cv.finish(200);
         const auto &pitch = cv.ports()[0].buffer, &gate = cv.ports()[1].buffer;

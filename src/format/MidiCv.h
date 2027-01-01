@@ -541,9 +541,9 @@ private:
     bool strikesAgain() const noexcept { return modern_ || (retrigger_ && !unison_); }
 
     void noteOn(int note, int velocity) noexcept {
-        std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         const auto* before = active();
         const int was = before ? before->note : -1;
+        std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         if (held_.size() < 128)
             held_.push_back({note, velocity});
         const bool again = strikesAgain();
