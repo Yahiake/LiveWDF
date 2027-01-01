@@ -465,7 +465,7 @@ void EngineStep::prepareSlowLag() {
         }
     }
     feedback_.clear();
-    if (const char* groups = std::getenv("LIVEWDF_TUBE_GROUPS"); nTri_ + nPent_ > 0 && nBjt_ == 0 && (!groups || *groups != '0')) {
+    if (const char* groups = std::getenv("LIVEWDF_TUBE_GROUPS"); nTri_ + nPent_ > 0 && nBjt_ == 0 && groups && *groups == '1') {
         auto played = slope;
         for (const auto& d : rootDevices_)
             if (d.kind == DeviceKind::ControlledRes)
