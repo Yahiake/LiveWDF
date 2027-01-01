@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numeric>
-#include <tuple>
+#include <utility>
 #include <vector>
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
@@ -19,7 +19,7 @@ namespace wdf {
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
-    static constexpr int maxPorts = 128, maxSplitLaws = 64;
+    static constexpr int maxPorts = 128, maxGroup = 128;  ///< ports of a plan, laws solved together
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
@@ -110,6 +110,9 @@ struct LoadedJunctionPlan {
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
     std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
+    std::vector<std::uint64_t> reads;  ///< a row of bits per law: the laws whose currents reach it
+    std::vector<std::pair<int, int>> rank;  ///< how many laws reach each one, and the first law of its block
+    int widest = 0;  ///< laws in the largest block
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
@@ -124,27 +127,41 @@ struct LoadedJunctionPlan {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
         if (m) ends[0] = m;
+        widest = m;
         if (!split) return;
-        std::array<std::uint64_t, maxSplitLaws> reads{};
-        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
-        const auto row = [m](const double* z) {
-            std::uint64_t bits = 0;
-            for (int j = 0; j < m; ++j) bits |= std::uint64_t{std::abs(z[j]) > 1e-9} << j;
-            return bits;
-        };
+        const int words = (m + 63) / 64;
+        const auto at = [&](int i) { return reads.data() + size_t(i) * words; };
+        const auto reached = [&](int i, int by) { return at(i)[by / 64] >> by % 64 & 1; };
+        std::ranges::fill(reads, 0);
         for (int i = 0; i < m; ++i) {
             const auto& law = laws[i];
-            reads[i] = std::uint64_t{1} << i | row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
-            if (law.card >= 0) reads[i] |= std::uint64_t{3} << law.card;
-            if (law.fet >= 0) reads[i] |= row(&voltageMap[(fets[law.fet].port + 1) * m]);
+            const auto read = [&](int j) { at(i)[j / 64] |= std::uint64_t{1} << j % 64; };
+            // Under a nanovolt per milliamp the last sample's current is as good as this one's.
+            const auto row = [&](const double* z) {
+                for (int j = 0; j < m; ++j)
+                    if (std::abs(z[j]) > 1e-9) read(j);
+            };
+            read(i);
+            row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
+            if (law.card >= 0) read(law.card), read(law.card + 1);
+            if (law.fet >= 0) row(&voltageMap[(fets[law.fet].port + 1) * m]);
         }
         for (int k = 0; k < m; ++k)
             for (int i = 0; i < m; ++i)
-                if (reads[i] >> k & 1) reads[i] |= reads[k];
-        std::ranges::sort(order, {}, [&](int i) { return std::tuple(std::popcount(reads[i]), reads[i], i); });
+                if (reached(i, k))
+                    for (int w = 0; w < words; ++w) at(i)[w] |= at(k)[w];
+        for (int i = 0; i < m; ++i) {
+            int count = 0, first = 0;
+            for (int w = 0; w < words; ++w) count += std::popcount(at(i)[w]);
+            while (!(reached(i, first) && reached(first, i))) ++first;
+            rank[i] = {count, first};
+        }
+        std::ranges::sort(order, {}, [&](int i) { return std::pair(rank[i], i); });
+        widest = 0;
         for (int from = 0, to; from < m; from = to) {
-            for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
+            for (to = from + 1; to < m && rank[order[to]] == rank[order[from]]; ++to) {}
             ends[from] = to;
+            widest = std::max(widest, to - from);
         }
     }
 
