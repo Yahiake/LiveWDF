@@ -1450,6 +1450,45 @@ void ClipAmountError::add(const float* input, const float* full, const float* li
     }
 }
 
+bool LiteError::add(const float* input, const float* full, const float* lite, int length) {
+    constexpr int order = 11, n = 1 << order, hop = 512, melBands = 40;
+    const double energy = std::inner_product(full, full + length, full, 0.0);
+    if (length < n || energy < 1e-10 * length)
+        return false;
+    const juce::dsp::FFT fft(order);
+    const auto melOf = [](double hz) { return 2595 * std::log10(1 + hz / 700); };
+    const size_t frames = static_cast<size_t>((length - n) / hop + 1);
+    const auto spectrum = [&](const float* x) {
+        std::vector<double> power(frames * melBands);
+        std::vector<float> buffer(2 * n);
+        for (size_t f = 0; f < frames; f++) {
+            for (int t = 0; t < n; t++)
+                buffer[static_cast<size_t>(t)] = x[f * hop + static_cast<size_t>(t)] * static_cast<float>(.5 - .5 * std::cos(2 * pi * t / n));
+            fft.performFrequencyOnlyForwardTransform(buffer.data());
+            for (int k = 0; k < n / 2; k++)
+                if (const double hz = sampleRate * k / n; hz >= 50 && hz < 16000)
+                    power[f * melBands + static_cast<size_t>(melBands * (melOf(hz) - melOf(50)) / (melOf(16000) - melOf(50)))] +=
+                        static_cast<double>(buffer[static_cast<size_t>(k)]) * buffer[static_cast<size_t>(k)];
+        }
+        return power;
+    };
+    const auto a = spectrum(full), b = spectrum(lite);
+    const double floor = std::max(*std::max_element(a.begin(), a.end()) * 1e-6, 3. / 32 * n * n * 1e-10);  // a sine of -100 dBFS, Hann window
+    double sum = 0;
+    for (size_t i = 0; i < a.size(); i++)
+        sum += std::fabs(10 * std::log10((b[i] + floor) / (a[i] + floor)));
+    mel += sum / static_cast<double>(a.size());
+    pieces++;
+    clip.add(input, full, lite, length);
+    return true;
+}
+
+double LiteError::combined() const {
+    const auto mean = [](double sum, double count) { return sum / std::max(count, 1.); };
+    return pieces == 0 ? -1 : mean(mel, pieces) + wAmount / (wMel * ln10 / 10)
+        * (mean(clip.gain, clip.frames) + mean(clip.kurtosis, clip.kurtosisFrames) + mean(std::accumulate(std::begin(clip.share), std::end(clip.share), 0.), clip.chunks));
+}
+
 Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table, bool pairs)
     : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table), knobPairs(pairs) {
     for (const auto& name : shape)

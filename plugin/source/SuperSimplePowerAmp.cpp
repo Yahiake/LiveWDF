@@ -28,6 +28,13 @@ int readNumbers(const wdf::json::Value& values, std::array<float, Size>& into) {
 
 } // namespace
 
+float statedLiteError(const std::string& json) {
+    wdf::json::Value root;
+    std::string error;
+    const float stated = wdf::json::Value::parse(json, root, error) ? number(root["liteError"], -1.f) : -1.f;
+    return stated >= 0.f && stated <= 1000.f ? stated : -1.f;
+}
+
 int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
     for (int index = 0; index < knobCount_; ++index)
         if (knobNames_[static_cast<size_t>(index)] == name)
