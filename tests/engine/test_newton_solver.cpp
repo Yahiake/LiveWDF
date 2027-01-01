@@ -345,10 +345,12 @@ TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][
     CHECK(std::abs(1200.0 * std::log2(strikeDrum("schematics/synths/TR-909 Rim Shot.livewdf", 96, 1920) / 292.02)) < 10.0);
 }
 
-TEST_CASE("The TR-909 snare takes a full-accent strike in Accurate", "[newton][robustness]") {
+TEST_CASE("The TR-909 snare and clap take a full-accent strike in Accurate", "[newton][robustness]") {
+    const auto [voice, limit] = GENERATE(table<std::string, int>({{"Snare Drum", 8}, {"Hand Clap", 1}}));
+    CAPTURE(voice);
     wdf::LiveWDFDocument document;
     std::string error;
-    REQUIRE(document.loadFromFile("schematics/synths/TR-909 Snare Drum.livewdf", error));
+    REQUIRE(document.loadFromFile("schematics/synths/TR-909 " + voice + ".livewdf", error));
     const auto circuit = document.toCircuit();
     std::vector<double> sources;
     for (const auto& source : circuit.src)
@@ -363,7 +365,7 @@ TEST_CASE("The TR-909 snare takes a full-accent strike in Accurate", "[newton][r
         engine.step(sources);
         missed += sample >= 480 && !engine.lastConverged();
     }
-    CHECK(missed < 8);
+    CHECK(missed < limit);
     CHECK(engine.recoveryCount() == 0);
 }
 

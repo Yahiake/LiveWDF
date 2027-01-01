@@ -98,7 +98,7 @@ struct NewtonContext {
     const double* zPanels = nullptr;
     bool tangentEnd = false;  ///< the last allowed step leaves its linearisation's currents and the network's voltages
     enum Raw { NoStepLimit = 1, NoLineSearch = 2, LoadLine = 4, Sharpen = 8, NetworkGrids = 16, KeptStart = 32, Rails = 64, Eliminate = 128, KeepBest = 256,
-               PlateSides = 512 };
+               PlateSides = 512, HeldLimits = 1024 };
     int raw = 0;
     PiecePicks* picks = nullptr;
     int freeChanges = 0;  ///< changes of side or region that take no step from `remaining`
@@ -917,6 +917,20 @@ public:
                 ctx.ii[r] = ctx.startI[r] + startFn / fn * (ctx.ii[r] - ctx.startI[r]);
     }
 
+    /// An output at the same current limit before and after a full step: its slope there is zero. The idle slope that lets
+    /// Newton leave a limit makes it converge only linearly where the root lies on one.
+    static void heldLimits(NewtonContext& ctx) noexcept {
+        for (const auto& dev : ctx.rootDevices) {
+            if (dev.kind != DeviceKind::OpAmp || !ctx.opAmps[dev.compIndex].hasClassABOutput())
+                continue;
+            const OpAmpModel& oa = ctx.opAmps[dev.compIndex];
+            const size_t o = static_cast<size_t>(dev.portBase);
+            const double from = oa.physicalOutputCurrent(ctx.vv[o], ctx.ii[o]), to = oa.physicalOutputCurrent(ctx.vt[o], ctx.iv[o]);
+            if (std::min(from * to, to * to) >= (1.0 - 1e-9) * oa.outputCurrentLimit * oa.outputCurrentLimit)
+                ctx.Jt[o * ctx.K + o] -= 1.0 / oa.outputImpedance;
+        }
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
@@ -1174,6 +1188,8 @@ public:
                 if (h == 0) {
                     currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
                     stepHasJ = true;
+                    if ((ctx.raw & NewtonContext::HeldLimits) && !pieces.on && scale == 1.0)
+                        heldLimits(ctx);
                 } else {
                     currentsOnlyInto(ctx, ctx.vt, ctx.iv);
                     stepHasJ = false;

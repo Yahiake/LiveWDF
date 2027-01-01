@@ -864,12 +864,14 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             } else {
                 vv_ = vvStep_;
                 step *= 0.5;
+                cap_.raw |= solver::NewtonContext::HeldLimits;
             }
         }
         vOc_ = vOcTarget_;
         const bool walked = solved >= 1.0 || !spent();
         if (solved < 1.0 && walked)
             solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
+        cap_.raw &= ~solver::NewtonContext::HeldLimits;
         lastConverged_ = lastConverged_ && walked;
         if (!walked)
             vv_ = vvOwn_, ii_ = iiOwn_, lastResidual_ = own;  // the walk's iterate solves a part of the drive
