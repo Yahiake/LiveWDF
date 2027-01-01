@@ -2054,8 +2054,9 @@ static std::vector<double> restSources(const wdf::Circuit& circuit) {
 }
 
 // The other lane's rails start at this lane's own rest, or a slow release plays the difference for seconds.
-static void restLinkRails(wdf::LiveWDFDocument& lane, const std::vector<std::string>& drives, const wdf::Circuit& drawn, double fs, bool gridCurrent) {
+static void restLinkRails(wdf::LiveWDFDocument& lane, const std::vector<std::string>& drives, auto&& circuitOf, double fs, bool gridCurrent) {
     try {
+        const auto drawn = circuitOf();
         wdf::Engine engine(drawn, fs, gridCurrent);
         const auto& nodes = engine.step(restSources(drawn));
         for (size_t k = 0; k < drives.size(); ++k)
@@ -2066,7 +2067,8 @@ static void restLinkRails(wdf::LiveWDFDocument& lane, const std::vector<std::str
 }
 
 // Lanes that trade voltages a sample late play only where the two do a quarter less counted work than the joint circuit, which is exact.
-bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf::LiveWDFDocument& drawn, const wdf::LiveWDFDocument& joint, const std::vector<std::string>& drives) const {
+bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf::LiveWDFDocument& drawn, const wdf::LiveWDFDocument& joint,
+                                           const std::vector<std::string>& drives) const {
     static std::mutex mutex;
     static std::map<std::string, bool> known;
     const auto key = wdf::playbackCacheKey(lane, {});
@@ -2074,7 +2076,7 @@ bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf:
         return known.at(key);
     // At the drawn knobs and one rate, so a unit sounds the same wherever and however it loads.
     constexpr double fs = 48000.;
-    restLinkRails(lane, drives, wdf::circuitWithPortImpedances(drawn), fs, true);
+    restLinkRails(lane, drives, [&] { return wdf::circuitWithPortImpedances(drawn); }, fs, true);
     const auto work = [&](const wdf::LiveWDFDocument& doc) {
         const auto circuit = wdf::circuitWithPortImpedances(doc);
         auto sources = restSources(circuit);
@@ -2835,7 +2837,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     if (!linkDrives.empty() && !liteAlone)
-        restLinkRails(linkedPlayback, linkDrives, unitCircuit(drawnPlayback, {}, effectiveFs, portPositions, nullptr), effectiveFs, attemptedGridCurrent_);
+        restLinkRails(linkedPlayback, linkDrives, [&] { return unitCircuit(drawnPlayback, {}, effectiveFs, portPositions, nullptr); }, effectiveFs, attemptedGridCurrent_);
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
