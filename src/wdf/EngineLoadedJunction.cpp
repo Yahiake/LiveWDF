@@ -776,6 +776,18 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     return true;
 }
 
+/// A controlled resistor's current at the open voltage `x`, its held resistance that of the last accepted sample.
+double EngineStep::resistorLaw(const LoadedJunctionPlan::Law& law, double x, double& slope) const noexcept {
+    const double ohms = .001 * ctrlResValues_[law.resistor], crossover = comp_.dbx200Crossover[law.resistor];
+    slope = 1.0 / (law.resistance + ohms);
+    if (crossover == 0.0) return slope * x;
+    // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
+    const double split = std::copysign(std::sqrt(x * x + crossover * crossover * (1.0 + law.resistance / ohms)), crossover);
+    const double y = .5 * slope * (x + split);
+    slope *= .5 * (1.0 + x / split);
+    return y;
+}
+
 /// The block's amplifier stages one after the other, each with a small Newton of its own, until what the currents of one move in the
 /// others is under the stop: block Gauss-Seidel, which ends where the joint solve does. False leaves the rest to that solve.
 bool EngineStep::solveStages(int from, int end) noexcept {
@@ -814,8 +826,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
                 p.gateSlope[i] = 1000.0 * (e.did_gs - f.transconductance);
                 work_ += lawWork;
             } else if (law.resistor >= 0) {
-                p.slope[i] = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
-                p.value[i] = p.slope[i] * x;
+                p.value[i] = resistorLaw(law, x, p.slope[i]);
             } else {
                 p.value[i] = law.at(x, p.slope[i]);
                 work_ += tableWork;
@@ -942,17 +953,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 continue;
             }
             if (law.resistor >= 0) {
-                // The held resistance comes from the preceding accepted electrical frame.
-                // Solve its loaded branch exactly within the simultaneous junction system.
-                slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
-                y = slope * x;
-                if (const double crossover = comp_.dbx200Crossover[law.resistor]; crossover != 0.0) {
-                    // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
-                    const double ohms = .001 * ctrlResValues_[law.resistor];
-                    const double split = std::copysign(std::sqrt(x * x + crossover * crossover * (1.0 + law.resistance / ohms)), crossover);
-                    y = .5 * slope * (x + split);
-                    slope *= .5 * (1.0 + x / split);
-                }
+                y = resistorLaw(law, x, slope);
             } else if (law.regenerative()) {
                 // Both rails can solve the sample: the feedback carries the output on from where it stood. One flip a sample.
                 const bool high = x > (1.0 + law.resistance) * opAmpVp_[law.pole];

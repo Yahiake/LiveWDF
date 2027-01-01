@@ -563,6 +563,7 @@ protected:
     bool stagesSaveWork(size_t inputSource) const;
     std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
     bool solveLoadedJunctions() noexcept;
+    double resistorLaw(const LoadedJunctionPlan::Law& law, double x, double& slope) const noexcept;
     bool solveStages(int from, int end) noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
