@@ -575,6 +575,8 @@ protected:
         solver::RootGroups::refreshBlockZValues(newtonBlocks_, blockCount_, rootDevices_.data(), Z_.data(), K_);
         solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
         solver::RootGroups::refreshBlockZValues(partBlocks_, partCount_, rootDevices_.data(), Z_.data(), K_);
+        for (auto& group : feedback_)
+            group.read(Z_, K_);
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
             const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;

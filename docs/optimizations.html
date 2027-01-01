@@ -118,6 +118,15 @@
         <tr><th scope="row">Falls back to</th><td>The joint solve, for at least 16 samples (see the cooldown below).</td></tr>
       </table></div>
 
+      <h3 id="feedback-groups">Tube circuits in feedback groups</h3>
+      <p>Preview splits a tube circuit into the groups of parts that answer each other within a sample: two parts share a group when a change in one comes back through the other at more than 3%, judged on the steepest slopes they can have. Each group solves on its own ports, in signal order, starting from the trend of the last two samples. Nothing is read late: a group whose drive still moved by more than 20 µV because of another group is solved again, by less than 3 mV on the slopes it already has. Where the groups do not settle within eight steps, the joint solve takes the sample and the groups rest for 16.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Amps and compressors whose preamp, power stage and side chain hardly feel each other within a sample.</td></tr>
+        <tr><th scope="row">Time</th><td>TIMEHERE</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>NULLHERE</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The joint solve under the <a href="#step-cap">step cap</a>.</td></tr>
+      </table></div>
+
       <h3>Closed forms instead of iterating</h3>
       <p>Many parts have an exact answer for their own port, so they need no iteration at all. A triode with its grid line solves as a quadratic, with the conduction state decided after the solve from that same sample's currents. A single diode solves through the Wright omega function with two fixed refinement steps. An anti-parallel diode pair collapses into one scalar equation. A triode grid deep in cutoff skips its grid law entirely.</p>
       <div class="facts-wrap"><table class="facts">
