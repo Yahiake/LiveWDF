@@ -1715,12 +1715,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         midiCv_.setBendRange(*bendRange_);
         midiCv_.setModern(modernKeys);
         if (voices_)
-
             voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100., modernKeys);
-
-            voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100.);
         bool silent = false; // a host sends All Sound Off on all sixteen channels
-
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)
