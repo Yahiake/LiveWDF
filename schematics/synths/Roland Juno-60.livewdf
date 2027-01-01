@@ -138,7 +138,13 @@
      "VR17",
      "VR17_MPX",
      "SW_OCT",
-     "SW_OCT_MPX"
+     "SW_OCT_MPX",
+     "SW_SUB",
+     "AR90",
+     "SW_TMODE",
+     "SW_TMODE_MPX",
+     "SW_TRIG",
+     "SW_TRIG_MPX"
     ]
    }
   ]
@@ -1316,7 +1322,7 @@
     "pos": 0.0
    },
    "properties": {
-    "label": "Sub",
+    "label": "Sub Level",
     "taper": "Linear"
    },
    "visual": {
@@ -1347,7 +1353,7 @@
    "type": "net_label",
    "values": {},
    "properties": {
-    "name": "SUBLVL"
+    "name": "SUBW"
    },
    "visual": {
     "x": 131,
@@ -8149,7 +8155,7 @@
    "id": "OUT1",
    "type": "out",
    "values": {
-    "fullScaleVolts": 14.0
+    "fullScaleVolts": 11.66
    },
    "properties": {},
    "visual": {
@@ -8164,7 +8170,7 @@
    "type": "net_label",
    "values": {},
    "properties": {
-    "name": "OUTL"
+    "name": "VOLW"
    },
    "visual": {
     "x": 182,
@@ -8300,13 +8306,17 @@
     "delayMs": 3000.0,
     "delayShut": 0.6667,
     "potOhms": 50000.0,
-    "pullOhms": 22000.0
+    "pullOhms": 22000.0,
+    "manualMs": 3500.0,
+    "manualShut": 0.1429
    },
    "properties": {
     "cv": "lfo",
     "rate": "LFO Rate",
     "delay": "LFO Delay",
-    "label": "Delayed LFO"
+    "label": "Delayed LFO",
+    "mode": "LFO Trig Mode",
+    "trigger": "LFO Trig"
    },
    "visual": {
     "x": 28,
@@ -8556,6 +8566,667 @@
     "rotation": 0,
     "flipped": false
    }
+  },
+  {
+   "id": "SW_SUB",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Sub",
+    "select": "1",
+    "steps": "Off|On",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 98,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L418",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBOFF"
+   },
+   "visual": {
+    "x": 99,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L419",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBW"
+   },
+   "visual": {
+    "x": 101,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L420",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBLVL"
+   },
+   "visual": {
+    "x": 100,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "AR90",
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L421",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SUBOFF"
+   },
+   "visual": {
+    "x": 114,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G422",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 112,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_TMODE",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "LFO Trig Mode",
+    "select": "0",
+    "steps": "AUTO|MAN",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 126,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G423",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 125,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V424",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 127,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L425",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "TMODE"
+   },
+   "visual": {
+    "x": 128,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_TMODE_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L426",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "TMODE"
+   },
+   "visual": {
+    "x": 142,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G427",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 140,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_TRIG",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "LFO Trig",
+    "select": "0",
+    "steps": "Off|On",
+    "throws": "2"
+   },
+   "visual": {
+    "x": 154,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G428",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 153,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V429",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 155,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L430",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "TRIG"
+   },
+   "visual": {
+    "x": 156,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW_TRIG_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L431",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "TRIG"
+   },
+   "visual": {
+    "x": 170,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G432",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 158,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "C40",
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 182,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L433",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTL"
+   },
+   "visual": {
+    "x": 184,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L434",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTC"
+   },
+   "visual": {
+    "x": 184,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R90",
+   "type": "res",
+   "values": {
+    "value": 1500.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 196,
+    "y": 154,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L435",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "OUTC"
+   },
+   "visual": {
+    "x": 198,
+    "y": 152,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L436",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOLH"
+   },
+   "visual": {
+    "x": 198,
+    "y": 156,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "BVR3",
+   "type": "pot",
+   "values": {
+    "totalR": 10000.0,
+    "pos": 1.0
+   },
+   "properties": {
+    "label": "Volume",
+    "taper": "Linear",
+    "added": "true",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 0,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L437",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOLH"
+   },
+   "visual": {
+    "x": 2,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L438",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOLW"
+   },
+   "visual": {
+    "x": 5,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G439",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 0,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "JR14",
+   "type": "res",
+   "values": {
+    "value": 33000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L440",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOLW"
+   },
+   "visual": {
+    "x": 16,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L441",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVM"
+   },
+   "visual": {
+    "x": 16,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "JR8",
+   "type": "res",
+   "values": {
+    "value": 6800.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 28,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L442",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVM"
+   },
+   "visual": {
+    "x": 30,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L443",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVL"
+   },
+   "visual": {
+    "x": 30,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "JR2",
+   "type": "res",
+   "values": {
+    "value": 1500.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 42,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L444",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "LEVL"
+   },
+   "visual": {
+    "x": 44,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G445",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 42,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "JR10",
+   "type": "res",
+   "values": {
+    "value": 2200.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 56,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L446",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VOLW"
+   },
+   "visual": {
+    "x": 58,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L447",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PHONES"
+   },
+   "visual": {
+    "x": 58,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "JR5",
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 70,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L448",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "PHONES"
+   },
+   "visual": {
+    "x": 72,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G449",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 70,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
   }
  ],
  "wires": [],
@@ -8573,7 +9244,7 @@
    "model": {
     "file": "roland-juno-60-shared-lite.json"
    },
-   "fingerprint": "ed8342937049f4af"
+   "fingerprint": "4264876a8b55401d"
   }
  ]
 }
