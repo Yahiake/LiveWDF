@@ -4,6 +4,13 @@
 
 namespace wdf {
 
+/// A linked stereo unit is one circuit with two inputs, and its right lane has to pass every screen as its left does.
+void EngineStep::driveInputs(std::vector<double>& source, size_t input, double volts) const noexcept {
+    source[input] = dcValues_[input] + volts;
+    for (size_t i = 0; i < circuit_.src.size(); ++i)
+        if (circuit_.src[i].name == circuit_.src[input].name + "_R") source[i] = dcValues_[i] + volts;
+}
+
 // This probe nominates op-amps on their linear branch and transistors whose
 // base-emitter voltage barely moves. The same conditions are checked again
 // on each actual sample, including signals absent from the probe.
@@ -29,7 +36,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         const bool hot = note_.empty() && n >= quietSamples;
         const double t = (n % quietSamples)/fs_;
         const double pulse = n % quietSamples < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
-        if (note_.empty()) source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*screenLevel_*kScreenVolts*pulse;
+        if (note_.empty()) driveInputs(source, inputSource, (hot ? hotDrive : 1.0)*screenLevel_*kScreenVolts*pulse);
         else loadNote(n, source);
         probe.step(source, 60, 1e-7);
         if (!probe.lastConverged() || probe.lastStateRejected()) {
@@ -68,7 +75,7 @@ std::vector<bool> EngineStep::screenClippingAmps(size_t inputSource, std::vector
     auto source = dcValues_, last = probe.opAmpVp_;
     for (int n = 0; n < .1 * fs_; ++n) {
         leaveStoppedBuild();
-        source[inputSource] = dcValues_[inputSource] + screenLevel_ * 4.8 * (.6 * std::sin(2300. * n / fs_) + .4 * std::sin(38700. * n / fs_));
+        driveInputs(source, inputSource, screenLevel_ * 4.8 * (.6 * std::sin(2300. * n / fs_) + .4 * std::sin(38700. * n / fs_)));
         probe.step(source, kDefaultMaxIterations, kFastLiveTolerance);
         for (int i = 0; i < nOpAmp_; ++i) {
             const double v = probe.opAmpVp_[i], slew = opAmpMaxDv_[i];
@@ -157,7 +164,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         leaveStoppedBuild();
         std::array<double, frames> input{};
         const auto drive = [&](int i) {
-            if (note_.empty()) source[inputSource] = dcValues_[inputSource] + input[i];
+            if (note_.empty()) driveInputs(source, inputSource, input[i]);
             else loadNote(b*frames + i, source);
         };
         for (int i = 0; i < frames; ++i) {
