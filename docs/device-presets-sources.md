@@ -9,3 +9,4 @@
 - **Korg MS-20**: twenty or so from Korg's MS-20 Setting Examples, MS-20 Patch Book and owner's manual; the rest from the preset banks IF-20 (Idle Foundry, Apache-2.0), MS20XXL (L'Cronx, GPL-3.0), AMASS-20 (krachmaninoff, MPL-2.0), Twin Peak (nokill-pedal-co) and korg-ms-20-patches (nbirnel), and a few of our own. Settings that need a patch cord are left out. The last four, named after songs, are estimates.
 - **Oberheim SEM**: from the Highstead preset bank (Idle Foundry, Apache-2.0); A Modern Day Warrior and Heverly Bills from the OB-Xf preset pack (CC0). Stranger Arp, named after a song, is an estimate.
 - **Mono Voice** and **Poly Voice**: our own.
+- **TR-808** and **TR-909**: no published settings exist, so every kit is an estimate.

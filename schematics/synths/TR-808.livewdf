@@ -77743,5 +77743,11 @@
         "file": "tr-808-hand-clap-lite.json"
       }
     }
-  ]
+  ],
+ "presets": [
+  {"name": "Sexual Healing Kit", "knobs": {"Accent": 5.0, "Master Volume": 5.0, "BD Level": 7, "BD Tone": 3, "BD Decay": 4, "SD Level": 5, "SD Tone": 5, "Snappy": 5, "CH Level": 5, "OH Level": 4, "OH Decay": 3, "CP Level": 8, "CB Level": 7.0, "CY Level": 7.0, "CY Tone": 5.0, "CY Decay": 5.0, "RS Level": 5, "LT Level": 7.0, "LT Tuning": 5.0, "MT Level": 7.0, "MT Tuning": 5.0, "HT Level": 7.0, "HT Tuning": 5.0}, "switches": {"RS switch": 0, "LT switch": 0, "MT switch": 0, "HT switch": 0, "HC switch": 1, "MC switch": 1, "LC switch": 1, "CP switch": 0, "MA switch": 1}},
+  {"name": "Planet Rock Kit", "knobs": {"Accent": 5.0, "Master Volume": 5.0, "BD Level": 8, "BD Tone": 3, "BD Decay": 7, "SD Level": 6, "SD Tone": 5, "Snappy": 6, "CH Level": 6, "OH Level": 5, "OH Decay": 4, "CP Level": 7, "CB Level": 5, "CY Level": 7.0, "CY Tone": 5.0, "CY Decay": 5.0, "RS Level": 7.0, "LT Level": 7.0, "LT Tuning": 5.0, "MT Level": 7.0, "MT Tuning": 5.0, "HT Level": 7.0, "HT Tuning": 5.0}, "switches": {"RS switch": 0, "LT switch": 0, "MT switch": 0, "HT switch": 0, "HC switch": 1, "MC switch": 1, "LC switch": 1, "CP switch": 0, "MA switch": 1}},
+  {"name": "One More Night Kit", "knobs": {"Accent": 5.0, "Master Volume": 5.0, "BD Level": 6, "BD Tone": 3, "BD Decay": 5, "SD Level": 7.0, "SD Tone": 5.0, "Snappy": 5.0, "CH Level": 4, "OH Level": 3, "OH Decay": 4, "CP Level": 7.0, "CB Level": 7.0, "CY Level": 7.0, "CY Tone": 5.0, "CY Decay": 5.0, "RS Level": 6, "LT Level": 5, "LT Tuning": 4, "MT Level": 5, "MT Tuning": 4, "HT Level": 5, "HT Tuning": 4}, "switches": {"RS switch": 0, "LT switch": 0, "MT switch": 0, "HT switch": 0, "HC switch": 1, "MC switch": 1, "LC switch": 1, "CP switch": 0, "MA switch": 1}},
+  {"name": "Dance With Somebody Kit", "knobs": {"Accent": 5.0, "Master Volume": 5.0, "BD Level": 6, "BD Tone": 5.0, "BD Decay": 5.0, "SD Level": 5, "SD Tone": 5.0, "Snappy": 5.0, "CH Level": 5, "OH Level": 7.0, "OH Decay": 5.0, "CP Level": 7.0, "CB Level": 7, "CY Level": 7.0, "CY Tone": 5.0, "CY Decay": 5.0, "RS Level": 7.0, "LT Level": 7.0, "LT Tuning": 5.0, "MT Level": 7.0, "MT Tuning": 5.0, "HT Level": 7.0, "HT Tuning": 5.0}, "switches": {"RS switch": 0, "LT switch": 0, "MT switch": 0, "HT switch": 0, "HC switch": 1, "MC switch": 1, "LC switch": 1, "CP switch": 0, "MA switch": 1}}
+ ]
 }
