@@ -1911,8 +1911,6 @@ struct ExactSection {
                     break;
                 lastWorst = worst;
             }
-            if (e.capSolves_ && jumped)
-                break;
             // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
             tangentAt(e, m, m.vPm.data());
             m.nowValid = false;
@@ -1928,15 +1926,17 @@ struct ExactSection {
         return e.capSolves_ && jumped && landWindow(e, m, vLin);
     }
 
-    // A junction's next Newton point: rising it stops at its knee, falling it takes the current of the step, not its
-    // voltage (Nagel's rule), or it comes down from an overshoot one thermal voltage a pass.
+    // A junction's next Newton point: rising it stops at its knee once and goes on logarithmically, falling it takes the
+    // current of the step, not its voltage (Nagel's rule), and a hundredth of its own where the step leaves it less, or
+    // it comes down from an overshoot one thermal voltage a pass.
     static double towards(const DiodeModel& junction, double from, double to) noexcept {
         if (!(junction.vcrit > 0.0) || junction.stack)
             return to;
+        bool limited = false;
         if (to > from)
-            return std::min(to, std::max(from, junction.vcrit));
+            return from < junction.vcrit ? std::min(to, junction.vcrit) : junction.limit(from, to, limited);
         const double amps = 1.0 + (to - from) / junction.nvt;
-        return from > 0.0 && amps > 0.0 ? from + junction.nvt * std::log(amps) : to;
+        return from > 0.0 ? std::min(to, from + junction.nvt * std::log(std::max(amps, 0.01))) : to;
     }
 
     // Preview, where a source jumps (a gate throws a transistor from off into saturation): the devices at the window's
@@ -1951,10 +1951,10 @@ struct ExactSection {
         m.dStepValid = false;
         double least = std::numeric_limits<double>::infinity();
         bool newest = false;
-        for (int left = EngineStep::kMostSteps - EngineStep::kSplitEnd - m.passes - m.windowsAhead; left > 0 && !(least <= kLandTol); --left) {
+        for (int left = EngineStep::kMostSteps - EngineStep::kSplitEnd + 1 - m.passes - m.windowsAhead; left > 0 && !(least <= kLandTol); --left) {
             if (left == 1 && newest)
                 break;
-            if (left == 1)
+            if (left == 1 && std::isfinite(least))
                 at = best;
             ++m.passes;
             tangentAt(e, m, at.data());
