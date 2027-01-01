@@ -2044,8 +2044,29 @@ wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc
     return built;
 }
 
+static std::vector<double> restSources(const wdf::Circuit& circuit) {
+    std::vector<double> sources;
+    for (const auto& source : circuit.src)
+        sources.push_back(source.dc);
+    for (const auto& source : circuit.isrc)
+        sources.push_back(source.dc);
+    return sources;
+}
+
+// The other lane's rails start at this lane's own rest, or a slow release plays the difference for seconds.
+static void restLinkRails(wdf::LiveWDFDocument& lane, const std::vector<std::string>& drives, const wdf::Circuit& drawn, double fs, bool gridCurrent) {
+    try {
+        wdf::Engine engine(drawn, fs, gridCurrent);
+        const auto& nodes = engine.step(restSources(drawn));
+        for (size_t k = 0; k < drives.size(); ++k)
+            std::ranges::find(lane.components, "LINK_" + std::to_string(k), &wdf::SchematicComponent::id)->values["dc"]
+                = nodes[static_cast<size_t>(engine.nodeIndex(drives[k]))];
+    } catch (const std::exception&) { // building the lane says why
+    }
+}
+
 // Lanes that trade voltages a sample late play only where the two do a quarter less counted work than the joint circuit, which is exact.
-bool LiveWDFPluginProcessor::lanesSaveWork(const wdf::LiveWDFDocument& lane, const wdf::LiveWDFDocument& joint, const std::vector<std::string>& drives) const {
+bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf::LiveWDFDocument& drawn, const wdf::LiveWDFDocument& joint, const std::vector<std::string>& drives) const {
     static std::mutex mutex;
     static std::map<std::string, bool> known;
     const auto key = wdf::playbackCacheKey(lane, {});
@@ -2053,13 +2074,10 @@ bool LiveWDFPluginProcessor::lanesSaveWork(const wdf::LiveWDFDocument& lane, con
         return known.at(key);
     // At the drawn knobs and one rate, so a unit sounds the same wherever and however it loads.
     constexpr double fs = 48000.;
+    restLinkRails(lane, drives, wdf::circuitWithPortImpedances(drawn), fs, true);
     const auto work = [&](const wdf::LiveWDFDocument& doc) {
         const auto circuit = wdf::circuitWithPortImpedances(doc);
-        std::vector<double> sources;
-        for (const auto& source : circuit.src)
-            sources.push_back(source.dc);
-        for (const auto& source : circuit.isrc)
-            sources.push_back(source.dc);
+        auto sources = restSources(circuit);
         std::vector<size_t> inputs;
         for (const bool right : {false, true})
             if (const auto at = static_cast<size_t>(std::ranges::find(circuit.src, doc.inputId(right), &wdf::Src::name) - circuit.src.begin());
@@ -2094,7 +2112,9 @@ bool LiveWDFPluginProcessor::lanesSaveWork(const wdf::LiveWDFDocument& lane, con
             std::fprintf(stderr, "linked lanes: work %.3f of the joint circuit\n", static_cast<double>(apart) / static_cast<double>(together));
         const std::lock_guard lock(mutex);
         return known[key] = 4 * apart < 3 * together;
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+        if (std::getenv("LIVEWDF_ROUTE_WHY"))
+            std::fprintf(stderr, "linked lanes: declined: %s\n", e.what());
         return false;
     }
 }
@@ -2725,7 +2745,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         : section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
     std::vector<std::string> linkDrives;
     auto lane = attemptedStereoLink_ && attemptedLinkLanes_ && !dynamicsLight && !dynamicsWhole ? drawnPlayback.linkedLane(linkDrives) : std::nullopt;
-    if (lane && !linkDrives.empty() && !lanesSaveWork(*lane, drawnPlayback.linkedStereo(), linkDrives))
+    if (lane && !linkDrives.empty() && !lanesSaveWork(*lane, drawnPlayback, drawnPlayback.linkedStereo(), linkDrives))
         lane.reset(), linkDrives.clear();
     const bool joint = attemptedStereoLink_ && !lane;
     auto linkedPlayback = lane ? *std::move(lane) : joint ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
@@ -2814,23 +2834,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sharedDoc.keepHeardParts(std::move(read));
         }
     }
-    // The other lane's rails start at this lane's own rest, or a slow release plays the difference for seconds.
-    if (!linkDrives.empty() && !liteAlone) {
-        try {
-            const auto circuit = unitCircuit(drawnPlayback, {}, effectiveFs, portPositions, nullptr);
-            std::vector<double> rest;
-            for (const auto& source : circuit.src)
-                rest.push_back(source.dc);
-            for (const auto& source : circuit.isrc)
-                rest.push_back(source.dc);
-            wdf::Engine engine(circuit, effectiveFs, attemptedGridCurrent_);
-            const auto& nodes = engine.step(rest);
-            for (size_t k = 0; k < linkDrives.size(); ++k)
-                std::ranges::find(linkedPlayback.components, "LINK_" + std::to_string(k), &wdf::SchematicComponent::id)->values["dc"]
-                    = nodes[static_cast<size_t>(engine.nodeIndex(linkDrives[k]))];
-        } catch (const std::exception&) { // the build below says why
-        }
-    }
+    if (!linkDrives.empty() && !liteAlone)
+        restLinkRails(linkedPlayback, linkDrives, unitCircuit(drawnPlayback, {}, effectiveFs, portPositions, nullptr), effectiveFs, attemptedGridCurrent_);
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
