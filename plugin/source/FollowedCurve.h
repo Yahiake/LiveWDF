@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -72,7 +73,7 @@ public:
         curve = shown.curve;
         return version;
     }
-    /// Shows a finished job's curve. True when the next one may start: a host asked and none runs.
+    /// Shows a finished job's curve. True when the next one may start: a host asked, none runs and the last was a frame ago.
     bool due() {
         const std::lock_guard lock(mutex_);
         if (job_ && !job_->done.load(std::memory_order_acquire))
@@ -80,9 +81,14 @@ public:
         if (job_)
             shown_.publish({job_->curve.value_or(Curve{}), !job_->curve});
         job_.reset();
-        return asked_.exchange(false, std::memory_order_relaxed);
+        const auto now = std::chrono::steady_clock::now();
+        if (now < nextAt_ || !asked_.exchange(false, std::memory_order_relaxed))
+            return false;
+        nextAt_ = now + std::chrono::milliseconds(16);
+        return true;
     }
-    bool waits() const noexcept { return job_ || asked_.load(std::memory_order_relaxed); }
+    bool runs() const noexcept { return job_ != nullptr; }
+    bool waits() const noexcept { return runs() || asked_.load(std::memory_order_relaxed); }
     bool moved(std::vector<double> key) {
         const std::lock_guard lock(mutex_);
         if (key == key_)
@@ -119,6 +125,7 @@ private:
     struct Shown { Curve curve; std::uint32_t none; };
     std::mutex mutex_;
     std::atomic<bool> asked_{false};
+    std::chrono::steady_clock::time_point nextAt_{};
     std::vector<double> key_;
     std::shared_ptr<Job> job_;
     Snapshot<Shown> shown_;

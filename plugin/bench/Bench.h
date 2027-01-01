@@ -76,6 +76,7 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static bool apart(const LiveWDFPluginProcessor& p) { return p.apart_ && p.loopSplit_; }
+    static auto hold(const LiveWDFPluginProcessor& processor) { return std::unique_lock(processor.loadMutex_); }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
     static bool litePlays(const LiveWDFPluginProcessor& unit) { return unit.litePlaying() || (unit.voices_ && unit.voices_->lite()); }
     static void tick(LiveWDFPluginProcessor& processor) {
