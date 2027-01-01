@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <numbers>
 #include <random>
+#include <set>
 
 #include "wdf/Engine.h"
 
@@ -1589,6 +1590,41 @@ TEST_CASE("Only the op-amps on their rails play as laws", "[engine][circuit-plan
         CHECK(route.loadedJunction_.laws.size() == laws);
     }
     CHECK(worst < 1e-5);
+}
+
+TEST_CASE("Capacitor-coupled transistor stages step one by one and land where the joint solve does", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::loadedJunction_;
+    };
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addSrc("rail", "0", 9.);
+    std::string from = "in";
+    for (const std::string n : {"1", "2", "3", "4"}) {
+        c.addCap(from, "b" + n, 1e-7);
+        c.addRes("rail", "b" + n, 470e3);
+        c.addRes("b" + n, "0", 100e3);
+        c.addRes("rail", "c" + n, 10e3);
+        c.addBjt("c" + n, "b" + n, "e" + n, wdf::findBjtByName("2N3904")->model);
+        c.addRes("e" + n, "0", 2.2e3);
+        from = "c" + n;
+    }
+    Candidate route(c, 48000.);
+    wdf::Engine generic(c, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(0, false));
+    route.useRoutes(wdf::route::Mode::preview);
+    const auto& plan = route.loadedJunction_;
+    REQUIRE(plan.ends[0] == 8);
+    CHECK(std::set(plan.stages.begin(), plan.stages.end()).size() == 4);
+    double worst = 0.;
+    for (int i = 0; i < 9600; ++i) {
+        const double sources[] = {(i < 4800 ? .02 : 1.) * std::sin(.05 * i), 9.};
+        const double expected = generic.step(sources, 2)[generic.nodeIndex("c4")];
+        worst = std::max(worst, std::abs(route.step(sources, 2, 60, wdf::Engine::kFastLiveTolerance)[route.nodeIndex("c4")] - expected));
+    }
+    CHECK(route.loadedJunctionHits() > 9000);
+    CHECK(worst < 1e-4);
 }
 
 TEST_CASE("A note's junction route plays a switching transistor and a stage behind it as the regular solve does", "[engine][circuit-plan]") {

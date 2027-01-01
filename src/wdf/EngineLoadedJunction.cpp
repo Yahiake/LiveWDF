@@ -57,6 +57,8 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
+// What a law's current may be off by between two stages, in volts at the port it moves most.
+constexpr double stageVolts = 5e-6;
 
 bool foldsLeakyPairs() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
@@ -340,6 +342,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 p.laws.back().sense = {r + 1, forward ? -1 : r, sign};
                 p.laws.back().bjt = ci;
                 p.laws.back().forward = forward;
+                p.laws.back().closed = sense(p.laws.back().sense, vv_.data()) < 0.0;
                 const double ic = sign * .001 * (forward ? transport : -transport - 1.0 / b.Br);
                 const double ib = sign * .001 * (forward ? 1.0 / b.Bf + leak : 1.0 / b.Br);
                 p.injection.push_back({r, j + junction, ic});
@@ -571,7 +574,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m); p.stages.resize(m); p.stageSizes.resize(m); p.before.resize(m); p.rise.resize(m); p.reach.resize(m); p.columns.resize(m * m); p.gateColumns.resize(m * m); p.gate.resize(m); p.gateSeen.resize(m); p.gateSlope.resize(m); p.seen.resize(m); p.value.resize(m);
+    for (int r = 0; r < k; ++r)
+        for (int j = 0; j < m; ++j) p.reach[j] = std::max(p.reach[j], std::abs(p.voltageMap[r * m + j]));
     p.orderLaws();
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
@@ -755,12 +760,114 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     int most = 0;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
+        const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
+        if (!solveStages(from, p.ends[from]) && !solveJunctionBlock(block)) return ++junctionRefusals_, false;
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
         if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
+    return true;
+}
+
+/// The block's amplifier stages one after the other, each with a small Newton of its own, until what the currents of one move in the
+/// others is under the stop: block Gauss-Seidel, which ends where the joint solve does. False leaves the rest to that solve.
+bool EngineStep::solveStages(int from, int end) noexcept {
+    auto& p = loadedJunction_;
+    const int m = static_cast<int>(p.laws.size());
+    if (p.stageSizes[from] == end - from) return false;
+    const auto block = std::span(p.stageOrder).subspan(from, end - from);
+    // A current starts on the line through its last two samples where that line would have served the last sample better than holding.
+    for (const int i : block) {
+        const double now = p.q[i], rise = now - p.before[i];
+        if (std::abs(rise - p.rise[i]) < .5 * std::abs(rise)) p.q[i] += rise;
+        p.before[i] = now;
+        p.rise[i] = rise;
+    }
+    for (const int i : block) {
+        p.raw[i] = p.drive[i] + dot(&p.mutual[i * m], p.q.data(), m);
+        p.seen[i] = NAN;
+        if (p.laws[i].fet < 0) continue;
+        const int gate = p.fets[p.laws[i].fet].port + 1;
+        p.gate[i] = p.open[gate] + dot(&p.voltageMap[gate * m], p.q.data(), m);
+    }
+    work_ += int(block.size()) * m;
+    // The law's current less `q`, along the tangent it was last read at while that is as good as reading it again.
+    const auto miss = [&](int i, double ohms) {
+        const auto& law = p.laws[i];
+        if (law.bjt >= 0 && p.raw[i] < 0.0 && std::abs(p.q[i]) < 1e-9) return p.slope[i] = 0.0;
+        const bool fet = law.fet >= 0;
+        const double x = p.raw[i] - (fet ? law.resistance * p.q[i] : 0.0);
+        const double moved = std::abs(p.slope[i] * (x - p.seen[i])) + (fet ? std::abs(p.gateSlope[i] * (p.gate[i] - p.gateSeen[i])) : 0.0);
+        if (!(moved * ohms <= .2 * stageVolts && std::abs(x - p.seen[i]) < 1e-3)) {
+            p.seen[i] = x;
+            if (fet) {
+                const auto& f = p.fets[law.fet];
+                const auto e = fetPoint(comp_, f.kind, f.device, p.gateSeen[i] = p.gate[i], x);
+                p.value[i] = e.valid ? 1000.0 * (e.id - f.offset - f.conductance * x - f.transconductance * p.gate[i]) : NAN;
+                p.slope[i] = 1000.0 * (e.did_ds - f.conductance);
+                p.gateSlope[i] = 1000.0 * (e.did_gs - f.transconductance);
+                work_ += lawWork;
+            } else if (law.resistor >= 0) {
+                p.slope[i] = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
+                p.value[i] = p.slope[i] * x;
+            } else {
+                p.value[i] = law.at(x, p.slope[i]);
+                work_ += tableWork;
+            }
+        }
+        return p.value[i] + p.slope[i] * (x - p.seen[i]) + (fet ? p.gateSlope[i] * (p.gate[i] - p.gateSeen[i]) : 0.0) - p.q[i];
+    };
+    int left = capSolves_ ? std::min(stageSteps, cap_.remaining - kRouteSteps) : stageSteps;
+    for (bool settled = false; !settled;) {
+        int most = 0;
+        for (int at = from; at < end; at += p.stageSizes[at]) {
+            const auto stage = std::span(p.stageOrder).subspan(at, p.stageSizes[at]);
+            for (int step = 0;; ++step) {
+                double volts = 0.0;
+                for (const int i : stage) {
+                    p.correction[i] = miss(i, p.reach[i]);
+                    volts = std::max(volts, std::abs(p.correction[i]) * p.reach[i]);
+                }
+                if (volts <= stageVolts) break;
+                if (step == left || !std::isfinite(volts)) return false;
+                most = std::max(most, step + 1);
+                int n = 0;
+                for (const int i : stage)
+                    if (p.laws[i].fet >= 0 || std::abs(p.slope[i]) >= 1e-9) p.active[n++] = i;
+                for (int a = 0; a < n; ++a) {
+                    const int i = p.active[a];
+                    const double drain = p.laws[i].fet >= 0 ? p.slope[i] * p.laws[i].resistance : 0.0, gate = p.laws[i].fet >= 0 ? p.gateSlope[i] : 0.0;
+                    for (int b = 0; b < n; ++b) {
+                        const int j = p.active[b];
+                        p.matrix[a * n + b] = (i == j ? 1.0 + drain : 0.0) - p.slope[i] * p.mutual[i * m + j] - gate * p.gateColumns[j * m + i];
+                    }
+                    p.step[a] = p.correction[i];
+                }
+                work_ += n * (n * n / 3 + 2 * n) + int(stage.size()) * m;
+                if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+                detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+                for (int a = 0; a < n; ++a) p.correction[p.active[a]] = p.step[a];
+                ++junctionCorrections_;
+                for (const int j : stage) {
+                    const double by = std::clamp(p.correction[j], -8.0, 8.0);
+                    if (by == 0.0) continue;
+                    if (!std::isfinite(by)) return false;
+                    p.q[j] += by;
+                    double* LIVEWDF_RESTRICT raw = p.raw.data();
+                    double* LIVEWDF_RESTRICT gate = p.gate.data();
+                    const double* LIVEWDF_RESTRICT column = &p.columns[j * m];
+                    const double* LIVEWDF_RESTRICT gateColumn = &p.gateColumns[j * m];
+                    for (int i = 0; i < m; ++i) raw[i] += column[i] * by;
+                    if (!p.fets.empty())
+                        for (int i = 0; i < m; ++i) gate[i] += gateColumn[i] * by;
+                }
+            }
+        }
+        settled = !most;
+        left -= most;
+        if (capSolves_) cap_.remaining -= most;
+    }
     return true;
 }
 

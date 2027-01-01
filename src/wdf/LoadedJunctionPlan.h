@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numeric>
+#include <span>
 #include <tuple>
 #include <vector>
 #include "circuit/RootLayout.h"
@@ -31,6 +32,7 @@ struct LoadedJunctionPlan {
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
         bool forward = false, ota = false, high = false;
+        bool closed = false;  ///< a junction the circuit at rest holds in reverse
         bool clamped = false;  ///< an op-amp the plan below holds linear
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
@@ -110,6 +112,8 @@ struct LoadedJunctionPlan {
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
     std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
+    std::vector<int> stages, stageOrder, stageSizes;  ///< each law's stage, `order` with the laws of a stage together, and at a stage's first place its laws
+    std::vector<double> columns, gateColumns, gate, gateSeen, gateSlope, seen, value, reach, before, rise;  ///< `mutual` and the gates' rows of `voltageMap` by column, for `solveStages`
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
@@ -124,7 +128,7 @@ struct LoadedJunctionPlan {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
         if (m) ends[0] = m;
-        if (!split) return;
+        if (!split) return findStages();
         std::array<std::uint64_t, maxSplitLaws> reads{};
         // Under a nanovolt per milliamp the last sample's current is as good as this one's.
         const auto row = [m](const double* z) {
@@ -146,6 +150,45 @@ struct LoadedJunctionPlan {
             for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
             ends[from] = to;
         }
+        findStages();
+    }
+
+    /// Amplifier stages of a large block: laws whose loop through each other passes more than a few percent in one sample. The rest,
+    /// base currents and coupling capacitors between stages, is weak enough for `solveStages` to sweep.
+    void findStages() noexcept {
+        constexpr int wholeBlock = 6;
+        constexpr double weakLoop = .03;
+        const int m = static_cast<int>(laws.size());
+        // The most current one law answers another's with: its slope behind its own resistance never passes one over that resistance.
+        const auto gain = [&](int i, int j) {
+            const auto& law = laws[i];
+            if (law.closed || laws[j].closed) return 0.0;
+            const double own = std::max(law.resistance, 1e-9);
+            const double gate = law.fet < 0 ? 0.0 : 2000.0 * fets[law.fet].transconductance * voltageMap[(fets[law.fet].port + 1) * m + j];
+            return std::abs(mutual[i * m + j]) / own + std::abs(gate);
+        };
+        std::iota(stages.begin(), stages.end(), 0);
+        stageOrder = order;
+        for (int from = 0; from < m; from = ends[from]) {
+            const auto block = std::span(stageOrder).subspan(from, ends[from] - from);
+            for (const int i : block)
+                for (const int j : block) {
+                    const int into = stages[i], other = stages[j];
+                    const bool whole = int(block.size()) <= wholeBlock || laws[i].card >= 0 || laws[i].pole >= 0 || laws[i].ota || (laws[i].bjt >= 0 && laws[i].bjt == laws[j].bjt);
+                    if (into != other && (whole || gain(i, j) * gain(j, i) > weakLoop))
+                        for (const int k : block) if (stages[k] == other) stages[k] = into;
+                }
+            std::ranges::sort(block, {}, [&](int i) { return std::pair(stages[i], i); });
+        }
+        for (int from = 0, to; from < m; from = to) {
+            for (to = from + 1; to < m && stages[stageOrder[to]] == stages[stageOrder[from]]; ++to) {}
+            stageSizes[from] = to - from;
+        }
+        for (int i = 0; i < m; ++i)
+            for (int j = 0; j < m; ++j) {
+                columns[j * m + i] = mutual[i * m + j];
+                gateColumns[j * m + i] = laws[i].fet < 0 ? 0.0 : voltageMap[(fets[laws[i].fet].port + 1) * m + j];
+            }
     }
 
     void packAffineColumns(int ports) noexcept {
