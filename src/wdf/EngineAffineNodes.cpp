@@ -253,9 +253,11 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
             modes.enter(plan.inputs);
         }
         modes.step(plan.inputs);
+        mapWork_ += modes.read.values.size() + modes.drive.size();
         poles = modes.read.out.data();
     } else {
         loadAffineInputs(plan.inputs, sources);
+        mapWork_ += plan.states.values.size();
         plan.states.apply(plan.inputs);
     }
     for (int i = 0; i < nOpAmp_; ++i) {
@@ -378,6 +380,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     if (map.modes.built() && !map.ahead) map.modes.enter(map.inputs);
     std::ranges::copy(isCur_, map.inputs.end() - m - nIsrc_);
     map.drives.apply(map.inputs);
+    mapWork_ += map.drives.values.size() + (map.modes.built() ? map.modes.read.values.size() + map.modes.drive.size() : map.rest.values.size());
     std::copy_n(map.drives.out.begin(), m, p.drive.begin());
     for (size_t f = 0; f < p.fets.size(); ++f) p.open[p.fets[f].port + 1] = map.drives.out[m + f];
     bool railed = false;
