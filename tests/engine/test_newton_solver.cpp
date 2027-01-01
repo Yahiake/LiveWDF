@@ -749,7 +749,7 @@ TEST_CASE("The TR-909 bass drum's oscillator starts without a DC operating point
         }
         return last - first;
     };
-    CHECK(std::abs(period(preview) / period(accurate) - 1.0) < 0.002);
+    CHECK(std::abs(1200.0 * std::log2(period(preview) / period(accurate))) < 3.5);
 }
 
 TEST_CASE("A sample without a finite answer starts over from rest, never from the last sample", "[newton][robustness]") {
