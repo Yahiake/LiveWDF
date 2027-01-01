@@ -2091,10 +2091,12 @@ bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf:
         for (size_t k = 0; k < drives.size(); ++k)
             if (const auto at = std::ranges::find(circuit.src, "LINK_" + std::to_string(k), &wdf::Src::name); at != circuit.src.end())
                 rails.push_back(at - circuit.src.begin()), nodes.push_back(engine.nodeIndex(drives[k]));
+        if (rails.empty())
+            nodes.push_back(engine.nodeIndex(doc.outputNet(true)));
         SettledTransfer ready(0, circuit, std::nullopt);
         ready.compilePreview = true;
         if (engine.captureLiveTransferSetup(ready.left, true) && engine.captureLiveTransferSetup(ready.right, true)) {
-            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, true, doc.previewPeakVolts(), false, nodes);
+            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, false, doc.previewPeakVolts(), false, nodes);
             engine.installLiveTransferSetup(ready.left);
         }
         engine.useRoutes(wdf::route::Mode::previewLive);
