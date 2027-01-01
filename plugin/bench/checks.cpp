@@ -1818,10 +1818,16 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
         processor.planAutoFull();
         return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
     };
-    std::vector<int> steps;
-    for (int t = 0, last = 0; t < 100; ++t)
-        if (const int now = tick(); now != std::exchange(last, now))
-            steps.push_back(now);
+    const auto climb = [&](float ampError, float driveError) {
+        processor.liteError_ = processor.preampLiteError_ = ampError, pedal.liteError_ = driveError;
+        processor.autoFull_ = 0, processor.sideState_ = 0, pedal.autoFull_ = 0, pedal.sideState_ = 0;
+        std::vector<int> steps;
+        for (int t = 0, last = 0; t < 100; ++t)
+            if (const int now = tick(); now != std::exchange(last, now))
+                steps.push_back(now);
+        return steps;
+    };
+    const auto byError = climb(1.f, 5.f), steps = climb(-1.f, -1.f);
     driveUs = 1'000'000;
     const int overloaded = tick();
     // The heaviest drive whose chain still fits with every block Full.
@@ -1858,9 +1864,11 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     const int late = tick();
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
+    for (const int step : byError)
+        std::printf("by stated error %d\n", step);
     std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d\n",
                 overloaded, changes, once, twice, takenTwice, late);
-    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
+    return byError == std::vector{4, 7} && steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
 // In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
