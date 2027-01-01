@@ -919,8 +919,11 @@ bool checkVoiceRest(const juce::File& instrument) {
         constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
         for (int b = 0; b < 3 * apart; ++b) {
             const int at = b % apart;
-            if (b == 2 * apart)
-                processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
+            if (b == 2 * apart) {
+                const auto pots = processor.getPotGroups();
+                const auto knob = std::ranges::find_if(pots, [](const auto& pot) { return pot.name == "BD Tone" || pot.name == "Cutoff"; });
+                setParameter(processor, ("pot_" + std::to_string(knob - pots.begin())).c_str(), 0.f);
+            }
             auto& hit = hits[static_cast<size_t>(b / apart)];
             juce::MidiBuffer midi;
             if (at == 10)
@@ -2464,16 +2467,17 @@ static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const S
     return static_cast<Interface*>(found);
 }
 
-static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0) {
+static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0, bool ticks = true) {
     std::uint32_t counter = 0;
     for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {
-        livewdf::LikeApp::tick(device);
+        if (ticks)
+            livewdf::LikeApp::tick(device);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     return counter > after ? counter : 0;
 }
 
-// A host's EQ curve is what Preview Full plays, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
+// A host's EQ curve is what Preview Full plays, follows a knob without a tick, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
 static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
@@ -2487,6 +2491,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     auto* host = hostInterface<livewdf::IEqCurve>(eq, livewdf::IEqCurve_iid);
     const auto ask = [&] { return host->eqCurve(curve); };
     const auto before = askForCurve(eq, ask);
+    auto still = livewdf::LikeApp::hold(eq); // so the next curve has every knob
+    ask();
     for (int i = 0; i + 1 < count; i += 2) {
         const auto named = [&](const auto& group) { return group.name == knobs[i]; };
         const auto pots = eq.getPotGroups();
@@ -2498,7 +2504,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         else
             return false;
     }
-    if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
+    still.unlock();
+    if (before == 0 || (count > 0 && askForCurve(eq, ask, before, false) == 0))
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
@@ -3642,8 +3649,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         turns[full] = 0;
         float last = 0.f;
         const auto pots = p.getPotGroups();
-        for (const auto* name : {"Sub", "Noise"})
-            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
+        for (const auto* name : {"Sub", "Sub Level", "Noise"})
+            if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
+                setParameter(p, ("pot_" + std::to_string(pot - pots.begin())).c_str(), 0.f);
         juce::AudioBuffer<float> block(2, 128);
         double power = 0., hz = 0.;
         for (int b = 0; b < 600; ++b) {
@@ -4590,6 +4598,19 @@ static int writeState(int argc, char** argv) {
     return ok(plays && builtHash == restoredHash);
 }
 
+// A preset naming controls the sheet no longer has turns the rest, a knob and a switch of one label each by its own.
+static bool checkDevicePreset(const juce::File& device) {
+    livewdf::LiveWDFPluginProcessor p(false);
+    wdf::json::Value preset, expected;
+    std::string error;
+    if (!p.loadCircuitFromFile(device)
+        || !wdf::json::Value::parse(R"({"knobs": {"Buzz": 7.5, "Contour": 2.5, "Gone": 3, "Volume": 99}, "switches": {"Buzz": 1, "Gone": 1}})", preset, error)
+        || !wdf::json::Value::parse(R"({"knobs": {"Buzz": 7.5, "Contour": 2.5, "Volume": 10}, "switches": {"Buzz": 1}})", expected, error))
+        return false;
+    p.loadDevicePreset(preset);
+    return p.devicePreset().serialize() == expected.serialize();
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -4900,6 +4921,7 @@ const BenchCommand commands[] = {
     {"--check-preset-load-held", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPresetLoadHeld(f)); }},
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
+    {"--check-device-preset", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDevicePreset(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--write-state", false, 6, 30, [](const juce::File&, int argc, char** argv) { return (argc - 3) % 3 ? 1 : writeState(argc, argv); }},
     {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},

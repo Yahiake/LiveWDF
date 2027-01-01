@@ -137,7 +137,17 @@ private:
     void showUnits();
     std::pair<bool, bool> unitLites_; // as the unit box shows them
     void showService();
-    juce::File unitFolder() const; // this device's saved units, next to the user rigs, under the device file's name
+    juce::ComboBox presetBox_; // the shown device's presets: its sheet's, then the player's
+    juce::TextButton previousPreset_{juce::String::charToString(0x2039)}, nextPreset_{juce::String::charToString(0x203a)};
+    struct DevicePreset { juce::String key; wdf::json::Value preset; }; // the key tells devices and owners apart
+    std::vector<DevicePreset> presets_;
+    juce::String shownPreset_;
+    void readPresets();
+    void showPreset();
+    void playPreset(int index);
+    void stepPreset(int by);
+    void layoutPresets(juce::Rectangle<int> bounds);
+    juce::File deviceFolder(const char* kind) const; // this device's "Units" or "Device presets", next to the user rigs, under the device file's name
     void readSavedUnits();
     void saveUnit();
     std::vector<std::pair<juce::File, std::optional<std::array<wdf::Unit, 2>>>> savedUnits_; // none: not a unit file

@@ -9467,5 +9467,23 @@
       },
       "fingerprint": "310cd2c7ee1b93b0"
     }
-  ]
+  ],
+ "presets": [
+  {"name": "Electric Bass Type A", "knobs": {"Tuning": 5.0, "Cut Off Freq": 3.5, "Resonance": 6.5, "Env Mod": 8.0, "Decay": 3.5, "Accent": 5.0, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Electric Bass Type B", "knobs": {"Tuning": 5.0, "Cut Off Freq": 7.0, "Resonance": 1.5, "Env Mod": 7.5, "Decay": 0.5, "Accent": 3.5, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Acoustic Bass", "knobs": {"Tuning": 5.0, "Cut Off Freq": 2.0, "Resonance": 0.5, "Env Mod": 3.5, "Decay": 3.5, "Accent": 3.5, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Synthesized Bass", "knobs": {"Tuning": 5.0, "Cut Off Freq": 3.5, "Resonance": 8.0, "Env Mod": 8.0, "Decay": 3.5, "Accent": 5.0, "Volume": 7.5}, "switches": {"Waveform": 1}},
+  {"name": "Dice Acid", "knobs": {"Tuning": 5, "Cut Off Freq": 6.63, "Resonance": 7.5, "Env Mod": 8.36, "Decay": 5.0, "Accent": 8.5, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Floppy Drop", "knobs": {"Tuning": 5, "Cut Off Freq": 5.68, "Resonance": 8.5, "Env Mod": 8.63, "Decay": 5.5, "Accent": 10, "Volume": 7.5}, "switches": {"Waveform": 1}},
+  {"name": "Mind Bender", "knobs": {"Tuning": 5, "Cut Off Freq": 6.63, "Resonance": 7.5, "Env Mod": 8.06, "Decay": 5.0, "Accent": 8.0, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Open303 Clean", "knobs": {"Tuning": 5, "Cut Off Freq": 0, "Resonance": 9.2, "Env Mod": 0, "Decay": 2.9, "Accent": 7.8, "Volume": 7.5}, "switches": {"Waveform": 1}},
+  {"name": "Rail Crusher", "knobs": {"Tuning": 5, "Cut Off Freq": 4.47, "Resonance": 10, "Env Mod": 7.75, "Decay": 5.0, "Accent": 8.0, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Spicy Devil", "knobs": {"Tuning": 5, "Cut Off Freq": 6.18, "Resonance": 9.0, "Env Mod": 8.06, "Decay": 4.0, "Accent": 10, "Volume": 7.5}, "switches": {"Waveform": 1}},
+  {"name": "Squelch", "knobs": {"Tuning": 5, "Cut Off Freq": 5.68, "Resonance": 8.0, "Env Mod": 8.89, "Decay": 5.0, "Accent": 9.0, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Stiff Spring", "knobs": {"Tuning": 5, "Cut Off Freq": 6.18, "Resonance": 8.8, "Env Mod": 8.36, "Decay": 4.5, "Accent": 9.0, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Acid Tracks Line", "knobs": {"Tuning": 5, "Cut Off Freq": 3, "Resonance": 8, "Env Mod": 6, "Decay": 4, "Accent": 7, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Da Funk Acid", "knobs": {"Tuning": 5, "Cut Off Freq": 4, "Resonance": 7, "Env Mod": 7, "Decay": 5, "Accent": 8, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Higher State Squeal", "knobs": {"Tuning": 5, "Cut Off Freq": 5, "Resonance": 10, "Env Mod": 7, "Decay": 6, "Accent": 10, "Volume": 7.5}, "switches": {"Waveform": 0}},
+  {"name": "Voodoo Ray Line", "knobs": {"Tuning": 5, "Cut Off Freq": 5, "Resonance": 7, "Env Mod": 5, "Decay": 4, "Accent": 5, "Volume": 7.5}, "switches": {"Waveform": 1}}
+ ]
 }
