@@ -61,8 +61,7 @@ public:
                                        const Model* warp = nullptr);
     /// The circuit's step around its operating point, from the engine itself; `network` takes its place in the rest.
     static std::optional<LinearStep> engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
-                                                const std::vector<double>& sources, size_t input, int output, std::string& error,
-                                                const std::atomic<bool>* cancelled = nullptr);
+                                                const std::vector<double>& sources, size_t input, int output, std::string& error);
     /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
     static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                  const Moves& varRes, const Moves& resistors,
