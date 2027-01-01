@@ -33,7 +33,7 @@ void LiveWDFPluginProcessor::makeSnapshots() {
     snapshotsFor_ = circuit;
 }
 
-// A knob's ramp and a switch's glide stay where they are, as the engines' controls do.
+// A switch's glide stays where it is: its throw is the message thread's to set.
 void LiveWDFPluginProcessor::walkState(wdf::StateWalk& walk) {
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine)
@@ -52,6 +52,18 @@ void LiveWDFPluginProcessor::walkState(wdf::StateWalk& walk) {
     outputEffects_.walkState(walk, echoDevice());
 }
 
+// Last in a slot, so a restore can leave them out.
+void LiveWDFPluginProcessor::walkKnobs(wdf::StateWalk& walk) noexcept {
+    for (int i = 0; i < potControlCount_; ++i) {
+        auto& position = potControls_[static_cast<size_t>(i)].position;
+        const double now = position.getCurrentValue();
+        walk(position);
+        // The next sample's knob update takes it to the engines.
+        if (walk.mode == Mode::restore && (position.isSmoothing() || position.getCurrentValue() != now))
+            potsMoving_ = true, samplesUntilPotUpdate_ = 0;
+    }
+}
+
 SnapshotResult LiveWDFPluginProcessor::snapshotReady(int slot, Mode mode) noexcept {
     if (voices_ || !midiCv_.ports().empty() || dsp_.load(std::memory_order_relaxed) == Dsp::nam || activePolyphaseOversampler()
         || !outputEffects_.canSnapshot(outputEffectSettings()))
@@ -62,7 +74,7 @@ SnapshotResult LiveWDFPluginProcessor::snapshotReady(int slot, Mode mode) noexce
         || std::ranges::any_of(modulationLanes_, [](const ModulationLane& lane) { return lane.mix > 0. && lane.mix < 1.; }))
         return busy;
     wdf::StateWalk walk;
-    walkState(walk);
+    walkState(walk), walkKnobs(walk);
     if (mode == Mode::restore) {
         const auto* kept = slot >= 0 && slot < static_cast<int>(snapshots_.size()) ? &snapshots_[static_cast<size_t>(slot)] : nullptr;
         return kept && kept->circuit == snapshotCircuit() && kept->used == walk.bytes ? ok : rejected;
@@ -78,11 +90,13 @@ SnapshotResult LiveWDFPluginProcessor::snapshotReady(int slot, Mode mode) noexce
     return eqLeft_.still() && eqRight_.still() && warpLeft_.still() && warpRight_.still() ? ok : busy;
 }
 
-void LiveWDFPluginProcessor::moveSnapshot(int slot, Mode mode) noexcept {
+void LiveWDFPluginProcessor::moveSnapshot(int slot, Mode mode, bool knobs) noexcept {
     auto& kept = snapshots_[static_cast<size_t>(slot)];
     const bool save = mode == Mode::save;
     wdf::StateWalk walk{mode, kept.bytes.data()};
     walkState(walk);
+    if (knobs)
+        walkKnobs(walk);
     if (save)
         kept.circuit = snapshotCircuit(), kept.used = walk.bytes, kept.twins = snapshotTwins();
     else
@@ -95,7 +109,7 @@ void LiveWDFPluginProcessor::moveSnapshot(int slot, Mode mode) noexcept {
         }
 }
 
-SnapshotResult LiveWDFPluginProcessor::snapshot(int slot, Mode mode) noexcept {
+SnapshotResult LiveWDFPluginProcessor::snapshot(int slot, Mode mode, bool knobs) noexcept {
     const juce::ScopedNoDenormals noDenormals;
     std::array<std::pair<LiveWDFPluginProcessor*, std::unique_lock<std::mutex>>, 1 + chain::circuitSlots.size()> units;
     size_t count = 0;
@@ -113,7 +127,7 @@ SnapshotResult LiveWDFPluginProcessor::snapshot(int slot, Mode mode) noexcept {
         units[count++] = {unit, std::move(lock)};
     }
     for (size_t i = 0; result == ok && mode != Mode::count && i < count; ++i)
-        units[i].first->moveSnapshot(slot, mode);
+        units[i].first->moveSnapshot(slot, mode, knobs);
     return result;
 }
 

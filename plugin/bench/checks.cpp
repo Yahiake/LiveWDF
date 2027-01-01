@@ -3778,7 +3778,7 @@ bool checkBbdHandover(const juce::File& pedalFile) {
     return std::abs(level) < 3. && left < -6.;
 }
 
-// What plays after a restore is what played after the save, and a snapshot of another load is refused.
+// What plays after a restore is what played after the save, a knob turned since put back too, and a snapshot of another load is refused.
 static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite) {
     LiveWDFPluginProcessor p(false);
     p.paced_ = false;
@@ -3838,10 +3838,14 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
             power += first[i] * first[i], difference += (second[i] - first[i]) * (second[i] - first[i]);
         return 10. * std::log10(difference / power + 1e-30);
     };
-    const double without = again();
-    const bool back = p.restoreSnapshot(0) == SnapshotResult::ok;
-    const double db = again();
     auto& unit = p.hasCircuit() ? p : p.slot(0);
+    auto* knob = unit.knobParameters().getParameter(unit.potParameterId(0));
+    const float stood = knob->getValue();
+    knob->setValueNotifyingHost(stood > .5f ? .2f : .8f);
+    const double without = again();
+    knob->setValueNotifyingHost(stood);
+    const bool back = p.restoreSnapshot(0, true) == SnapshotResult::ok;
+    const double db = again();
     const bool refused = unit.loadCircuitFromFile(devices.front()) && p.restoreSnapshot(0) == SnapshotResult::rejected;
     std::printf("snapshot %d, played again %.1f dB re the first time (%.1f without), after a load %s; %zu bytes, save %.1f us (worst %.1f), restore %.1f us (worst %.1f)\n",
                 static_cast<int>(ready), db, without, refused ? "refused" : "TAKEN", LikeApp::snapshotBytes(p), saved.first, saved.second, restored.first, restored.second);

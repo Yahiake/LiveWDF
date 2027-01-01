@@ -274,7 +274,7 @@ public:
     void setSnapshotSlots(int count);
     SnapshotResult canSnapshot() noexcept { return snapshot(-1, wdf::StateWalk::count); }
     SnapshotResult saveSnapshot(int slot) noexcept { return snapshot(slot, wdf::StateWalk::save); }
-    SnapshotResult restoreSnapshot(int slot) noexcept { return snapshot(slot, wdf::StateWalk::restore); }
+    SnapshotResult restoreSnapshot(int slot, bool knobs = false) noexcept { return snapshot(slot, wdf::StateWalk::restore, knobs); }
     void audioWorkgroupContextChanged(const juce::AudioWorkgroup& workgroup) override { BlockWorker::callerWorkgroup() = workgroup; }
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -1220,9 +1220,10 @@ private:
     std::atomic<int> snapshotSlots_{0};
     std::atomic<size_t> snapshotBytes_{0}; // what the audio thread last found a slot needs
     std::atomic<bool> snapshotsShort_{false};
-    SnapshotResult snapshot(int slot, wdf::StateWalk::Mode mode) noexcept;
+    SnapshotResult snapshot(int slot, wdf::StateWalk::Mode mode, bool knobs = true) noexcept;
+    void walkKnobs(wdf::StateWalk& walk) noexcept;
     SnapshotResult snapshotReady(int slot, wdf::StateWalk::Mode mode) noexcept;
-    void moveSnapshot(int slot, wdf::StateWalk::Mode mode) noexcept;
+    void moveSnapshot(int slot, wdf::StateWalk::Mode mode, bool knobs) noexcept;
     void walkState(wdf::StateWalk& walk);
     void makeSnapshots();
 
