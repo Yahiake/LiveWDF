@@ -182,7 +182,7 @@ public:
         double shaped = (in[0] * g_[0] + in[1] * g_[1] + in[2] * g_[2]) * rNode_;
         // A second transistor passes more of in1 for the attack, as far as its own base current goes.
         if (const double drive = (in[5] - 1.2) * gBoost_; drive > 0.)
-            shaped += std::clamp((in[0] - std::copysign(clamp, in[0])) / rBoost_, -drive * boostBack_, drive / forward_) * rNode_;
+            shaped += std::clamp(std::copysign(std::max(std::abs(in[0]) - clamp, 0.), in[0]) / rBoost_, -drive * boostBack_, drive / forward_) * rNode_;
         if (is_ > 0.)
             shaped -= std::copysign(diode_.current(std::abs(shaped)) * rNode_, shaped);
         // Base current on both junctions; the collector sits on the divider, the emitter on the summing op-amp's ground.
