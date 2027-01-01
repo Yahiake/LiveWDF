@@ -165,7 +165,7 @@ bool EngineStep::solveFeedbackGroups() noexcept {
             }
             if (!first && by <= stop)
                 continue;
-            if (spent >= kGroupSteps)
+            if (spent >= kSolveCap)
                 return false;
             moved = true;
             // The port voltages at the currents `c`, and how far they went. Its sum shows a NaN, which a maximum passes over.
@@ -198,7 +198,7 @@ bool EngineStep::solveFeedbackGroups() noexcept {
                 step = 0.;
             }
             while (step > land) {
-                if (spent >= kGroupSteps)
+                if (spent >= kSolveCap)
                     return false;
                 spent += static_cast<double>(m) / nRed_;
                 ++newtonIters_;
@@ -860,16 +860,22 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (K_ > 0 && !routed) {
         if (capSolves_ && cap_.goesOn)
             vv_ = vvPrev_ = cap_.goV, ii_ = cap_.goI;
-        feedbackRest_ -= feedbackRest_ > 0;
-        bool swept = false;
-        if (!feedback_.empty() && !feedbackRest_ && capSolves_ && cap_.raw & solver::NewtonContext::Eliminate && !folded && !lamp_.length &&
-            lamp_.alone.empty() && latches_.empty() && !(swept = solveFeedbackGroups())) {
-            cap_.passes += kGroupSteps;
-            const int over = std::max(0, cap_.remaining - (kMostSteps - usedSteps()));
-            cap_.remaining -= over, cap_.budget -= over;
-            feedbackRest_ = blockFallbackCooldownLimit_;
+        const bool tubes = capSolves_ && cap_.raw & solver::NewtonContext::Eliminate && !lamp_.length;
+        sweepRest_ -= sweepRest_ > 0, feedbackRest_ -= feedbackRest_ > 0;
+        bool swept = tubes && !sweepRest_ && sweepTriodes(tol);
+        if (!swept && !sweepRest_)
+            sweepRest_ = blockFallbackCooldownLimit_;
+        if (tubes && !swept && !feedback_.empty() && !feedbackRest_ && !folded && lamp_.alone.empty() && latches_.empty()) {
+            swept = solveFeedbackGroups();
+            if (swept) {
+                feedbackWait_ = blockFallbackCooldownLimit_;
+            } else {
+                cap_.passes += kSolveCap;
+                const int over = std::max(0, cap_.remaining - (kMostSteps - usedSteps()));
+                cap_.remaining -= over, cap_.budget -= over;
+                feedbackRest_ = feedbackWait_, feedbackWait_ = std::min(2 * feedbackWait_, 4096);  // a circuit they never settle keeps the joint solve
+            }
         }
-        swept = swept || (capSolves_ && cap_.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol));
         // The cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
         const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
         cap_.rest -= cap_.rest > 0;

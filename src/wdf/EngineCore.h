@@ -1136,7 +1136,7 @@ protected:
         solver::PiecePicks picks;
     } cap_;
     std::vector<solver::FeedbackGroup> feedback_;  ///< a tube sheet's feedback groups in signal order
-    int feedbackRest_ = 0;  ///< samples until they are tried again after a miss
+    int feedbackRest_ = 0, feedbackWait_ = 16, sweepRest_ = 0;  ///< samples until the groups and the triode sweep are tried again after a miss
     std::vector<double> iiBefore_;  ///< the root currents of the sample before the last
     std::vector<double> Mr_, rN_;
     RootLayout rootLayout_;
