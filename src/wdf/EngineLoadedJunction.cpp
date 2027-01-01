@@ -145,10 +145,16 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     opposedPairs_ = findOpposedPairs();
-    if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
-    if (opposedPairs_.empty()) return false;
-    opposedPairs_.clear();
-    return prepareJunctionPlan(inputSource, screenBenefit);
+    bool prepared = prepareJunctionPlan(inputSource, screenBenefit);
+    if (!prepared && !opposedPairs_.empty()) {
+        opposedPairs_.clear();
+        prepared = prepareJunctionPlan(inputSource, screenBenefit);
+    }
+    if (prepared && usesBlockTables()) {
+        prepareBlockTables(loadedJunction_);
+        std::ranges::for_each(railedJunctions_, prepareBlockTables);
+    }
+    return prepared;
 }
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
@@ -574,13 +580,12 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m); p.corrections.resize(m);
     p.orderLaws();
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
-    if (usesBlockTables()) prepareBlockTables();
     return true;
 }
 
@@ -757,9 +762,12 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     }
     const int budget = cap_.remaining;
     int most = 0;
+    ++p.solves;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
+        const auto before = junctionCorrections_;
         if (!solveTabledBlock(from) && !solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
+        p.corrections[from] += junctionCorrections_ - before;
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;

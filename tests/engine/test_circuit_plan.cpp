@@ -294,7 +294,7 @@ TEST_CASE("A diode pair around a clipping op-amp plays from its table, corrected
         void tabulate() {
             bool unused;
             REQUIRE(buildLoadedJunctionPlan({false}, {}, false, unused));
-            prepareBlockTables();
+            prepareBlockTables(loadedJunction_);
         }
     };
     wdf::Circuit c;
