@@ -1121,7 +1121,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
             tryFull(block, 1.);
     for (const auto& block : blocks)
         if (autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-            && slot(block.unit).sideState_.load(std::memory_order_relaxed) == 0 && tryFull(block, 1.15, true))
+            && slot(block.unit).sideState_.load(std::memory_order_relaxed) == 0 && !slot(block.unit).unitsChanged_ && tryFull(block, 1.15, true))
             autoSettled_ = autoTick_ + 20;
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
@@ -2470,6 +2470,7 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->apvts_.replaceState(apvts_.copyState());
     copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->handoverCopy_ = true;
+    copy->units_ = units();
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->lineIn_ = lineIn_, copy->lineOut_ = lineOut_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
@@ -3668,6 +3669,9 @@ void LiveWDFPluginProcessor::setUnits(const wdf::Unit& left, const wdf::Unit& ri
     const std::lock_guard lock(unitsMutex_);
     units_ = {left, right};
     unitsChanged_ = true;
+    // A copy still unheard plays the units from before, and Auto tries Full again once the Lite plays these.
+    if (int unheard = 4; sideState_.compare_exchange_strong(unheard, 9, std::memory_order_relaxed))
+        autoFull_ = 0;
 }
 
 std::array<wdf::Unit, 2> LiveWDFPluginProcessor::units() const {
