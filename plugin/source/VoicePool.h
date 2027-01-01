@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace juce { class File; }
@@ -65,16 +66,17 @@ public:
         length_ = left_ = kFirst;
         std::ranges::fill(now_, Span{});
     }
-    void watch(const wdf::Engine& engine, double volts) noexcept {
+    void watch(wdf::Engine& engine, double volts) noexcept {
         if (now_.empty() || (skip_ > 0 && skip_-- > 0))
             return;
         auto* span = now_.data();
         const auto see = [&](double x) { span->low = std::min(span->low, x), span->high = std::max(span->high, x), ++span; };
         see(volts);
         if (length_ < kLong) {
-            for (const double x : engine.capacitorStates())
+            engine.readStates();
+            for (const double x : std::as_const(engine).capacitorStates())
                 see(x);
-            for (const double x : engine.inductorStates())
+            for (const double x : std::as_const(engine).inductorStates())
                 see(x);
             for (size_t i = 0; i < static_cast<size_t>(engine.opAmpCount()); ++i)
                 see(engine.opAmpPole(i));
@@ -193,11 +195,12 @@ public:
             voice->cv.setKnob(label, position);
     }
 
-    /// Audio thread, before `play`: the bend range in semitones and how far velocity moves the voices' level and cutoff, 0..1.
-    void followMidi(double bendRange, double level, double cutoff) noexcept {
+    /// Audio thread, before `play`: the bend range in semitones, how far velocity moves the voices' level and cutoff, 0..1, and the keys' choice.
+    void followMidi(double bendRange, double level, double cutoff, bool modernKeys) noexcept {
         velocityLevel_ = level, velocityCutoff_ = cutoff;
         for (auto& voice : voices_)
-            voice->cv.setBendRange(bendRange);
+            if (voice->cv.setBendRange(bendRange), voice->cv.setModern(modernKeys); voice->liteVoice)
+                voice->liteVoice->setKnob("Keys", modernKeys);
     }
     /// Audio thread, before `finish`: a cable on the Lites' panel. A patched voice can sound with no key, so it stays awake.
     void patch(size_t input, int source) noexcept {
