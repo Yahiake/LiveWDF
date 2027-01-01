@@ -535,8 +535,6 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     removed_ = true;
     liteFollow_.reset();
     cancelPendingUpdate();
-    if (standby_)
-        standby_->cancelled = true;
     const auto cancelTunes = [this] {
         // The chain's workers finish their tunes before they stop, so a quit waits for none.
         const std::lock_guard lock(unitTunes_->mutex);
@@ -546,6 +544,8 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     cancelTunes();
     if (loading_.valid())
         loading_.wait();
+    if (standby_)
+        standby_->cancelled = true;
     cancelTunes(); // the load may have started one
     eqFollow_.reset(); // after the last load, which can set it
     delete pendingSettledTransfer_.exchange(nullptr);
@@ -1370,6 +1370,9 @@ void LiveWDFPluginProcessor::setHasCircuit(bool on) noexcept {
 
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
+    buildStandby_ = {};
+    if (const auto standby = std::exchange(standby_, {}))
+        standby->cancelled = true;
     const auto engineLock = std::unique_lock(engineMutex_);
     const std::lock_guard controlLock(controlMutex_);
     setHasCircuit(false);
@@ -1550,13 +1553,17 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     std::unique_lock loadLock(loadMutex_);
     followSwitchParameters();
-    if (buildStandby_ && liteByChoice() && !isNonRealtime()) {
+    const auto fullFits = [this, &rig = host_ ? *host_ : *this] {
+        const auto name = currentFile_.getFileNameWithoutExtension();
+        return rig.overloaded(rig.chainThreads(slotIndex_, &name, true)).isEmpty();
+    };
+    if (auto build = liteByChoice() && !isNonRealtime() ? std::exchange(buildStandby_, {}) : nullptr; build && fullFits()) {
         standby_ = std::make_shared<Standby>();
         for (int i = 0; i < potControlCount_; ++i)
             standby_->knobs.push_back(potControls_[static_cast<size_t>(i)].targetPosition());
         if (!standbyThread_)
             standbyThread_.emplace();
-        (*standbyThread_)->add([standby = standby_, build = std::exchange(buildStandby_, {})] {
+        (*standbyThread_)->add([standby = standby_, build = std::move(build)] {
             const juce::ScopedValueSetter stop(wdf::buildStop, static_cast<const std::atomic<bool>*>(&standby->cancelled));
             try {
                 wdf::leaveStoppedBuild();
@@ -2806,7 +2813,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                            acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, engines);
     };
-    const bool offersStandby = !isNonRealtime() && compiledPreviewRequested() && !doc.instrument && playingUnits_[0].ideal() && playingUnits_[1].ideal();
+    const bool offersStandby = !phoneSettings && !isNonRealtime() && compiledPreviewRequested() && !doc.instrument && playingUnits_[0].ideal() && playingUnits_[1].ideal();
     bool stoodBy = offersStandby && !liteAlone && !initializePotParameters && standby && standby->done.load(std::memory_order_acquire) && standby->left;
     buildEngines(!liteAlone && !stoodBy);
     const auto standbyKey = [&](const wdf::LiveWDFDocument& sheet, const auto& fixtures) {
