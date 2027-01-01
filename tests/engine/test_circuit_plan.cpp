@@ -905,6 +905,50 @@ TEST_CASE("A linear circuit stepped by its modes plays its whole map through a k
     CHECK(difference < 1e-11 * peak);
 }
 
+TEST_CASE("Bipolar Preview takes over the states a junction plan's modes stand for", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::loadedJunction_;
+    };
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/preamps/Neve BA283 Mix Amplifier.livewdf", error));
+    auto circuit = document.toCircuit();
+    circuit.useLinearOutputs();
+    const auto in = size_t(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
+    Candidate modal(circuit, 48000.), whole(circuit, 48000.);
+    const int out = modal.nodeIndex(document.outputNet());
+    for (auto* engine : {&modal, &whole}) {
+        engine->prepareLiveControls();
+        engine->prepareRoutes(in, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, document.previewPeakVolts());
+        engine->useRoutes(wdf::route::Mode::previewLive);
+        engine->capSolve(true);
+    }
+    REQUIRE(modal.loadedJunction_.states.modes.built());
+    whole.loadedJunction_.states.modes = {};
+    auto sources = modal.dcValues();
+    const double rest = sources[in];
+    double difference = 0., peak = 0., before = 0.;
+    int taken = 0;
+    for (int i = 0; i < 48000; ++i) {
+        sources[in] = rest + document.inputVoltsPerFullScale() * (i % 6000 < 3000 ? .5 : .01) * std::sin(.05 * i);
+        double played[2];
+        for (int e = 0; e < 2; ++e) {
+            auto& engine = e ? whole : modal;
+            const bool active = engine.bipolarPreviewActive();
+            if (!engine.stepOutputOnly(sources[in], played[e])) played[e] = engine.step(sources)[out];
+            taken += !e && i && !active && engine.bipolarPreviewActive();
+        }
+        if (i) peak = std::max(peak, std::abs(played[1] - before));
+        before = played[1];
+        difference = std::max(difference, std::abs(played[0] - played[1]));
+    }
+    CAPTURE(difference, peak, taken);
+    CHECK(taken > 1);
+    CHECK(modal.affineNodePreviewHits() > 1000);
+    CHECK(difference < 1e-5 * peak);
+}
+
 TEST_CASE("Bipolar Preview follows a qualified control and preserves state on fallback",
           "[engine][circuit-plan][live-controls]") {
     wdf::Circuit c;

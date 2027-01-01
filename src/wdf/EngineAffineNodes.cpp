@@ -350,7 +350,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
         return decline("map not finite");
     map.drives = {drives, linear};
     map.rest = {rest, width};
-    if (!m) {
+    if (drives.empty()) {
         std::vector<int> columns(passive);
         std::iota(columns.begin(), columns.end(), 1);
         for (const auto& pole : plan.linearPoles) columns.push_back(poleBase + pole.device);
