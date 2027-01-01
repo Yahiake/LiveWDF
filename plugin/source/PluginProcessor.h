@@ -933,10 +933,8 @@ private:
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     juce::AudioBuffer<float> sideIn_;
-    juce::AudioBuffer<float> recentIn_; // a ring of what a Lite heard, in volts, which Full plays through before it takes over
-    std::atomic<long long> recentAt_{0};
-    std::array<float, 2> warmedIn_{}, inEase_{};  // the last of it Full was warmed up with, and what joins its input to that
-    bool warmed_ = false;
+    // Plays a block of volts per unit, mono or stereo, through the Full a switch built; called and cleared under engineMutex_.
+    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, bool)>*> shadow_{nullptr};
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {

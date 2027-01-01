@@ -630,7 +630,6 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     sideIn_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    recentIn_.setSize(2, static_cast<int>(2. * kOverloadWindow * sampleRate), false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     if (!host_) {
         chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size()), dryBuffer_.getNumSamples(), false, false, true);
@@ -3024,20 +3023,18 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool outputOnly = inputAlone && readNodes.empty();
     // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
     // values again under it rebuilds nothing.
+    for (size_t i = 0; i < controls; ++i)
+        newControls[i].position.setCurrentAndTargetValue(newControls[i].targetPosition());
+    std::vector<std::pair<int, double>> pots, rheostats;
+    const auto takeKnobs = [&] {
+        pots.clear(), rheostats.clear();
+        for (const auto& target : newPotTargets)
+            (target.varRes ? rheostats : pots).emplace_back(target.index, newControls[static_cast<size_t>(target.group)].position.getCurrentValue());
+    };
+    takeKnobs();
     for (auto* engine : {newLeft.get(), newRight.get()}) {
         if (!engine || initializePotParameters)
             continue;
-        std::vector<std::pair<int, double>> pots, rheostats;
-        for (size_t group = 0; group < std::min<size_t>(kMaxPotKnobs, groups.size()); ++group) {
-            PotControl control{knobValues_[group]};
-            for (const auto& member : groups[group].members) {
-                if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id); part != doc.components.end() && control.stops.empty())
-                    control.stops = wdf::potStops(*part);
-                const bool rheostat = member.type == "varres";
-                if (const int index = rheostat ? engine->varResIndexByName(member.id) : engine->potIndexByName(member.id); index >= 0)
-                    (rheostat ? rheostats : pots).emplace_back(index, control.targetPosition());
-            }
-        }
         engine->setParametersByIndex(pots, rheostats, {});
         engine->prepareLiveControls();
         std::vector<int> contacts;
@@ -3132,25 +3129,36 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (juce::String(group.name).containsIgnoreCase("threshold"))
                 gateThreshold = group.members.front().id;
     }
-    // From rest a gate would open, and a compressor set its gain, only once it is heard. Last, as what plays meanwhile is a gap.
-    std::array<float, 2> warmed{};
-    if (takesOver && previewReady) {
-        const int length = recentIn_.getNumSamples();
-        const long long now = recentAt_.load(std::memory_order_acquire);
-        auto sources = baseSources;
-        for (auto* engine : {newLeft.get(), newRight.get()})
-            engine->useRoutes(wdf::route::Mode::previewLive);
-        for (long long at = std::max(0ll, now - length / 2); at < std::min(now + 2 * length, recentAt_.load(std::memory_order_acquire)); ++at)
-            for (const bool right : {false, true}) {
-                sources[static_cast<size_t>(inSrcIdx)] = warmed[right] = recentIn_.getSample(right, static_cast<int>(at % length));
-                if (linkIn >= 0)
-                    sources[static_cast<size_t>(linkIn)] = recentIn_.getSample(1, static_cast<int>(at % length));
-                for (int i = 0; i < factor; ++i)
-                    (right ? *newRight : *newLeft).step(sources, wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
+    // From rest a gate opens and a compressor sets its gain only once heard, so Full first plays what its Lite does, unheard, at the knobs' moves.
+    std::atomic<int> shadowed{0};
+    std::array sources{baseSources, baseSources};
+    const std::function<void(const juce::AudioBuffer<float>&, double, bool)> shadow = [&](const juce::AudioBuffer<float>& in, double volts, bool stereo) {
+        for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, groups.size()); ++i)
+            if (const double now = newControls[i].position.getCurrentValue(), to = newControls[i].targetPosition(knobValues_[i]->load()); now != to)
+                newControls[i].position.setCurrentAndTargetValue(std::abs(to - now) < 1e-3 ? to : .5 * (now + to)), refineLamp = true; // plans again
+        takeKnobs();
+        newLeft->setLiveControls(pots, rheostats), newRight->setLiveControls(pots, rheostats);
+        const auto play = [&](size_t lane) {
+            auto& engine = lane ? *newRight : *newLeft;
+            engine.useRoutes(wdf::route::Mode::previewLive);
+            engine.capSolve(true), engine.capBlockWork(in.getNumSamples() * factor);
+            for (int i = 0; i < in.getNumSamples() * factor; ++i) {
+                for (const auto [source, ch] : {std::pair(linkIn, 1), std::pair(inSrcIdx, static_cast<int>(lane))})
+                    if (source >= 0)
+                        sources[lane][static_cast<size_t>(source)] = in.getSample(std::min(ch, in.getNumChannels() - 1), i / factor) * volts;
+                engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
             }
-    }
+        };
+        stereo ? rightWorker_.runBeside([&] { play(0); }, [&] { play(1); }) : play(0);
+        shadowed += in.getNumSamples();
+    };
+    if (takesOver && previewReady && !waitsForTails())
+        shadow_.store(&shadow, std::memory_order_release);
+    for (int ms = 0; shadow_.load() && ms < 1000 && shadowed < kOverloadWindow * sampleRate_ && !isNonRealtime() && (host_ ? host_ : this)->heard(); ++ms)
+        juce::Thread::sleep(1);
     {
         const auto lock = std::unique_lock(engineMutex_);
+        shadow_.store(nullptr, std::memory_order_relaxed);
         if (carry) {
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
@@ -3175,8 +3183,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         loopSplit_ = loopSplit;
         const bool wasApart = std::exchange(apart_, loopSplit && attemptedSplit_ == Split::apart);
         easeMix_.fill((wasApart || apart_) && !sideState && !side && heardGeneration_ != ~0ull && !initializePotParameters ? 1.f : 0.f);
-        warmedIn_ = warmed;
-        warmed_ = takesOver && previewReady;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
@@ -3265,7 +3271,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         readNodes_.swap(readNodes);
         ++engineGeneration_;
         builtRate_ = sampleRate_;
-        playedSinceBuild_ = false;
+        playedSinceBuild_ = shadowed > 0;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();
@@ -3469,7 +3475,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         potsMoving_ = false;
         for (int i = 0; i < potControlCount_; ++i) {
             auto& control = potControls_[static_cast<size_t>(i)];
-            const double value = drawnPower ? control.targetPosition(knobs[static_cast<size_t>(i)].load()) : control.targetPosition();
+            // A knob moved since the build glides on from there, as the plan built for it still plays.
+            const double value = initializePotParameters && !drawnPower ? control.targetPosition() : newControls[static_cast<size_t>(i)].position.getCurrentValue();
             control.position.setCurrentAndTargetValue(std::isfinite(value) ? value : 0.5);
         }
         applyLiveControlsToEngines(true, true);

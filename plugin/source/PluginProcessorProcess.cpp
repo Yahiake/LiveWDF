@@ -1765,20 +1765,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
-    if (const auto at = recentAt_.load(std::memory_order_relaxed); canProcess && litePlaying() && recentIn_.getNumSamples() > 0) {
-        for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < numSamples; ++i)
-                recentIn_.setSample(ch, static_cast<int>((at + i) % recentIn_.getNumSamples()), static_cast<float>(buffer.getSample(std::min(ch, numChannels - 1), i) * inputScale));
-        recentAt_.store(at + numSamples, std::memory_order_release);
-    }
-    // Full was not warmed up with the last block or two, and a compressor hears the step that leaves in its input as a hit.
-    if (canProcess && !litePlaying() && numSamples > 0) {
-        for (int ch = 0; warmed_ && ch < std::min(numChannels, 2); ++ch)
-            inEase_[static_cast<size_t>(ch)] = static_cast<float>(warmedIn_[static_cast<size_t>(ch)] / inputScale) - buffer.getSample(ch, 0);
-        warmed_ = false;
-        std::array<float, 2> full{};
-        ease(buffer, warmedIn_, inEase_, full, warmed_);
-    }
+    if (const auto* shadow = canProcess ? shadow_.load(std::memory_order_acquire) : nullptr)
+        (*shadow)(buffer, inputScale * previewPadGain_.getCurrentValue(), wantStereo);
     meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     inputPower = meterGainReduction ? meanSquare(buffer, grInputFilter_) : 0.;
     if (!chain::rig)
