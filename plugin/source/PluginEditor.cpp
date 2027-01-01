@@ -1808,6 +1808,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     circuitView_.setVisible(compactLayout ? circuitShown : devicePicture_.isEmpty());
     repaint(circuitView_.getBounds());
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
+    chain_.showKeys(doc.instrument && doc.instrument->ownKeys());
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
     if (chain::rig)

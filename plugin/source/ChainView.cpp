@@ -68,6 +68,15 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::Audio
         addAndMakeVisible(cabName_);
         addAndMakeVisible(cabOn_);
         cabAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, "cab_enabled", cabOn_);
+        keysName_.setFont(editor::Fonts::semiBold(titleSize));
+        keysName_.setColour(juce::Label::textColourId, juce::Colour(0xFFCBD5E1));
+        keysName_.setJustificationType(juce::Justification::centred);
+        keys_.setClickingTogglesState(true);
+        keys_.setTooltip("Real: the keys play as on the instrument. Modern: the last key plays, and every key strikes.");
+        keys_.onStateChange = [this] { keys_.setButtonText(keys_.getToggleState() ? "Modern" : "Real"); };
+        addChildComponent(keysName_);
+        addChildComponent(keys_);
+        keysAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, "keys", keys_);
     }
 }
 
@@ -320,6 +329,9 @@ void ChainView::resized() {
     const int cell = slim_ ? slimKnobCell : juce::jmin(92, strip.getWidth() / count);
     strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
+    auto keysCell = strip.removeFromRight(chain::synth ? cell : 0);
+    keysName_.setBounds(keysCell.removeFromTop(20));
+    keys_.setBounds(keysCell.withSizeKeepingCentre(cell - 4, 28));
     for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_}) {
         knob->setCompact(narrow(getWidth()));
         knob->setBounds(strip.removeFromLeft(cell));

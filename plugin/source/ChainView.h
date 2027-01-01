@@ -40,6 +40,8 @@ public:
     /// A "+" was pressed: add a device in front of the unit `before`, or at the end for -1.
     std::function<void(int before)> onAdd;
     juce::String getTooltip() override;
+    /// Shown for a synth whose own keyboard is not a modern one's.
+    void showKeys(bool shown) { keysName_.setVisible(shown), keys_.setVisible(shown); }
     void setOrder(const chain::Order& order);
     std::function<void(const chain::Order&)> onOrder;
     /// Follow the bypass parameters, which hosts and the detail view also move.
@@ -75,7 +77,7 @@ public:
     /// Landscape phones: the knobs at the strip's right, in cells this wide, the editor's header on its left.
     void setSlimStrip(bool slim);
     static constexpr int slimKnobCell = 60;
-    static constexpr int knobCells = chain::rig || chain::synth ? 4 : 2;
+    static constexpr int knobCells = chain::rig ? 4 : chain::synth ? 5 : 2;
     int slimKnobsWidth() const { return knobCells * slimKnobCell; }
     int topStrip() const { return narrow(getWidth()) ? phoneStripHeight : stripHeight; }
     static int heightFor(int width);
@@ -126,6 +128,9 @@ private:
     juce::Label cabName_{{}, "CAB " + juce::String::charToString(0x25BE)};
     juce::ToggleButton cabOn_{"Off"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabAttachment_;
+    juce::Label keysName_{{}, "KEYS"};
+    juce::TextButton keys_{"Real"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> keysAttachment_;
     Models models_;
     Models titles_;
     juce::AudioProcessorValueTreeState* delay_ = nullptr;
