@@ -1075,17 +1075,34 @@ struct ReversePlanProbe : wdf::Engine {
 };
 }
 
-TEST_CASE("An idle corrected transistor declines a linear buffer plan", "[engine][circuit-plan][bjt]") {
+TEST_CASE("A transistor off at rest follows its full card from cutoff to conduction on the junction route", "[engine][circuit-plan][bjt]") {
+    const bool leaky = GENERATE(false, true);
     wdf::Circuit c;
+    c.addSrc("drive", "0", 0.);
     c.addSrc("rail", "0", 5.);
-    c.addRes("rail", "collector", 470.);
-    c.addRes("base", "0", 330.);
+    c.addRes("rail", "collector", 4700.);
+    c.addRes("drive", "base", 10e3);
     c.addRes("emitter", "0", 220.);
     c.addBjt("collector", "base", "emitter",
-             wdf::withLowCurrentCorrections(wdf::makeEM(1e-14, 200., 4., 1., 1.), 100., 1e-12, 1.5), "Q");
+             leaky ? wdf::withLowCurrentCorrections(wdf::makeEM(1e-9, 230., 15., 1.13, 1.14), 38., 1e-7, 1.2, 5.)
+                   : wdf::withLowCurrentCorrections(wdf::makeEM(1e-14, 200., 4., 1., 1.), 100., 1e-12, 1.5), "Q");
 
     ReversePlanProbe preview(c, 48000.);
-    CHECK_FALSE(preview.prepareBufferedVariant());
+    wdf::Engine generic(c, 48000.);
+    REQUIRE(preview.prepareBufferedVariant());
+    preview.useRoutes(wdf::route::Mode::preview);
+    generic.useRoutes(wdf::route::Mode::fast);
+    const int collector = preview.nodeIndex("collector"), base = preview.nodeIndex("base");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = 3. * std::sin(.03 * i);
+        const auto& expected = generic.step(sources);
+        const auto& played = preview.step(sources);
+        CAPTURE(leaky, i);
+        CHECK(std::abs(played[collector] - expected[collector]) < 40e-6);
+        CHECK(std::abs(played[base] - expected[base]) < 40e-6);
+    }
+    CHECK(preview.loadedJunctionHits() > 2040);
 }
 
 TEST_CASE("Guarded reverse transport returns to physical solving before BJT saturation",
