@@ -1820,7 +1820,7 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     };
     const auto climb = [&](float ampError, float driveError) {
         processor.liteError_ = processor.preampLiteError_ = ampError, pedal.liteError_ = driveError;
-        processor.autoFull_ = 0, pedal.autoFull_ = 0, pedal.sideState_ = 0;
+        processor.autoFull_ = 0, processor.sideState_ = 0, pedal.autoFull_ = 0, pedal.sideState_ = 0;
         std::vector<int> steps;
         for (int t = 0, last = 0; t < 100; ++t)
             if (const int now = tick(); now != std::exchange(last, now))
