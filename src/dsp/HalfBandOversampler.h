@@ -73,7 +73,8 @@ public:
     void reset() noexcept {
         phase_ = 0;
         for (auto& stage : stages_)
-            stage.phases.assign(stage.phases.size(), {std::vector<std::array<double, 4>>(stage.coefs.size())});
+            for (auto& phase : stage.phases)
+                phase.state.assign(stage.coefs.size(), {}), phase.lastInput = 0.0;
     }
 
 private:

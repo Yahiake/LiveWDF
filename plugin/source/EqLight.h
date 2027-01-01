@@ -61,8 +61,7 @@ public:
                                        const Model* warp = nullptr);
     /// The circuit's step around its operating point, from the engine itself; `network` takes its place in the rest.
     static std::optional<LinearStep> engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
-                                                const std::vector<double>& sources, size_t input, int output, std::string& error,
-                                                const std::atomic<bool>* cancelled = nullptr);
+                                                const std::vector<double>& sources, size_t input, int output, std::string& error);
     /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
     static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                  const Moves& varRes, const Moves& resistors,
@@ -99,6 +98,9 @@ public:
     void idle(int frames, const EqLight& heard) noexcept;
     /// Takes over what the lane heard for both has played, its models loaded here already.
     void follow(const EqLight& heard) noexcept;
+    /// The heard model's own; the motion a turned knob plays is not in it.
+    void walkState(wdf::StateWalk& walk) { if (current_) current_->layers.walkState(walk); }
+    bool still() const noexcept { return fade_ == 0 && leaving_ == 0 && !moves(); }
     /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
     void process(float* samples, int frames) noexcept;
 
