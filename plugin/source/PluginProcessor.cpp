@@ -505,7 +505,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
-        loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Mono Voice.livewdf")
+        loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Roland Juno-106.livewdf")
                                          : FactorySchematics::folder().getChildFile("amps")
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
 }
