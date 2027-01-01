@@ -1600,7 +1600,9 @@
       "values": {
         "value": 820000.0
       },
-      "properties": {},
+      "properties": {
+        "enabledBy": "!SD TUNE MOD"
+      },
       "visual": {
         "x": 106,
         "y": 46,
@@ -1632,6 +1634,130 @@
       "visual": {
         "x": 108,
         "y": 48,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SD TUNE LOW R",
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "properties": {
+        "enabledBy": "SD TUNE MOD",
+        "valueNote": "known modification, not on the drawing: in place of R197 (e-licktronic.com, TR-808 clone mods list)"
+      },
+      "visual": {
+        "x": 120,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_LOW_A",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sn1"
+      },
+      "visual": {
+        "x": 122,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_LOW_B",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tune1"
+      },
+      "visual": {
+        "x": 122,
+        "y": 48,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SD TUNE LOW",
+      "type": "pot",
+      "values": {
+        "totalR": 2200000.0,
+        "pos": 0.490227,
+        "taperMid": 0.15
+      },
+      "properties": {
+        "label": "SD Tune Low",
+        "taper": "RevLog",
+        "enabledBy": "SD TUNE MOD",
+        "valueNote": "known modification, not on the drawing: in place of R197 (e-licktronic.com, TR-808 clone mods list)"
+      },
+      "visual": {
+        "x": 134,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_LOW_C",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tune1"
+      },
+      "visual": {
+        "x": 136,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_LOW_W",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "so1"
+      },
+      "visual": {
+        "x": 139,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_LOW_L",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "so1"
+      },
+      "visual": {
+        "x": 136,
+        "y": 48,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SD TUNE MOD",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "SD Tune Mod",
+        "select": "0",
+        "steps": "Stock|Tune"
+      },
+      "visual": {
+        "x": 148,
+        "y": 46,
         "rotation": 0,
         "flipped": false
       }
@@ -1937,7 +2063,9 @@
       "values": {
         "value": 1000000.0
       },
-      "properties": {},
+      "properties": {
+        "enabledBy": "!SD TUNE MOD"
+      },
       "visual": {
         "x": 92,
         "y": 66,
@@ -1968,6 +2096,114 @@
       },
       "visual": {
         "x": 94,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SD TUNE HIGH R",
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "properties": {
+        "enabledBy": "SD TUNE MOD",
+        "valueNote": "known modification, not on the drawing: in place of R198 (e-licktronic.com, TR-808 clone mods list)"
+      },
+      "visual": {
+        "x": 106,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_HIGH_A",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sn2"
+      },
+      "visual": {
+        "x": 108,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_HIGH_B",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tune2"
+      },
+      "visual": {
+        "x": 108,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SD TUNE HIGH",
+      "type": "pot",
+      "values": {
+        "totalR": 1000000.0,
+        "pos": 0.260766,
+        "taperMid": 0.15
+      },
+      "properties": {
+        "label": "SD Tune High",
+        "taper": "RevLog",
+        "enabledBy": "SD TUNE MOD",
+        "valueNote": "known modification, not on the drawing: in place of R198 (e-licktronic.com, TR-808 clone mods list)"
+      },
+      "visual": {
+        "x": 120,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_HIGH_C",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tune2"
+      },
+      "visual": {
+        "x": 122,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_HIGH_W",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "so2"
+      },
+      "visual": {
+        "x": 125,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_SD_TUNE_HIGH_L",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "so2"
+      },
+      "visual": {
+        "x": 122,
         "y": 68,
         "rotation": 0,
         "flipped": false
@@ -5465,6 +5701,8 @@
       "SD Level",
       "SD Tone",
       "Snappy",
+      "SD Tune Low",
+      "SD Tune High",
       "Accent",
       "Master Volume"
     ]

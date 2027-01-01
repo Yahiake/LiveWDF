@@ -919,8 +919,11 @@ bool checkVoiceRest(const juce::File& instrument) {
         constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
         for (int b = 0; b < 3 * apart; ++b) {
             const int at = b % apart;
-            if (b == 2 * apart)
-                processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
+            if (b == 2 * apart) {
+                const auto pots = processor.getPotGroups();
+                const auto knob = std::ranges::find_if(pots, [](const auto& pot) { return pot.name == "BD Tone" || pot.name == "Cutoff"; });
+                setParameter(processor, ("pot_" + std::to_string(knob - pots.begin())).c_str(), 0.f);
+            }
             auto& hit = hits[static_cast<size_t>(b / apart)];
             juce::MidiBuffer midi;
             if (at == 10)
