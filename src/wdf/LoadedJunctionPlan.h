@@ -12,6 +12,7 @@
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
+#include "wdf/ModalMap.h"
 #include "wdf/RuntimeKernels.h"
 
 namespace wdf {
@@ -96,6 +97,7 @@ struct LoadedJunctionPlan {
     // `drives` gives the laws' drives and the FET gates, `rest` the next states, linear poles, `nodes` and `ports`.
     struct StateMap {
         detail::TransferMap drives, rest;
+        detail::ModalMap modes;  ///< plays for `rest` in a plan without laws, where it is built
         std::vector<int> nodes, ports;
         std::vector<double> inputs, played, controls, crossovers;
         bool ahead = false;

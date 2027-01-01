@@ -196,8 +196,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             copySlowLagFrom(*twin);
     } else {
         if (routes & (route::affine | route::motion) &&
-            why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
+            why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states))) {
+            if (states) why("modes", affineNodes_.modes.built() || decline("no cheaper, or too close to parallel"));
             return;
+        }
         bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
         if (routes & route::junction) {
             junctionReads_.assign(readNodes.begin(), readNodes.end());
