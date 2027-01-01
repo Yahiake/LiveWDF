@@ -136,6 +136,8 @@ public:
     void prepareRoutes();
     /// Off the audio thread, after a load's setControls: the engines take the controls and get ready for live moves, which allocates.
     void settle();
+    /// Audio thread, before `play`: keys count as held between notes, so a next note does not restart the lfo's delay.
+    void setLegato(bool on) noexcept { legato_ = on; }
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
     /// Audio thread, at a block's start: every voice and the shared Lite as after a load.
@@ -276,7 +278,7 @@ private:
     std::vector<Controls> controls_;
     bool lite_ = false; // no set has an engine
     int unisonGroup_ = -1;
-    bool unison_ = false, unisonWanted_ = false;
+    bool unison_ = false, unisonWanted_ = false, legato_ = false;
     std::array<std::uint8_t, 128> keys_{}; // each held key's velocity
     long long revision_ = 0, now_ = 0;
     int sounding_ = 0;

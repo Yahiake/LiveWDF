@@ -2972,6 +2972,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
+    wdf::Keyboard keyboard(playbackDoc, sampleRate_);
     std::vector<RailFollow> railFollow;
     if (cutReady && profileActive) {
         const auto sources = sectionDoc.toCircuit().src;
@@ -3289,6 +3290,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         jackSources_ = jackSources;
         jackSourcesRight_ = jackSourcesRight;
         std::swap(midiCv_, midiCv);
+        std::swap(keyboard_, keyboard);
         std::swap(voices_, newVoices);
         smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
@@ -4128,11 +4130,13 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         const auto& name = potGroupsInCircuit_[static_cast<size_t>(g)].name;
         const double position = potControls_[static_cast<size_t>(g)].position.getCurrentValue();
         midiCv_.setKnob(name, position);
+        keyboard_.setKnob(name, position);
         if (voices_)
             voices_->setKnob(name, position);
     }
     for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g) {
         midiCv_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+        keyboard_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
         if (voices_)
             voices_->setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
     }

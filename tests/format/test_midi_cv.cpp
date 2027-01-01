@@ -1,5 +1,6 @@
 #include <catch2.hpp>
 
+#include "format/Keyboard.h"
 #include "format/MidiCv.h"
 
 #include <algorithm>
@@ -177,4 +178,39 @@ TEST_CASE("The Juno-106's portamento and LFO take the loops its CPU's tables tak
         }
         CHECK(std::abs(at - octave * loop) <= 2.);
     }
+}
+
+TEST_CASE("An arpeggio climbs by octave and turns once at each end, a step per clock period whatever the blocks") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    doc.instrument->keys = {"", "Arpeggio", "Mode", "Range", "Rate", 20., 600., 75};
+    const auto steps = [&](int mode, int block) {
+        wdf::Keyboard keyboard(doc, 48000.);
+        keyboard.setKnob("Arpeggio", 1.);
+        keyboard.setKnob("Mode", mode);
+        keyboard.setKnob("Range", 1.);
+        keyboard.setKnob("Rate", 1.); // 960 samples
+        std::vector<std::pair<int, int>> on;
+        for (int from = 0; from < 7680; from += block) {
+            const auto send = [&](int offset, const std::uint8_t* bytes, int) {
+                if (bytes[0] == 0x90)
+                    on.emplace_back(from + offset, bytes[1]);
+            };
+            keyboard.start(send);
+            for (const int note : {67, 60, 64})
+                if (const std::uint8_t key[] = {0x90, static_cast<std::uint8_t>(note), 100}; from == 0)
+                    keyboard.play(0, key, 3, send);
+            keyboard.finish(block, send);
+        }
+        return on;
+    };
+    const auto expect = [](std::initializer_list<int> notes) {
+        std::vector<std::pair<int, int>> on;
+        for (const int note : notes)
+            on.emplace_back(960 * static_cast<int>(on.size()), note);
+        return on;
+    };
+    CHECK(steps(0, 64) == expect({60, 64, 67, 72, 64, 67, 60, 64})); // the keyboard ends at 75, so 76 and 79 repeat the octave below
+    CHECK(steps(1, 7680) == expect({60, 64, 67, 72, 64, 67, 64, 72}));
+    CHECK(steps(2, 480) == expect({67, 64, 72, 67, 64, 60, 67, 64}));
 }

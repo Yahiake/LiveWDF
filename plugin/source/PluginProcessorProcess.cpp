@@ -1715,10 +1715,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (voices_)
             voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100.);
         bool silent = false; // a host sends All Sound Off on all sixteen channels
-        const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
+        const auto send = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)
-                voices_->play(offset, bytes, size);
+                voices_->setLegato(keyboard_.running()), voices_->play(offset, bytes, size);
             if (wdf::MidiCv::soundOff(bytes, size) && !std::exchange(silent, true))
                 silenceVoices();
             else if (size > 2 && (bytes[0] & 0xf0) == 0x90 && bytes[2] > 0)
@@ -1726,6 +1726,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             voiceQuiet_ = sharedQuiet_ = 0;
             stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
+        const auto play = [&](int offset, const std::uint8_t* bytes, int size) { keyboard_.play(offset, bytes, size, send); };
+        keyboard_.start(send);
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             play(0, held.bytes.data(), held.size);
         if (std::exchange(smokeNote_, false)) {
@@ -1734,6 +1736,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         }
         for (const auto event : midiMessages)
             play(event.samplePosition, event.data, event.numBytes);
+        keyboard_.finish(numSamples, send);
         midiCv_.finish(numSamples);
     } else if (takesMidi) {
         for (const auto event : midiMessages)
