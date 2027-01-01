@@ -40,7 +40,7 @@ struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurv
     void PLUGIN_API setSlots(Steinberg::int32 count) override { processor.setSnapshotSlots(count); }
     SnapshotResult PLUGIN_API canSnapshot() override { return processor.canSnapshot(); }
     SnapshotResult PLUGIN_API save(Steinberg::int32 slot) override { return processor.saveSnapshot(slot); }
-    SnapshotResult PLUGIN_API restore(Steinberg::int32 slot) override { return processor.restoreSnapshot(slot); }
+    SnapshotResult PLUGIN_API restore(Steinberg::int32 slot, Steinberg::TBool knobs) override { return processor.restoreSnapshot(slot, knobs != 0); }
 
     LiveWDFPluginProcessor& processor;
 };

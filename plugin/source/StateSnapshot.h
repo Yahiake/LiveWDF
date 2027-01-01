@@ -4,9 +4,9 @@
 
 /// The sound an instance holds (circuits, Lites, delays, tails), kept and taken back, for a VST3 host in the same process
 /// that renders ahead and has to go back. Copy this header, then ask the plugin's IComponent for IStateSnapshot_iid with
-/// queryInterface. The pointer lives as long as the plugin instance.
+/// queryInterface. The pointer lives as long as the plugin instance, whatever it loads.
 ///
-/// A restore leaves the device, its knobs and its solver plan as they are now, so what plays after it is equivalent, not
+/// A restore leaves the device and its solver plan as they are now, so what plays after it is equivalent, not
 /// bit-equal: play a few blocks unheard before the sound counts.
 namespace livewdf {
 
@@ -25,8 +25,9 @@ struct IStateSnapshot : Steinberg::FUnknown {
     /// the instance and the slot as they were.
     virtual SnapshotResult PLUGIN_API canSnapshot() = 0;
     virtual SnapshotResult PLUGIN_API save(Steinberg::int32 slot) = 0;
-    virtual SnapshotResult PLUGIN_API restore(Steinberg::int32 slot) = 0;
+    /// The knobs stay where they are now, or with `knobs` go back to where they were on their way at the save.
+    virtual SnapshotResult PLUGIN_API restore(Steinberg::int32 slot, Steinberg::TBool knobs = false) = 0;
 };
-DECLARE_CLASS_IID(IStateSnapshot, 0x3C1F7B92, 0x6A0D4E58, 0x9E27C4B1, 0x05D8F36A)
+DECLARE_CLASS_IID(IStateSnapshot, 0xC4E56ACB, 0xA8B440D2, 0xAB6C6DF4, 0x4B6D00FE)
 
 } // namespace livewdf
