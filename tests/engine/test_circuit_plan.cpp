@@ -288,6 +288,41 @@ TEST_CASE("Loaded junction preview derives antiparallel devices from their ports
     }
 }
 
+TEST_CASE("A diode pair around a clipping op-amp plays from its table, corrected only at the rails, while a knob moves", "[engine][circuit-plan]") {
+    struct Engine : wdf::Engine {
+        using wdf::Engine::Engine;
+        void tabulate() {
+            bool unused;
+            REQUIRE(buildLoadedJunctionPlan({false}, {}, false, unused));
+            prepareBlockTables(loadedJunction_);
+        }
+    };
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.0);
+    auto amp = wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072);
+    amp.setVRails(4.5, 4.5);
+    c.addOpAmp("out", "minus", "in", "0", "0", amp);
+    c.addRes("minus", "0", 4700.0);
+    c.addPot("minus", "out", "0", 500e3, .5, wdf::PotTaper::Linear, "DRIVE");
+    c.addDiode("minus", "out", wdf::DiodeModel(2.5e-9, 1.75, .6));
+    c.addDiode("out", "minus", wdf::DiodeModel(2.5e-9, 1.75, .6));
+    Engine table(c, 48000.0), exact(c, 48000.0);
+    for (auto* engine : {&table, &exact}) engine->prepareLiveControls();
+    table.tabulate();
+    table.useRoutes(wdf::route::Mode::preview);
+    const int out = exact.nodeIndex("out");
+    for (int n = 0; n < 2048; ++n) {
+        if (n == 1024) REQUIRE(table.junctionCorrections() == 0);
+        if (n % 64 == 0)
+            for (auto* engine : {&table, &exact}) REQUIRE(engine->setLiveControls({{0, .1 + .8 * n / 2048.0}}, {}));
+        const double input = (n < 1024 ? .2 : 6.0) * std::sin(.05 * n);
+        const double expected = exact.step(&input, 1)[out];
+        REQUIRE(table.step(&input, 1)[out] == Approx(expected).margin(1e-3));
+    }
+    REQUIRE(table.loadedJunctionHits() == 2048);
+    REQUIRE(table.junctionCorrections() < 128);
+}
+
 TEST_CASE("Loaded diode solves high-current steps within the compact correction budget", "[engine][circuit-plan]") {
     wdf::Circuit circuit;
     const wdf::DiodeModel diode(1e-12, 1.4, 1.0);
