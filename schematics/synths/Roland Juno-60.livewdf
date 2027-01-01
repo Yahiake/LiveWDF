@@ -140,11 +140,7 @@
      "SW_OCT",
      "SW_OCT_MPX",
      "SW_SUB",
-     "AR90",
-     "SW_TMODE",
-     "SW_TMODE_MPX",
-     "SW_TRIG",
-     "SW_TRIG_MPX"
+     "AR90"
     ]
    }
   ]
@@ -8674,7 +8670,8 @@
     "label": "LFO Trig Mode",
     "select": "0",
     "steps": "AUTO|MAN",
-    "throws": "2"
+    "throws": "2",
+    "section": "shared"
    },
    "visual": {
     "x": 126,
@@ -8731,7 +8728,9 @@
    "values": {
     "value": 1000000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 140,
     "y": 154,
@@ -8773,7 +8772,8 @@
     "label": "LFO Trig",
     "select": "0",
     "steps": "Off|On",
-    "throws": "2"
+    "throws": "2",
+    "section": "shared"
    },
    "visual": {
     "x": 154,
@@ -8830,7 +8830,9 @@
    "values": {
     "value": 1000000.0
    },
-   "properties": {},
+   "properties": {
+    "section": "shared"
+   },
    "visual": {
     "x": 168,
     "y": 154,
@@ -9244,7 +9246,7 @@
    "model": {
     "file": "roland-juno-60-shared-lite.json"
    },
-   "fingerprint": "4264876a8b55401d"
+   "fingerprint": "41868930a0550db7"
   }
  ]
 }
