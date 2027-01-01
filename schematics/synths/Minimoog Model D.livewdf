@@ -1557,7 +1557,9 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {
+        "tempco": "3300"
+      },
       "visual": {
         "x": 92,
         "y": 46,
@@ -5365,7 +5367,9 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {
+        "tempco": "3300"
+      },
       "visual": {
         "x": 92,
         "y": 174,
@@ -9379,7 +9383,9 @@
       "values": {
         "value": 1000.0
       },
-      "properties": {},
+      "properties": {
+        "tempco": "3300"
+      },
       "visual": {
         "x": 92,
         "y": 296,

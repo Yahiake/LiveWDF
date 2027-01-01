@@ -286,6 +286,8 @@ struct LiveWDFDocument {
     int oversampling = 1;
     /// Part tolerances by part type or `type.param`, drawn per unit; see `format/Unit.h`.
     std::map<std::string, std::string> tolerances;
+    /// In degrees Celsius; every part's values are given at `kNominalCelsius`.
+    double temperature = kNominalCelsius;
     /// The unit this copy plays, as `withUnit` made it; 0 is the drawn device. Its engines keep no DC start of their own.
     std::uint64_t unit = 0;
 

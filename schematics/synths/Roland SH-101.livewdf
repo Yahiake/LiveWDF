@@ -9433,7 +9433,9 @@
    "values": {
     "value": 1900.0
    },
-   "properties": {},
+   "properties": {
+    "tempco": "3330"
+   },
    "visual": {
     "x": 78,
     "y": 286,
@@ -17063,6 +17065,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -17435,6 +17438,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -17807,6 +17811,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -18179,6 +18184,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {

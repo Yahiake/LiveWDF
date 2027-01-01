@@ -109,9 +109,9 @@ public:
                 const double R = ctrlResValues[dev.compIndex];
                 const double G = (R > 1e-12) ? (1.0 / R) : 1e12;
                 ++deviceEvals;
-                if (comp.otaCurrentLaw[dev.compIndex]) {
+                if (const double pairVolts = comp.otaPairVolts[dev.compIndex]; pairVolts != 0.0) {
                     double slope;
-                    iData[e] = OtaControl::current(vData[e], G, slope);
+                    iData[e] = OtaControl::current(vData[e], G, pairVolts, slope);
                     if (jData)
                         jData[e * K + e] = slope;
                 } else if (const double crossover = comp.dbx200Crossover[dev.compIndex];

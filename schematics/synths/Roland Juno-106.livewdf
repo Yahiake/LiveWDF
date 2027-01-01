@@ -2244,6 +2244,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -2604,6 +2605,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -2964,6 +2966,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -3324,6 +3327,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {

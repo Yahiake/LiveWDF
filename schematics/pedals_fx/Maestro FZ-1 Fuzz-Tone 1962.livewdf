@@ -88,6 +88,7 @@
     {
       "id": "DcbQ1",
       "properties": {
+        "material": "germanium",
         "model": "Custom"
       },
       "type": "diode",
@@ -212,6 +213,7 @@
     {
       "id": "DcbQ2",
       "properties": {
+        "material": "germanium",
         "model": "Custom"
       },
       "type": "diode",
@@ -289,6 +291,7 @@
     {
       "id": "DcbQ3",
       "properties": {
+        "material": "germanium",
         "model": "Custom"
       },
       "type": "diode",
