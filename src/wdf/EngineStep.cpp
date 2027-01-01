@@ -165,7 +165,7 @@ bool EngineStep::solveFeedbackGroups() noexcept {
             }
             if (!first && by <= stop)
                 continue;
-            if (spent >= kSolveCap)
+            if (spent >= kGroupSteps)
                 return false;
             moved = true;
             // The port voltages at the currents `c`, and how far they went. Its sum shows a NaN, which a maximum passes over.
@@ -198,7 +198,7 @@ bool EngineStep::solveFeedbackGroups() noexcept {
                 step = 0.;
             }
             while (step > land) {
-                if (spent >= kSolveCap)
+                if (spent >= kGroupSteps)
                     return false;
                 spent += static_cast<double>(m) / nRed_;
                 ++newtonIters_;
@@ -870,7 +870,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             if (swept) {
                 feedbackWait_ = blockFallbackCooldownLimit_;
             } else {
-                cap_.passes += kSolveCap;
+                cap_.passes += kGroupSteps;
                 const int over = std::max(0, cap_.remaining - (kMostSteps - usedSteps()));
                 cap_.remaining -= over, cap_.budget -= over;
                 feedbackRest_ = feedbackWait_, feedbackWait_ = std::min(2 * feedbackWait_, 4096);  // a circuit they never settle keeps the joint solve
