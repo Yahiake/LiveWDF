@@ -601,7 +601,7 @@ private:
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
     std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
     inline static const std::atomic<float> twoSemitones_{2.f}, none_{0.f};
-    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_;
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_, *modernKeys_ = &none_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     const std::atomic<float>* slotSidechain_ = nullptr;

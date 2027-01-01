@@ -221,6 +221,13 @@ public:
     }
     /// The lowest held note sounds, struck only from silence, whatever the document's keyboard does.
     void setUnison(bool on) noexcept { unison_ = on; }
+    /// The last key sounds and every key strikes, whatever the document's keyboard or unison does.
+    void setModern(bool on) noexcept {
+        const int was = held();
+        modern_ = on;
+        if (held() != was)
+            sound(*active(), false);
+    }
     /// The last struck note's velocity, 0..1 per sample, for synths that have none.
     const float* loudness() const noexcept { return loudness_.data(); }
 
@@ -481,7 +488,7 @@ private:
         if (held_.empty())
             return nullptr;
         const auto byNote = [](const Held& a, const Held& b) { return a.note < b.note; };
-        const auto priority = unison_ ? Priority::low : priority_;
+        const auto priority = modern_ ? Priority::last : unison_ ? Priority::low : priority_;
         return priority == Priority::last ? &held_.back()
              : priority == Priority::low ? &*std::ranges::min_element(held_, byNote) : &*std::ranges::max_element(held_, byNote);
     }
@@ -527,13 +534,15 @@ private:
         }
     }
 
+    bool strikesAgain() const noexcept { return modern_ || (retrigger_ && !unison_); }
+
     void noteOn(int note, int velocity) noexcept {
         std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         const auto* before = active();
         const int was = before ? before->note : -1;
         if (held_.size() < 128)
             held_.push_back({note, velocity});
-        const bool again = retrigger_ && !unison_;
+        const bool again = strikesAgain();
         if (const auto* now = active(); now->note != was || again)
             sound(*now, was < 0 || again, was >= 0);
     }
@@ -544,7 +553,7 @@ private:
         std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         if (const auto* now = active(); now && now->note != was)
             // Without a gate it is a drum, which only a press strikes.
-            sound(*now, retrigger_ && !unison_ && std::ranges::find(ports_, Kind::gate, &Port::kind) != ports_.end(), true);
+            sound(*now, strikesAgain() && std::ranges::find(ports_, Kind::gate, &Port::kind) != ports_.end(), true);
         else if (!now)
             allOff();
     }
@@ -571,7 +580,7 @@ private:
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
-    bool retrigger_ = true, unison_ = false;
+    bool retrigger_ = true, unison_ = false, modern_ = false;
     int at_ = 0;
 };
 
