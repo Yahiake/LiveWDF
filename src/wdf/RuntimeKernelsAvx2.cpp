@@ -28,7 +28,7 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
     }
 }
 
-// By hand: GCC's vectoriser takes the eight sums of `dense::readModes` apart and is ten times slower.
+// By hand: GCC's vectoriser takes the eight sums of `dense::readModes` apart, which costs about eight times as much.
 void readModes(const double* rows, const double* x, double* out, int count, int width) {
     constexpr int chains = 8;
     for (int r = 0; r < count; ++r, rows += width)
