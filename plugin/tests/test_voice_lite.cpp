@@ -127,6 +127,37 @@ bool semiModularPlays(const char* path) {
     return std::abs(1200. * std::log2(hz / 261.63)) < 5. && top(0, key) < 1e-3 && top(up - 4800, up) > .1 && top(total - 4800, total) < 1e-3;
 }
 
+// The MS-20's VCA opens at once on modern keys; on its own keys it waits as long wherever in a block the key falls.
+bool keysAnswer(const char* path) {
+    std::ifstream file(path);
+    wdf::json::Value profile;
+    std::string error;
+    if (!wdf::json::Value::parse({std::istreambuf_iterator<char>(file), {}}, profile, error))
+        return false;
+    profile["out"] = wdf::json::Value("mod.gain");
+    constexpr size_t total = 43200, window = 4800;
+    constexpr std::pair<size_t, size_t> keys[] = {{4800, 4800}, {14407, 1}, {24000, 240}, {33613, 4800}}; // and the samples up before each
+    std::vector<float> gate(total, 5.f);
+    for (const auto [at, up] : keys)
+        std::fill_n(gate.begin() + static_cast<std::ptrdiff_t>(at - up), up, 0.f);
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, gate.data()};
+    std::array<std::array<size_t, 4>, 2> waits{};
+    for (size_t modern = 0; modern < 2; ++modern) {
+        livewdf::voicelite::Voice voice;
+        if (!voice.load(profile, 48000.))
+            return false;
+        voice.setKnob("Keys", static_cast<double>(modern)), voice.setKnob("EG2 SUSTAIN LEVEL", 0.);
+        std::vector<double> gain(total);
+        voice.process(midi, gain.data(), static_cast<int>(total));
+        for (size_t k = 0; k < 4; ++k)
+            while (waits[modern][k] < window && gain[keys[k].first + waits[modern][k]] < 1e-7)
+                ++waits[modern][k];
+        const auto& w = waits[modern];
+        std::printf("MS-20 %s keys: %zu samples from rest, %zu struck again, %zu after 5 ms up, %zu after 100 ms up\n", modern ? "modern" : "real", w[0], w[1], w[2], w[3]);
+    }
+    return std::ranges::max(waits[1]) < 48 && waits[0][0] > 480 && waits[0][0] < window && waits[0][0] == waits[0][3];
+}
+
 // Voices played side by side sound as each does alone.
 bool lanesMatch(const char* path, double most) {
     using livewdf::voicelite::Voice;
@@ -219,7 +250,7 @@ bool whistlesInTune() {
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !whistlesInTune() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !switchesDiffer(argv[4]) || !lanesMatch(argv[5], 1e-20) || !lanesMatch(argv[6], 1e-8))
+    if (!ladderBounded() || !whistlesInTune() || !drumRings(argv[1]) || !bassSlides(argv[2]) || !semiModularPlays(argv[3]) || !keysAnswer(argv[3]) || !switchesDiffer(argv[4]) || !lanesMatch(argv[5], 1e-20) || !lanesMatch(argv[6], 1e-8))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
