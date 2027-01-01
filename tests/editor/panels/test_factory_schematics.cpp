@@ -347,6 +347,31 @@ TEST_CASE("Every shipped synth preset sets only knobs its voice has") {
     CHECK(presets >= 6);
 }
 
+TEST_CASE("Every preset in a factory sheet sets only controls the sheet has", "[factory]") {
+    const TempFolder temp;
+    REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
+    int named = 0;
+    for (const auto& entry : juce::RangedDirectoryIterator(temp.root, true, "*.livewdf")) {
+        wdf::LiveWDFDocument sheet;
+        std::string error;
+        REQUIRE(sheet.loadFromFile(entry.getFile().getFullPathName().toStdString(), error));
+        const auto json = juce::JSON::parse(entry.getFile());
+        for (const bool isSwitch : {false, true}) {
+            juce::StringArray controls;
+            for (const auto& group : isSwitch ? wdf::switchControlGroups(sheet) : wdf::potControlGroups(sheet))
+                controls.add(juce::String(group.name));
+            for (int i = 0; i < json["presets"].size(); ++i)
+                if (const auto* values = json["presets"][i][isSwitch ? "switches" : "knobs"].getDynamicObject())
+                    for (const auto& control : values->getProperties()) {
+                        INFO(entry.getFile().getFileName() << ": " << control.name.toString());
+                        CHECK(controls.contains(control.name.toString(), true));
+                        ++named;
+                    }
+        }
+    }
+    CHECK(named > 0);
+}
+
 TEST_CASE("Every control a device picture names is a part of the device's circuit", "[factory]") {
     const TempFolder temp;
     REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
