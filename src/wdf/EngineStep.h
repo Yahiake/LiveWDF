@@ -560,6 +560,7 @@ protected:
     bool swapRailedJunctions(bool back = false) noexcept;
     void countOffRails() noexcept;
     bool railsReleased() const noexcept { return railedAt_ && offRails_ > .005 * fs_; }  // a 100 Hz half wave, so a clipped note does not swap twice a cycle
+    bool stagesSaveWork(size_t inputSource) const;
     std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
     bool solveLoadedJunctions() noexcept;
     bool solveStages(int from, int end) noexcept;

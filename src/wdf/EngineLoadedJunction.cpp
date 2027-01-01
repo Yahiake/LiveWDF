@@ -59,6 +59,7 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 constexpr double tableVolts = 1e-6;
 // What a law's current may be off by between two stages, in volts at the port it moves most.
 constexpr double stageVolts = 5e-6;
+constexpr int missWork = 8;
 
 bool foldsLeakyPairs() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
@@ -174,6 +175,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
                 std::fprintf(stderr, " %d", loadedJunction_.ends[from] - from);
             std::fputs("\n", stderr);
         }
+        loadedJunction_.staged = stagesSaveWork(inputSource);
         if (loadedJunction_.linearPoles.empty()) return true;
         const auto clamped = [&](const std::vector<bool>& linear) {
             auto primary = std::move(loadedJunction_);
@@ -186,6 +188,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
                 }
             if (sound) railedJunctions_.insert(railedJunctions_.begin(), std::move(loadedJunction_));
             loadedJunction_ = std::move(primary);
+            if (sound) railedJunctions_.front().staged = loadedJunction_.staged;
             return sound;
         };
         if (!clamped(std::vector<bool>(nOpAmp_, false)) || !note_.empty()) return true;
@@ -761,8 +764,9 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
         const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
-        if (!solveStages(from, p.ends[from])) {
-            if (p.stageSizes[from] != p.ends[from] - from)
+        const bool staged = p.staged && p.stageSizes[from] != p.ends[from] - from;
+        if (!staged || !solveStages(from, p.ends[from])) {
+            if (staged)
                 for (const int i : block) p.q[i] = p.before[i];
             if (!solveJunctionBlock(block)) return ++junctionRefusals_, false;
         }
@@ -779,7 +783,6 @@ bool EngineStep::solveLoadedJunctions() noexcept {
 bool EngineStep::solveStages(int from, int end) noexcept {
     auto& p = loadedJunction_;
     const int m = static_cast<int>(p.laws.size());
-    if (p.stageSizes[from] == end - from) return false;
     const auto block = std::span(p.stageOrder).subspan(from, end - from);
     // A current starts on the line through its last two samples where that line would have served the last sample better than holding.
     for (const int i : block) {
@@ -829,6 +832,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
             const auto stage = std::span(p.stageOrder).subspan(at, p.stageSizes[at]);
             for (int step = 0;; ++step) {
                 double volts = 0.0;
+                work_ += missWork * int(stage.size());
                 for (const int i : stage) {
                     p.correction[i] = miss(i, p.reach[i]);
                     volts = std::max(volts, std::abs(p.correction[i]) * p.reach[i]);
