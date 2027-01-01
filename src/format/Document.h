@@ -324,6 +324,10 @@ struct LiveWDFDocument {
         };
         std::vector<Voices> voices;
         bool fullReady = true;         // false: the drawn circuit does not play yet, so only its Lite may load
+        /// Its keys do not simply play the last one and strike every one.
+        bool ownKeys() const {
+            return priority != "last" || !retrigger || std::ranges::any_of(voices, [](const Voices& set) { return !set.unison.empty(); });
+        }
     };
     std::optional<Instrument> instrument;
 

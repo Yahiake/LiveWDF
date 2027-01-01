@@ -401,6 +401,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     eachSlot([&](const juce::String& id, const juce::String& name) {
         addChoice(id + "_sidechain", 13, name + "Sidechain", {"Own input", "Sidechain"}, 0);
     });
+    if (synthParameters)
+        addChoice("keys", 14, "Keys", {"Real", "Modern"}, 0);
 
     return { params.begin(), params.end() };
 }
@@ -459,6 +461,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
         velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
         extNoise_ = knobParameters().getRawParameterValue("ext_noise");
+        modernKeys_ = knobParameters().getRawParameterValue("keys");
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
@@ -4501,6 +4504,18 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
             static_cast<JackSource*>(apvts_.getParameter("jack_" + juce::String(i)))->follow(inputs[i], outputs);
         updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
     }
+    // One parameter serves every synth, so the state lists the ones set to Modern.
+    if (auto* keys = host_ ? nullptr : apvts_.getParameter("keys")) {
+        auto modern = juce::StringArray::fromLines(apvts_.state.getProperty("modern_keys").toString());
+        const juce::String device(currentDoc_.name);
+        const bool listed = modern.contains(device), chosen = keys->getValue() > .5f;
+        if (newDevice && listed != chosen) {
+            keys->setValueNotifyingHost(listed ? 1.f : 0.f);
+        } else if (listed != chosen) {
+            chosen ? modern.add(device) : modern.removeString(device);
+            apvts_.state.setProperty("modern_keys", modern.joinIntoString("\n"), nullptr);
+        }
+    }
     for (int i = 0; i < kMaxSwitches && switchParams_[static_cast<size_t>(i)]; ++i) {
         auto& parameter = static_cast<SwitchThrow&>(*switchParams_[static_cast<size_t>(i)]);
         // A position's text is its name on the device's switch (`steps`), else its throw number.
@@ -4881,6 +4896,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             restoreMissing("velocity_level", 0.f);
             restoreMissing("velocity_cutoff", 0.f);
             restoreMissing("ext_noise", 0.f);
+            restoreMissing("keys", 0.f);
         }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
@@ -5093,6 +5109,7 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.deleteAllChildElements();
     state.removeAttribute("quick_rigs");
     state.removeAttribute("quick_rig");
+    state.setAttribute("modern_keys", player->getStringAttribute("modern_keys"));
     // Kept in the state, the files would load again at their drawn knobs when this state is loaded, as a quick rig's is.
     for (const auto& unit : chain::circuitSlots)
         state.removeAttribute(juce::String(unit.id) + "_file");
