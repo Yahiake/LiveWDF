@@ -36,6 +36,7 @@ modulator, the mixer, portamento, the highpass into the lowpass, the VCA, both e
 ## Keyboard
 Hz per volt: MIDI note 84 is the top C, 8.386 V at KBD CV OUT and 1046.5 Hz at 8'. The 37-key resistor ladder and its trimmer VR4 are the `KEY`
 source, highest key wins. The ladder's fall to 0 V with no key, which starts the trigger detector, is the `GATE` source on R141.
+The envelopes start 7.4 ms after a key (R85 and C17), and EG2's attack another 10.5 ms later (C43 forces a release first). Modern keys skip both.
 
 ## Jacks
 An input is a source with the jack's printed name; where the socket has a break contact, a two-way switch of the same name carries the

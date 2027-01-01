@@ -728,7 +728,7 @@
         "dc": 0.0,
         "highVolts": 5.0,
         "lowVolts": 0.0,
-        "widthMs": 8.0
+        "widthMs": 0.0
       },
       "properties": {
         "cv": "gate",
