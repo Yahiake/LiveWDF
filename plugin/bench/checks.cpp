@@ -3648,8 +3648,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         turns[full] = 0;
         float last = 0.f;
         const auto pots = p.getPotGroups();
-        for (const auto* name : {"Sub", "Noise"})
-            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
+        for (const auto* name : {"Sub", "Sub Level", "Noise"})
+            if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
+                setParameter(p, ("pot_" + std::to_string(pot - pots.begin())).c_str(), 0.f);
         juce::AudioBuffer<float> block(2, 128);
         double power = 0., hz = 0.;
         for (int b = 0; b < 600; ++b) {
