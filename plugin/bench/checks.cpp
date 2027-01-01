@@ -2177,9 +2177,7 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
     return audio == cpus[0] && Calibration::audioCpu() == cpus[0] ? 0 : 1;
 }
 
-// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
-// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready,
-// which `standby_full` frees and prepares again.
+// A switch to Full never plays the dry input or silence, and a gate takes the Full kept ready, which `standby_full` frees and prepares again.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
