@@ -231,6 +231,7 @@ public:
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
     void prepareSlowLag();
+    void copySlowLagFrom(const EngineStep& twin);
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
