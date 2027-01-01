@@ -1550,7 +1550,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     std::unique_lock loadLock(loadMutex_);
     followSwitchParameters();
-    if (buildStandby_ && !leftEngine_ && !isNonRealtime()) {
+    if (buildStandby_ && liteByChoice() && !isNonRealtime()) {
         standby_ = std::make_shared<Standby>();
         for (int i = 0; i < potControlCount_; ++i)
             standby_->knobs.push_back(potControls_[static_cast<size_t>(i)].targetPosition());
@@ -1657,7 +1657,7 @@ bool LiveWDFPluginProcessor::tickPending() const {
     return leftEngine_ || lfoEngine_ || voices_ || isNonRealtime() || liteSwitched() || (eqLight_ && !eqDerived_)
         || sideState_.load(std::memory_order_relaxed) != 0 || throwState_.load(std::memory_order_relaxed) != 0 || !throwLitePending_.empty()
         || settledTransferJob_.valid() || eqJob_.valid() || eqCurve_.waits() || compressorCurve_.waits()
-        || unitTunes_->finished || buildStandby_ || gatedSwitchChanged_ || switchHandOver_ || unitsChanged_ || liveControlUpdateFailed_
+        || unitTunes_->finished || (buildStandby_ && liteByChoice()) || gatedSwitchChanged_ || switchHandOver_ || unitsChanged_ || liveControlUpdateFailed_
         || attemptedPowerAmpIn_ != powerAmpIn()
         || (dynamicsCircuit_.load(std::memory_order_relaxed) && staticGainScale_ != playedInputScale_.load(std::memory_order_relaxed));
 }
@@ -2787,9 +2787,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool offersStandby = !isNonRealtime() && compiledPreviewRequested() && !doc.instrument && playingUnits_[0].ideal() && playingUnits_[1].ideal();
     bool stoodBy = offersStandby && !liteAlone && !initializePotParameters && standby && standby->done.load(std::memory_order_acquire) && standby->left;
     buildEngines(!liteAlone && !stoodBy);
-    const size_t standbyKey = !offersStandby || !(liteWhole || eqWhole || stoodBy) ? 0 : std::hash<std::string>{}(
-        wdf::playbackCacheKey(playbackDoc, fixtureNames) + std::to_string(effectiveFs) + (attemptedGridCurrent_ ? "g" : ""));
-    if (stoodBy && standby->key == standbyKey)
+    const auto standbyKey = [&](const wdf::LiveWDFDocument& sheet, const auto& fixtures) {
+        return std::hash<std::string>{}(wdf::playbackCacheKey(sheet, fixtures) + std::to_string(effectiveFs) + (attemptedGridCurrent_ ? "g" : ""));
+    };
+    if (stoodBy && standby->key == standbyKey(playbackDoc, fixtureNames))
         newLeft = std::move(standby->left), newRight = std::move(standby->right), outputBias = standby->bias;
     else if (std::exchange(stoodBy, false))
         buildEngines(true);
@@ -3125,37 +3126,62 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool canPlayBeside = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_
         && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo;
     readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || (replacesLite && !(canPlayBeside && switchWaits()));
-    const auto plan = [control = settledControlCircuit_, rightControl = settledRightCircuit_, compile = compiledPreviewRequested(), input = static_cast<size_t>(std::max(inSrcIdx, 0)),
-                       outIdx, peak = playbackDoc.previewPeakVolts(), pad = doc.allowPreviewInputPad](wdf::Engine& left, wdf::Engine& right, bool onlyOutput, const std::vector<int>& reads, bool& lamp) {
-        SettledTransfer ready(0, control, rightControl);
-        ready.compilePreview = compile;
-        if (!left.captureLiveTransferSetup(ready.left, true) || !right.captureLiveTransferSetup(ready.right, true))
-            return false;
-        buildSettledTransfer(ready, input, outIdx, true, onlyOutput, peak, pad, reads);
-        lamp = ready.left.needsLampRefinement();
-        return left.installLiveTransferSetup(ready.left) && right.installLiveTransferSetup(ready.right) && compile;
+    const auto planner = [compile = compiledPreviewRequested(), pad = doc.allowPreviewInputPad](const wdf::LiveWDFDocument& sheet, const wdf::Circuit& control, const std::optional<wdf::Circuit>& rightControl, int input, int output) {
+        return [=, peak = sheet.previewPeakVolts()](wdf::Engine& left, wdf::Engine& right, bool onlyOutput, const std::vector<int>& reads, bool& lamp) {
+            SettledTransfer ready(0, control, rightControl);
+            ready.compilePreview = compile;
+            if (!left.captureLiveTransferSetup(ready.left, true) || !right.captureLiveTransferSetup(ready.right, true))
+                return false;
+            buildSettledTransfer(ready, static_cast<size_t>(input), output, true, onlyOutput, peak, pad, reads);
+            lamp = ready.left.needsLampRefinement();
+            return left.installLiveTransferSetup(ready.left) && right.installLiveTransferSetup(ready.right) && compile;
+        };
     };
     bool previewReady = stoodBy, refineLamp = stoodBy && standby->refineLamp;
     if (readyBeforeSwap && newLeft && !stoodBy && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f)
-        previewReady = plan(*newLeft, *newRight, outputOnly, readNodes, refineLamp);
+        previewReady = planner(playbackDoc, settledControlCircuit_, settledRightCircuit_, inSrcIdx, outIdx)(*newLeft, *newRight, outputOnly, readNodes, refineLamp);
     const bool beside = canPlayBeside && !(byHand && previewReady), takesOver = replacesLite && !beside;
-    if (offersStandby && (liteWhole || eqWhole) && acSources.empty() && inSrcIdx >= 0 && !handoverCopy_) {
+    // A whole amp's Full plays as two engines, which one standby is not.
+    if (offersStandby && (liteWhole || eqWhole || dynamicsLight) && !(hasPowerAmp && section == AmpSection::both) && acSources.empty() && inSrcIdx >= 0 && !handoverCopy_) {
+        // A Lite in parts solves a smaller sheet than Full does.
+        const auto& full = dynamicsLight ? controlDoc : playbackDoc;
+        auto control = settledControlCircuit_;
+        auto rightControl = settledRightCircuit_;
+        auto rest = baseSources;
+        auto fixtures = fixtureNames;
+        int in = inSrcIdx, out = outIdx;
+        if (dynamicsLight) {
+            std::unique_ptr<wdf::Engine> none, noneRight;
+            double bias = 0.;
+            std::vector<AcSource> ac;
+            std::optional<bool> pairs;
+            buildEngineFromDoc(full, effectiveFs, portPositions, fixtures, none, noneRight, in, out, bias, rest, ac, control, pairs, &rightControl, false);
+        }
         std::vector<std::string> probes;
-        for (const auto& probe : playbackDoc.allProbes())
+        for (const auto& probe : full.allProbes())
             probes.push_back(probe.second);
-        buildStandby_ = [plan, setControls, probes, inputAlone, outIdx, key = standbyKey, control = settledControlCircuit_, rightControl = settledRightCircuit_, rate = effectiveFs,
-                         grid = attemptedGridCurrent_, targets = newPotTargets, rest = baseSources](Standby& to) {
+        std::vector<std::tuple<size_t, std::string, bool>> turned;
+        size_t knob = std::min<size_t>(kMaxPotKnobs, groups.size());
+        for (size_t i = 0; i < knob; ++i)
+            for (const auto& member : groups[i].members)
+                turned.emplace_back(i, member.id, member.type == "varres");
+        for (const auto& fixture : fixtures)
+            if (!fixture.empty())
+                turned.emplace_back(knob++, fixture, true);
+        buildStandby_ = [plan = planner(full, control, rightControl, in, out), setControls, probes, inputAlone, turned, control, rightControl, rest, out,
+                         key = standbyKey(full, fixtures), rate = effectiveFs, grid = attemptedGridCurrent_](Standby& to) {
             to.key = key;
             to.left = std::make_unique<wdf::Engine>(control, rate, grid), to.right = std::make_unique<wdf::Engine>(rightControl.value_or(control), rate, grid);
             for (int i = 0; i < 64; ++i)
-                to.bias = to.left->step(rest)[static_cast<size_t>(outIdx)], to.right->step(rest);
+                to.bias = to.left->step(rest)[static_cast<size_t>(out)], to.right->step(rest);
             std::vector<std::pair<int, double>> potsTo, rheostatsTo;
-            for (const auto& target : targets)
-                (target.varRes ? rheostatsTo : potsTo).emplace_back(target.index, to.knobs.at(static_cast<size_t>(target.group)));
+            for (const auto& [at, id, varRes] : turned)
+                if (const int index = varRes ? to.left->varResIndexByName(id) : to.left->potIndexByName(id); index >= 0)
+                    (varRes ? rheostatsTo : potsTo).emplace_back(index, to.knobs.at(at));
             setControls(*to.left, potsTo, rheostatsTo), setControls(*to.right, potsTo, rheostatsTo);
             std::vector<int> reads;
             for (const auto& net : probes)
-                if (const int node = to.left->nodeIndex(net); inputAlone && node >= 0 && node != outIdx)
+                if (const int node = to.left->nodeIndex(net); inputAlone && node >= 0 && node != out)
                     reads.push_back(node);
             if (!plan(*to.left, *to.right, inputAlone && reads.empty(), reads, to.refineLamp))
                 to.left.reset();
@@ -3366,8 +3392,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ++engineGeneration_;
         builtRate_ = sampleRate_;
         playedSinceBuild_ = shadowed;
-        if (shadowed && takeOver_.mix >= 1.f)
-            heardGeneration_ = engineGeneration_; // already heard, so nothing to ease
+        if (beside || (shadowed && takeOver_.mix >= 1.f))
+            heardGeneration_ = engineGeneration_; // what plays now was already heard, so nothing to ease
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();
