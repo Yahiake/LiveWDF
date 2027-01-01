@@ -919,8 +919,8 @@ private:
         std::unique_ptr<SectionModel> light, lightRight;
         std::unique_ptr<SuperSimplePowerAmp> preamp, preampRight;
         std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
-        bool preampOn = false, lightOn = false, whole = false;
-        double volts = 1., trim = 1.;
+        bool preampOn = false, lightOn = false, whole = false, dynamics = false;
+        double volts = 1., trim = 1., key = 0.;
     };
     std::unique_ptr<Side> side_;
     // A slot in a rig plays a copy of itself loaded the other way instead (playWithCopy).
@@ -956,6 +956,7 @@ private:
     void easeReload(juce::AudioBuffer<float>& buffer, bool toLite = false) noexcept;
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
+    void playDynamics(juce::AudioBuffer<float>& buffer, SectionModel& left, SectionModel& right, bool linked, bool apart, double keyLevel) noexcept;
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);

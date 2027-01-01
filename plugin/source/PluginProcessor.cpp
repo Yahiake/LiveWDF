@@ -1668,7 +1668,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
         ((state == 1 || state == 7) && (warming() || (loopSplit_ && slots_[chain::ampSlot]->warming()))) || (state == 4 && copy_ && copy_->warming()))
         sideLeft_.store(state == 1 || (state == 4 && sideFull_) ? std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)) : kSideHeld,
                         std::memory_order_relaxed);
-    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_)
+    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_ && !(side_ && side_->dynamics)) // Full's detector starts at rest
         sideLeft_.store(0, std::memory_order_relaxed);
     else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
         sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
@@ -1755,9 +1755,12 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
                 previewLinearRevision_ != leftEngine_->linearRebuilds() ||
                 previewControlRevision_ != leftEngine_->liveControlRevision())) {
             const double peak = previewPeakVolts_.load(std::memory_order_relaxed);
+            const bool same = !previewPrepared_ && !settledRightCircuit_ && leftEngine_->linearRebuilds() == rightEngine_->linearRebuilds()
+                && leftEngine_->liveControlRevision() == rightEngine_->liveControlRevision();
             for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
                 engine->prepareRoutes(static_cast<size_t>(inSourceIndex_), outNodeIndex_, wdf::route::forMode(wdf::route::Mode::previewLive),
-                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad, readNodes_);
+                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad, readNodes_, false, nullptr,
+                                      same && engine == rightEngine_.get() ? leftEngine_.get() : nullptr);
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
             previewControlRevision_ = leftEngine_->liveControlRevision();
@@ -3066,7 +3069,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
     // So does a rig built beside, whose Full would be silent until then with the old rig already faded.
-    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_;
+    // A Lite that cannot play on beside Full while its plan is built plays until the swap, which then brings the plan.
+    const bool beside = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_
+        && (liteOnly() || (dynamicsWhole_ && !dynamicsWhole && outputOnly)) && !newLiteOnly && !tremolo_ && !newTremolo;
+    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || (litePlaying() && !initializePotParameters && !copy_ && !beside);
     bool previewReady = false, refineLamp = false;
     if (readyBeforeSwap && newLeft && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
         SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
@@ -3094,7 +3100,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const int sideState = sideState_.load(std::memory_order_relaxed);
     const bool carry = side_ && !initializePotParameters && (sideState == 1 || sideState == 6) && newLiteOnly && side_->preampOn == preampLight && side_->lightOn == profileActive;
     std::unique_ptr<Side> retired;
-    auto side = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_ && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo ? std::make_unique<Side>() : nullptr;
+    auto side = beside ? std::make_unique<Side>() : nullptr;
     // Another device, rate or block size drops a switch's copy at once, and another device its side in the swap below.
     if (int state = sideState; copy_ && (initializePotParameters || copy_->sampleRate_ != sampleRate_ || copy_->samplesPerBlock_ != samplesPerBlock_)) {
         switchHandOver_ = false;
@@ -3102,7 +3108,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     }
     if (side)
-        side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_,
+        side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_, side->dynamics = dynamicsWhole_, side->key = dynamicsKey_,
         side->volts = engineOutputFullScaleVolts_, side->trim = outputPreviewTrim_.load(std::memory_order_relaxed);
     const auto* tap = doc.preampTap();
     const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),

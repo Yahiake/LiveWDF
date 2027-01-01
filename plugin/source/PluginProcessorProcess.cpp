@@ -840,6 +840,24 @@ bool LiveWDFPluginProcessor::takeSideInput(const juce::AudioBuffer<float>& buffe
     return true;
 }
 
+// A whole dynamics Lite, its detector on the cable at its key jack where there is one.
+void LiveWDFPluginProcessor::playDynamics(juce::AudioBuffer<float>& buffer, SectionModel& left, SectionModel& right, bool linked, bool apart, double keyLevel) noexcept {
+    const int numSamples = buffer.getNumSamples();
+    DynamicsLight::Key key{};
+    for (size_t j = kJacks; j-- > 0 && keyLevel > 0.;)
+        if (feed_[j][0] && j != std::min<size_t>(feeds_.load(std::memory_order_relaxed) >> 24, kJacks - 1) && jackSources_[j] >= 0)
+            key = {feed_[j], keyLevel};
+    if (linked)
+        left.sidechain()->processWhole(buffer.getWritePointer(0), numSamples, right.sidechain(), buffer.getWritePointer(1), key);
+    else if (apart)
+        left.sidechain()->processApart(buffer.getWritePointer(0), numSamples, *right.sidechain(), buffer.getWritePointer(1), key);
+    else {
+        left.sidechain()->processWhole(buffer.getWritePointer(0), numSamples, nullptr, nullptr, key);
+        if (buffer.getNumChannels() > 1)
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+    }
+}
+
 // The Lites beside a switch play its input as the Lite-only path does, and the mix moves to whichever side the switch has reached.
 void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept {
     auto& s = *side_;
@@ -855,6 +873,11 @@ void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wan
         lite.applyGain(static_cast<float>(inGain));
     if (s.lightOn)
         playLayers(*s.light, *s.lightRight, s.lightKnobs, lite, wantStereo);
+    if (s.dynamics) {
+        for (const auto& [knob, position] : s.lightKnobs)
+            s.light->setKnob(knob, position->load(std::memory_order_relaxed)), s.lightRight->setKnob(knob, position->load(std::memory_order_relaxed));
+        playDynamics(lite, *s.light, *s.lightRight, false, wantStereo, s.key * inGain);
+    }
     fadeSide(buffer, lite);
 }
 
@@ -1519,19 +1542,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             tremolo_->process(buffer.getArrayOfWritePointers(), numChannels, numSamples);
         playPowerProfile(buffer, twoLanes);
     }
-    if (dynamicsWhole_) {
-        auto& left = *lightLeft_->sidechain();
-        const auto key = cabledCount > 0 && dynamicsKey_ > 0. ? DynamicsLight::Key{cabled[0].lanes, dynamicsKey_ * inputScale / presetInput} : DynamicsLight::Key{};
-        if (route.linked && wantStereo)
-            left.processWhole(buffer.getWritePointer(0), numSamples, lightRight_->sidechain(), buffer.getWritePointer(1), key);
-        else if (twoLanes)
-            left.processApart(buffer.getWritePointer(0), numSamples, *lightRight_->sidechain(), buffer.getWritePointer(1), key);
-        else {
-            left.processWhole(buffer.getWritePointer(0), numSamples, nullptr, nullptr, key);
-            if (numChannels > 1)
-                buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-        }
-    }
+    if (dynamicsWhole_)
+        playDynamics(buffer, *lightLeft_, *lightRight_, route.linked && wantStereo, twoLanes, dynamicsKey_ * inputScale / presetInput);
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
     if (meterGainReduction)
