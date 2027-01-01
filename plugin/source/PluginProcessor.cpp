@@ -2162,7 +2162,7 @@ bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf:
         wdf::Engine engine(circuit, fs, true);
         SettledTransfer ready(0, circuit, std::nullopt);
         ready.compilePreview = true;
-        if (engine.captureLiveTransferSetup(ready.left, true)) {
+        if (engine.captureLiveTransferSetup(ready.left, true) && engine.captureLiveTransferSetup(ready.right, true)) {
             buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, false, doc.previewPeakVolts(), false);
             engine.installLiveTransferSetup(ready.left);
         }
