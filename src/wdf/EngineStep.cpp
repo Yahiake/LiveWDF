@@ -179,11 +179,10 @@ bool EngineStep::seedOtherRails() noexcept {
 // A switch moved the root out of Newton's reach: first the full drive's linear network with every op-amp held on one piece
 // of its law, each iterate taking the pieces the last one asks for, then the laws themselves from there.
 void EngineStep::solveSwitched(const std::vector<double>& volts, const std::vector<double>& amps, int maxIter, double tol) {
-    constexpr int pieceSteps = 20;
     vv_ = volts, ii_ = amps;
     const bool keep = std::exchange(keepBestOn_, false);
     cap_.raw = solver::NewtonContext::Rails | solver::NewtonContext::NoStepLimit | solver::NewtonContext::NoLineSearch;
-    solveRootsNewtonPass(pieceSteps, tol, false, true);
+    solveRootsNewtonPass(std::min(maxIter, 20), tol, false, true);
     keepBestOn_ = keep;
     cap_.raw = solver::NewtonContext::HeldLimits;
     solveRootsNewtonPass(maxIter, tol, false, true);
@@ -853,7 +852,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
-    if (!capSolves_ && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_) {
+    if (!capSolves_ && nOpAmp_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_) {
         solveSwitched(vvSafe_, iiSafe_, maxIter, tol);
         if (lastConverged_)
             vvPrev_ = vv_;
