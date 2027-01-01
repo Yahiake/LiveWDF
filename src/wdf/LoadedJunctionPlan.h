@@ -35,6 +35,11 @@ struct LoadedJunctionPlan {
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
         bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }
+        /// Whether the law holds loaded by `kilohms`. A controlled resistor's may be below zero while the sum with its own is
+        /// above, which each solve checks: the output that copies a VCA's load cancels it to a few milliohms on either side.
+        bool takes(double kilohms) const noexcept {
+            return kilohms >= 0.0 || ((pole >= 0 || (resistor >= 0 && !ota)) && std::isfinite(kilohms));
+        }
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
