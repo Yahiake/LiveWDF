@@ -569,6 +569,10 @@ protected:
     bool railsReleased() const noexcept { return railedAt_ && offRails_ > .005 * fs_; }  // a 100 Hz half wave, so a clipped note does not swap twice a cycle
     std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
     bool solveLoadedJunctions() noexcept;
+    std::uint64_t blockKey(const LoadedJunctionPlan::Law& law) const;
+    void prepareBlockTables();
+    static int recogniseBlock(LoadedJunctionPlan& p, int from) noexcept;
+    bool solveTabledBlock(int from) noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
     bool buffersHold(std::span<const LoadedJunctionPlan::Buffer> buffers, double share = 1.0) const noexcept;

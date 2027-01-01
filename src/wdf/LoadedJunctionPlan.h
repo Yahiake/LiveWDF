@@ -11,6 +11,7 @@
 #include <vector>
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
+#include "wdf/BlockTable.h"
 #include "wdf/LoadedDiodeString.h"
 #include "wdf/ModalMap.h"
 #include "wdf/RuntimeKernels.h"
@@ -126,6 +127,9 @@ struct LoadedJunctionPlan {
     std::vector<std::pair<int, int>> rank;  ///< how many laws reach each one, and the first law of its block
     int widest = 0;  ///< laws in the largest block
     std::vector<double> impedance;
+    std::vector<BlockTable> tables;  ///< by law
+    std::vector<TabledBlock> tabled;  ///< by the block's first place in `order`
+    long long tabledRevision = -1;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
     double fineness = 1.0;  ///< what the laws' tables and the stop are tightened by
