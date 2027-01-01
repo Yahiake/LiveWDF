@@ -3,7 +3,7 @@
   "name": "TR-909 Snare Drum",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "TR-909 snare drum (service notes p.11, p.6): two VCOs (hysteresis comparators IC37a/IC38a, 4069 inverters swinging the IC35 pitch supply VDD/VSS, integrators IC37b/IC38b reset by Q44/Q45 on the trigger), clipped to sines and gated by VCAs Q50 (ENV3) and Q51 (ENV2); snappy = the noise generator low-passed (IC40a) and high-passed (IC39a) through VCAs Q48 (ENV4, TONE) and Q47 (ENV5), SNAPPY amp IC39b; LEVEL amp IC40b. Output is the SD multi out. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
+  "description": "TR-909 snare drum (service notes p.11, p.6): two VCOs (hysteresis comparators IC37a/IC38a, 4069 inverters swinging the IC35 pitch supply VDD/VSS, integrators IC37b/IC38b reset by Q44/Q45 on the trigger), clipped to sines and gated by VCAs Q50 (ENV3) and Q51 (ENV2); snappy = the noise generator low-passed (IC40a) and high-passed (IC39a) through VCAs Q48 (ENV4, TONE) and Q47 (ENV5), SNAPPY amp IC39b; LEVEL amp IC40b. Output is the SD multi out.",
   "instrument": {
     "priority": "last",
     "retrigger": true
@@ -191,7 +191,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -2875,7 +2875,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -3796,7 +3796,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -4117,14 +4117,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -4474,7 +4475,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -4751,14 +4752,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -5108,7 +5110,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -6200,7 +6202,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14

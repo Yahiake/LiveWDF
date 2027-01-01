@@ -3,7 +3,7 @@
   "name": "TR-909",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
+  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it.",
   "instrument": {
     "priority": "last",
     "retrigger": true,
@@ -1116,7 +1116,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -2011,7 +2011,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -3287,7 +3287,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -4104,14 +4104,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -4644,7 +4645,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -5037,7 +5038,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -5602,14 +5603,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 64,
@@ -5962,7 +5964,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -6192,7 +6194,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -8876,7 +8878,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -9797,7 +9799,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -10118,14 +10120,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -10475,7 +10478,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -10752,14 +10755,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -11109,7 +11113,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -12201,7 +12205,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -12883,7 +12887,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -13113,7 +13117,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -15383,7 +15387,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -16304,7 +16308,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -17225,7 +17229,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -17414,7 +17418,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -17781,14 +17785,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -18488,14 +18493,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -18851,14 +18857,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -19505,14 +19512,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -19869,7 +19877,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -20235,7 +20243,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -20465,7 +20473,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -22735,7 +22743,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -23656,7 +23664,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -24577,7 +24585,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -24766,7 +24774,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -25133,14 +25141,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -25840,14 +25849,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -26203,14 +26213,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -26857,14 +26868,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -27221,7 +27233,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -27587,7 +27599,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -27817,7 +27829,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -30087,7 +30099,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -31008,7 +31020,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -31929,7 +31941,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -32118,7 +32130,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -32485,14 +32497,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -33192,14 +33205,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -33555,14 +33569,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -34209,14 +34224,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -34573,7 +34589,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -34939,7 +34955,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -35341,7 +35357,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -36957,14 +36973,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -37532,7 +37549,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",
@@ -37762,7 +37779,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -39931,7 +39948,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -40371,9 +40388,11 @@
       "id": "TMa_CP",
       "type": "res",
       "values": {
-        "value": 7850.0
+        "value": 7760.0
       },
-      "properties": {},
+      "properties": {
+        "valueNote": "trimmer TM set by the service notes p.11: Level centre, 2 V p-p at the multi out"
+      },
       "visual": {
         "x": 106,
         "y": 1230,
@@ -40411,9 +40430,11 @@
       "id": "TMb_CP",
       "type": "res",
       "values": {
-        "value": 2150.0
+        "value": 2240.0
       },
-      "properties": {},
+      "properties": {
+        "valueNote": "trimmer TM set by the service notes p.11: Level centre, 2 V p-p at the multi out"
+      },
       "visual": {
         "x": 120,
         "y": 1230,
@@ -41305,14 +41326,15 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F",
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -41759,7 +41781,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 1.0
+        "pos": 0.5
       },
       "properties": {
         "label": "Total Accent",

@@ -176,6 +176,20 @@ bool EngineStep::seedOtherRails() noexcept {
     return seeded;
 }
 
+// A switch moved the root out of Newton's reach: first the full drive's linear network with every op-amp held on one piece
+// of its law, each iterate taking the pieces the last one asks for, then the laws themselves from there.
+void EngineStep::solveSwitched(const std::vector<double>& volts, const std::vector<double>& amps, int maxIter, double tol) {
+    vv_ = volts, ii_ = amps;
+    const bool keep = std::exchange(keepBestOn_, false);
+    cap_.raw = solver::NewtonContext::Rails | solver::NewtonContext::NoStepLimit | solver::NewtonContext::NoLineSearch;
+    solveRootsNewtonPass(std::min(maxIter, 20), tol, false, true);
+    keepBestOn_ = keep;
+    cap_.raw = solver::NewtonContext::HeldLimits;
+    solveRootsNewtonPass(maxIter, tol, false, true);
+    cap_.raw = 0;
+    switched_ = true;
+}
+
 void EngineStep::detectSwitchLatches() {
     if (!circuit_.timesSwitchEvents || !comp_.ind.empty() || K_ == 0)
         return;
@@ -261,7 +275,13 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     const int steps = cap_.splitLeft - (cap_.splitLeft > kSplitEnd ? 3 : 1);  // a cut ends on one solve more
     if (capSolves_)
         cap_.remaining = steps;
+    if (switched_)  // the junction limits alone bound its steps
+        cap_.raw = solver::NewtonContext::HeldLimits | solver::NewtonContext::NoLineSearch;
     solveRootsNewtonPass(capSolves_ ? steps + 1 : maxIter, tol, false, true);
+    if (switched_)
+        cap_.raw = 0;
+    if (!capSolves_ && !lastConverged_ && deviceEvals_ < evalCap_)
+        solveSwitched(spanVv_, spanIi_, maxIter, tol);
     const int used = capSolves_ ? steps - cap_.remaining : static_cast<int>(newtonIters_ - before);
     ++cap_.spans, cap_.spanSteps += used, cap_.splitLeft -= used;
     reconstructNodes(adjustedTransfer);
@@ -369,14 +389,15 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         }
         if (!ok)
             break;
-        if (at > t)
+        const bool advanced = at > t;
+        if (advanced)
             commitSpan();
         t = at;
         for (auto& l : latches_) {
             if (&l == flipped) {
                 l.dir = -l.dir;
                 l.moving = true;
-            } else if (l.moving) {
+            } else if (l.moving && advanced) {  // two latches flipping at one instant would undo each other for ever
                 const OpAmpModel& oa = opAmps_[l.amp];
                 l.dir = spanVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
                 l.moving = !atRail(l, spanVp_[l.amp]);
@@ -656,7 +677,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     work_ += xeVals_.size() + xrVals_.size() + nodeWork * (N_ + nCaps_ + K_);
     evalCap_ = blockCap_ - blockEvals_;
 
-    split_ = false;
+    split_ = switched_ = false;
     if (!latches_.empty()) {
         std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
         for (auto& l : latches_) {
@@ -828,6 +849,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
     if (!capSolves_ && K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
+        if (lastConverged_)
+            vvPrev_ = vv_;
+    }
+    if (!capSolves_ && nOpAmp_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_) {
+        solveSwitched(vvSafe_, iiSafe_, maxIter, tol);
         if (lastConverged_)
             vvPrev_ = vv_;
     }
