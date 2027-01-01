@@ -276,10 +276,10 @@ public:
                     else
                         port.rates[k] = port.tables[k == 0 ? 0 : 1][slider];
                 } else if (port.knobs[k] == label) {
-                    // A segment's time is reaching within 1 % of its target, about 4.6 time constants; the attack
-                    // charges towards 1.2 times the peak and turns at the peak, as an RC envelope chip does.
+                    // The printed attack runs to the peak, charging towards 1.2 times it as an RC envelope chip does. The printed
+                    // decay and release are one time constant, the reading a measured Juno-6's releases come nearest.
                     const double shortest = port.times[k == 0 ? 0 : 2], longest = port.times[k == 0 ? 1 : 3];
-                    const double seconds = shortest * std::pow(longest / shortest, bent(port, position, k == 0 ? port.footOhms : 0.)) / (k == 0 ? std::log(6.) : std::log(100.));
+                    const double seconds = shortest * std::pow(longest / shortest, bent(port, position, k == 0 ? port.footOhms : 0.)) / (k == 0 ? std::log(6.) : 1.);
                     if (k == 2)
                         port.sustain = position;
                     else
