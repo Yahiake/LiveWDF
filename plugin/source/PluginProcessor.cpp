@@ -3170,7 +3170,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (const auto& fixture : fixtures)
             if (!fixture.empty())
                 turned.emplace_back(knob++, fixture, true);
-        buildStandby_ = [plan = planner(full, control, rightControl, in, out), setControls, probes, inputAlone, turned, control, rightControl, rest, out,
+        buildStandby_ = [plan = planner(full, control, rightControl, in, out), setControls, probes, ownLane, turned, control, rightControl, rest, out,
                          key = standbyKey(full, fixtures), rate = effectiveFs, grid = attemptedGridCurrent_](Standby& to) {
             to.key = key;
             to.left = std::make_unique<wdf::Engine>(control, rate, grid), to.right = std::make_unique<wdf::Engine>(rightControl.value_or(control), rate, grid);
@@ -3183,9 +3183,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             setControls(*to.left, potsTo, rheostatsTo), setControls(*to.right, potsTo, rheostatsTo);
             std::vector<int> reads;
             for (const auto& net : probes)
-                if (const int node = to.left->nodeIndex(net); inputAlone && node >= 0 && node != out)
+                if (const int node = to.left->nodeIndex(net); ownLane && node >= 0 && node != out)
                     reads.push_back(node);
-            if (!plan(*to.left, *to.right, inputAlone && reads.empty(), reads, to.refineLamp))
+            if (!plan(*to.left, *to.right, ownLane && reads.empty(), reads, to.refineLamp))
                 to.left.reset();
         };
     }
