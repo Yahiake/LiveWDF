@@ -1024,8 +1024,8 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc, st
         pick += std::to_string(gain);
     if (pick == litePick_)
         return false;
-    liteError_ = lites & 1 ? statedLiteError(modelJson(playing)) : -1.f;
-    preampLiteError_ = lites & 4 ? statedLiteError(modelJson(&*preamp)) : -1.f;
+    liteError_ = statedLiteError(modelJson(playing));
+    preampLiteError_ = statedLiteError(modelJson(amp ? &*preamp : nullptr));
     litePick_ = pick;
     return true;
 }

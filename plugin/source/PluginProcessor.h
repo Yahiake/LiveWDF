@@ -191,7 +191,9 @@ public:
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// What the Lite's file states as its error against Full, -1 unknown; with `preamp` an amp's preamp Lite's.
-    float liteError(bool preamp) const noexcept { return (preamp ? preampLiteError_ : liteError_).load(std::memory_order_relaxed); }
+    float liteError(bool preamp) const noexcept {
+        return liteFitted() & (preamp ? 4 : 1) ? (preamp ? preampLiteError_ : liteError_).load(std::memory_order_relaxed) : -1.f;
+    }
     /// The loaded device's row of the cost table, null when it has none.
     const chain::Option* option() const noexcept { return option_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
