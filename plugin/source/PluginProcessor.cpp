@@ -2160,25 +2160,27 @@ bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf:
                 at < circuit.src.size() && (inputs.empty() || at != inputs.front()))
                 inputs.push_back(at);
         wdf::Engine engine(circuit, fs, true);
+        std::vector<size_t> rails; // both lanes hear the same here, so a lane's own drive is the other's
+        std::vector<int> nodes;
+        for (size_t k = 0; k < drives.size(); ++k)
+            if (const auto at = std::ranges::find(circuit.src, "LINK_" + std::to_string(k), &wdf::Src::name); at != circuit.src.end())
+                rails.push_back(at - circuit.src.begin()), nodes.push_back(engine.nodeIndex(drives[k]));
         SettledTransfer ready(0, circuit, std::nullopt);
         ready.compilePreview = true;
         if (engine.captureLiveTransferSetup(ready.left, true) && engine.captureLiveTransferSetup(ready.right, true)) {
-            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, false, doc.previewPeakVolts(), false);
+            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, true, doc.previewPeakVolts(), false, nodes);
             engine.installLiveTransferSetup(ready.left);
         }
         engine.useRoutes(wdf::route::Mode::previewLive);
-        std::vector<std::pair<size_t, size_t>> trades; // both lanes hear the same here, so a lane's own drive is the other's
-        for (size_t k = 0; k < drives.size(); ++k)
-            if (const auto at = std::ranges::find(circuit.src, "LINK_" + std::to_string(k), &wdf::Src::name); at != circuit.src.end())
-                trades.emplace_back(at - circuit.src.begin(), engine.nodeIndex(drives[k]));
+        engine.capSolve(true);
         const auto before = engine.work();
         for (int i = 0; i < 4800; ++i) {
             wdf::leaveStoppedBuild();
             for (const auto at : inputs)
                 sources[at] = .5 * std::sin(2. * juce::MathConstants<double>::pi * 1000. * i / fs);
-            const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, doc.previewTolerance(wdf::Engine::kPreviewTolerance));
-            for (const auto& [source, node] : trades)
-                sources[source] = nodes[node];
+            const auto& volts = engine.step(sources, wdf::Engine::kDefaultMaxIterations, doc.previewTolerance(wdf::Engine::kPreviewTolerance));
+            for (size_t k = 0; k < rails.size(); ++k)
+                sources[rails[k]] = volts[static_cast<size_t>(nodes[k])];
         }
         return engine.work() - before;
     };
