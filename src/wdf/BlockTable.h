@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "dsp/UniformTable.h"
 
 // A bending one-port and the clamping op-amps of its group, without iteration. With each op-amp free or held on a limit the
 // rest is linear, so the part sees one source u behind one resistance R: its voltage v(u, R) is a table computed from its
@@ -13,63 +14,40 @@ namespace wdf {
 
 struct BlockTable {
     static constexpr double volts = .01;  ///< the width of the first octave of |u|
-    static constexpr int octaves = 13, perOctave = 16, columns = octaves * perOctave + 1;
-    static constexpr int lowestOctave = -7, rows = 2 * 19 + 1;
-    struct Node { float v, du, dr, both; };
-    std::vector<Node> nodes;  ///< row by row, each R with its columns below and then above zero
+    static constexpr int octaves = 13, knots = 17, rows = 39, lowestOctave = -7;
+    static constexpr size_t curves = size_t(rows) * 2 * octaves;
+    /// For each R, sign and octave of |u| the cubic of v over `knots`, then as many of dv/dR.
+    std::vector<Hermite<float>> cubics;
 
-    /// The knot at or under x >= 1, `steps` evenly spaced in each octave.
-    template <int steps> static int knot(double x) noexcept {
-        constexpr int drop = 52 - std::countr_zero(unsigned(steps));
-        return int((std::bit_cast<std::uint64_t>(x) >> drop) - (std::uint64_t{1023} << (52 - drop)));
-    }
-    template <int steps> static double at(int knot) noexcept {
-        constexpr int drop = 52 - std::countr_zero(unsigned(steps));
-        return std::bit_cast<double>((std::uint64_t(knot) << drop) + (std::uint64_t{1023} << 52));
-    }
-    static double ohms(int row) noexcept { return std::ldexp(at<2>(row), lowestOctave); }
+    static double ohms(int row) noexcept { return std::ldexp(1.0 + .5 * (row & 1), (row >> 1) + lowestOctave); }
 
-    /// R's place between two rows.
+    /// R's place between two rows, which the cubic through both voltages and their dv/dR joins.
     struct Row {
         double R = 0.0;
         int row = -1;
-        std::array<double, 4> weight;
+        std::array<double, 4> weight{};
     };
-    static Row row(double R) noexcept;
-    bool volt(const Row& r, double u, double& v) const noexcept;
+    static Row row(double R) noexcept {
+        if (!(R >= ohms(0) && R < ohms(rows - 1))) return {};
+        const int octave = std::ilogb(R), k = 2 * (octave - lowestOctave) + (R >= std::ldexp(1.5, octave));
+        const double h = ohms(k + 1) - ohms(k), t = (R - ohms(k)) / h, s = 1.0 - t;
+        return {R, k, {(1.0 + 2.0 * t) * s * s, t * t * (3.0 - 2.0 * t), t * s * s * h, -t * t * s * h}};
+    }
+
+    bool volt(const Row& r, double u, double& v) const noexcept {
+        const double x = 1.0 + std::abs(u) * (1.0 / volts);
+        if (!(x < double(1 << octaves))) return false;
+        static constexpr std::array<float, knots> count{};  // the view reads its size alone
+        const int octave = int(std::bit_cast<std::uint64_t>(x) >> 52) - 1023;
+        const float from = float(1 << octave);
+        const auto read = [&](size_t curve) {
+            return double(UniformTableView<float>{from, float(knots - 1) / from, count, std::span(cubics).subspan(curve * knots, knots)}.at(float(x)));
+        };
+        const size_t a = size_t(2 * r.row + (u >= 0.0)) * octaves + octave, b = a + 2 * octaves;
+        v = r.weight[0] * read(a) + r.weight[1] * read(b) + r.weight[2] * read(curves + a) + r.weight[3] * read(curves + b);
+        return true;
+    }
 };
-
-/// Hermite weights at t of two knots `h` apart: the values, then the slopes.
-inline std::array<double, 4> hermiteWeights(double t, double h) noexcept {
-    const double s = 1.0 - t;
-    return {(1.0 + 2.0 * t) * s * s, t * t * (3.0 - 2.0 * t), t * s * s * h, -t * t * s * h};
-}
-
-inline BlockTable::Row BlockTable::row(double R) noexcept {
-    const double x = std::ldexp(R, -lowestOctave);
-    if (!(x >= 1.0 && x < at<2>(rows - 1))) return {};
-    const int k = knot<2>(x);
-    const double from = ohms(k), h = ohms(k + 1) - from;
-    return {R, k, hermiteWeights((R - from) / h, h)};
-}
-
-inline bool BlockTable::volt(const Row& r, double u, double& v) const noexcept {
-    const double x = 1.0 + std::abs(u) * (1.0 / volts);
-    if (!(x < double(1 << octaves))) return false;
-    const int k = knot<perOctave>(x);
-    const double from = at<perOctave>(k), h = at<perOctave>(k + 1) - from;
-    const auto w = hermiteWeights((x - from) / h, u < 0.0 ? -h * volts : h * volts);
-    const Node* a = nodes.data() + (2 * r.row + (u >= 0.0)) * columns + k;
-    const Node* b = a + 2 * columns;
-    const auto along = [&](const Node* n) {
-        return std::pair{w[0] * n[0].v + w[1] * n[1].v + w[2] * n[0].du + w[3] * n[1].du,
-                         w[0] * n[0].dr + w[1] * n[1].dr + w[2] * n[0].both + w[3] * n[1].both};
-    };
-    const auto [va, da] = along(a);
-    const auto [vb, db] = along(b);
-    v = r.weight[0] * va + r.weight[1] * vb + r.weight[2] * da + r.weight[3] * db;
-    return true;
-}
 
 /// A group the table solves, and its elimination for the op-amps' present sides.
 struct TabledBlock {

@@ -9,41 +9,42 @@
 namespace wdf {
 namespace {
 
-/// v(u, R) at every knot, from the law's own loaded current i(x) at the resistance it was solved for: v = x - R0 i.
+/// v(u, R) from the law's own loaded current i(x) at the resistance R0 it was solved for: v = x - R0 i.
 BlockTable tabulate(const LoadedJunctionPlan::Law& law) {
     BlockTable t;
-    t.nodes.resize(size_t(t.rows) * 2 * t.columns);
-    for (int r = 0; r < t.rows; ++r)
-        for (int side = 0; side < 2; ++side) {
-            const double R = t.ohms(r), more = R - law.resistance;
-            for (int k = 0; k < t.columns; ++k) {
-                const double u = (side ? 1.0 : -1.0) * t.volts * (t.at<t.perOctave>(k) - 1.0);
-                double low = law.lowest, high = law.highest, x = std::clamp(0.0, low, high), i, slope;
-                // Newton kept inside its bracket: x + (R - R0) i(x) rises with x.
-                for (int n = 0; n < 100; ++n) {
-                    i = law.at(x, slope);
-                    const double f = x + more * i - u;
-                    (f > 0.0 ? high : low) = x;
-                    double next = x - f / (1.0 + more * slope);
-                    if (!(next > low && next < high)) next = .5 * (low + high);
-                    if (std::abs(next - x) <= 1e-13 * (1.0 + std::abs(x))) break;
-                    x = next;
+    t.cubics.reserve(2 * t.curves * t.knots);
+    struct Point { double v, du, dR; };
+    const auto solve = [&](double u, double R) {
+        const double R0 = law.resistance, more = R - R0;
+        double low = law.lowest, high = law.highest, x = std::clamp(0.0, low, high), i, slope;
+        // Newton kept inside its bracket: x + (R - R0) i(x) rises with x.
+        for (int n = 0; n < 100; ++n) {
+            i = law.at(x, slope);
+            const double f = x + more * i - u;
+            (f > 0.0 ? high : low) = x;
+            double next = x - f / (1.0 + more * slope);
+            if (!(next > low && next < high)) next = .5 * (low + high);
+            if (std::abs(next - x) <= 1e-13 * (1.0 + std::abs(x))) break;
+            x = next;
+        }
+        const double du = (1.0 - R0 * slope) / (1.0 + more * slope);
+        return Point{x - R0 * i, du, -i * du};
+    };
+    for (const bool perOhm : {false, true})
+        for (int row = 0; row < t.rows; ++row)
+            for (const double side : {-t.volts, t.volts})
+                for (int octave = 0; octave < t.octaves; ++octave) {
+                    const auto f = [&](double x, double& slope) {
+                        const auto p = solve(side * (x - 1.0), t.ohms(row));
+                        constexpr double near = 1e-4;
+                        slope = perOhm ? (solve(side * (x + near - 1.0), t.ohms(row)).dR - solve(side * (x - near - 1.0), t.ohms(row)).dR) / (2.0 * near)
+                                       : side * p.du;
+                        return perOhm ? p.dR : p.v;
+                    };
+                    UniformTable<double> curve;
+                    curve.fill(f, double(1 << octave), double(2 << octave), 0.0, true, t.knots);
+                    for (const auto& c : curve.hermite) t.cubics.push_back({float(c.p), float(c.m), float(c.c), float(c.d)});
                 }
-                const double du = (1.0 - law.resistance * slope) / (1.0 + more * slope);
-                t.nodes[(2 * r + side) * t.columns + k] = {float(x - law.resistance * i), float(du), float(-i * du), 0.f};
-            }
-        }
-    for (int r = 0; r < t.rows; ++r)
-        for (int k = 0; k < 2 * t.columns; ++k) {
-            const int a = std::max(r - 1, 0), b = std::min(r + 1, t.rows - 1);
-            const auto du = [&](int row) { return t.nodes[size_t(row) * 2 * t.columns + k].du; };
-            double slope = (du(b) - du(a)) / (t.ohms(b) - t.ohms(a));
-            if (a < r && b > r) {  // the parabola through three uneven rows
-                const double ha = t.ohms(r) - t.ohms(a), hb = t.ohms(b) - t.ohms(r);
-                slope = ((du(r) - du(a)) / ha * hb + (du(b) - du(r)) / hb * ha) / (ha + hb);
-            }
-            t.nodes[size_t(r) * 2 * t.columns + k].both = float(slope);
-        }
     return t;
 }
 
@@ -60,7 +61,7 @@ std::filesystem::path cacheFile(std::uint64_t key) {
 std::uint64_t EngineStep::blockKey(const LoadedJunctionPlan::Law& law) const {
     std::uint64_t key = 14695981039346656037ull;
     const auto add = [&](double v) { key = (key ^ std::bit_cast<std::uint64_t>(v)) * 1099511628211ull; key ^= key >> 29; };
-    for (const double grid : {double(BlockTable::rows), double(BlockTable::columns), BlockTable::volts, double(BlockTable::lowestOctave)}) add(grid);
+    for (const double grid : {double(BlockTable::rows), double(BlockTable::knots), double(BlockTable::octaves), BlockTable::volts, double(BlockTable::lowestOctave)}) add(grid);
     for (int n = -200; n <= 200; ++n)
         for (const int d : {law.diode, law.opposite}) {
             double i = 0.0, slope;
@@ -82,15 +83,15 @@ void EngineStep::prepareBlockTables() {
         if (law < 0) continue;
         auto& table = p.tables[law];
         const auto file = cacheFile(blockKey(p.laws[law]));
-        const size_t nodes = size_t(BlockTable::rows) * 2 * BlockTable::columns, bytes = nodes * sizeof(BlockTable::Node);
-        table.nodes.resize(nodes);
-        if (std::ifstream in(file, std::ios::binary); in.read(reinterpret_cast<char*>(table.nodes.data()), std::streamsize(bytes))) continue;
+        table.cubics.resize(2 * BlockTable::curves * BlockTable::knots);
+        const auto bytes = std::streamsize(table.cubics.size() * sizeof(table.cubics[0]));
+        if (std::ifstream in(file, std::ios::binary); in.read(reinterpret_cast<char*>(table.cubics.data()), bytes)) continue;
         table = tabulate(p.laws[law]);
         std::error_code failed;
         std::filesystem::create_directories(file.parent_path(), failed);
         auto part = file;
         part += std::to_string(reinterpret_cast<std::uintptr_t>(&table));
-        std::ofstream(part, std::ios::binary).write(reinterpret_cast<const char*>(table.nodes.data()), std::streamsize(bytes));
+        std::ofstream(part, std::ios::binary).write(reinterpret_cast<const char*>(table.cubics.data()), bytes);
         std::filesystem::rename(part, file, failed);
     }
     p.tabledRevision = -1;
@@ -117,7 +118,7 @@ bool EngineStep::solveTabledBlock(int from) noexcept {
     const int m = int(p.laws.size());
     if (p.tabledRevision != p.controlRevision) {  // a knob moved the couplings, and may have moved the groups
         for (int at = 0; at < m; at = p.ends[at])
-            if (const int law = recogniseBlock(p, at); law >= 0 && p.tables[law].nodes.empty()) p.tabled[at].law = -1;
+            if (const int law = recogniseBlock(p, at); law >= 0 && p.tables[law].cubics.empty()) p.tabled[at].law = -1;
         p.tabledRevision = p.controlRevision;
     }
     auto& b = p.tabled[from];
