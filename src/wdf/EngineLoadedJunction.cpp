@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <span>
 #include <cstring>
 
@@ -230,6 +231,18 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     }
     loadedJunction_ = {};
     return false;
+}
+
+std::shared_ptr<const LoadedJunctionPlan::Curve> LoadedJunctionPlan::share(Curve made) {
+    static std::mutex mutex;
+    static std::vector<std::weak_ptr<const Curve>> curves;
+    const std::lock_guard lock(mutex);
+    std::erase_if(curves, [](const auto& curve) { return curve.expired(); });
+    for (const auto& curve : curves)
+        if (auto same = curve.lock(); same && *same == made) return same;
+    const auto kept = std::make_shared<const Curve>(std::move(made));
+    curves.push_back(kept);
+    return kept;
 }
 
 bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
@@ -543,16 +556,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
         const double tolerance = tableVolts / std::max(reach, 1e-9);
-        law.lowest = vLow + R * current(vLow, unused).first;
-        law.highest = vHigh + R * current(vHigh, unused).first;
-        law.window = reachable;
-        law.table.fill(loaded, std::max(-reachable, law.lowest), std::min(reachable, law.highest), tolerance, true);
-        law.below.clear();
-        law.above.clear();
-        for (double from = reachable; from < -law.lowest; from *= 2)
-            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance, true);
-        for (double from = reachable; from < law.highest; from *= 2)
-            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance, true);
+        LoadedJunctionPlan::Curve curve{vLow + R * current(vLow, unused).first, vHigh + R * current(vHigh, unused).first, reachable, {}, {}, {}};
+        curve.table.fill(loaded, std::max(-reachable, curve.lowest), std::min(reachable, curve.highest), tolerance, true);
+        for (double from = reachable; from < -curve.lowest; from *= 2)
+            curve.below.emplace_back().fill(loaded, std::max(-2 * from, curve.lowest), -from, tolerance, true);
+        for (double from = reachable; from < curve.highest; from *= 2)
+            curve.above.emplace_back().fill(loaded, from, std::min(2 * from, curve.highest), tolerance, true);
+        law.curve = LoadedJunctionPlan::share(std::move(curve));
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
@@ -754,7 +764,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     }
     cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
-        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
+        if (p.laws[i].curve && !(p.raw[i] >= p.laws[i].curve->lowest && p.raw[i] <= p.laws[i].curve->highest)) return false;
     return true;
 }
 
@@ -846,7 +856,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
                 slope = (y > p.low[i] && y < p.high[i]) ? gain : 0.0;
             } else {
-                y = law.at(x, slope);
+                y = law.curve->at(x, slope);
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, residual(i));

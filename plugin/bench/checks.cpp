@@ -2173,7 +2173,8 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
 }
 
 // An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
-// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready.
+// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready,
+// which `standby_full` frees and prepares again.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2196,7 +2197,11 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
             return false;
     }
     const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-    while (trying.timerCallback(), trying.standby_ && !trying.standby_->done && std::chrono::steady_clock::now() < limit) {}
+    const bool stands = (trying.timerCallback(), trying.standby_ != nullptr);
+    setParameter(trying, "standby_full", 0.f), trying.timerCallback();
+    const bool freed = !trying.standby_ && !trying.buildStandby_;
+    setParameter(trying, "standby_full", 1.f);
+    while (trying.timerCallback(), stands && !(trying.standby_ && trying.standby_->done) && std::chrono::steady_clock::now() < limit) {}
     const auto* ready = trying.standby_ && trying.standby_->done ? trying.standby_->left.get() : nullptr;
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
     int lost = 0, full = 0;
@@ -2224,7 +2229,7 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
     std::printf("the try %.1f dB off the Lite alone; %d dry or silent, Full played %d blocks\n", db, lost, full);
-    return lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready);
+    return freed && lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready);
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head

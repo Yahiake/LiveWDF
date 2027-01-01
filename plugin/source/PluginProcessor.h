@@ -107,6 +107,7 @@ struct CachedParameters {
     const std::atomic<float>* ampInputTrim = apvts.getRawParameterValue("amp_input_trim");
     const std::atomic<float>* liteBlock = apvts.getRawParameterValue("lite_block");
     const std::atomic<float>* liteBlockPreamp = apvts.getRawParameterValue("lite_block_preamp");
+    const std::atomic<float>* standbyFull = apvts.getRawParameterValue("standby_full");
     juce::RangedAudioParameter* fullReady = apvts.getParameter("full_ready");
     juce::RangedAudioParameter* canPlay = apvts.getParameter("can_play");
 };
@@ -577,7 +578,7 @@ private:
     const CachedParameters parameters_{apvts_};
     std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
     std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
-    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
+    std::array<juce::RangedAudioParameter*, 15> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
@@ -965,6 +966,8 @@ private:
     };
     std::shared_ptr<Standby> standby_;
     std::function<void(Standby&)> buildStandby_;
+    bool offeredStandby_ = false; // whether the load left `buildStandby_` where the sheet has a use for it
+    void dropStandby();
     struct StandbyThread : CurveThread {}; // its own, as a plan would hold up the curves that follow a knob
     std::optional<juce::SharedResourcePointer<StandbyThread>> standbyThread_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
