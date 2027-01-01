@@ -466,7 +466,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
-        if (!(law.resistance >= 0.0 || (law.pole >= 0 && std::isfinite(law.resistance)))) {
+        if (!law.takes(law.resistance)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
@@ -830,6 +830,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 // The held resistance comes from the preceding accepted electrical frame.
                 // Solve its loaded branch exactly within the simultaneous junction system.
                 slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
+                if (!(slope > 0.0)) return false;
                 y = slope * x;
                 if (const double crossover = comp_.dbx200Crossover[law.resistor]; crossover != 0.0) {
                     // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
