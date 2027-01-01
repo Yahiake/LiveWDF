@@ -965,7 +965,8 @@ private:
     };
     std::shared_ptr<Standby> standby_;
     std::function<void(Standby&)> buildStandby_;
-    std::optional<juce::SharedResourcePointer<CurveThread>> standbyThread_;
+    struct StandbyThread : CurveThread {}; // its own, as a plan would hold up the curves that follow a knob
+    std::optional<juce::SharedResourcePointer<StandbyThread>> standbyThread_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
