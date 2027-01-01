@@ -1317,6 +1317,8 @@ public:
             curValid = true;
             base = maxAbs(ctx.F, ctx.K);
         }
+        // Out of steps, a miss that is each row's own rounding is a solve: counted as a stall, a run of them restarts the circuit.
+        reached = reached || (!linear && !cut && !ctx.policy.skipIdenticalRetry && !(base < tol) && rowsAtFloor(ctx, tol));
         if (!linear && base < ctx.bestFn) {
             ctx.bestFn = base;
             ctx.bestV = ctx.vv;
