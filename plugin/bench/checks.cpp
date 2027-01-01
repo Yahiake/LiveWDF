@@ -2133,7 +2133,7 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
 }
 
 // An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone, and no callback
-// before Full's Preview is ready runs late for it.
+// before Full's Preview is ready runs late for it. A gate, whose Lite cannot play beside Full, opens no later for the switch.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2157,10 +2157,10 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     }
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
     int warming = 0, late = 0;
-    double error = 0., signal = 0.;
+    double error = 0., signal = 0., lowest = 0.;
     for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
         // Fake costs that fit, as checkAutoFull's: a reload sets the table's again.
-        if (b % 37 == 0)
+        if (b % 37 == 36)
             trying.costUs_ = trying.powerUs_ = 100, trying.timerCallback(), lite.timerCallback();
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
@@ -2170,13 +2170,15 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         warming += warm;
         late += warm && std::chrono::steady_clock::now() - start > std::chrono::duration<double>(128 / kSampleRate);
         lite.processBlock(alone, midi);
+        if (const double own = alone.getRMSLevel(0, 0, 128); own > 1e-3)
+            lowest = std::min(lowest, 20. * std::log10(block.getRMSLevel(0, 0, 128) / own + 1e-9));
         for (int i = 0; side && i < 128; ++i)
             error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
-    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone\n", warming,
-                late, db);
-    return warming > 0 && late < 2 && db < -60.;
+    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone, its quietest block %.1f dB\n",
+                warming, late, db, lowest);
+    return (warming > 0 || trying.dynamicsCircuit_) && !trying.playsLite() && late < 2 && db < -60. && lowest > -12.;
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head

@@ -630,6 +630,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     sideIn_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    recentIn_.setSize(2, static_cast<int>(2. * kOverloadWindow * sampleRate), false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     if (!host_) {
         chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size()), dryBuffer_.getNumSamples(), false, false, true);
@@ -1668,7 +1669,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
         ((state == 1 || state == 7) && (warming() || (loopSplit_ && slots_[chain::ampSlot]->warming()))) || (state == 4 && copy_ && copy_->warming()))
         sideLeft_.store(state == 1 || (state == 4 && sideFull_) ? std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)) : kSideHeld,
                         std::memory_order_relaxed);
-    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_ && !(side_ && side_->dynamics)) // Full's detector starts at rest
+    else if ((state == 1 || state == 4) && !onAuto && !switchHandOver_)
         sideLeft_.store(0, std::memory_order_relaxed);
     else if (sideLeft_.load(std::memory_order_relaxed) > kSideHeld / 2)
         sideLeft_.store(static_cast<int>(kOverloadWindow * sampleRate_), std::memory_order_relaxed);
@@ -3071,8 +3072,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // So does a rig built beside, whose Full would be silent until then with the old rig already faded.
     // A Lite that cannot play on beside Full while its plan is built plays until the swap, which then brings the plan.
     const bool beside = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_
-        && (liteOnly() || (dynamicsWhole_ && !dynamicsWhole && outputOnly)) && !newLiteOnly && !tremolo_ && !newTremolo;
-    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || (litePlaying() && !initializePotParameters && !copy_ && !beside);
+        && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo;
+    const bool takesOver = litePlaying() && !initializePotParameters && !copy_ && !beside;
+    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || takesOver;
     bool previewReady = false, refineLamp = false;
     if (readyBeforeSwap && newLeft && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
         SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
@@ -3083,6 +3085,23 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             refineLamp = ready.left.needsLampRefinement();
             previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
                 && ready.compilePreview;
+        }
+        // From rest a gate would open, and a compressor set its gain, only once it is heard.
+        const int length = recentIn_.getNumSamples();
+        const long long now = recentAt_.load(std::memory_order_acquire), from = std::max(0ll, now - length / 2);
+        for (const bool right : {false, true}) {
+            if (!takesOver || !previewReady)
+                break;
+            auto& engine = right ? *newRight : *newLeft;
+            auto sources = baseSources;
+            engine.useRoutes(wdf::route::Mode::previewLive);
+            for (long long at = from; at < std::min(now + length / 2, recentAt_.load(std::memory_order_acquire)); ++at) {
+                sources[static_cast<size_t>(inSrcIdx)] = recentIn_.getSample(right, static_cast<int>(at % length));
+                if (linkIn >= 0)
+                    sources[static_cast<size_t>(linkIn)] = recentIn_.getSample(1, static_cast<int>(at % length));
+                for (int i = 0; i < factor; ++i)
+                    engine.step(sources, wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
+            }
         }
     }
 
@@ -3108,7 +3127,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     }
     if (side)
-        side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_, side->dynamics = dynamicsWhole_, side->key = dynamicsKey_,
+        side->preampOn = preampLight_, side->lightOn = powerAmpProfileActive_, side->whole = !preampLight_,
         side->volts = engineOutputFullScaleVolts_, side->trim = outputPreviewTrim_.load(std::memory_order_relaxed);
     const auto* tap = doc.preampTap();
     const bool lineLevel = isLineLevel(playbackDoc), dynamics = isDynamicsCategory(playbackDoc.category),
