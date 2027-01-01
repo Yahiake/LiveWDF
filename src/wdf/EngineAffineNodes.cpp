@@ -210,6 +210,7 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
             next[size_t(passive + m) * width + col] = node[outputNode];
         }
         plan.states = {next, width};
+        plan.states.useFloat(next, width);
         plan.output = outputNode;
         std::vector<int> columns(passive + m);
         for (int s = 0; s < passive + m; ++s) columns[s] = s < passive ? 1 + s : poleBase + s - passive;
@@ -351,6 +352,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
         return decline("map not finite");
     map.drives = {drives, linear};
     map.rest = {rest, width};
+    map.drives.useFloat(drives, linear), map.rest.useFloat(rest, width);
     if (drives.empty()) {
         std::vector<int> columns(passive);
         std::iota(columns.begin(), columns.end(), 1);

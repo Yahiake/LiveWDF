@@ -110,6 +110,7 @@ struct LoadedJunctionPlan {
     std::vector<Entry> linear, injection;
     std::vector<double> constant, offset, openMap, voltageMap, mutual;
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
+    std::vector<float> matrixF, stepF;
     std::vector<int> pivots, active;
     std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
     std::vector<double> impedance;

@@ -28,6 +28,33 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
     }
 }
 
+void addPanelsF(const TransferPanel* panels, std::size_t count, const float* values, const int* columns, const float* x, float* out) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        auto sum = _mm256_loadu_ps(out + panel.node);
+        const float* coeff = values + panel.valueStart;
+        for (int j = 0; j < panel.colCount; ++j, coeff += transferPanelWidth)
+            sum = _mm256_fmadd_ps(_mm256_loadu_ps(coeff), _mm256_broadcast_ss(x + columns[panel.colStart + j]), sum);
+        _mm256_storeu_ps(out + panel.node, sum);
+    }
+}
+
+void stepModesF(const float* own, const float* other, const float* drive, const float* x, float* next, int modes, int sources) {
+    for (int b = 0; b < modes; b += 8) {
+        const auto now = _mm256_loadu_ps(x + b);
+        auto sum = _mm256_fmadd_ps(_mm256_loadu_ps(own + b), now, _mm256_mul_ps(_mm256_loadu_ps(other + b), _mm256_permute_ps(now, 0xB1)));
+        for (int s = 0; s < sources; ++s)
+            sum = _mm256_fmadd_ps(_mm256_loadu_ps(drive + s * modes + b), _mm256_broadcast_ss(x + modes + s), sum);
+        _mm256_storeu_ps(next + b, sum);
+    }
+}
+
+void movedF(const double* x, const double* at, float* moved, int n) {
+    int i = 0;
+    for (; i + 4 <= n; i += 4) _mm_storeu_ps(moved + i, _mm256_cvtpd_ps(_mm256_sub_pd(_mm256_loadu_pd(x + i), _mm256_loadu_pd(at + i))));
+    for (; i < n; ++i) moved[i] = float(x[i] - at[i]);
+}
+
 template <int Vectors>
 void firRun(const float* taps, int size, float gain, const float* x, float* y) {
     __m256 sums[Vectors];
@@ -57,7 +84,8 @@ void fir(const float* taps, int size, float gain, const float* x, float* y, int 
 }  // namespace
 
 constinit const RuntimeKernels avx2Kernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, dense::stepModes, fir
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, dense::stepModes<double, 4>,
+    dense::factorLUData<float>, dense::solveLUData<float>, stepModesF, addPanelsF, movedF, fir
 };
 
 }  // namespace wdf::detail

@@ -4,6 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
+#include <tuple>
+#include <utility>
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
 #if defined(_MSC_VER)
@@ -52,7 +56,8 @@ void assignDrivePanel(const DrivePanel& panel, const int* rows, const double* va
 }
 
 constexpr RuntimeKernels baselineKernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, dense::stepModes, nullptr
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, dense::stepModes<double, 4>,
+    dense::factorLUData<float>, dense::solveLUData<float>, dense::stepModes<float, 8>, dense::addPanelsF, dense::movedF, nullptr
 };
 
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
@@ -139,7 +144,46 @@ void TransferMap::assign(const std::vector<double>& rows, int width) {
         }
 }
 
+bool floatKernels() noexcept {
+    static const bool on = std::getenv("LIVEWDF_FLOAT_KERNELS") != nullptr;
+    return on;
+}
+
+void TransferMap::useFloat(const std::vector<double>& rows, int width) {
+    if (!floatKernels() || rows.empty()) return;
+    auto moving = rows;
+    const int count = int(rows.size()) / width;
+    carried.clear();
+    for (int r = 0; r < count; ++r) {
+        double* row = &moving[size_t(r) * width];
+        const int c = int(std::min_element(row, row + width, [](double a, double b) { return std::abs(a - 1.0) < std::abs(b - 1.0); }) - row);
+        if (std::abs(row[c] - 1.0) < .5) carried.push_back({r, c}), row[c] -= 1.0;
+    }
+    assign(moving, width);
+    narrow.resize(values.size());
+    std::ranges::transform(values, narrow.begin(), [](double v) { return float(-v); });
+    const auto packed = std::pair(panels, columns);
+    assign(rows, width);  // the double map still gives the resting point
+    wholePanels = panels, wholeColumns = columns;
+    std::tie(panels, columns) = packed;
+    at.resize(width), moved.resize(width), sum.resize(out.size()), rest.resize(out.size());
+}
+
 void TransferMap::apply(const double* x) noexcept {
+    if (!narrow.empty()) {
+        if (!std::exchange(seated, true)) {
+            std::copy_n(x, at.size(), at.begin());
+            std::ranges::fill(rest, 0.0);
+            runtimeKernels().subtractTransferPanels(wholePanels.data(), wholePanels.size(), values.data(), wholeColumns.data(), x, rest.data());
+        }
+        runtimeKernels().movedF(x, at.data(), moved.data(), int(at.size()));
+        std::ranges::fill(sum, 0.f);
+        runtimeKernels().addPanelsF(panels.data(), panels.size(), narrow.data(), columns.data(), moved.data(), sum.data());
+        for (size_t r = 0; r < out.size(); ++r)
+            out[r] = rest[r] + double(sum[r]);
+        for (const auto [r, c] : carried) out[r] += x[c] - at[c];
+        return;
+    }
     std::ranges::fill(out, 0.0);
     runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), columns.data(), x, out.data());
 }

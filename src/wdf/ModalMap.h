@@ -14,6 +14,9 @@ struct ModalMap {
     std::vector<double> own, other, drive;  ///< each mode's gain from itself, from the other of its pair, and a row per source
     std::vector<double> before, now, next;  ///< the modes, then the sources
     TransferMap read;
+    std::vector<float> ownF, otherF, driveF, moved, nextF;  ///< the float trial: `own` less one, on what moved since `at`
+    std::vector<double> at, base;
+    bool seated = false;
 
     /// `rows` has `width` columns, one per input, and first a row for each state's next value; the rows from `firstRead`
     /// on are read each sample. Not built where the modes are too close to parallel to carry the map, or cost no less.

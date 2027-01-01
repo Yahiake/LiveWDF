@@ -1,5 +1,7 @@
 #pragma once
 
+#include "wdf/RuntimeKernels.h"
+
 // Dense linear solve with partial pivoting, in place.
 //
 // This is plain linear algebra with no engine state at all -- it takes a matrix
@@ -27,16 +29,18 @@
 namespace wdf::detail::dense {
 namespace {
 
-inline double pivotMagnitude(double value) {
-    return value < 0.0 ? -value : value;
+template <typename T>
+inline T pivotMagnitude(T value) {
+    return value < T(0) ? -value : value;
 }
 
 inline bool validPivot(double value) {
     return value != 0.0 && value >= -DBL_MAX && value <= DBL_MAX;
 }
 
-inline void swapEntries(double& a, double& b) {
-    const double saved = a;
+template <typename T>
+inline void swapEntries(T& a, T& b) {
+    const T saved = a;
     a = b;
     b = saved;
 }
@@ -300,14 +304,14 @@ inline bool solveData(double* aData, double* bData, int n) {
 // O(N^2) forward/back substitution.
 // ---------------------------------------------------------------------------
 
-template <int N>
-inline bool factorLUFixed(double* aData, int* piv) {
+template <int N, typename T>
+inline bool factorLUFixed(T* aData, int* piv) {
     constexpr int n = N;
     for (int k = 0; k < n; ++k) {
         int p = k;
-        double best = pivotMagnitude(aData[k * n + k]);
+        T best = pivotMagnitude(aData[k * n + k]);
         for (int i = k + 1; i < n; ++i) {
-            const double val = pivotMagnitude(aData[i * n + k]);
+            const T val = pivotMagnitude(aData[i * n + k]);
             if (val > best) {
                 best = val;
                 p = i;
@@ -317,18 +321,18 @@ inline bool factorLUFixed(double* aData, int* piv) {
             return false;
         piv[k] = p;
         if (p != k) {
-            double* rowP = aData + p * n;
-            double* rowK = aData + k * n;
+            T* rowP = aData + p * n;
+            T* rowK = aData + k * n;
             for (int j = 0; j < n; ++j)
                 swapEntries(rowP[j], rowK[j]);
         }
-        const double invPiv = 1.0 / aData[k * n + k];
-        const double* rowK = aData + k * n;
+        const T invPiv = T(1) / aData[k * n + k];
+        const T* rowK = aData + k * n;
         for (int i = k + 1; i < n; ++i) {
-            double* rowI = aData + i * n;
-            const double f = rowI[k] * invPiv;
+            T* rowI = aData + i * n;
+            const T f = rowI[k] * invPiv;
             rowI[k] = f;
-            if (f == 0.0)
+            if (f == T(0))
                 continue;
             for (int j = k + 1; j < n; ++j)
                 rowI[j] -= f * rowK[j];
@@ -337,8 +341,8 @@ inline bool factorLUFixed(double* aData, int* piv) {
     return true;
 }
 
-template <int N>
-inline void solveLUFixed(const double* aData, const int* piv, double* bData) {
+template <int N, typename T>
+inline void solveLUFixed(const T* aData, const int* piv, T* bData) {
     constexpr int n = N;
     for (int k = 0; k < n; ++k) {
         const int p = piv[k];
@@ -346,27 +350,28 @@ inline void solveLUFixed(const double* aData, const int* piv, double* bData) {
             swapEntries(bData[p], bData[k]);
     }
     for (int i = 1; i < n; ++i) {
-        const double* rowI = aData + i * n;
-        double s = bData[i];
+        const T* rowI = aData + i * n;
+        T s = bData[i];
         for (int j = 0; j < i; ++j)
             s -= rowI[j] * bData[j];
         bData[i] = s;
     }
     for (int i = n - 1; i >= 0; --i) {
-        const double* rowI = aData + i * n;
-        double s = bData[i];
+        const T* rowI = aData + i * n;
+        T s = bData[i];
         for (int j = i + 1; j < n; ++j)
             s -= rowI[j] * bData[j];
         bData[i] = s / rowI[i];
     }
 }
 
-inline bool factorLUGeneric(double* aData, int* piv, int n) {
+template <typename T>
+inline bool factorLUGeneric(T* aData, int* piv, int n) {
     for (int k = 0; k < n; ++k) {
         int p = k;
-        double best = pivotMagnitude(aData[k * n + k]);
+        T best = pivotMagnitude(aData[k * n + k]);
         for (int i = k + 1; i < n; ++i) {
-            const double val = pivotMagnitude(aData[i * n + k]);
+            const T val = pivotMagnitude(aData[i * n + k]);
             if (val > best) {
                 best = val;
                 p = i;
@@ -376,18 +381,18 @@ inline bool factorLUGeneric(double* aData, int* piv, int n) {
             return false;
         piv[k] = p;
         if (p != k) {
-            double* rowP = aData + p * n;
-            double* rowK = aData + k * n;
+            T* rowP = aData + p * n;
+            T* rowK = aData + k * n;
             for (int j = 0; j < n; ++j)
                 swapEntries(rowP[j], rowK[j]);
         }
-        const double invPiv = 1.0 / aData[k * n + k];
-        const double* rowK = aData + k * n;
+        const T invPiv = T(1) / aData[k * n + k];
+        const T* rowK = aData + k * n;
         for (int i = k + 1; i < n; ++i) {
-            double* rowI = aData + i * n;
-            const double f = rowI[k] * invPiv;
+            T* rowI = aData + i * n;
+            const T f = rowI[k] * invPiv;
             rowI[k] = f;
-            if (f == 0.0)
+            if (f == T(0))
                 continue;
             for (int j = k + 1; j < n; ++j)
                 rowI[j] -= f * rowK[j];
@@ -396,84 +401,87 @@ inline bool factorLUGeneric(double* aData, int* piv, int n) {
     return true;
 }
 
-inline void solveLUGeneric(const double* aData, const int* piv, double* bData, int n) {
+template <typename T>
+inline void solveLUGeneric(const T* aData, const int* piv, T* bData, int n) {
     for (int k = 0; k < n; ++k) {
         const int p = piv[k];
         if (p != k)
             swapEntries(bData[p], bData[k]);
     }
     for (int i = 1; i < n; ++i) {
-        const double* rowI = aData + i * n;
-        double s = bData[i];
+        const T* rowI = aData + i * n;
+        T s = bData[i];
         for (int j = 0; j < i; ++j)
             s -= rowI[j] * bData[j];
         bData[i] = s;
     }
     for (int i = n - 1; i >= 0; --i) {
-        const double* rowI = aData + i * n;
-        double s = bData[i];
+        const T* rowI = aData + i * n;
+        T s = bData[i];
         for (int j = i + 1; j < n; ++j)
             s -= rowI[j] * bData[j];
         bData[i] = s / rowI[i];
     }
 }
 
-inline bool factorLUData(double* aData, int* piv, int n) {
+template <typename T>
+inline bool factorLUData(T* aData, int* piv, int n) {
     switch (n) {
-    case 1:  return factorLUFixed<1>(aData, piv);
-    case 2:  return factorLUFixed<2>(aData, piv);
-    case 3:  return factorLUFixed<3>(aData, piv);
-    case 4:  return factorLUFixed<4>(aData, piv);
-    case 5:  return factorLUFixed<5>(aData, piv);
-    case 6:  return factorLUFixed<6>(aData, piv);
-    case 7:  return factorLUFixed<7>(aData, piv);
-    case 8:  return factorLUFixed<8>(aData, piv);
-    case 9:  return factorLUFixed<9>(aData, piv);
-    case 10: return factorLUFixed<10>(aData, piv);
-    case 11: return factorLUFixed<11>(aData, piv);
-    case 12: return factorLUFixed<12>(aData, piv);
-    case 13: return factorLUFixed<13>(aData, piv);
-    case 14: return factorLUFixed<14>(aData, piv);
-    case 15: return factorLUFixed<15>(aData, piv);
-    case 16: return factorLUFixed<16>(aData, piv);
-    case 17: return factorLUFixed<17>(aData, piv);
-    case 18: return factorLUFixed<18>(aData, piv);
-    case 19: return factorLUFixed<19>(aData, piv);
-    case 20: return factorLUFixed<20>(aData, piv);
-    case 21: return factorLUFixed<21>(aData, piv);
-    case 22: return factorLUFixed<22>(aData, piv);
-    case 23: return factorLUFixed<23>(aData, piv);
-    case 24: return factorLUFixed<24>(aData, piv);
+    case 1:  return factorLUFixed<1, T>(aData, piv);
+    case 2:  return factorLUFixed<2, T>(aData, piv);
+    case 3:  return factorLUFixed<3, T>(aData, piv);
+    case 4:  return factorLUFixed<4, T>(aData, piv);
+    case 5:  return factorLUFixed<5, T>(aData, piv);
+    case 6:  return factorLUFixed<6, T>(aData, piv);
+    case 7:  return factorLUFixed<7, T>(aData, piv);
+    case 8:  return factorLUFixed<8, T>(aData, piv);
+    case 9:  return factorLUFixed<9, T>(aData, piv);
+    case 10: return factorLUFixed<10, T>(aData, piv);
+    case 11: return factorLUFixed<11, T>(aData, piv);
+    case 12: return factorLUFixed<12, T>(aData, piv);
+    case 13: return factorLUFixed<13, T>(aData, piv);
+    case 14: return factorLUFixed<14, T>(aData, piv);
+    case 15: return factorLUFixed<15, T>(aData, piv);
+    case 16: return factorLUFixed<16, T>(aData, piv);
+    case 17: return factorLUFixed<17, T>(aData, piv);
+    case 18: return factorLUFixed<18, T>(aData, piv);
+    case 19: return factorLUFixed<19, T>(aData, piv);
+    case 20: return factorLUFixed<20, T>(aData, piv);
+    case 21: return factorLUFixed<21, T>(aData, piv);
+    case 22: return factorLUFixed<22, T>(aData, piv);
+    case 23: return factorLUFixed<23, T>(aData, piv);
+    case 24: return factorLUFixed<24, T>(aData, piv);
     default: return factorLUGeneric(aData, piv, n);
     }
 }
 
-inline void solveLUData(const double* aData, const int* piv, double* bData, int n) {
+template <typename T>
+inline void solveLUData(const T* aData, const int* piv, T* bData, int n) {
     switch (n) {
-    case 1:  solveLUFixed<1>(aData, piv, bData); return;
-    case 2:  solveLUFixed<2>(aData, piv, bData); return;
-    case 3:  solveLUFixed<3>(aData, piv, bData); return;
-    case 4:  solveLUFixed<4>(aData, piv, bData); return;
-    case 5:  solveLUFixed<5>(aData, piv, bData); return;
-    case 6:  solveLUFixed<6>(aData, piv, bData); return;
-    case 7:  solveLUFixed<7>(aData, piv, bData); return;
-    case 8:  solveLUFixed<8>(aData, piv, bData); return;
-    case 9:  solveLUFixed<9>(aData, piv, bData); return;
-    case 10: solveLUFixed<10>(aData, piv, bData); return;
-    case 11: solveLUFixed<11>(aData, piv, bData); return;
-    case 12: solveLUFixed<12>(aData, piv, bData); return;
-    case 13: solveLUFixed<13>(aData, piv, bData); return;
-    case 14: solveLUFixed<14>(aData, piv, bData); return;
-    case 15: solveLUFixed<15>(aData, piv, bData); return;
-    case 16: solveLUFixed<16>(aData, piv, bData); return;
-    case 17: solveLUFixed<17>(aData, piv, bData); return;
-    case 18: solveLUFixed<18>(aData, piv, bData); return;
-    case 19: solveLUFixed<19>(aData, piv, bData); return;
-    case 20: solveLUFixed<20>(aData, piv, bData); return;
-    case 21: solveLUFixed<21>(aData, piv, bData); return;
-    case 22: solveLUFixed<22>(aData, piv, bData); return;
-    case 23: solveLUFixed<23>(aData, piv, bData); return;
-    case 24: solveLUFixed<24>(aData, piv, bData); return;
+    case 1:  solveLUFixed<1, T>(aData, piv, bData); return;
+    case 2:  solveLUFixed<2, T>(aData, piv, bData); return;
+    case 3:  solveLUFixed<3, T>(aData, piv, bData); return;
+    case 4:  solveLUFixed<4, T>(aData, piv, bData); return;
+    case 5:  solveLUFixed<5, T>(aData, piv, bData); return;
+    case 6:  solveLUFixed<6, T>(aData, piv, bData); return;
+    case 7:  solveLUFixed<7, T>(aData, piv, bData); return;
+    case 8:  solveLUFixed<8, T>(aData, piv, bData); return;
+    case 9:  solveLUFixed<9, T>(aData, piv, bData); return;
+    case 10: solveLUFixed<10, T>(aData, piv, bData); return;
+    case 11: solveLUFixed<11, T>(aData, piv, bData); return;
+    case 12: solveLUFixed<12, T>(aData, piv, bData); return;
+    case 13: solveLUFixed<13, T>(aData, piv, bData); return;
+    case 14: solveLUFixed<14, T>(aData, piv, bData); return;
+    case 15: solveLUFixed<15, T>(aData, piv, bData); return;
+    case 16: solveLUFixed<16, T>(aData, piv, bData); return;
+    case 17: solveLUFixed<17, T>(aData, piv, bData); return;
+    case 18: solveLUFixed<18, T>(aData, piv, bData); return;
+    case 19: solveLUFixed<19, T>(aData, piv, bData); return;
+    case 20: solveLUFixed<20, T>(aData, piv, bData); return;
+    case 21: solveLUFixed<21, T>(aData, piv, bData); return;
+    case 22: solveLUFixed<22, T>(aData, piv, bData); return;
+    case 23: solveLUFixed<23, T>(aData, piv, bData); return;
+    case 24: solveLUFixed<24, T>(aData, piv, bData); return;
     default: solveLUGeneric(aData, piv, bData, n); return;
     }
 }
@@ -561,17 +569,35 @@ inline void solvePlainData(const double* a, double* b, int n) {
 }
 
 /// next = own * x + other * (x, each pair swapped) + the sources' rows of `drive`, over `modes` numbers, a multiple of four.
-inline void stepModes(const double* own, const double* other, const double* drive, const double* x, double* next, int modes, int sources) {
-    for (int b = 0; b < modes; b += kLanes) {
-        double sum[kLanes];
-        for (int l = 0; l < kLanes; ++l)
+template <typename T, int Lanes>
+inline void stepModes(const T* own, const T* other, const T* drive, const T* x, T* next, int modes, int sources) {
+    for (int b = 0; b < modes; b += Lanes) {
+        T sum[Lanes];
+        for (int l = 0; l < Lanes; ++l)
             sum[l] = own[b + l] * x[b + l] + other[b + l] * x[b + (l ^ 1)];
         for (int s = 0; s < sources; ++s)
-            for (int l = 0; l < kLanes; ++l)
+            for (int l = 0; l < Lanes; ++l)
                 sum[l] += drive[s * modes + b + l] * x[modes + s];
-        for (int l = 0; l < kLanes; ++l)
+        for (int l = 0; l < Lanes; ++l)
             next[b + l] = sum[l];
     }
+}
+
+/// The single-precision trial's kernels: a map's panels added up in `out`, the mode step, and a Newton step's solve.
+inline void addPanelsF(const TransferPanel* panels, std::size_t count, const float* values, const int* columns, const float* x, float* out) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& panel = panels[i];
+        float sums[transferPanelWidth]{};
+        const float* coeff = values + panel.valueStart;
+        const int* cols = columns + panel.colStart;
+        for (int j = 0; j < panel.colCount; ++j, coeff += transferPanelWidth)
+            for (int l = 0; l < transferPanelWidth; ++l) sums[l] += coeff[l] * x[cols[j]];
+        for (int l = 0; l < transferPanelWidth; ++l) out[panel.node + l] += sums[l];
+    }
+}
+
+inline void movedF(const double* x, const double* at, float* moved, int n) {
+    for (int i = 0; i < n; ++i) moved[i] = float(x[i] - at[i]);
 }
 
 }  // namespace

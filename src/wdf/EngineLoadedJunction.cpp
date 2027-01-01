@@ -571,7 +571,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
+    p.matrix.resize(m * m); p.matrixF.resize(m * m); p.stepF.resize(m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
     p.orderLaws();
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
@@ -892,8 +892,15 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             }
         }
         ++junctionCorrections_;
-        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
-        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+        if (detail::floatKernels()) {
+            std::copy_n(p.matrix.begin(), n * n, p.matrixF.begin()), std::copy_n(p.step.begin(), n, p.stepF.begin());
+            if (!detail::runtimeKernels().factorLUF(p.matrixF.data(), p.pivots.data(), n)) return false;
+            detail::runtimeKernels().solveLUF(p.matrixF.data(), p.pivots.data(), p.stepF.data(), n);
+            std::copy_n(p.stepF.begin(), n, p.step.begin());
+        } else {
+            if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+            detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+        }
         for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
         double fraction = 1.0;
         for (const int i : block) {

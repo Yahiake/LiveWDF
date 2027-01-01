@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "spice/Dense.h"
 #include "wdf/DenseSolve.h"
@@ -11,7 +12,7 @@ namespace wdf::detail {
 
 void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int> stateColumns, int firstRead) {
     *this = {};
-    const int n = int(stateColumns.size()), count = int(rows.size()) / width, lanes = (n + 3) & ~3;
+    const int n = int(stateColumns.size()), count = int(rows.size()) / width, lanes = floatKernels() ? (n + 7) & ~7 : (n + 3) & ~3;
     std::vector<double> a;
     for (int r = 0; r < n; ++r)
         for (const int column : stateColumns) a.push_back(rows[size_t(r) * width + column]);
@@ -96,6 +97,11 @@ void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int
     for (auto* x : {&before, &now, &next}) x->resize(inputs);
     if (TransferMap whole(rows, width), part(seen, inputs); 2 * own.size() + drive.size() + part.values.size() < whole.values.size())
         read = std::move(part);
+    if (!built() || !floatKernels()) return;
+    read.useFloat(seen, inputs);
+    for (const double gain : own) ownF.push_back(float(gain - 1.0));
+    otherF.assign(other.begin(), other.end()), driveF.assign(drive.begin(), drive.end());
+    moved.resize(inputs), nextF.resize(lanes), at.resize(inputs), base.resize(inputs);
 }
 
 void ModalMap::enter(const std::vector<double>& inputs) noexcept {
@@ -114,6 +120,18 @@ void ModalMap::leave(const std::vector<double>& modes, std::vector<double>& inpu
 void ModalMap::step(const std::vector<double>& inputs) noexcept {
     const size_t modes = own.size();
     for (size_t s = 0; s < sources.size(); ++s) now[modes + s] = inputs[sources[s]];
+    if (!ownF.empty()) {
+        if (!std::exchange(seated, true)) {
+            at = now;
+            runtimeKernels().stepModes(own.data(), other.data(), drive.data(), at.data(), base.data(), int(modes), int(sources.size()));
+            for (size_t m = 0; m < modes; ++m) base[m] -= at[m];
+        }
+        runtimeKernels().movedF(now.data(), at.data(), moved.data(), int(now.size()));
+        runtimeKernels().stepModesF(ownF.data(), otherF.data(), driveF.data(), moved.data(), nextF.data(), int(modes), int(sources.size()));
+        for (size_t m = 0; m < modes; ++m) next[m] = now[m] + base[m] + double(nextF[m]);
+        read.apply(now);
+        return;
+    }
     runtimeKernels().stepModes(own.data(), other.data(), drive.data(), now.data(), next.data(), int(modes), int(sources.size()));
     read.apply(now);
 }
