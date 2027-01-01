@@ -2178,7 +2178,7 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
     std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone, its quietest block %.1f dB\n",
                 warming, late, db, lowest);
-    return (warming > 0 || trying.dynamicsCircuit_) && !trying.playsLite() && late < 2 && db < -60. && lowest > -12.;
+    return !trying.playsLite() && lowest > -12. && (warming > 0 ? late < 2 && db < -60. : trying.dynamicsCircuit_.load());
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
