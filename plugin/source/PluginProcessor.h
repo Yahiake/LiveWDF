@@ -1354,6 +1354,7 @@ private:
     void takeEqMotion();
     bool eqRests(int frames);
     bool followEqKnobs();
+    bool followCurves();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
@@ -1471,7 +1472,7 @@ private:
                             std::optional<bool>& previewPentodePairs,
                             std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
 
-    std::optional<KnobWatch> eqFollow_; // last, as its thread reads the rest
+    std::optional<KnobWatch> knobFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
