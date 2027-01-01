@@ -281,7 +281,8 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
     for (const auto& rms : rmsDetectors_) read(rms.input.pos), read(rms.input.neg);
     for (const auto& g : plan.reverseCutoffs) map.ports.insert(map.ports.end(), {g.port, g.port + 1});
     for (const auto& pair : plan.pairs) map.ports.insert(map.ports.end(), {pair.firstPort, pair.secondPort});
-    for (const auto& b : plan.buffers) map.ports.insert(map.ports.end(), {b.port, b.port + 1});
+    for (const auto* held : {&plan.buffers, &plan.watched})
+        for (const auto& b : *held) map.ports.insert(map.ports.end(), {b.port, b.port + 1});
 
     const int k = K_, m = int(plan.laws.size()), passive = nCaps_ + nInds_, affineRows = int(plan.affineRows.size());
     const int poleBase = 1 + passive + nsrc_, currentBase = poleBase + nOpAmp_, linear = currentBase + nIsrc_, width = linear + m;
@@ -370,7 +371,9 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         for (size_t n = 0; n < map.nodes.size(); ++n)
             if (!(std::abs(row[n]) <= lim_.maxNodeVolts)) return false;
         for (size_t r = 0; r < map.ports.size(); ++r) vt_[map.ports[r]] = row[map.nodes.size() + r];
-        return loadedJunctionsHold();
+        if (loadedJunctionsHold()) return true;
+        railed = p.rated && !buffersHold(p.buffers);
+        return false;
     };
     if (!play()) {
         // The route over every node would repeat this solve: hand the sample to the railed plan or the generic solve.
