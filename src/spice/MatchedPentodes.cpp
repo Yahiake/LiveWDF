@@ -148,4 +148,15 @@ std::size_t collapseMatchedPentodes(Circuit& circuit, std::span<const size_t> va
     return removed;
 }
 
+std::size_t foldParallelTriodes(Circuit& circuit) {
+    std::vector<Tri> kept;
+    for (const Tri& t : circuit.tri) {
+        const auto same = std::ranges::find_if(kept, [&](const Tri& k) { return k.p == t.p && k.g == t.g && k.k == t.k && k.gi == t.gi; });
+        if (same == kept.end() || !same->model.takeIn(t.model))
+            kept.push_back(t);
+    }
+    circuit.tri.swap(kept);
+    return kept.size() - circuit.tri.size();
+}
+
 } // namespace wdf

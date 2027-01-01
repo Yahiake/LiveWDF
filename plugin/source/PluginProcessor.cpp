@@ -2164,7 +2164,7 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         if (settledRightCircuit)
             *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
-    if (c.pent.size() >= 2) {
+    if (c.pent.size() + c.tri.size() >= 2) {
         std::vector<std::size_t> varyingSources;
         if (inSrcIdx >= 0)
             varyingSources.push_back(static_cast<std::size_t>(inSrcIdx));
@@ -2175,8 +2175,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         try {
             auto reduced = c;
             auto reducedRight = cRight.value_or(c);
-            if (wdf::collapseMatchedPentodes(reduced, varyingSources) != 0
-                && (!cRight || wdf::collapseMatchedPentodes(reducedRight, varyingSources) != 0)) {
+            const auto fold = [&](wdf::Circuit& circuit) {
+                return wdf::collapseMatchedPentodes(circuit, varyingSources) + wdf::foldParallelTriodes(circuit) != 0;
+            };
+            if (fold(reduced) && (!cRight || fold(reducedRight))) {
                 build(reduced, cRight ? reducedRight : reduced);
                 if (outIdx >= 0) {
                     previewPentodePairs = true;
