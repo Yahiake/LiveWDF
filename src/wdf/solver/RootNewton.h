@@ -963,7 +963,7 @@ public:
         const RootDevice* platePair = coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
-        bool nearby = false;  ///< out of steps with the last one under a millivolt: full steps from there
+        bool nearby = false;  ///< out of steps with a miss under a microvolt: full steps from there
         bool left = false;  ///< an iterate has moved off the start; a clamp swap alone has not
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
@@ -1264,7 +1264,7 @@ public:
             }
 
             // Close by, the largest residual is one row's rounding, and a line search on it keeps the other rows from closing in.
-            if (!nearby && it > 16 && it + 1 == maxIter + extra && !ctx.policy.skipIdenticalRetry && maxDelta < 1e-3) {
+            if (!nearby && it > 16 && it + 1 == maxIter + extra && !ctx.policy.skipIdenticalRetry && base < 1e-6) {
                 nearby = true;
                 extra += 2 * maxIter;
             }
