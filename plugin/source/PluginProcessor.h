@@ -544,6 +544,7 @@ private:
     friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
     friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
+    friend bool checkSoundOff(const juce::File& instrument);
     friend bool checkHeldPowerSection(const juce::File&);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -1098,6 +1099,9 @@ private:
     juce::AudioBuffer<float> dryBuffer_;
     std::array<float, 2> easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
+    bool cut_ = false; // All Sound Off cut the voices in this block
+    juce::MidiBuffer cutMidi_;
+    void silenceVoices() noexcept;
     std::array<float, 2> headLast_{}, headOffset_{}, headMix_{}; // the same at a split amp's cut
     bool held_ = false, headHeld_ = false;
     void holdLast(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, bool& held) noexcept;
