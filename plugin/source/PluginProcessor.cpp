@@ -3169,7 +3169,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         const bool wasApart = std::exchange(apart_, loopSplit && attemptedSplit_ == Split::apart);
-        easeMix_.fill((wasApart || apart_) && !sideState && !side && heardGeneration_ != ~0ull && !initializePotParameters ? 1.f : 0.f);
+        // The input has moved on since Full last played it, which rings through its first samples, so it fades in over them.
+        easeMix_.fill((wasApart || apart_ || (takesOver && previewReady)) && !sideState && !side && heardGeneration_ != ~0ull && !initializePotParameters ? 1.f : 0.f);
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
