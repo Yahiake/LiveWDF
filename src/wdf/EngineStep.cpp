@@ -933,8 +933,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
     const bool unsolved = !capSolves_ && !stateAcceptable();
-    // A circuit without a DC point settles the same way, and one that never solves still fails to load on its run of misses.
-    bool stateOk = !unsolved || std::isfinite(lastResidual_);
+    // The silent settle of a circuit without a DC point holds a miss too large to ignore, so one that never solves fails to load.
+    bool stateOk = !unsolved || (std::isfinite(lastResidual_) && (!settling_ || lastResidual_ <= kPreviewTolerance));
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
