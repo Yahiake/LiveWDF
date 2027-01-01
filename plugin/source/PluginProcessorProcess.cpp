@@ -1726,8 +1726,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             voiceQuiet_ = sharedQuiet_ = 0;
             stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
-        const auto play = [&](int offset, const std::uint8_t* bytes, int size) { keyboard_.play(offset, bytes, size, send); };
-        keyboard_.start(send);
+        const auto heard = [&] { return voices_ ? voices_->held() : midiCv_.held(); };
+        const auto play = [&](int offset, const std::uint8_t* bytes, int size) { keyboard_.play(offset, bytes, size, heard(), send); };
+        keyboard_.start(heard(), send);
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             play(0, held.bytes.data(), held.size);
         if (std::exchange(smokeNote_, false)) {

@@ -140,6 +140,8 @@ public:
     void setLegato(bool on) noexcept { legato_ = on; }
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
+    /// The note a mono or unison pool sounds, or -1.
+    int held() const noexcept { return voices_[0]->cv.held(); }
     /// Audio thread, at a block's start: every voice and the shared Lite as after a load.
     void silence() noexcept;
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. Each engine gets

@@ -47,10 +47,10 @@ public:
     /// An arpeggio runs, its keys counting as held between its steps too.
     bool running() const noexcept { return running_; }
 
-    /// At a block's start: the switches as they now stand.
-    template <class Send> void start(Send&& send) noexcept {
+    /// At a block's start: the switches as they now stand. `heard` is the note a mono synth sounds, or -1.
+    template <class Send> void start(int heard, Send&& send) noexcept {
         if (!holding())
-            letGo(0, send);
+            letGo(0, heard, send);
         if (on_ == wanted_)
             return;
         if (on_)
@@ -64,7 +64,7 @@ public:
     }
 
     /// One raw message at `offset`; messages come in time order.
-    template <class Send> void play(int offset, const std::uint8_t* bytes, int size, Send&& send) noexcept {
+    template <class Send> void play(int offset, const std::uint8_t* bytes, int size, int heard, Send&& send) noexcept {
         run(offset, send);
         const int status = bytes[0] & 0xf0, data = size > 1 ? bytes[1] & 0x7f : 0, value = size > 2 ? bytes[2] : 0;
         const bool on = status == 0x90 && value > 0, off = status == 0x80 || (status == 0x90 && value == 0);
@@ -76,10 +76,10 @@ public:
             if (holding())
                 return;
             velocity_[index(data)] = 0;
-        } else if (status == 0xb0 && data == 64) {
-            pedal_ = value >= 64;
+        } else if (status == 0xb0 && (data == 64 || data == 121)) {
+            pedal_ = data == 64 && value >= 64; // 121 resets every controller
             if (!holding())
-                letGo(offset, send);
+                letGo(offset, heard, send);
         } else if (status == 0xb0 && (data == 120 || data == 123)) {
             velocity_.fill(0), down_.fill(false);
             sounding_ = -1, running_ = false, next_ = INFINITY;
@@ -113,13 +113,20 @@ private:
     /// The first key starts the clock. Its first step waits for the keys struck at the same sample.
     void begin(int offset) noexcept { next_ = now_ + offset, step_ = mode_ == Mode::down ? kAbove : -1, rising_ = true; }
 
-    template <class Send> void letGo(int offset, Send& send) noexcept {
+    /// The heard note goes last, so that a mono synth never moves to another note on its way out.
+    template <class Send> void letGo(int offset, int heard, Send& send) noexcept {
+        const auto release = [&](int note) {
+            if (velocity_[index(note)] == 0 || down_[index(note)])
+                return;
+            velocity_[index(note)] = 0;
+            if (!on_)
+                key(offset, note, 0, send);
+        };
         for (int note = 0; note < 128; ++note)
-            if (velocity_[index(note)] > 0 && !down_[index(note)]) {
-                velocity_[index(note)] = 0;
-                if (!on_)
-                    key(offset, note, 0, send);
-            }
+            if (note != heard)
+                release(note);
+        if (heard >= 0)
+            release(heard);
         if (on_ && !held())
             stop(offset, send);
     }
