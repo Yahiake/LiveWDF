@@ -21,7 +21,7 @@ namespace wdf {
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
-    static constexpr int maxPorts = 128;
+    static constexpr int maxPorts = 160;
     static constexpr int maxGroup = 78;  ///< laws solved together: one sample's most steps at this size take a 64-sample block
     struct Term {
         int port = -1, negativePort = -1;

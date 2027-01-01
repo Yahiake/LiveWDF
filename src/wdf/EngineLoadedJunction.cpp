@@ -168,7 +168,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 /// there. The plan screened at the usual level waits behind it; without one the generic solve plays what is louder.
 bool EngineStep::prepareRatedJunctions(size_t inputSource, double peak) {
     const bool taken = prepareLoadedJunctionPreview(inputSource);
-    if (!(peak > 0.0 && peak < kScreenVolts)) return taken;
+    if (!(peak > 0.0 && peak < kScreenVolts) || (std::getenv("LIVEWDF_RATED") && *std::getenv("LIVEWDF_RATED") == '0')) return taken;
     auto loud = std::exchange(loadedJunction_, {});
     auto behind = std::exchange(railedJunctions_, {});
     screenLevel_ = peak / kScreenVolts;
@@ -255,6 +255,17 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     if (screened({}, crossed))
         return finish({});
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
+    if (std::getenv("LIVEWDF_LADDER") && std::ranges::any_of(bufferTransistors, [](bool b) { return b; }))
+        for (const double travel : {.0025, .0006}) {
+            std::vector<bool> amps(nOpAmp_), held(nBjt_);
+            bufferTravel_ = travel;
+            screenJunctionDevices(inputSource, amps, held);
+            bufferTravel_ = .010;
+            if (held == bufferTransistors || !bucketBrigades_.empty()) continue;
+            bufferTransistors = held;
+            if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) && screened({}, crossed))
+                return finish({});
+        }
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
         if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&

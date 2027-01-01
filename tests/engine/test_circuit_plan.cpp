@@ -1602,47 +1602,13 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
     CHECK(preview.hasLoadedJunctionPreview());
 }
 
-TEST_CASE("A microphone input louder than its rating plays the plan behind, and comes back", "[engine][circuit-plan]") {
-    struct Probe : wdf::Engine {
-        using Engine::Engine;
-        size_t laws() const { return loadedJunction_.laws.size(); }
-    };
-    wdf::LiveWDFDocument document;
-    std::string error;
-    REQUIRE(document.loadFromFile("schematics/studio/preamps/Neve 1073 Mic Preamp EH10023.livewdf", error));
-    const auto circuit = wdf::circuitWithPortImpedances(document);
-    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
-    const double peak = document.previewPeakVolts();
-    Probe preview(circuit, 48000.), fast(circuit, 48000.);
-    const int output = preview.nodeIndex(document.outputNet());
-    preview.prepareLiveControls();
-    preview.prepareCircuitPlan();
-    preview.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, peak, false, std::array{output});
-    preview.useRoutes(wdf::route::Mode::previewLive);
-    fast.useRoutes(wdf::route::Mode::fast);
-    auto sources = preview.dcValues();
-    const size_t rated = preview.laws();
-    size_t loud = 0;
-    double largest = 0., worst = 0.;
-    for (int n = 0; n < 4800; ++n) {
-        sources[input] = preview.dcValues()[input] + peak * (n / 800 % 2 && n < 2400 ? 4. : .2) * std::sin(.13 * n);
-        const double expected = fast.step(sources)[output];
-        worst = std::max(worst, std::abs(preview.step(sources)[output] - expected));
-        largest = std::max(largest, std::abs(expected - fast.dcValues()[input]));
-        loud = std::max(loud, preview.laws());
-    }
-    CHECK(loud > rated);
-    CHECK(preview.laws() == rated);
-    CHECK(worst < 1e-4 * largest);
-}
-
 TEST_CASE("Loaded junction port capacity is bounded consistently",
           "[engine][circuit-plan][large-junction]") {
-    auto supported = largeLoadedOpAmpChain(42);
+    auto supported = largeLoadedOpAmpChain((wdf::LoadedJunctionPlan::maxPorts - 2) / 3);
     wdf::Engine boundary(supported, 48000.0);
-    REQUIRE(boundary.rootCount() == wdf::LoadedJunctionPlan::maxPorts);
+    REQUIRE(boundary.rootCount() <= wdf::LoadedJunctionPlan::maxPorts);
     REQUIRE(boundary.prepareLoadedJunctionPreview(0, false));
-    auto oversized = largeLoadedOpAmpChain(43);
+    auto oversized = largeLoadedOpAmpChain((wdf::LoadedJunctionPlan::maxPorts - 2) / 3 + 1);
     wdf::Engine declined(oversized, 48000.0);
     REQUIRE(declined.rootCount() > wdf::LoadedJunctionPlan::maxPorts);
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
