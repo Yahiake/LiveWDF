@@ -134,6 +134,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/KnobWatch.h
         source/HostDisplay.cpp
         source/HostDisplay.h
+        source/StateSnapshot.cpp
+        source/StateSnapshot.h
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
@@ -449,6 +451,12 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_bbd_lite_handover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-bbd-handover)
+    add_test(NAME livewdf_state_snapshot_full COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-state-snapshot full)
+    add_test(NAME livewdf_state_snapshot_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Mic Preamp EH10023.livewdf" --check-state-snapshot lite
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf")
     add_test(NAME livewdf_knob_curve_length COMMAND LiveWDF_PluginBench --check-knob-curve-length)
     add_test(NAME livewdf_lite_rectifier COMMAND LiveWDF_PluginBench --check-lite-rectifier)
     add_test(NAME livewdf_merged_version_session COMMAND LiveWDF_PluginBench

@@ -2518,6 +2518,14 @@ void EngineStep::resetExactSection() noexcept {
             m.tanValid = false;
 }
 
+void EngineStep::walkExactSection(StateWalk& walk, EngineStep& other) {
+    walk(exact_->qr, other.exact_->qr);
+    for (size_t m = 0; m < exact_->modules.size(); ++m) {
+        auto &to = exact_->modules[m], &from = other.exact_->modules[m];
+        walk(to.ampMode, from.ampMode), walk(to.ampMode0, from.ampMode0), walk(to.seg, from.seg), walk(to.seg0, from.seg0);
+    }
+}
+
 bool EngineStep::stepExactSection() {
     auto& x = *exact_.section;
     const int K = x.K, nc = x.nc;

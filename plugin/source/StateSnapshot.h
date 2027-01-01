@@ -1,0 +1,32 @@
+#pragma once
+
+#include <pluginterfaces/base/funknown.h>
+
+/// The sound an instance holds (circuits, Lites, delays, tails), kept and taken back, for a VST3 host in the same process
+/// that renders ahead and has to go back. Copy this header, then ask the plugin's IComponent for IStateSnapshot_iid with
+/// queryInterface. The pointer lives as long as the plugin instance.
+///
+/// A restore leaves the device, its knobs and its solver plan as they are now, so what plays after it is equivalent, not
+/// bit-equal: play a few blocks unheard before the sound counts.
+namespace livewdf {
+
+enum class SnapshotResult : Steinberg::int32 {
+    ok,
+    rejected,    ///< nothing in the slot, or a circuit was loaded since
+    unsupported, ///< the instance holds sound that cannot be kept: a late reverb, a capture, polyphase oversampling, a long cab, an instrument
+    busy         ///< not now: a load, a switch or a fade is under way, or the slots still wait for their memory; try again at a later block
+};
+
+struct IStateSnapshot : Steinberg::FUnknown {
+    /// How many slots the instance keeps, 0 at first. Off the audio thread, as it allocates; the slots get their size after
+    /// the first canSnapshot() or save(), and again after a load, on the message thread.
+    virtual void PLUGIN_API setSlots(Steinberg::int32 count) = 0;
+    /// These three on the processing thread, between two process calls. They never allocate or wait. Anything but ok leaves
+    /// the instance and the slot as they were.
+    virtual SnapshotResult PLUGIN_API canSnapshot() = 0;
+    virtual SnapshotResult PLUGIN_API save(Steinberg::int32 slot) = 0;
+    virtual SnapshotResult PLUGIN_API restore(Steinberg::int32 slot) = 0;
+};
+DECLARE_CLASS_IID(IStateSnapshot, 0x3C1F7B92, 0x6A0D4E58, 0x9E27C4B1, 0x05D8F36A)
+
+} // namespace livewdf

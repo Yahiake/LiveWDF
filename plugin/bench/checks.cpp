@@ -3777,6 +3777,70 @@ bool checkBbdHandover(const juce::File& pedalFile) {
     std::printf("first echo after switching to Lite: level %+.1f dB, difference %.1f dB re Full\n", level, left);
     return std::abs(level) < 3. && left < -6.;
 }
+
+// What plays after a restore is what played after the save, and a snapshot of another load is refused.
+static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite) {
+    LiveWDFPluginProcessor p(false);
+    p.paced_ = false;
+    setParameter(p, "stereo", 1.f);
+    for (const char* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, lite ? 2.f : 0.f);
+    p.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (size_t i = 0; i < devices.size(); ++i) {
+        auto& unit = devices[i].getParentDirectory().getFileName() == "amps" ? p : p.slot(static_cast<int>(i));
+        if (!unit.loadCircuitFromFile(devices[i]) || !waitForBenchmarkPlan(unit, block, midi, true))
+            return false;
+    }
+    juce::Random random(1);
+    const auto render = [&](int blocks) {
+        std::vector<float> out;
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .2f * (random.nextFloat() - .5f));
+            p.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        return out;
+    };
+    p.setSnapshotSlots(4);
+    auto ready = SnapshotResult::busy;
+    for (int t = 0; t < 1000 && ready == SnapshotResult::busy; ++t, std::this_thread::sleep_for(std::chrono::milliseconds(2)))
+        render(37), LikeApp::tick(p), ready = p.canSnapshot();
+    render(400);
+    const auto timed = [&](auto&& call) {
+        std::vector<double> us;
+        for (int i = 0; i < 200; ++i, render(1)) {
+            const auto begin = std::chrono::steady_clock::now();
+            if (const auto result = call(); result != SnapshotResult::ok)
+                ready = result;
+            us.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+        }
+        std::ranges::sort(us);
+        return std::pair{us[100], us.back()};
+    };
+    const auto saved = timed([&] { return p.saveSnapshot(1); });
+    const auto restored = timed([&] { return p.restoreSnapshot(1); });
+    const bool kept = ready == SnapshotResult::ok && p.saveSnapshot(0) == SnapshotResult::ok;
+    const auto seed = random.getSeed();
+    const auto first = render(200);
+    render(100);
+    random.setSeed(seed);
+    const bool back = p.restoreSnapshot(0) == SnapshotResult::ok;
+    const auto second = render(200);
+    double power = 0., difference = 0.;
+    for (size_t i = 0; i < first.size(); ++i)
+        power += first[i] * first[i], difference += (second[i] - first[i]) * (second[i] - first[i]);
+    const double db = 10. * std::log10(difference / power + 1e-30);
+    auto& unit = p.hasCircuit() ? p : p.slot(0);
+    const bool refused = unit.loadCircuitFromFile(devices.front()) && p.restoreSnapshot(0) == SnapshotResult::rejected;
+    std::printf("snapshot %d, played again %.1f dB re the first time, after a load %s; %zu bytes, save %.1f us (worst %.1f), restore %.1f us (worst %.1f)\n",
+                static_cast<int>(ready), db, refused ? "refused" : "TAKEN", LikeApp::snapshotBytes(p), saved.first, saved.second, restored.first, restored.second);
+    return kept && back && refused && power > 0. && db < -80.;
+}
 } // namespace livewdf
 
 // A knob curve given at 17 points plays as the same taper given at 5.
@@ -4846,6 +4910,12 @@ const BenchCommand commands[] = {
         for (int i = 3; i < n; ++i)
             devices.emplace_back(a[i]);
         return ok(livewdf::checkOfflineFull(devices));
+    }},
+    {"--check-state-snapshot", true, 4, 99, [](const juce::File& f, int n, char** a) {
+        std::vector<juce::File> devices{f};
+        for (int i = 4; i < n; ++i)
+            devices.push_back(juce::File::getCurrentWorkingDirectory().getChildFile(a[i]));
+        return ok(livewdf::checkStateSnapshot(devices, a[3] == std::string_view("lite")));
     }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},

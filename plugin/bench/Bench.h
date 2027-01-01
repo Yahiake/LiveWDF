@@ -81,6 +81,12 @@ struct LikeApp {
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
     }
+    static size_t snapshotBytes(LiveWDFPluginProcessor& processor) {
+        size_t bytes = processor.snapshots_.empty() ? 0 : processor.snapshots_.front().used;
+        for (auto& slot : processor.slots_)
+            bytes += slot && slot->hasCircuit() && !slot->snapshots_.empty() ? slot->snapshots_.front().used : 0;
+        return bytes;
+    }
     static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
