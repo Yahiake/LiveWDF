@@ -1058,16 +1058,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         const double mix = target > conductance ? photo.attack : photo.release;
         ohms = 1.0 / (conductance + mix * (target - conductance));
     }
-    updateVcas(node_, sourceValues, sourceCount);
-    updateOtas(node_, sourceValues, sourceCount);
-    // Commit the sampled charge only after the electrical solve has been
-    // accepted. The BBD's held output then drives the next solve.
-    for (auto& bbd : bucketBrigades_)
-        bbd.delay.step(bbd.input.voltage(node_, sourceValues, sourceCount),
-                       bbd.clock.voltage(node_, sourceValues, sourceCount), T_);
-
-    for (auto& rms : rmsDetectors_)
-        rms.detector.step(rms.input.voltage(node_, sourceValues, sourceCount));
+    stepHeldDevices(sourceValues, sourceCount);
 
     stepHeldRails();
     // Incident waves, then store the reactive states for the next sample.

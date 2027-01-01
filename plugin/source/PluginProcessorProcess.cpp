@@ -1884,7 +1884,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0 && !route.linked;
     const bool bipolarFits = stepsAlone && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
     // Read nodes come with a junction state step alone, which plays a cabled source like any other.
-    const bool statesFit = !lfoEngine_ && ((bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty()));
+    const bool statesFit = (bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty());
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
