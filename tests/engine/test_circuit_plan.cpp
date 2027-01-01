@@ -657,26 +657,29 @@ TEST_CASE("Opposed zeners with a leaked midpoint play as one law that settles ev
     }
     CHECK(folded.loadedJunctionHits() == 2000);
 
-    // Behind 10 MOhm the leak passes the signal once its far end holds the pair open, or in breakdown.
-    const auto gate = [](double supply, double breakdown) {
+    // Behind 900 kOhm the leak passes the signal once its far end holds the pair open, or in breakdown.
+    const auto gate = [](double supply, double breakdown, double load = 900e3) {
         wdf::Circuit g;
         g.addSrc("audio", "0", 0.0);
         g.addSrc("supply", "0", supply);
         g.addDiode("mid", "audio", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
         g.addDiode("mid", "out", wdf::DiodeModel(1e-14, 1.0, 10.0, 0.0, breakdown, .005));
         g.addRes("mid", "supply", 1e8);
-        g.addRes("out", "0", 10e6);
+        g.addRes("out", "0", load);
         return g;
     };
     for (const double breakdown : {0.0, 3.4}) {
         InspectPlan biased(gate(9.0, breakdown), 48000);
         biased.reset();
-        REQUIRE(biased.prepareLoadedJunctionPreview(0, false));
+        biased.prepareLoadedJunctionPreview(0);
         CHECK(biased.pairs() == 0);
     }
+    InspectPlan loaded(gate(0.0, 3.4, 10e6), 48000);  // the leak alone would move this end
+    loaded.prepareLoadedJunctionPreview(0);
+    CHECK(loaded.pairs() == 0);
     InspectPlan moved(gate(0.0, 3.4), 48000);
     wdf::Engine exact(gate(0.0, 3.4), 48000);
-    REQUIRE(moved.prepareLoadedJunctionPreview(0, false));
+    REQUIRE(moved.prepareLoadedJunctionPreview(0));
     REQUIRE(moved.pairs() == 1);
     moved.useRoutes(wdf::route::Mode::preview);
     for (const bool states : {false, true}) {

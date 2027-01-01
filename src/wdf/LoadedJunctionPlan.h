@@ -47,14 +47,14 @@ struct LoadedJunctionPlan {
     /// Two opposed zeners played as one law of the voltage across both, without the current of the leak at their midpoint.
     struct OpposedPair {
         int first, second, middle;
-        double firstBreakdown, secondBreakdown, leak, firstRest, secondRest;
+        double firstBreakdown, secondBreakdown, leak;  // the voltages where avalanche starts, and siemens
         DiodeModel law;
         int index = -1, firstPort = -1, secondPort = -1;
         /// The leak holds both junctions open, or both in breakdown, and its current moves the voltage across the pair by
         /// more than a junction notices. `a` and `b` are the zeners' voltages with the midpoint at the leak's far end, which
         /// is where the plan leaves it; `kilohms` is what that current meets.
         bool leakHolds(double a, double b, double kilohms) const noexcept {
-            const double held = std::max({0.0, std::min(a, b), std::min(-a - firstBreakdown, -b - secondBreakdown)});
+            const double held = std::max({0.0, std::min(a, b), std::min(firstBreakdown - a, secondBreakdown - b)});
             return held * leak * 1000.0 * kilohms > kThermalVoltage;
         }
     };
