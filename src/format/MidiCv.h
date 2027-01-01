@@ -411,7 +411,7 @@ private:
                                                  : port.low + ((note - port.refNote) / 12. + std::log2(port.range)) * port.perOctave;
     }
 
-    void sound(const Held& note, bool strike) noexcept {
+    void sound(const Held& note, bool strike, bool gateOpen = false) noexcept {
         if (glides_ && sounding_ >= 0)
             behind_ += sounding_ - note.note;
         sounding_ = note.note;
@@ -437,7 +437,7 @@ private:
                 port.value = port.volts * note.velocity / 127.;
             port.attacking = true;
             // A retriggered gate drops for the pulse width, so an envelope fed by the gate alone starts again.
-            if ((port.kind == Kind::trigger && note.velocity >= port.minVelocity) || (port.kind == Kind::gate && held_.size() > 1))
+            if ((port.kind == Kind::trigger && note.velocity >= port.minVelocity) || (port.kind == Kind::gate && gateOpen))
                 port.pulse = static_cast<int>(port.widthSamples);
         }
     }
@@ -450,7 +450,7 @@ private:
             held_.push_back({note, velocity});
         const bool again = retrigger_ && !unison_;
         if (const auto* now = active(); now->note != was || again)
-            sound(*now, was < 0 || again);
+            sound(*now, was < 0 || again, was >= 0);
     }
 
     void noteOff(int note) noexcept {
@@ -458,7 +458,8 @@ private:
         const int was = before ? before->note : -1;
         std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         if (const auto* now = active(); now && now->note != was)
-            sound(*now, false);
+            // Without a gate it is a drum, which only a press strikes.
+            sound(*now, retrigger_ && !unison_ && std::ranges::find(ports_, Kind::gate, &Port::kind) != ports_.end(), true);
         else if (!now)
             allOff();
     }
