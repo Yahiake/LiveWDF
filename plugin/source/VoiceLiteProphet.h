@@ -186,8 +186,9 @@ public:
         const auto& p = block["params"];
         fs_ = sampleRate;
         return prophet::read(p, {{"threshold", &threshold_}, {"tau0", &tau0_}, {"target", &target_}, {"peak", &peak_}, {"supply", &supply_}, {"pot", &pot_},
-                                 {"r_in", &rIn_}, {"r_shift", &rShift_}, {"shift_volts", &shift_}, {"r_ground", &rGround_}, {"r_sustain", &rSustain_}})
-               && tau0_ > 0.;
+                                 {"r_in", &rIn_}, {"r_shift", &rShift_}, {"shift_volts", &shift_}, {"r_ground", &rGround_}, {"r_sustain", &rSustain_},
+                                 {"buffer_amps", &bufferAmps_}, {"c", &c_}})
+               && tau0_ > 0. && c_ > 0.;
     }
 
     void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., gate_ = attacking_ = false; }
@@ -196,17 +197,20 @@ public:
         for (size_t i = 0; i < share_.size(); ++i)
             share_[i] = share(knob[i]);
         sustain_ = prophet::Pot{supply_, pot_, 2. * rSustain_}.volts(knob[3]) / 2.;
+        hold_ = -std::expm1(-1. / (tau0_ * fs_)), droop_ = bufferAmps_ / (c_ * fs_);
     }
 
     void step(const double* in, const double*, double* out) noexcept override {
         if (const bool on = in[0] > threshold_; on != gate_)
             attacking_ = gate_ = on;
         if (attacking_) {
-            v_ += (target_ - v_) * share_[0];
+            v_ += (target_ - v_) * share_[0] - droop_;
             if (v_ >= peak_)
                 v_ = peak_, attacking_ = false;
         } else {
-            v_ += gate_ ? (sustain_ - v_) * share_[1] : -v_ * share_[2];
+            // Past the attack Q1 charges at full rate, so the buffer's current cannot pull the output below its final level.
+            const double to = gate_ ? sustain_ : 0.;
+            v_ = v_ > to ? std::max(to, v_ + (to - v_) * share_[gate_ ? 1 : 2] - droop_) : v_ + (to - v_) * hold_;
         }
         out[0] = v_;
     }
@@ -220,7 +224,7 @@ private:
     }
 
     double fs_ = 48000., threshold_ = 0., tau0_ = 0., target_ = 0., peak_ = 0., supply_ = 0., pot_ = 0., rIn_ = 0., rShift_ = 0., shift_ = 0., rGround_ = 0.;
-    double rSustain_ = 0., sustain_ = 0., v_ = 0.;
+    double rSustain_ = 0., sustain_ = 0., bufferAmps_ = 0., c_ = 0., hold_ = 0., droop_ = 0., v_ = 0.;
     std::array<double, 3> share_{};
     bool gate_ = false, attacking_ = false;
 };

@@ -154,6 +154,10 @@ dd { margin: 0; }
   .section { padding-block: 2.5rem; }
   .demos, .type-specimens, .brand-specimen { grid-template-columns: 1fr; }
   .filters { grid-template-columns: 1fr 1fr; }
+  #preset-table { min-width: 0; }
+  #preset-table :is(th, td):is(:nth-child(2), :nth-child(3)):not(.empty-row) { display: none; }
+  #preset-table th button { padding-inline: .5rem; white-space: normal; }
+  #preset-table td { padding-inline: .5rem; }
   .filters .button { justify-self: start; }
   .modes > div { grid-template-columns: 1fr; gap: .2rem; }
 }
