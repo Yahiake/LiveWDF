@@ -8,13 +8,13 @@ const collection = document.querySelector("#preset-collection");
 const type = document.querySelector("#preset-type");
 const headers = Array.from(catalog.querySelectorAll("button[data-sort]"));
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-const timings = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+const timings = new Intl.NumberFormat("en");
+const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
 const schematicRoot = "https://github.com/Yahiake/LiveWDF/blob/main/schematics/";
-const timingColumns = ["mean_us", "median_us", "p99_us"];
 const blockBudgetUs = 128 / 48000 * 1e6;
 
 let presets = [];
-let sortColumn = "median_us";
+let sortColumn = "full_us";
 let ascending = true;
 
 function appendOptions(select, key) {
@@ -37,11 +37,11 @@ function rowFor(preset) {
   nameCell.append(link, description);
   row.insertCell().textContent = preset.collection;
   row.insertCell().textContent = preset.type;
-  for (const column of timingColumns) {
+  for (const column of ["full_us", "lite_us", "share"]) {
     const cell = row.insertCell();
     cell.className = "timing";
-    cell.textContent = timings.format(preset[column]);
-    if (column === "p99_us" && preset[column] > blockBudgetUs) {
+    cell.textContent = preset[column] === null ? "–" : (column === "share" ? percent : timings).format(preset[column]);
+    if (column === "full_us" && preset[column] > blockBudgetUs) {
       cell.classList.add("over-budget");
       cell.title = "Over the 2.67 ms block budget";
     }
@@ -60,7 +60,7 @@ function render() {
   matching.sort((a, b) => {
     const x = a[sortColumn];
     const y = b[sortColumn];
-    const order = typeof x === "number" ? x - y : collator.compare(x, y);
+    const order = typeof x !== "string" ? x - y : collator.compare(x, y);
     return (ascending ? order : -order) || collator.compare(a.name, b.name);
   });
 
@@ -69,11 +69,11 @@ function render() {
     const cell = tbody.insertRow().insertCell();
     cell.colSpan = headers.length;
     cell.className = "empty-row";
-    cell.textContent = "No presets match these filters.";
+    cell.textContent = "No devices match these filters.";
   }
   count.textContent = matching.length === presets.length
-    ? presets.length + " presets"
-    : matching.length + " of " + presets.length + " presets";
+    ? presets.length + " devices"
+    : matching.length + " of " + presets.length + " devices";
 
   for (const button of headers) {
     if (button.dataset.sort === sortColumn) {
@@ -87,8 +87,8 @@ function render() {
 async function loadCatalog() {
   try {
     const response = await fetch("presets.json");
-    if (!response.ok) throw new Error("Could not load presets");
-    presets = await response.json();
+    if (!response.ok) throw new Error("Could not load devices");
+    presets = (await response.json()).map(preset => ({ ...preset, share: preset.full_us / blockBudgetUs }));
     appendOptions(collection, "collection");
     appendOptions(type, "type");
     render();
@@ -111,7 +111,7 @@ async function loadCatalog() {
       });
     }
   } catch {
-    count.textContent = "Preset timings are unavailable. See the GitHub Markdown catalog below.";
+    count.textContent = "Device costs are unavailable. See the GitHub Markdown catalog below.";
   }
 }
 
