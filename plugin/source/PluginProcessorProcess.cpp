@@ -1762,10 +1762,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             midiCv_.play(offset, bytes, size);
             if (voices_)
                 voices_->play(offset, bytes, size);
-            if (!wdf::MidiCv::soundOff(bytes, size))
-                silent = false;
-            else if (!std::exchange(silent, true))
+            if (wdf::MidiCv::soundOff(bytes, size) && !std::exchange(silent, true))
                 silenceVoices();
+            else if (size > 2 && (bytes[0] & 0xf0) == 0x90 && bytes[2] > 0)
+                silent = false;
             voiceQuiet_ = sharedQuiet_ = 0;
             stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };

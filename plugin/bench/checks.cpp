@@ -749,12 +749,17 @@ bool checkHeldMidi(const juce::File& voice) {
 
 // All Sound Off cuts a ringing voice without a step, and a note struck with it plays.
 bool checkSoundOff(const juce::File& instrument) {
+    wdf::LiveWDFDocument sheet;
+    std::string error;
+    if (!wdf::LiveWDFDocument::fromJson(instrument.loadFileAsString().toStdString(), sheet, error))
+        return false;
     bool right = true;
     for (const int lite : {0, 2}) {
         LiveWDFPluginProcessor processor(false);
         processor.paced_ = false;
         processor.prepareToPlay(kSampleRate, 128);
         processor.setBlockLite(false, lite);
+        setOversampling(processor, !lite && sheet.instrument->fullReady ? 4 : 0); // 2x half-band; a Lite plays at 1x only
         if (!processor.loadCircuitFromFile(instrument))
             return false;
         juce::AudioBuffer<float> block(2, 128);
@@ -771,13 +776,13 @@ bool checkSoundOff(const juce::File& instrument) {
             const auto before = threadUsage().allocs;
             processor.processBlock(block, midi);
             allocations += threadUsage().allocs - before;
-            if (b == 30)
-                step = std::abs(block.getSample(0, 64) - block.getSample(0, 63));
+            for (int i = 64; b == 30 && i < 128; ++i)
+                step = std::max(step, std::abs(block.getSample(0, i) - block.getSample(0, i - 1)));
             (b < 30 ? struck : b < 100 ? cut : again) += b < 30 || b >= 36 ? std::pow(block.getRMSLevel(0, 0, 128), 2.) : 0.;
         }
         const double cutDb = 10. * std::log10(cut / struck + 1e-20), againDb = 10. * std::log10(again / struck + 1e-20);
         std::printf("%s: cut %.1f dB, struck again %.1f dB, step %g, %lld allocations\n", lite ? "Lite" : "Full", cutDb, againDb, step, allocations);
-        right = right && struck > 0. && cutDb < -40. && std::abs(againDb) < 3. && step < .05 * std::sqrt(struck / 20.) && allocations == 0;
+        right = right && struck > 0. && cutDb < -40. && std::abs(againDb) < 3. && step < .1 * std::sqrt(struck / 20.) && allocations == 0;
     }
     return right;
 }
