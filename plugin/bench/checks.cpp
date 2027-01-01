@@ -185,7 +185,9 @@ bool checkPowerAmp(const juce::File& file) {
     for (int block = 0; block < 8; ++block)
         quiet.clear(), processor.processBlock(quiet, none);
     powerAmpProfile->setValueNotifyingHost(0.f);
-    processor.timerCallback();
+    do
+        processor.timerCallback();
+    while (processor.loading());
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
         || (preampLite && processor.slots_[chain::ampSlot]->powerAmpProfileActive_)) {
         std::fprintf(stderr, "The chosen preamp Lite does not play before the exact power amp\n");
