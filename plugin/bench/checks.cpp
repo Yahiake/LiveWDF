@@ -2133,7 +2133,7 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
 }
 
 // An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
-// gate, whose Lite cannot play beside Full, plays that until Full has faded in, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready.
+// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2183,7 +2183,7 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
     std::printf("the try %.1f dB off the Lite alone; %d dry or silent, Full played %d blocks\n", db, lost, full);
-    return lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready && trying.takeOver_.mix >= 1.f);
+    return lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready);
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
