@@ -516,6 +516,10 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    foreach(synth "Mono Voice" "Roland Juno-106" TR-909)
+        add_test(NAME "livewdf_sound_off ${synth}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-sound-off)
+    endforeach()
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
     add_test(NAME livewdf_unison COMMAND LiveWDF_PluginBench

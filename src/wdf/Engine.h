@@ -57,6 +57,14 @@ public:
         if (bipolarPreview_) resetBipolarPreviewHistory();
         EngineStep::reset();
     }
+    void silence() noexcept {
+        if (bipolarPreview_) resetBipolarPreviewHistory();
+        returnToRest();
+        cap_.goesOn = false;
+        iiBefore_ = ii_;
+        for (auto& bbd : bucketBrigades_)
+            bbd.delay.reset(bbd.input.voltage(rest_.nodes, dcValues_.data(), dcValues_.size()));
+    }
 
     /// Counts, saves or restores this engine's own state.
     void walkState(StateWalk& walk) {
