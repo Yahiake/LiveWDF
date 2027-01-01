@@ -3091,23 +3091,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
                 && ready.compilePreview;
         }
-        // From rest a gate would open, and a compressor set its gain, only once it is heard.
-        const int length = recentIn_.getNumSamples();
-        const long long now = recentAt_.load(std::memory_order_acquire), from = std::max(0ll, now - length / 2);
-        for (const bool right : {false, true}) {
-            if (!takesOver || !previewReady)
-                break;
-            auto& engine = right ? *newRight : *newLeft;
-            auto sources = baseSources;
-            engine.useRoutes(wdf::route::Mode::previewLive);
-            for (long long at = from; at < std::min(now + length / 2, recentAt_.load(std::memory_order_acquire)); ++at) {
-                sources[static_cast<size_t>(inSrcIdx)] = recentIn_.getSample(right, static_cast<int>(at % length));
-                if (linkIn >= 0)
-                    sources[static_cast<size_t>(linkIn)] = recentIn_.getSample(1, static_cast<int>(at % length));
-                for (int i = 0; i < factor; ++i)
-                    engine.step(sources, wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
-            }
-        }
     }
 
     // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
@@ -3149,6 +3132,23 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (juce::String(group.name).containsIgnoreCase("threshold"))
                 gateThreshold = group.members.front().id;
     }
+    // From rest a gate would open, and a compressor set its gain, only once it is heard. Last, as what plays meanwhile is a gap.
+    std::array<float, 2> warmed{};
+    if (takesOver && previewReady) {
+        const int length = recentIn_.getNumSamples();
+        const long long now = recentAt_.load(std::memory_order_acquire);
+        auto sources = baseSources;
+        for (auto* engine : {newLeft.get(), newRight.get()})
+            engine->useRoutes(wdf::route::Mode::previewLive);
+        for (long long at = std::max(0ll, now - length / 2); at < std::min(now + 2 * length, recentAt_.load(std::memory_order_acquire)); ++at)
+            for (const bool right : {false, true}) {
+                sources[static_cast<size_t>(inSrcIdx)] = warmed[right] = recentIn_.getSample(right, static_cast<int>(at % length));
+                if (linkIn >= 0)
+                    sources[static_cast<size_t>(linkIn)] = recentIn_.getSample(1, static_cast<int>(at % length));
+                for (int i = 0; i < factor; ++i)
+                    (right ? *newRight : *newLeft).step(sources, wdf::Engine::kDefaultMaxIterations, playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance));
+            }
+    }
     {
         const auto lock = std::unique_lock(engineMutex_);
         if (carry) {
@@ -3174,8 +3174,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         const bool wasApart = std::exchange(apart_, loopSplit && attemptedSplit_ == Split::apart);
-        // The input has moved on since Full last played it, which rings through its first samples, so it fades in over them.
-        easeMix_.fill((wasApart || apart_ || (takesOver && previewReady)) && !sideState && !side && heardGeneration_ != ~0ull && !initializePotParameters ? 1.f : 0.f);
+        easeMix_.fill((wasApart || apart_) && !sideState && !side && heardGeneration_ != ~0ull && !initializePotParameters ? 1.f : 0.f);
+        warmedIn_ = warmed;
+        warmed_ = takesOver && previewReady;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);

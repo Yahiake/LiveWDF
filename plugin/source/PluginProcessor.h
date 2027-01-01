@@ -935,6 +935,8 @@ private:
     juce::AudioBuffer<float> sideIn_;
     juce::AudioBuffer<float> recentIn_; // a ring of what a Lite heard, in volts, which Full plays through before it takes over
     std::atomic<long long> recentAt_{0};
+    std::array<float, 2> warmedIn_{}, inEase_{};  // the last of it Full was warmed up with, and what joins its input to that
+    bool warmed_ = false;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
