@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Write a host's presets of one device into its sheet: device_presets.py <sheet.livewdf> <catalogue.json> <bank.json>
+"""Write a host's presets of one device into its sheet: device_presets.py <sheet.livewdf> [catalogue.json] <bank.json>
 
 The catalogue says what each host parameter is on the device: pot number, switch label, and its scale in the host's
 units. The bank's `presets` each have a `name` and a `plugin.state`, the values by host parameter id. A control the
-bank leaves out is written as the sheet draws it, so a preset always sounds the same.
+bank leaves out is written as the sheet draws it, so a preset always sounds the same. A bank without a catalogue has
+the `knobs`, 0 to 10, and `switches` by label already.
 """
 import json, re, sys
 
-sheet_path, catalogue_path, bank_path = sys.argv[1:]
+sheet_path, *catalogue_path, bank_path = sys.argv[1:]
 text = open(sheet_path, encoding="utf-8").read()
 sheet = json.loads(text)
 
@@ -38,13 +39,18 @@ def travel(parameter, value):
 
 
 pots, switches = drawn(("pot", "varres"), "pots"), drawn(("switch_res",), "switches")
-characters = {f"{kind['id']}:{c['id']}": c["parameters"] for kind in json.load(open(catalogue_path, encoding="utf-8"))["kinds"] for c in kind["characters"]}
+characters = {f"{kind['id']}:{c['id']}": c["parameters"] for path in catalogue_path for kind in json.load(open(path, encoding="utf-8"))["kinds"] for c in kind["characters"]}
 lines = []
 for preset in json.load(open(bank_path, encoding="utf-8"))["presets"]:
-    parameters = {p["id"]: p for p in characters[":".join(preset["plugin"]["uri"].split(":")[2:])]}
     knobs = {label: round(10 * position(part), 2) for label, part in pots.items()}
     throws = {label: int(part["properties"].get("select", 0)) for label, part in switches.items()}
-    for key, value in json.loads(preset["plugin"]["state"]).items():
+    for own, given in ((knobs, preset.get("knobs", {})), (throws, preset.get("switches", {}))):
+        if unknown := given.keys() - own.keys():
+            sys.exit(f"{preset['name']}: no {unknown} on this sheet")
+        own.update({label: min(10, max(0, round(value, 2))) if own is knobs else value for label, value in given.items()})
+    plugin = preset.get("plugin")
+    parameters = {p["id"]: p for p in characters[":".join(plugin["uri"].split(":")[2:])]} if plugin else {}
+    for key, value in json.loads(plugin["state"]).items() if plugin else ():
         parameter = parameters.get(key, {})
         if parameter.get("switch") in throws:
             throws[parameter["switch"]] = round(15 * travel(parameter, value))
