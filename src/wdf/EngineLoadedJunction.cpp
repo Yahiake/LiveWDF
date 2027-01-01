@@ -42,18 +42,22 @@ struct FetPoint { double id, did_ds, did_gs; bool valid; };
 }
 /// What a full card adds, in mA, to the plain law of its junction currents a (base-emitter) and c (base-collector):
 /// Early effect and roll-off on the collector's transport current, or recombination in the base.
-struct CardRemainder { double y, da, dc = 0.0, dvbc = 0.0; };
-CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, double vbc) {
+struct CardRemainder { double y, da, dc = 0.0, dvbc = 0.0, dvbe = 0.0; };
+CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, double vbe, double vbc) {
     if (base) {
         const double leak = 1000.0 * b.Ise, one = 1000.0 * b.Is, power = b.nfVt / (b.Ne * b.Vt);
+        // In reverse the junction's current no longer tells its voltage.
+        if (vbe < 0.0) return {leak * std::expm1(vbe / (b.Ne * b.Vt)), 0.0, 0.0, 0.0, leak * std::exp(vbe / (b.Ne * b.Vt)) / (b.Ne * b.Vt)};
         const double u = std::max(1.0 + a / one, 1.0), grown = leak * std::pow(u, power);
         return {grown - leak, power * grown / (one * u)};
     }
-    const double knee = b.Ikf > 0.0 ? 4.0 / (1000.0 * b.Ikf) : 0.0, invVaf = b.Vaf > 0.0 ? 1.0 / b.Vaf : 0.0;
+    const double knee = b.Ikf > 0.0 ? 4.0 / (1000.0 * b.Ikf) : 0.0, invVaf = b.Vaf > 0.0 ? 1.0 / b.Vaf : 0.0,
+                 invVar = b.Var > 0.0 ? 1.0 / b.Var : 0.0;
     const double root = std::sqrt(1.0 + knee * std::max(a, 0.0)), injection = .5 * (1.0 + root);
-    const double scale = (1.0 - vbc * invVaf) / injection, transport = a - c;
+    const double scale = (1.0 - vbc * invVaf - vbe * invVar) / injection, transport = a - c;
     const double slope = a > 0.0 ? .25 * knee / root : 0.0;
-    return {transport * (scale - 1.0), scale - 1.0 - transport * scale * slope / injection, 1.0 - scale, -transport * invVaf / injection};
+    return {transport * (scale - 1.0), scale - 1.0 - transport * scale * slope / injection, 1.0 - scale,
+            -transport * invVaf / injection, -transport * invVar / injection};
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
@@ -304,8 +308,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
             const bool card = b.keepsFullCard(sign * vv_[r + 1]);
-            if (card && (!voice || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
-            if (bufferTransistors[ci]) {
+            if (bufferTransistors[ci] && !card) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
                 const double gds[] = {a.diC_dVce, a.diB_dVce, -a.diC_dVce - a.diB_dVce};
@@ -642,7 +645,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const auto& f = p.fets[law.fet];
                 p.q[i] = 1000.0*(ii_[f.port]-f.offset-f.conductance*vv_[f.port]-f.transconductance*vv_[f.port+1]);
             } else if (law.card >= 0) {
-                p.q[i] = cardRemainder(bjts_[law.bjt], law.forward, p.q[law.card], p.q[law.card + 1], sense(p.laws[law.card + 1].sense, vv_.data())).y;
+                p.q[i] = cardRemainder(bjts_[law.bjt], law.forward, p.q[law.card], p.q[law.card + 1],
+                                       sense(p.laws[law.card].sense, vv_.data()), sense(p.laws[law.card + 1].sense, vv_.data())).y;
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
@@ -791,11 +795,12 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             work_ += law.card >= 0 || law.fet >= 0 || law.ota ? lawWork : 0;
             if (law.card >= 0) {
                 const int c = law.card + 1;
-                const double* rowBc = &p.mutual[c * m];
-                const double ohms = p.laws[c].resistance;
-                const auto e = cardRemainder(bjts_[law.bjt], law.forward, p.q[c - 1], p.q[c], p.raw[c] - ohms * p.q[c]);
-                for (int j = 0; j < m; ++j) p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - e.dvbc * rowBc[j];
-                p.matrix[i * m + c - 1] -= e.da;
+                const double *rowBe = &p.mutual[(c - 1) * m], *rowBc = &p.mutual[c * m];
+                const double ohmsBe = p.laws[c - 1].resistance, ohms = p.laws[c].resistance;
+                const auto e = cardRemainder(bjts_[law.bjt], law.forward, p.q[c - 1], p.q[c], p.raw[c - 1] - ohmsBe * p.q[c - 1],
+                                             p.raw[c] - ohms * p.q[c]);
+                for (int j = 0; j < m; ++j) p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - e.dvbe * rowBe[j] - e.dvbc * rowBc[j];
+                p.matrix[i * m + c - 1] -= e.da - e.dvbe * ohmsBe;
                 p.matrix[i * m + c] -= e.dc - e.dvbc * ohms;
                 p.correction[i] = e.y - p.q[i];
                 error = std::max(error, std::abs(p.correction[i]));
