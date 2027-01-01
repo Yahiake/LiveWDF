@@ -308,6 +308,12 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// A device preset holds this slot's `knobs` and `switches` by label, in a rig preset's units: 0 to 10, and the
+    /// position. Loading skips a control the device no longer has.
+    void loadDevicePreset(const wdf::json::Value& preset);
+    wdf::json::Value devicePreset();
+    /// Turns the knob or switch labelled `name`, false when there is none.
+    bool setControl(bool isSwitch, const juce::String& name, double value);
     /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
     static juce::String mergedCircuitName(const juce::String& name);
     /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
@@ -467,7 +473,8 @@ public:
     bool liteAllowed() const { return compiledPreviewRequested(); }
     /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
     bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
-    static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
+    bool liteOnlySheet() const noexcept { return liteOnlySheet_.load(std::memory_order_relaxed); }
+    static constexpr const char* kFullRefused = "Full does not play yet for this device, its Lite plays";
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
 
@@ -595,7 +602,7 @@ private:
     std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
     std::array<const std::atomic<float>*, kMaxPatchJacks> patches_{};
     inline static const std::atomic<float> twoSemitones_{2.f}, none_{0.f};
-    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_;
+    const std::atomic<float> *bendRange_ = &twoSemitones_, *velocityLevel_ = &none_, *velocityCutoff_ = &none_, *extNoise_ = &none_, *modernKeys_ = &none_;
     std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     const std::atomic<float>* slotSidechain_ = nullptr;

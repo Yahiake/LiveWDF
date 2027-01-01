@@ -4021,5 +4021,14 @@
         "file": "mono-voice-lite.json"
       }
     }
-  ]
+  ],
+ "presets": [
+  {"name": "Warm Pad", "knobs": {"Cutoff": 5.5, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 6, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Dark Pad", "knobs": {"Cutoff": 2, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 0, "Attack": 6, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Resonant Pad", "knobs": {"Cutoff": 6, "Resonance": 7.5, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 5.5, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Synth Strings", "knobs": {"Cutoff": 7.5, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 4.5, "Release": 5.5, "Level": 5.0}, "switches": {}},
+  {"name": "Soft Brass", "knobs": {"Cutoff": 5.8, "Resonance": 2, "Vel to level": 6, "Vel to cutoff": 6, "Attack": 3.5, "Release": 3, "Level": 5.0}, "switches": {}},
+  {"name": "Saw Organ", "knobs": {"Cutoff": 8, "Resonance": 1, "Vel to level": 5, "Vel to cutoff": 0, "Attack": 0, "Release": 0.5, "Level": 5.0}, "switches": {}},
+  {"name": "Velocity Keys", "knobs": {"Cutoff": 4.8, "Resonance": 2, "Vel to level": 8, "Vel to cutoff": 8, "Attack": 0, "Release": 3, "Level": 5.0}, "switches": {}}
+ ]
 }
