@@ -31,7 +31,7 @@ constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
 constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
 constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
-constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
+constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it, and a held tangent its device
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 6, kMaxRelinearise = 2;
@@ -639,6 +639,18 @@ struct ExactSection {
                 if (!(std::abs(i - model) <= 1e-6 * std::abs(i) + 1e-12))
                     return false;
             }
+        }
+        return true;
+    }
+
+    // A switching module takes one tangent a sample: where a device jumps (the start, a gate edge) the end state can lie
+    // volts off its law, and every later sample would start from there. That sample is solved by Newton instead.
+    bool tangentServes(EngineStep& e, ExactModule& m) {
+        remainder(e, m, m.vP.data(), m.e.data());
+        for (int p = 0; p < m.K; ++p) {
+            const size_t g = static_cast<size_t>(m.port[static_cast<size_t>(p)]);
+            if (!(std::abs(m.e[static_cast<size_t>(p)]) * e.Z_[g * static_cast<size_t>(K) + g] < kTrajTol))
+                return false;
         }
         return true;
     }
@@ -1786,7 +1798,10 @@ struct ExactSection {
         if (m.switching || m.smooth.empty()) {
             if (!m.tanValid)
                 tangentAt(e, m, vLin.data());
-            return march(e, m);
+            if (!march(e, m))
+                return false;
+            m.tanValid = tangentServes(e, m);
+            return m.tanValid || (e.capSolves_ && landWindow(e, m, vLin));
         }
         const size_t nWin = m.wins.size() - 1;
         m.ampModeS = m.ampMode0;

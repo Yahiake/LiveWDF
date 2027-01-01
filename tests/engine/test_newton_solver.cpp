@@ -716,6 +716,19 @@ TEST_CASE("A circuit with no start state fails to load instead of searching agai
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
 
+TEST_CASE("The TR-909 bass drum's oscillator starts though it has no DC operating point", "[newton][robustness]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/synths/TR-909 Bass Drum.livewdf", error));
+    const std::string kept = " TRIG R1 R2 Q1 C1 R12 R13 Q7 R47 R48 D12 R27 R28 R25 IC12a R29 R31 R30 IC12b Q10 R23 R24 R59 C14 IC13a Q11 R51 IC13b R49 R50 ";
+    std::erase_if(document.components, [&](const auto& part) {
+        return part.type != "rail" && part.type != "gnd" && part.type != "net_label" && kept.find(" " + part.id + " ") == std::string::npos;
+    });
+    auto circuit = document.toCircuit();
+    circuit.useLinearOutputs();
+    REQUIRE_NOTHROW(wdf::Engine(circuit, kFs));
+}
+
 TEST_CASE("A sample without a finite answer starts over from rest, never from the last sample", "[newton][robustness]") {
     const bool capped = GENERATE(false, true);
     wdf::Engine engine(lwdf_test::diodeClipper(), kFs), rest(lwdf_test::diodeClipper(), kFs);
