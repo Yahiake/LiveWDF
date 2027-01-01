@@ -1513,7 +1513,7 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
         using EngineStep::railedJunctions_;
     };
     const auto file = GENERATE("schematics/studio/dynamics/API-2500.livewdf", "schematics/studio/dynamics/Lindell-7X-500-VIN.livewdf",
-                               "schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf");
+                               "schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf", "schematics/studio/dynamics/dbx-160-VU.livewdf");
     CAPTURE(file);
     wdf::LiveWDFDocument document;
     std::string error;
