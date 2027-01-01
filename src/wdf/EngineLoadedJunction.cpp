@@ -146,6 +146,17 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     return prepareJunctionPlan(inputSource, screenBenefit);
 }
 
+/// An input rated below the screen's level, such as a microphone's, gets a second try at its own. That plan holds no
+/// transistor linear, so a louder input leaves it only through its guards, and the generic solve plays those samples.
+bool EngineStep::prepareRatedJunctions(size_t inputSource, double peak) {
+    if (prepareLoadedJunctionPreview(inputSource)) return true;
+    if (!(peak > 0.0 && peak < kScreenVolts)) return false;
+    screenLevel_ = peak / kScreenVolts;
+    const bool taken = prepareLoadedJunctionPreview(inputSource);
+    screenLevel_ = 1.0;
+    return taken;
+}
+
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     railedJunctions_.clear();
@@ -160,7 +171,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
+    if (!note_.empty() || !bucketBrigades_.empty() || screenLevel_ < 1.0)  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread: first the
