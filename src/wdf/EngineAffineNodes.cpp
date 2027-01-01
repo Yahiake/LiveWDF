@@ -276,6 +276,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
     const auto read = [&](int node) { if (node >= 0) map.nodes.push_back(node); };
     std::ranges::for_each(readNodes, read);
     for (const auto& vca : vcas_) read(vca.control), read(vca.reference);
+    for (const auto& bias : dbx200Biases_) read(bias.bases.pos), read(bias.bases.neg);
     for (const auto& ota : otas_) read(ota.bias.pos), read(ota.bias.neg);
     for (const auto& bbd : bucketBrigades_) read(bbd.input.pos), read(bbd.input.neg), read(bbd.clock.pos), read(bbd.clock.neg);
     for (const auto& rms : rmsDetectors_) read(rms.input.pos), read(rms.input.neg);
@@ -336,6 +337,7 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
     map.inputs.resize(width);
     map.played.resize(width);
     map.controls = ctrlResValues_;
+    map.crossovers = comp_.dbx200Crossover;
     return true;
 }
 
@@ -395,6 +397,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         if (p.laws[i].pole >= 0) opAmpVp_[p.laws[i].pole] = p.q[i];
     for (const int n : map.nodes) node_[n] = *row++;
     map.controls = ctrlResValues_;
+    map.crossovers = comp_.dbx200Crossover;
     stepHeldDevices(sources, count);
     map.inputs.swap(map.played);
     map.ahead = true;
@@ -420,6 +423,7 @@ void EngineStep::settleNodes() noexcept {
             at = std::swap_ranges(indState_.begin(), indState_.end(), at) + nsrc_;
             std::swap_ranges(opAmpVp_.begin(), opAmpVp_.end(), at);
             ctrlResValues_.swap(map.controls);
+            comp_.dbx200Crossover.swap(map.crossovers);
         };
         exchange();
         loadSources(map.played.data() + 1 + nCaps_ + nInds_, size_t(nsrc_));

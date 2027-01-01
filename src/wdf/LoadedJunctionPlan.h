@@ -90,7 +90,7 @@ struct LoadedJunctionPlan {
     struct StateMap {
         detail::TransferMap drives, rest;
         std::vector<int> nodes, ports;
-        std::vector<double> inputs, played, controls;
+        std::vector<double> inputs, played, controls, crossovers;
         bool ahead = false;
     };
     StateMap states;
