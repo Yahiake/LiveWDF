@@ -853,8 +853,9 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         }
         if (error <= 1e-7) break;
         if (capSolves_) {
-            // The bounded pass shares its steps with this route, which goes past its own only while its error halves.
-            if (iteration >= kRouteSteps && (cap_.remaining <= kRouteSteps || error > .5 * previousError))
+            // The bounded pass shares its steps with this route, which goes past its own only while its error halves. Every plan
+            // tried in a sample draws on the same steps, and the last `kRouteSteps` stay with the bounded pass.
+            if (cap_.remaining <= kRouteSteps || (iteration >= kRouteSteps && error > .5 * previousError))
                 return false;
             --cap_.remaining;
         } else if (iteration >= usualCorrections) {

@@ -410,10 +410,10 @@ void EngineStep::settleNodes() noexcept {
     if (std::exchange(loadedJunction_.states.ahead, false)) {
         // Play the last sample again over every node, from the states and controls it started with.
         auto& map = loadedJunction_.states;
-        const double* saved = map.played.data();
+        const size_t from = railedAt_;
         const auto exchange = [&] {
-            // The replay may have swapped in the railed plan.
-            auto& map = (loadedJunction_.states.played.data() == saved ? loadedJunction_ : railedJunctions_[railedAt_ - 1]).states;
+            // The replay may have swapped in railed plans: the first of them left this one in its slot.
+            auto& map = (railedAt_ == from ? loadedJunction_ : railedJunctions_[from]).states;
             auto at = std::swap_ranges(capState_.begin(), capState_.end(), map.played.begin() + 1);
             at = std::swap_ranges(indState_.begin(), indState_.end(), at) + nsrc_;
             std::swap_ranges(opAmpVp_.begin(), opAmpVp_.end(), at);

@@ -1550,37 +1550,45 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     CHECK(difference < 1e-6 * peak);
 }
 
-TEST_CASE("A gate that rails one op-amp clamps that one only and lets go when it closes", "[engine][circuit-plan]") {
+TEST_CASE("Only the op-amps on their rails play as laws", "[engine][circuit-plan]") {
     struct Candidate : wdf::Engine {
         using Engine::Engine;
         using EngineStep::loadedJunction_;
-        using EngineStep::railedJunctions_;
     };
-    wdf::LiveWDFDocument document;
-    std::string error;
-    REQUIRE(document.loadFromFile("schematics/studio/dynamics/Drawmer-DS201.livewdf", error));
-    auto circuit = document.toCircuit();
-    circuit.useLinearOutputs();
-    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
-    Candidate route(circuit, 48000.), generic(circuit, 48000.);
-    REQUIRE(route.prepareLoadedJunctionPreview(input, false));
-    REQUIRE(route.railedJunctions_.size() == 2);
-    const size_t resting = route.loadedJunction_.laws.size(), clamping = route.railedJunctions_[0].laws.size();
-    REQUIRE(clamping < route.railedJunctions_[1].laws.size());
+    wdf::Circuit c;
+    auto amp = wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072).linearOutput();
+    amp.setVRailBounds(-12., 12.);
+    c.addSrc("in", "0", 0.);
+    c.addDiode("in", "peak", wdf::DiodeModel(2.52e-9, 1.752, 0.));
+    c.addRes("peak", "held", 10.e3);  // slow enough that the first probe ends before the envelope amp rails
+    c.addCap("held", "0", 4.7e-6);
+    c.addRes("held", "0", 22.e3);
+    c.addOpAmp("envelope", "minus", "held", "", "", amp, "U1");
+    c.addRes("envelope", "minus", 100.e3);
+    c.addRes("minus", "0", 4.7e3);
+    c.addOpAmp("signal", "half", "in", "", "", amp, "U2");
+    c.addRes("signal", "half", 10.e3);
+    c.addRes("half", "0", 20.e3);
+    c.addRes("envelope", "out", 10.e3);
+    c.addRes("signal", "out", 10.e3);
+    c.addRes("out", "0", 10.e3);
+    Candidate route(c, 48000.);
+    wdf::Engine generic(c, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(0, false));
     route.useRoutes(wdf::route::Mode::preview);
-    generic.useRoutes(wdf::route::Mode::preview);
-    const int output = route.nodeIndex(document.outputNet());
-    auto sources = route.dcValues();
+    const int output = route.nodeIndex("out");
     double worst = 0.;
-    for (int i = 0; i < 48000; ++i) {
-        sources[input] = route.dcValues()[input] + (i < 9600 ? std::sin(.13 * i) : 0.);
-        const double expected = generic.step(sources, 60, wdf::Engine::kFastLiveTolerance)[output];
-        worst = std::max(worst, std::abs(route.step(sources, 60, wdf::Engine::kFastLiveTolerance)[output] - expected));
-        if (i == 9599) CHECK(route.loadedJunction_.laws.size() == clamping);
+    // Quiet, the envelope amp on its rail, both on their rails, and back.
+    for (const auto& [volts, laws] : {std::pair{.1, 1u}, {3., 2u}, {10., 3u}, {3., 2u}, {0., 1u}}) {
+        for (int i = 0; i < 24000; ++i) {
+            const double input = volts * std::sin(.05 * i);
+            const double expected = generic.step(&input, 1)[output];
+            worst = std::max(worst, std::abs(route.step(&input, 1, 60, wdf::Engine::kFastLiveTolerance)[output] - expected));
+        }
+        CAPTURE(volts);
+        CHECK(route.loadedJunction_.laws.size() == laws);
     }
-    CHECK(route.loadedJunction_.laws.size() == resting);
-    CHECK(route.loadedJunctionHits() > 47900);
-    CHECK(worst < 1e-4);
+    CHECK(worst < 1e-5);
 }
 
 TEST_CASE("A note's junction route plays a switching transistor and a stage behind it as the regular solve does", "[engine][circuit-plan]") {
