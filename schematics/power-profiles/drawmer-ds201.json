@@ -31,7 +31,6 @@
   "RC2",
   "RC3",
   "RC4",
-  "RC5",
   "RCENV",
   "RD1",
   "RD11",
@@ -43,24 +42,27 @@
   "RD7",
   "RD8",
   "RD9",
+  "RENVLK",
   "RH1",
   "RH2",
+  "RHLK",
   "RHOLD1",
   "RHYST",
+  "RHZ",
+  "RLOOP1",
+  "RLOOP2",
   "RT1",
   "RT2",
   "RT3",
   "RTH1",
-  "RTH2",
-  "VHOLD",
-  "VTIM"
+  "RTH2"
  ],
  "sense": {
   "part": "THRESH",
   "pin": 1
  },
  "control": {
-  "part": "ZD56",
+  "part": "RISO",
   "pin": 1
  },
  "highpass": {
