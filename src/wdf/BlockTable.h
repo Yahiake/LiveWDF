@@ -14,7 +14,7 @@ namespace wdf {
 
 struct BlockTable {
     static constexpr double volts = .01;  ///< the width of the first octave of |u|
-    static constexpr int octaves = 13, knots = 17, rows = 39, lowestOctave = -7;
+    static constexpr int octaves = 20, knots = 17, rows = 39, lowestOctave = -7;
     static constexpr size_t curves = size_t(rows) * 2 * octaves;
     /// For each R, sign and octave of |u| the cubic of v over `knots`, then as many of dv/dR.
     std::vector<Hermite<float>> cubics;

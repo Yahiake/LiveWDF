@@ -150,7 +150,7 @@ bool EngineStep::solveTabledBlock(int from) noexcept {
             }
             for (int a = 0; a < n; ++a) R -= z(l, b.amp[a]) * b.perMilliamp[a];
             b.row = BlockTable::row(R);
-            if (b.row.row < 0) return putBack();
+            if (b.row.row < 0) return b.law = -1, putBack();
             b.eliminated = true;
         }
         std::array<double, TabledBlock::maxAmps> x;
