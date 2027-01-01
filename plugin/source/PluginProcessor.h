@@ -838,6 +838,7 @@ private:
     const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
+    std::optional<bool> foldedTriodes_;  ///< whether parallel triode sections play as one, on a sheet that has them
     std::optional<MainsSupply> mainsSupply_;
     int currentOversamplingFactor_ = 1;
     bool useHalfBand_ = false;
