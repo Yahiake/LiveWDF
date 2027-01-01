@@ -1801,6 +1801,7 @@ struct ExactSection {
         if (m.switching || m.smooth.empty()) {
             if (!m.tanValid)
                 tangentAt(e, m, vLin.data());
+            ++m.passes;
             if (!march(e, m))
                 return false;
             m.tanValid = tangentServes(e, m);
