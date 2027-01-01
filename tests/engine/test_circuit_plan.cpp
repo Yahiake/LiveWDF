@@ -1078,6 +1078,12 @@ TEST_CASE("Loaded junctions keep playing while twelve independent resistors chan
 
 TEST_CASE("Clippers that share nothing solve one by one on the junction route",
           "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::cap_;
+        using EngineStep::loadedJunction_;
+        using EngineStep::solveLoadedJunctions;
+    };
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
     for (int i = 0; i < 32; ++i) {
@@ -1085,8 +1091,16 @@ TEST_CASE("Clippers that share nothing solve one by one on the junction route",
         c.addRes("in", node, 10e3);
         c.addDiode(i % 2 ? node : "0", i % 2 ? "0" : node, wdf::DiodeModel(2e-12, 1.1, 4.0), node);
     }
-    wdf::Engine engine(c, 48000);
-    CHECK(engine.prepareLoadedJunctionPreview(0));
+    Candidate engine(c, 48000);
+    REQUIRE(engine.prepareLoadedJunctionPreview(0));
+    engine.capSolve(true);
+    auto& plan = engine.loadedJunction_;
+    REQUIRE(plan.ends[0] == 1);
+    std::ranges::fill(plan.drive, 1.);
+    plan.drive[plan.order[1]] = NAN;
+    engine.cap_.remaining = 16;
+    CHECK_FALSE(engine.solveLoadedJunctions());
+    CHECK(engine.cap_.remaining < 16);
 }
 
 TEST_CASE("The Klon dual-gang gain control preserves the coupled junction solve",
