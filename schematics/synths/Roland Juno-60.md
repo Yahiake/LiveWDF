@@ -9,3 +9,6 @@ Readings behind the control laws, from the April 1983 service notes.
 - **LFO Delay**: panel board A charges for 3 s at 10, silent for the first two (TP20). The 50K slider, loaded by 22K, sets an exponential current, so the time falls 937-fold to 3 ms at 0. The total gate restarts it, so only a key struck with none held does. PWM takes the LFO ahead of it.
 - **Octave**: the bender board's switch is read by the CPU, so it moves the key CV too.
 - **Portamento**: no portamento on this model (owner's manual p.14).
+- **Sub**: the button opens IC16c, a 4066 between the sub level's op-amp IC17b and the voices (panel board A); off, 47K (R90 there) holds the line at ground. The flip-flop keeps running.
+- **Volume**: VR3 on the bender board, 10K linear after the chorus board's 10 uF and 1.5K, loaded by the jack board's level divider and headphone amp. The output is the level switch's H position, and full scale moved with it so that 10 plays as before.
+- **LFO Trig Mode**: on MAN the LFO is off until LFO Trig, TR20 holding the delay's ramp at zero; held, it opens over 3.5 s at Delay 10, from 0 V to 7 V at TP20. The 1 V where the figure counts AUTO's silence as over is taken for MAN too. PWM is not gated.
