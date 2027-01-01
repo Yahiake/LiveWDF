@@ -3897,6 +3897,14 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
 }
 } // namespace livewdf
 
+// A profile's stated error is read back; anything else in its place is unknown.
+static bool checkStatedLiteError() {
+    bool ok = livewdf::statedLiteError(R"({"liteError": 2.5, "layers": []})") == 2.5f;
+    for (const char* json : {R"({"layers": []})", R"({"liteError": -3})", R"({"liteError": 1e30})", R"({"liteError": 1e999})", R"({"liteError": "2"})", "{"})
+        ok = ok && livewdf::statedLiteError(json) == -1.f;
+    return ok;
+}
+
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
     const auto profile = [](const std::string& curve) {
@@ -4922,6 +4930,7 @@ const BenchCommand commands[] = {
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
     {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
+    {"--check-stated-lite-error", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkStatedLiteError()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},

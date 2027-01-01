@@ -192,6 +192,12 @@ public:
     bool storeLiteFitted(const wdf::LiveWDFDocument& doc, std::vector<wdf::ProfileSection> sections);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
+    /// What the Lite's file states as its error against Full, -1 unknown; with `preamp` an amp's preamp Lite's.
+    float liteError(bool preamp) const noexcept {
+        return liteFitted() & (preamp ? 4 : 1) ? (preamp ? preampLiteError_ : liteError_).load(std::memory_order_relaxed) : -1.f;
+    }
+    /// The loaded device's row of the cost table, null when it has none.
+    const chain::Option* option() const noexcept { return option_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
@@ -684,6 +690,8 @@ private:
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
+    std::atomic<float> liteError_{-1.f}, preampLiteError_{-1.f};
+    std::atomic<const chain::Option*> option_{nullptr};
     void storeLitePlaying();
     int heardPaths() const;
     void showPlayingLite();
@@ -968,7 +976,6 @@ private:
         std::vector<double> knobs;
         std::unique_ptr<wdf::Engine> left, right;
         double bias = 0.;
-        bool refineLamp = false;
         std::atomic<bool> done{false}, cancelled{false};
     };
     std::shared_ptr<Standby> standby_;
