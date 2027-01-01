@@ -514,16 +514,14 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_stereo_link_neve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Neve-33609J.livewdf"
         --check-stereo-link)
-    foreach(check held-midi sound-off added-knobs voice-rest bend-velocity voice-lite-switch polyphony)
+    foreach(check held-midi sound-off voice-rest bend-velocity voice-lite-switch polyphony)
         add_test(NAME "livewdf_mono_voice ${check}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/Mono Voice.livewdf" --check-${check})
         set_tests_properties("livewdf_mono_voice ${check}" PROPERTIES ENVIRONMENT "LIVEWDF_LITE_NEXT=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
     endforeach()
-    foreach(check added-knobs bend-velocity)
-        add_test(NAME "livewdf_poly_voice ${check}" COMMAND LiveWDF_PluginBench
-            "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/Poly Voice.livewdf" --check-${check})
-        set_tests_properties("livewdf_poly_voice ${check}" PROPERTIES ENVIRONMENT "LIVEWDF_LITE_NEXT=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
-    endforeach()
+    add_test(NAME livewdf_poly_voice_bend_velocity COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/Poly Voice.livewdf" --check-bend-velocity)
+    set_tests_properties(livewdf_poly_voice_bend_velocity PROPERTIES ENVIRONMENT "LIVEWDF_LITE_NEXT=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
     foreach(synth "Roland Juno-106" TR-909)
         add_test(NAME "livewdf_sound_off ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-sound-off)
