@@ -2155,8 +2155,9 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
             return false;
     }
-    while (trying.timerCallback(), trying.standby_ && !trying.standby_->done) {}
-    const auto* ready = trying.standby_ ? trying.standby_->left.get() : nullptr;
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (trying.timerCallback(), trying.standby_ && !trying.standby_->done && std::chrono::steady_clock::now() < limit) {}
+    const auto* ready = trying.standby_ && trying.standby_->done ? trying.standby_->left.get() : nullptr;
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
     int lost = 0, full = 0;
     double error = 0., signal = 0.;
