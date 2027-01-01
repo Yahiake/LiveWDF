@@ -99,7 +99,8 @@ void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int
     std::vector<double> dc(size_t(n) * fed);
     for (int r = 0; r < n; ++r) {
         const int mate = r < paired ? r ^ 1 : r;
-        if (!(own[r] * own[mate] - other[r] * other[mate] < 1.0 && std::abs(own[r]) < 1.0)) return;
+        // A capacitor straight across a source has its mode at -1 in the whole map too.
+        if (!(own[r] * own[mate] - other[r] * other[mate] < 1.0 + 1e-12)) return;
         const double rest = (1.0 - own[r]) * (1.0 - own[mate]) - other[r] * other[mate];
         for (int s = 0; s < fed; ++s)
             dc[size_t(r) * fed + s] = ((1.0 - own[mate]) * drive[size_t(s) * lanes + r] + other[r] * drive[size_t(s) * lanes + mate]) / rest;
