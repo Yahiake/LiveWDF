@@ -5,12 +5,14 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numeric>
-#include <tuple>
+#include <utility>
 #include <vector>
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
+#include "wdf/ModalMap.h"
 #include "wdf/RuntimeKernels.h"
 
 namespace wdf {
@@ -19,7 +21,8 @@ namespace wdf {
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
-    static constexpr int maxPorts = 128, maxSplitLaws = 64;
+    static constexpr int maxPorts = 160;
+    static constexpr int maxGroup = 78;  ///< laws solved together: one sample's most steps at this size take a 64-sample block
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
@@ -35,6 +38,11 @@ struct LoadedJunctionPlan {
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
         bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }
+        /// Whether the law holds loaded by `kilohms`. A controlled resistor's may be below zero while the sum with its own is
+        /// above, which each solve checks: the output that copies a VCA's load cancels it to a few milliohms on either side.
+        bool takes(double kilohms) const noexcept {
+            return kilohms >= 0.0 || ((pole >= 0 || (resistor >= 0 && !ota)) && std::isfinite(kilohms));
+        }
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
@@ -68,7 +76,8 @@ struct LoadedJunctionPlan {
     };
     struct Buffer {
         int device, port;
-        double vbe;
+        double vbe, vce;
+        double vbeReach = .012, vceReach = std::numeric_limits<double>::infinity();  ///< how far either may move from there
     };
     struct ReverseCutoff {
         int device, port;
@@ -87,8 +96,9 @@ struct LoadedJunctionPlan {
     // `drives` gives the laws' drives and the FET gates, `rest` the next states, linear poles, `nodes` and `ports`.
     struct StateMap {
         detail::TransferMap drives, rest;
+        detail::ModalMap modes;  ///< plays for `rest` in a plan without laws, where it is built
         std::vector<int> nodes, ports;
-        std::vector<double> inputs, played, controls;
+        std::vector<double> inputs, played, controls, crossovers;
         bool ahead = false;
     };
     StateMap states;
@@ -99,6 +109,8 @@ struct LoadedJunctionPlan {
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;
     std::vector<Buffer> buffers;
+    std::vector<Buffer> watched;  ///< those of the plan before, which plays again once they are back in reach
+    bool rated = false;  ///< screened at the input's rated level: the plan behind plays what is louder
     std::vector<ReverseCutoff> reverseCutoffs;
     // Only affine-current source rows are needed to apply (I + ZJ)^-1.
     // Keep a row-major map for loading updates and packed columns for audio.
@@ -110,9 +122,14 @@ struct LoadedJunctionPlan {
     std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
     std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
+    std::vector<std::uint64_t> reads;  ///< a row of bits per law: the laws whose currents reach it
+    std::vector<std::pair<int, int>> rank;  ///< how many laws reach each one, and the first law of its block
+    int widest = 0;  ///< laws in the largest block
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
+    double fineness = 1.0;  ///< what the laws' tables and the stop are tightened by
+    bool resweep = false;  ///< a block reads a later one, too weakly to be solved with it
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
@@ -124,28 +141,48 @@ struct LoadedJunctionPlan {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
         if (m) ends[0] = m;
+        widest = m;
+        resweep = false;
         if (!split) return;
-        std::array<std::uint64_t, maxSplitLaws> reads{};
-        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
-        const auto row = [m](const double* z) {
-            std::uint64_t bits = 0;
-            for (int j = 0; j < m; ++j) bits |= std::uint64_t{std::abs(z[j]) > 1e-9} << j;
-            return bits;
-        };
-        for (int i = 0; i < m; ++i) {
+        const int words = (m + 63) / 64;
+        const auto at = [&](int i) { return reads.data() + size_t(i) * words; };
+        const auto reached = [&](int i, int by) { return at(i)[by / 64] >> by % 64 & 1; };
+        const auto needs = [&](int i, int j, double least) {
             const auto& law = laws[i];
-            reads[i] = std::uint64_t{1} << i | row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
-            if (law.card >= 0) reads[i] |= std::uint64_t{3} << law.card;
-            if (law.fet >= 0) reads[i] |= row(&voltageMap[(fets[law.fet].port + 1) * m]);
-        }
-        for (int k = 0; k < m; ++k)
+            return i == j || std::abs(mutual[(law.card >= 0 ? law.card + 1 : i) * m + j]) > least ||
+                   (law.card >= 0 && (j == law.card || j == law.card + 1)) ||
+                   (law.fet >= 0 && std::abs(voltageMap[(fets[law.fet].port + 1) * m + j]) > least);
+        };
+        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
+        constexpr double negligible = 1e-9;
+        // Groups of up to four laws cost less swept twice than one large one solved whole, so a large one is split
+        // at its weak couplings if that leaves none larger.
+        for (const double least : {negligible, 1e-3, negligible}) {
+            std::ranges::fill(reads, 0);
             for (int i = 0; i < m; ++i)
-                if (reads[i] >> k & 1) reads[i] |= reads[k];
-        std::ranges::sort(order, {}, [&](int i) { return std::tuple(std::popcount(reads[i]), reads[i], i); });
-        for (int from = 0, to; from < m; from = to) {
-            for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
-            ends[from] = to;
+                for (int j = 0; j < m; ++j)
+                    if (needs(i, j, least)) at(i)[j / 64] |= std::uint64_t{1} << j % 64;
+            for (int k = 0; k < m; ++k)
+                for (int i = 0; i < m; ++i)
+                    if (reached(i, k))
+                        for (int w = 0; w < words; ++w) at(i)[w] |= at(k)[w];
+            for (int i = 0; i < m; ++i) {
+                int count = 0, first = 0;
+                for (int w = 0; w < words; ++w) count += std::popcount(at(i)[w]);
+                while (!(reached(i, first) && reached(first, i))) ++first;
+                rank[i] = {count, first};
+            }
+            std::ranges::sort(order, {}, [&](int i) { return std::pair(rank[i], i); });
+            widest = 0;
+            for (int from = 0, to; from < m; from = to) {
+                for (to = from + 1; to < m && rank[order[to]] == rank[order[from]]; ++to) {}
+                ends[from] = to;
+                widest = std::max(widest, to - from);
+            }
+            if (widest <= 4) break;
         }
+        for (int i = 0; i < m; ++i)
+            for (int j = 0; j < m; ++j) resweep |= needs(i, j, negligible) && !reached(i, j);
     }
 
     void packAffineColumns(int ports) noexcept {

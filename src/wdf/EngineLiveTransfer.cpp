@@ -183,8 +183,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     const auto why = [&](const char* route, bool taken) { return wdf::why(route, taken, declineReason_); };
     const bool states = allowOutputOnly && routes & route::states;
     if (routes & (route::affine | route::motion) &&
-        why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
+        why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states))) {
+        if (states) why("modes", affineNodes_.modes.built() || decline("no cheaper, or too close to parallel"));
         return;
+    }
     const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
     if (routes & route::junction && junctionSource && junctionSource->loadedJunction_.built()) {
         loadedJunction_ = junctionSource->loadedJunction_;
@@ -197,7 +199,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             junctionReads_.resize(N_);
             std::iota(junctionReads_.begin(), junctionReads_.end(), 0);
         }
-        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
+        if (why("junction", prepareRatedJunctions(inputSource, requestedPeak)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
             for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode, readNodes);
         }

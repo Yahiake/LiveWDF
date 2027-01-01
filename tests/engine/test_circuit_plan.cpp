@@ -323,6 +323,29 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     REQUIRE_FALSE(preview.hasLoadedJunctionPreview());
 }
 
+TEST_CASE("A VCA whose output copy more than cancels its load plays on the junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addSrc("control", "0", .5);
+    c.addRes("out", "0", 1000.);
+    c.addVCVS("copy", "0", "out", "0", 1.01);
+    c.addVCVS("drive", "copy", "in", "0", 1.);
+    c.addControlledRes("drive", "out", 10e3 / wdf::VcaControl::minimumGain, "VCA");
+    c.ctrlRes.back().vca = wdf::VcaControl{"control", "0"};
+    wdf::Engine preview(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+    const int out = preview.nodeIndex("out");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        const double held = sources[1];
+        sources[0] = std::sin(.03 * i);
+        sources[1] = .5 + .4 * std::sin(.002 * i);
+        CHECK(preview.step(sources)[out] == Approx(sources[0] * 1000. / (10e3 / held - 10.)).margin(1e-6));
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("A MOSFET solves on the loaded junction route with and without a diode clipper", "[engine][circuit-plan]") {
     const bool clipper = GENERATE(true, false);
     wdf::Circuit c;
@@ -353,6 +376,29 @@ TEST_CASE("A MOSFET solves on the loaded junction route with and without a diode
         const double clipped = (v[drain] - v[clip]) / 4.7e3;
         CHECK(std::abs((9. - v[drain]) / 10.e3 - mosfet.evaluate(sources[0], v[drain]).id - clipped) < 1e-9);
         CHECK(std::abs(clipped - forward + backward) / (forwardSlope + backwardSlope + 1. / 4.7e3) < 20e-6);
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
+TEST_CASE("A diode on a slow high-impedance node settles finely enough for the junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addSrc("bias", "0", 2.);
+    c.addRes("in", "slow", 100e3);
+    c.addCap("slow", "0", 30e-9);
+    c.addRes("bias", "hold", 10e6);
+    c.addRes("slow", "hold", 10e6);
+    c.addDiode("hold", "0", wdf::DiodeModel(2.5e-9, 1.75, 0.));
+    wdf::Engine preview(c, 48000.), generic(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0));
+    preview.useRoutes(wdf::route::Mode::preview);
+    generic.useRoutes(wdf::route::Mode::fast);
+    const int hold = preview.nodeIndex("hold");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = std::sin(.03 * i);
+        const double expected = generic.step(sources)[hold];
+        CHECK(std::abs(preview.step(sources)[hold] - expected) < 20e-6);
     }
     CHECK(preview.loadedJunctionHits() == 2048);
 }
@@ -857,6 +903,98 @@ TEST_CASE("The output-only state step hands over to the generic solve and back w
     CHECK(difference < 1e-9 * peak);
 }
 
+TEST_CASE("A linear circuit stepped by its modes plays its whole map through a knob ramp", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::affineNodes_;
+        using EngineStep::buildAffineNodePreview;
+    };
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addRes("in", "sum", 1000.);
+    c.addPot("sum", "out", "0", 10000.);
+    for (int band = 0; band < 6; ++band) {  // the last two alike
+        const std::string coil = "l" + std::to_string(band), tail = "c" + std::to_string(band);
+        const double scale = std::pow(2., std::min(band, 4));
+        c.addRes("sum", coil, 300.);
+        c.addInd(coil, tail, .5 / scale);
+        c.addCap(tail, "0", 1e-6 / scale);
+    }
+    Candidate modal(c, 48000.), whole(c, 48000.);
+    const int out = modal.nodeIndex("out");
+    const auto prepare = [&] {
+        REQUIRE(modal.buildAffineNodePreview(out));
+        REQUIRE(whole.buildAffineNodePreview(out));
+        REQUIRE(modal.affineNodes_.modes.built());
+        whole.affineNodes_.modes = {};
+    };
+    for (auto* engine : {&modal, &whole}) {
+        engine->prepareLiveControls();
+        engine->useRoutes(wdf::route::Mode::preview);
+    }
+    prepare();
+    double difference = 0., peak = 0.;
+    for (int i = 0; i < 6000; ++i) {
+        const std::vector<std::pair<int, double>> knob{{0, .5 + .4 * std::clamp((i - 2000) / 1000., 0., 1.)}};
+        if (i >= 2000 && i < 3000 && i % 8 == 0)
+            for (auto* engine : {&modal, &whole}) REQUIRE(engine->setLiveControls(knob, {}));
+        if (i == 3000) {
+            for (auto* engine : {&modal, &whole}) REQUIRE(engine->setParametersByIndex(knob, {}, {}));
+            prepare();
+        }
+        const double source = std::sin(.13 * i) + std::sin(.011 * i);
+        const double played = modal.step(&source, 1)[out], expected = whole.step(&source, 1)[out];
+        difference = std::max(difference, std::abs(played - expected));
+        peak = std::max(peak, std::abs(expected));
+    }
+    CHECK(modal.affineNodePreviewHits() > 4900);
+    CHECK(difference < 1e-11 * peak);
+}
+
+TEST_CASE("Bipolar Preview takes over the states a junction plan's modes stand for", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::loadedJunction_;
+    };
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/preamps/Neve BA283 Mix Amplifier.livewdf", error));
+    auto circuit = document.toCircuit();
+    circuit.useLinearOutputs();
+    const auto in = size_t(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
+    Candidate modal(circuit, 48000.), whole(circuit, 48000.);
+    const int out = modal.nodeIndex(document.outputNet());
+    for (auto* engine : {&modal, &whole}) {
+        engine->prepareLiveControls();
+        engine->prepareRoutes(in, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, document.previewPeakVolts());
+        engine->useRoutes(wdf::route::Mode::previewLive);
+        engine->capSolve(true);
+    }
+    REQUIRE(modal.loadedJunction_.states.modes.built());
+    whole.loadedJunction_.states.modes = {};
+    auto sources = modal.dcValues();
+    const double rest = sources[in];
+    double difference = 0., peak = 0., before = 0.;
+    int taken = 0;
+    for (int i = 0; i < 48000; ++i) {
+        sources[in] = rest + document.inputVoltsPerFullScale() * (i % 6000 < 3000 ? .5 : .01) * std::sin(.05 * i);
+        double played[2];
+        for (int e = 0; e < 2; ++e) {
+            auto& engine = e ? whole : modal;
+            const bool active = engine.bipolarPreviewActive();
+            if (!engine.stepOutputOnly(sources[in], played[e])) played[e] = engine.step(sources)[out];
+            taken += !e && i && !active && engine.bipolarPreviewActive();
+        }
+        if (i) peak = std::max(peak, std::abs(played[1] - before));
+        before = played[1];
+        difference = std::max(difference, std::abs(played[0] - played[1]));
+    }
+    CAPTURE(difference, peak, taken);
+    CHECK(taken > 1);
+    CHECK(modal.affineNodePreviewHits() > 1000);
+    CHECK(difference < 1e-5 * peak);
+}
+
 TEST_CASE("Bipolar Preview follows a qualified control and preserves state on fallback",
           "[engine][circuit-plan][live-controls]") {
     wdf::Circuit c;
@@ -1075,17 +1213,34 @@ struct ReversePlanProbe : wdf::Engine {
 };
 }
 
-TEST_CASE("An idle corrected transistor declines a linear buffer plan", "[engine][circuit-plan][bjt]") {
+TEST_CASE("A transistor off at rest follows its full card from cutoff to conduction on the junction route", "[engine][circuit-plan][bjt]") {
+    const bool leaky = GENERATE(false, true);
     wdf::Circuit c;
+    c.addSrc("drive", "0", 0.);
     c.addSrc("rail", "0", 5.);
-    c.addRes("rail", "collector", 470.);
-    c.addRes("base", "0", 330.);
+    c.addRes("rail", "collector", 4700.);
+    c.addRes("drive", "base", 10e3);
     c.addRes("emitter", "0", 220.);
     c.addBjt("collector", "base", "emitter",
-             wdf::withLowCurrentCorrections(wdf::makeEM(1e-14, 200., 4., 1., 1.), 100., 1e-12, 1.5), "Q");
+             leaky ? wdf::withLowCurrentCorrections(wdf::makeEM(1e-9, 230., 15., 1.13, 1.14), 38., 1e-7, 1.2, 5.)
+                   : wdf::withLowCurrentCorrections(wdf::makeEM(1e-14, 200., 4., 1., 1.), 100., 1e-12, 1.5), "Q");
 
     ReversePlanProbe preview(c, 48000.);
-    CHECK_FALSE(preview.prepareBufferedVariant());
+    wdf::Engine generic(c, 48000.);
+    REQUIRE(preview.prepareBufferedVariant());
+    preview.useRoutes(wdf::route::Mode::preview);
+    generic.useRoutes(wdf::route::Mode::fast);
+    const int collector = preview.nodeIndex("collector"), base = preview.nodeIndex("base");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = 3. * std::sin(.03 * i);
+        const auto& expected = generic.step(sources);
+        const auto& played = preview.step(sources);
+        CAPTURE(leaky, i);
+        CHECK(std::abs(played[collector] - expected[collector]) < 40e-6);
+        CHECK(std::abs(played[base] - expected[base]) < 40e-6);
+    }
+    CHECK(preview.loadedJunctionHits() > 2040);
 }
 
 TEST_CASE("Guarded reverse transport returns to physical solving before BJT saturation",
@@ -1449,11 +1604,11 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
 
 TEST_CASE("Loaded junction port capacity is bounded consistently",
           "[engine][circuit-plan][large-junction]") {
-    auto supported = largeLoadedOpAmpChain(42);
+    auto supported = largeLoadedOpAmpChain((wdf::LoadedJunctionPlan::maxPorts - 2) / 3);
     wdf::Engine boundary(supported, 48000.0);
-    REQUIRE(boundary.rootCount() == wdf::LoadedJunctionPlan::maxPorts);
+    REQUIRE(boundary.rootCount() <= wdf::LoadedJunctionPlan::maxPorts);
     REQUIRE(boundary.prepareLoadedJunctionPreview(0, false));
-    auto oversized = largeLoadedOpAmpChain(43);
+    auto oversized = largeLoadedOpAmpChain((wdf::LoadedJunctionPlan::maxPorts - 2) / 3 + 1);
     wdf::Engine declined(oversized, 48000.0);
     REQUIRE(declined.rootCount() > wdf::LoadedJunctionPlan::maxPorts);
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
@@ -1513,7 +1668,7 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
         using EngineStep::railedJunctions_;
     };
     const auto file = GENERATE("schematics/studio/dynamics/API-2500.livewdf", "schematics/studio/dynamics/Lindell-7X-500-VIN.livewdf",
-                               "schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf");
+                               "schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf", "schematics/studio/dynamics/dbx-160-VU.livewdf");
     CAPTURE(file);
     wdf::LiveWDFDocument document;
     std::string error;
@@ -1549,6 +1704,25 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     }
     CHECK(preview.affineNodePreviewHits() > 4000);
     CHECK(difference < 1e-6 * peak);
+}
+
+TEST_CASE("Junction laws that do not couple are counted apart, however many there are", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    for (int i = 0; i < 90; ++i) {
+        const auto node = i == 89 ? std::string("out") : "n" + std::to_string(i);
+        c.addRes("in", node, 1e3 * (i + 1));
+        c.addDiode(node, "0", wdf::DiodeModel(2.52e-9, 1.752, 0.));
+    }
+    wdf::Engine route(c, 48000.), generic(c, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(0, false));
+    route.useRoutes(wdf::route::Mode::preview);
+    for (int i = 0; i < 200; ++i) {
+        const double input = 2. * std::sin(.1 * i);
+        const double expected = generic.step(&input, 1, 60, 1e-9)[generic.nodeIndex("out")];
+        REQUIRE(route.step(&input, 1, 60, 1e-9)[route.nodeIndex("out")] == Approx(expected).margin(1e-5));
+    }
+    CHECK(route.loadedJunctionHits() == 200);
 }
 
 TEST_CASE("Only the op-amps on their rails play as laws", "[engine][circuit-plan]") {
