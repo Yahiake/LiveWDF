@@ -141,6 +141,129 @@ bool EngineStep::sweepTriodes(double stop) noexcept {
     return false;
 }
 
+// Each feedback group by Newton on its own ports, in signal order, from the trend of the last two samples, and again while
+// another group's currents still move its drive: block Gauss-Seidel, which ends where the joint solve does. False leaves
+// the sample to that solve.
+bool EngineStep::solveFeedbackGroups() noexcept {
+    constexpr double stop = 2e-5, land = 3e-3;  // a step this small leaves about its square
+    for (int k = 0; k < K_; ++k)
+        iv_[k] = 2. * ii_[k] - std::exchange(iiBefore_[k], ii_[k]);
+    double spent = 0.;  // in steps of the joint solve, by the groups' shares of its unknowns
+    for (bool first = true, moved = true; std::exchange(moved, false); first = false)
+        for (auto& g : feedback_) {
+            const int n = static_cast<int>(g.ports.size()), m = static_cast<int>(g.active.size()), others = static_cast<int>(g.others.size());
+            double by = 0.;
+            for (int r = 0; r < n; ++r) {
+                double open = vOc_[g.ports[r]];
+                for (int c = 0; c < others; ++c)
+                    open -= g.in[r * others + c] * iv_[g.others[c]];
+                g.by[r] = open - g.open[r];
+                g.open[r] = open;
+                by = std::max(by, std::abs(g.by[r]));
+                if (first)
+                    g.v[r] = vv_[g.ports[r]];
+            }
+            if (!first && by <= stop)
+                continue;
+            if (spent >= kGroupSteps)
+                return false;
+            moved = true;
+            // The port voltages at the currents `c`, and how far they went. Its sum shows a NaN, which a maximum passes over.
+            const auto advance = [&](double& step) {
+                const int u = static_cast<int>(g.used.size());
+                double sum = step = 0.;
+                for (int r = 0; r < n; ++r) {
+                    double v = g.open[r];
+                    for (int k = 0; k < u; ++k)
+                        v -= g.Zused[r * u + k] * g.c[k];
+                    step = std::max(step, std::abs(v - g.v[r])), sum += v;
+                    g.next[r] = v;
+                }
+                return std::abs(sum) < 1e7;
+            };
+            double step = HUGE_VAL;
+            if (!first && by <= land) {  // on the tangents of its last step
+                const int u = static_cast<int>(g.used.size());
+                spent += .25 * m / nRed_;
+                for (int k = 0; k < u; ++k) {
+                    const double* s = g.J.data() + g.activeRow[g.used[k]] * n;
+                    g.b[k] = std::inner_product(s, s + n, g.by.data(), 0.);
+                }
+                detail::solveLUData(g.A.data(), g.pivots.data(), g.b.data(), u);
+                for (int k = 0; k < u; ++k)
+                    g.c[k] += g.b[k];
+                if (!advance(step))
+                    return false;
+                g.v.swap(g.next);
+                step = 0.;
+            }
+            while (step > land) {
+                if (spent >= kGroupSteps)
+                    return false;
+                spent += static_cast<double>(m) / nRed_;
+                ++newtonIters_;
+                for (const RootDevice& dev : g.devices) {
+                    if (dev.kind == DeviceKind::Triode)
+                        g.pins[dev.portBase] = g.v[dev.portBase] < 0. ? 2 : 0;  // cold; one that belongs on its short flips until the steps run out
+                    solver::RootResidual::currentsForDevice(dev, comp_, ctrlResValues_.data(), pentodes_.data(), bjts_.data(), opAmps_.data(), opAmpVp_.data(),
+                        opAmpAlpha_.data(), opAmpMaxDv_.data(), staticMode_, g.pins.data(), Z_.data(), n, g.v.data(), g.i.data(), g.J.data(), deviceEvals_);
+                }
+                g.use();
+                const int u = static_cast<int>(g.used.size());
+                int row = 0;
+                for (const RootDevice& dev : g.devices)
+                    for (; row < u && g.activeRow[g.used[row]] < dev.portBase + dev.numPorts; ++row) {
+                        const int a = g.activeRow[g.used[row]];
+                        double* to = g.A.data() + row * u;
+                        g.c[row] = g.i[a];
+                        std::fill_n(to, u, 0.);
+                        to[row] = 1.;
+                        for (int p = dev.portBase; p < dev.portBase + dev.numPorts; ++p) {
+                            const double s = g.J[a * n + p];
+                            const double* z = g.Zused.data() + p * u;
+                            g.c[row] += s * (g.open[p] - g.v[p]);
+                            for (int c = 0; c < u; ++c)
+                                to[c] += s * z[c];
+                        }
+                    }
+                if (!detail::factorLUData(g.A.data(), g.pivots.data(), u))
+                    return false;
+                detail::solveLUData(g.A.data(), g.pivots.data(), g.c.data(), u);
+                if (!advance(step))
+                    return false;
+                bool limited = false;
+                for (const RootDevice& dev : g.devices) {
+                    const int p = dev.portBase;
+                    if (dev.kind == DeviceKind::Diode) {
+                        g.next[p] = comp_.of<DiodeDevice>()[dev.compIndex].model.limit(g.v[p], g.next[p], limited);
+                    } else if (dev.kind == DeviceKind::Pentode) {
+                        g.next[p + 1] = pentodes_[dev.compIndex].limitGrid(g.v[p + 1], g.next[p + 1], limited);
+                        if (g.v[p] > 0. && g.next[p] < 0.)  // the plate law bends at the cathode's voltage: on from the bend
+                            g.next[p] = 0., limited = true;
+                    }
+                }
+                if (limited)
+                    step = HUGE_VAL;
+                g.v.swap(g.next);
+            }
+            for (const int p : g.active)
+                iv_[p] = 0.;
+            for (size_t k = 0; k < g.used.size(); ++k)
+                iv_[g.active[g.used[k]]] = g.c[k];
+        }
+    for (const auto& g : feedback_) {
+        for (size_t r = 0; r < g.ports.size(); ++r)
+            vv_[g.ports[r]] = g.v[r];
+        for (const RootDevice& dev : g.devices)
+            triodeDomainPin_[g.ports[dev.portBase]] = g.pins[dev.portBase];
+    }
+    ii_ = iv_;
+    cap_.passes += static_cast<int>(std::ceil(spent));
+    lastConverged_ = true;
+    lastResidual_ = stop;
+    return true;
+}
+
 bool EngineStep::seedOtherRails() noexcept {
     const size_t k = static_cast<size_t>(K_);
     // This sample's drive against the last accepted currents: what a port sees before anything moves.
@@ -737,7 +860,22 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (K_ > 0 && !routed) {
         if (capSolves_ && cap_.goesOn)
             vv_ = vvPrev_ = cap_.goV, ii_ = cap_.goI;
-        const bool swept = capSolves_ && cap_.raw & solver::NewtonContext::Eliminate && !lamp_.length && sweepTriodes(tol);
+        const bool tubes = capSolves_ && cap_.raw & solver::NewtonContext::Eliminate && !lamp_.length;
+        sweepRest_ -= sweepRest_ > 0, feedbackRest_ -= feedbackRest_ > 0;
+        bool swept = tubes && !sweepRest_ && sweepTriodes(tol);
+        if (!swept && !sweepRest_)
+            sweepRest_ = blockFallbackCooldownLimit_;
+        if (tubes && !swept && !feedback_.empty() && !feedbackRest_ && !folded && lamp_.alone.empty() && latches_.empty()) {
+            swept = solveFeedbackGroups();
+            if (swept) {
+                feedbackWait_ = blockFallbackCooldownLimit_;
+            } else {
+                cap_.passes += kGroupSteps;
+                const int over = std::max(0, cap_.remaining - (kMostSteps - usedSteps()));
+                cap_.remaining -= over, cap_.budget -= over;
+                feedbackRest_ = feedbackWait_, feedbackWait_ = std::min(2 * feedbackWait_, 4096);  // a circuit they never settle keeps the joint solve
+            }
+        }
         // The cheap solve first, stage by stage or one plain Newton pass; what it misses goes to the held pieces from the last root.
         const bool stages = blockFallbackCooldown_ == 0 && blockRoots();
         cap_.rest -= cap_.rest > 0;

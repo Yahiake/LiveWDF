@@ -446,6 +446,15 @@ void EngineStep::prepareSlowLag() {
             }
         }
     }
+    feedback_.clear();
+    if (const char* groups = std::getenv("LIVEWDF_TUBE_GROUPS"); nTri_ + nPent_ > 0 && nBjt_ == 0 && (!groups || *groups != '0')) {
+        auto played = slope;
+        for (const auto& d : rootDevices_)
+            if (d.kind == DeviceKind::ControlledRes)
+                played[size_t(d.portBase) * (K_ + 1)] = 1.0 / Z_[size_t(d.portBase) * (K_ + 1)];  // down to a short
+        for (const auto& members : solver::FeedbackGroup::find(rootDevices_, Z_, K_, played))
+            feedback_.emplace_back(members, rootDevices_, Z_, K_);
+    }
     std::vector<uint8_t> lag;
     std::vector<int> owner;
     bool closed = false, antiParallel = false;
@@ -592,6 +601,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
         if (setup.routes_ & route::lag || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
+            std::swap(feedback_, preparedEngine.feedback_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
             std::swap(partBlocks_, preparedEngine.partBlocks_);
             std::swap(partOrder_, preparedEngine.partOrder_);
