@@ -631,6 +631,16 @@ protected:
             ctrlResValues_[ota.index] = circuit_.ctrlRes[ota.index].initialOhms;
     }
 
+    /// The devices the next solve holds still, moved on by the sample just accepted.
+    void stepHeldDevices(const double* sources, std::size_t count) {
+        updateVcas(node_, sources, count);
+        updateOtas(node_, sources, count);
+        for (auto& bbd : bucketBrigades_)
+            bbd.delay.step(bbd.input.voltage(node_, sources, count), bbd.clock.voltage(node_, sources, count), T_);
+        for (auto& rms : rmsDetectors_)
+            rms.detector.step(rms.input.voltage(node_, sources, count));
+    }
+
     void updateOtas(const std::vector<double>& nodes, const double* sources,
                     std::size_t sourceCount) {
         // Hold the slow input bias current for the next solve. The signal

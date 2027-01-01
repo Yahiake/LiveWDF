@@ -33,8 +33,8 @@ namespace {
 constexpr double referenceUs = 258.0;
 constexpr int blockSize = 128, blocks = 150;
 
-// The fastest of five short runs: the table's p99.9 already holds the spikes, and a run the player's audio or
-// the scheduler slowed down would count them twice.
+// The fastest of five short runs: the table holds typical blocks, and a run the player's audio or
+// the scheduler slowed down would make the machine look slower than it is.
 double microsPerBlock(const wdf::LiveWDFDocument& document) {
     const auto circuit = wdf::circuitWithPortImpedances(document);
     wdf::Engine engine(circuit, 48000.);
