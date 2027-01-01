@@ -180,32 +180,15 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     return false;
 }
 
-/// An input rated below the screen's level gets a plan screened at its own, which holds only the transistors' travel seen
-/// there. The plan screened at the usual level waits behind it; without one the generic solve plays what is louder.
+/// An input rated below the screen's level, such as a microphone's, gets a second try at its own. That plan holds no
+/// transistor linear, so a louder input leaves it only through its guards, and the generic solve plays those samples.
 bool EngineStep::prepareRatedJunctions(size_t inputSource, double peak) {
-    const bool taken = prepareLoadedJunctionPreview(inputSource);
-    if (!(peak > 0.0 && peak < kScreenVolts) || !(std::getenv("LIVEWDF_RATED") && *std::getenv("LIVEWDF_RATED") == '1')) return taken;
-    auto loud = std::exchange(loadedJunction_, {});
-    auto behind = std::exchange(railedJunctions_, {});
+    if (prepareLoadedJunctionPreview(inputSource)) return true;
+    if (!(peak > 0.0 && peak < kScreenVolts)) return false;
     screenLevel_ = peak / kScreenVolts;
-    const bool rated = prepareLoadedJunctionPreview(inputSource);
+    const bool taken = prepareLoadedJunctionPreview(inputSource);
     screenLevel_ = 1.0;
-    if (!rated || (taken && loadedJunction_.laws.size() >= loud.laws.size())) {
-        loadedJunction_ = std::move(loud);
-        railedJunctions_ = std::move(behind);
-        return taken;
-    }
-    for (auto& plan : railedJunctions_) plan.buffers = loadedJunction_.buffers;
-    if (!taken) return true;
-    const auto& last = railedJunctions_.empty() ? loadedJunction_ : railedJunctions_.back();
-    loud.watched = last.buffers;
-    for (auto& law : loud.laws)
-        law.clamped = law.pole >= 0 && std::ranges::find(last.linearPoles, law.pole, &Plan::LinearPole::device) != last.linearPoles.end();
-    loadedJunction_.rated = true;
-    for (auto& plan : railedJunctions_) plan.rated = true;
-    railedJunctions_.push_back(std::move(loud));
-    std::ranges::move(behind, std::back_inserter(railedJunctions_));
-    return true;
+    return taken;
 }
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
@@ -222,7 +205,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
+    if (!note_.empty() || !bucketBrigades_.empty() || screenLevel_ < 1.0)  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread: first the
@@ -383,7 +366,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const bool card = b.keepsFullCard(sign * vv_[r + 1]);
             if (bufferTransistors[ci] && !card) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
-                p.buffers.push_back({ci, r, sign * vv_[r + 1], vv_[r]});
+                p.buffers.push_back({ci, r, sign * vv_[r + 1]});
                 const double gds[] = {a.diC_dVce, a.diB_dVce, -a.diC_dVce - a.diB_dVce};
                 const double gm[] = {a.diC_dVbe, a.diB_dVbe, -a.diC_dVbe - a.diB_dVbe};
                 const double currents[] = {a.iC, a.iB, a.iE};
@@ -677,7 +660,6 @@ void EngineStep::countOffRails() noexcept {
     ++offRails_;
     for (size_t i = 0; i < p.laws.size(); ++i)
         if (p.laws[i].clamped && !(p.q[i] > p.low[i] && p.q[i] < p.high[i])) offRails_ = 0;
-    if (!buffersHold(p.watched, .8)) offRails_ = 0;
 }
 
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
@@ -767,7 +749,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
-    if (!loadedJunctionsHold()) return p.rated && !buffersHold(p.buffers) && swapRailedJunctions() && tryLoadedJunctionRoot();
+    if (!loadedJunctionsHold()) return false;
     for (const auto& e : p.injection) iv_[e.row] += e.value * p.q[e.col];
     for (const auto& law : p.laws) {
         if (law.string >= 0) {
@@ -807,11 +789,11 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 return false;
         }
     }
-    countOffRails();
     commitCompiledRoot(.001);
     p.seed = false;
     p.accepted = p.q;
     p.misses = p.cooldown = 0;
+    countOffRails();
     ++loadedJunctionHits_;
     return true;
 }
@@ -1141,15 +1123,11 @@ bool EngineStep::loadedJunctionsHold() noexcept {
         const double vbc = (b.pnp ? -1.0 : 1.0) * (vt_[guard.port + 1] - vt_[guard.port]);
         if (!(vbc <= guard.maxVbc)) return false;
     }
-    return buffersHold(p.buffers);
-}
-
-bool EngineStep::buffersHold(std::span<const Plan::Buffer> buffers, double share) const noexcept {
-    for (const auto& buffer : buffers) {
-        const double sign = bjts_[buffer.device].pnp ? -1.0 : 1.0;
-        const double vbe = sign * vt_[buffer.port + 1], vce = vt_[buffer.port];
-        if (std::abs(vbe - buffer.vbe) > share * buffer.vbeReach || std::abs(vce - buffer.vce) > share * buffer.vceReach ||
-            vbe - sign * vce > .15)
+    for (const auto& buffer : p.buffers) {
+        const auto& b = bjts_[buffer.device];
+        const double sign = b.pnp ? -1.0 : 1.0;
+        const double vbe = sign * vt_[buffer.port + 1];
+        if (std::abs(vbe - buffer.vbe) > .012 || vbe - sign * vt_[buffer.port] > .15)
             return false;
     }
     return true;

@@ -1661,6 +1661,32 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
     CHECK(preview.hasLoadedJunctionPreview());
 }
 
+TEST_CASE("A microphone preamp refused at line level takes the junction route at its own, and stays right far louder", "[engine][circuit-plan]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/preamps/Helios Type 69 Mic Preamp MCC1.livewdf", error));
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    const double peak = document.previewPeakVolts();
+    wdf::Engine preview(circuit, 48000.), fast(circuit, 48000.);
+    const int output = preview.nodeIndex(document.outputNet());
+    preview.prepareLiveControls();
+    preview.prepareCircuitPlan();
+    preview.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, peak, false, std::array{output});
+    REQUIRE(preview.hasLoadedJunctionPreview());
+    preview.useRoutes(wdf::route::Mode::previewLive);
+    fast.useRoutes(wdf::route::Mode::fast);
+    auto sources = preview.dcValues();
+    double largest = 0., worst = 0.;
+    for (int n = 0; n < 2400; ++n) {
+        sources[input] = preview.dcValues()[input] + peak * (n < 1200 ? .5 : 8.) * std::sin(.13 * n);
+        const double expected = fast.step(sources)[output];
+        worst = std::max(worst, std::abs(preview.step(sources)[output] - expected));
+        largest = std::max(largest, std::abs(expected));
+    }
+    CHECK(worst < 1e-3 * largest);
+}
+
 TEST_CASE("Loaded junction port capacity is bounded consistently",
           "[engine][circuit-plan][large-junction]") {
     auto supported = largeLoadedOpAmpChain((wdf::LoadedJunctionPlan::maxPorts - 2) / 3);

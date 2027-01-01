@@ -593,7 +593,6 @@ protected:
     bool solveStages(int from, int end) noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
-    bool buffersHold(std::span<const LoadedJunctionPlan::Buffer> buffers, double share = 1.0) const noexcept;
     bool prepareRatedJunctions(size_t inputSource, double peak);
     static constexpr double kScreenVolts = 1.2;
     double bufferTravel_ = .010;  // build vehicle only
