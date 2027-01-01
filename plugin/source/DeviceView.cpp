@@ -116,7 +116,7 @@ void DeviceView::addKnob(Control& control, const LiveWDFPluginProcessor& circuit
 void DeviceView::clear() {
     releaseNote();
     controls_.clear();
-    look_ = {};
+    look_ = juce::var();
 }
 
 bool DeviceView::placesPot(int group) const { return std::ranges::find(controls_, group, &Control::pot) != controls_.end(); }
