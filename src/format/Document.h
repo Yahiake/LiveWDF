@@ -400,9 +400,17 @@ struct LiveWDFDocument {
         return in ? in->id : std::string{};
     }
 
-    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit, where one
+    /// of them meets a part of a single lane: a shared switch wired to nothing links nothing, and its lanes play apart.
     bool linkable() const {
-        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
+        std::set<std::string> supply{"", groundNode}, lane;
+        for (const auto& part : components)
+            if (!onChannel(part, "both"))
+                for (const auto& [pin, net] : part.pins)
+                    (part.type == "rail" ? supply : lane).insert(net);
+        return std::ranges::any_of(components, [&](const auto& part) {
+            return onChannel(part, "both") && std::ranges::any_of(part.pins, [&](const auto& pin) { return lane.contains(pin.second) && !supply.contains(pin.second); });
+        });
     }
 
     /// The parts that are joined to nothing at all -- an island.
@@ -777,10 +785,6 @@ struct LiveWDFDocument {
     /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
     /// rails and ground are on. The copy's `in` and `out` are the right channel's.
     LiveWDFDocument linkedStereo() const;
-    /// One lane of `linkedStereo()` as a circuit of its own: this sheet plus the other lane's parts that conduct into the
-    /// shared nets, each of those fed by a LINK_ rail that follows this lane's net of the same place in `drives`.
-    /// Nothing where the other lane may not be heard a sample late.
-    std::optional<LiveWDFDocument> linkedLane(std::vector<std::string>& drives) const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

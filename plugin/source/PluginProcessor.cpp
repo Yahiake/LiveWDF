@@ -1713,7 +1713,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*parameters_.gridCurrent > 0.5f) != attemptedGridCurrent_ ||
         attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
-        (attemptedStereoLink_ && attemptedLinkLanes_ != linkLanesRequested()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedSplit_ != requestedSplit(chainOrder(), ampSection_ == AmpSection::both) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
@@ -2042,87 +2041,6 @@ wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc
         built.useLinearOutputs();
     }
     return built;
-}
-
-static std::vector<double> restSources(const wdf::Circuit& circuit) {
-    std::vector<double> sources;
-    for (const auto& source : circuit.src)
-        sources.push_back(source.dc);
-    for (const auto& source : circuit.isrc)
-        sources.push_back(source.dc);
-    return sources;
-}
-
-// The other lane's rails start at this lane's own rest, or a slow release plays the difference for seconds.
-static void restLinkRails(wdf::LiveWDFDocument& lane, const std::vector<std::string>& drives, auto&& circuitOf, double fs, bool gridCurrent) {
-    try {
-        const auto drawn = circuitOf();
-        wdf::Engine engine(drawn, fs, gridCurrent);
-        const auto& nodes = engine.step(restSources(drawn));
-        for (size_t k = 0; k < drives.size(); ++k)
-            std::ranges::find(lane.components, "LINK_" + std::to_string(k), &wdf::SchematicComponent::id)->values["dc"]
-                = nodes[static_cast<size_t>(engine.nodeIndex(drives[k]))];
-    } catch (const std::exception&) { // building the lane says why
-    }
-}
-
-// Lanes that trade voltages a sample late play only where the two do a quarter less counted work than the joint circuit, which is exact.
-bool LiveWDFPluginProcessor::lanesSaveWork(wdf::LiveWDFDocument lane, const wdf::LiveWDFDocument& drawn, const wdf::LiveWDFDocument& joint,
-                                           const std::vector<std::string>& drives) const {
-    static std::mutex mutex;
-    static std::map<std::string, bool> known;
-    const auto key = wdf::playbackCacheKey(lane, {});
-    if (const std::lock_guard lock(mutex); known.contains(key))
-        return known.at(key);
-    // At the drawn knobs and one rate, so a unit sounds the same wherever and however it loads.
-    constexpr double fs = 48000.;
-    restLinkRails(lane, drives, [&] { return wdf::circuitWithPortImpedances(drawn); }, fs, true);
-    const auto work = [&](const wdf::LiveWDFDocument& doc) {
-        const auto circuit = wdf::circuitWithPortImpedances(doc);
-        auto sources = restSources(circuit);
-        std::vector<size_t> inputs;
-        for (const bool right : {false, true})
-            if (const auto at = static_cast<size_t>(std::ranges::find(circuit.src, doc.inputId(right), &wdf::Src::name) - circuit.src.begin());
-                at < circuit.src.size() && (inputs.empty() || at != inputs.front()))
-                inputs.push_back(at);
-        wdf::Engine engine(circuit, fs, true);
-        std::vector<size_t> rails; // both lanes hear the same here, so a lane's own drive is the other's
-        std::vector<int> nodes;
-        for (size_t k = 0; k < drives.size(); ++k)
-            if (const auto at = std::ranges::find(circuit.src, "LINK_" + std::to_string(k), &wdf::Src::name); at != circuit.src.end())
-                rails.push_back(at - circuit.src.begin()), nodes.push_back(engine.nodeIndex(drives[k]));
-        if (rails.empty())
-            nodes.push_back(engine.nodeIndex(doc.outputNet(true)));
-        SettledTransfer ready(0, circuit, std::nullopt);
-        ready.compilePreview = true;
-        if (engine.captureLiveTransferSetup(ready.left, true) && engine.captureLiveTransferSetup(ready.right, true)) {
-            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, false, doc.previewPeakVolts(), false, nodes);
-            engine.installLiveTransferSetup(ready.left);
-        }
-        engine.useRoutes(wdf::route::Mode::previewLive);
-        engine.capSolve(true);
-        const auto before = engine.work();
-        for (int i = 0; i < 4800; ++i) {
-            wdf::leaveStoppedBuild();
-            for (const auto at : inputs)
-                sources[at] = .5 * std::sin(2. * juce::MathConstants<double>::pi * 1000. * i / fs);
-            const auto& volts = engine.step(sources, wdf::Engine::kDefaultMaxIterations, doc.previewTolerance(wdf::Engine::kPreviewTolerance));
-            for (size_t k = 0; k < rails.size(); ++k)
-                sources[rails[k]] = volts[static_cast<size_t>(nodes[k])];
-        }
-        return engine.work() - before;
-    };
-    try {
-        const auto apart = 2 * work(lane), together = work(joint);
-        if (std::getenv("LIVEWDF_ROUTE_WHY"))
-            std::fprintf(stderr, "linked lanes: work %.3f of the joint circuit\n", static_cast<double>(apart) / static_cast<double>(together));
-        const std::lock_guard lock(mutex);
-        return known[key] = 4 * apart < 3 * together;
-    } catch (const std::exception& e) {
-        if (std::getenv("LIVEWDF_ROUTE_WHY"))
-            std::fprintf(stderr, "linked lanes: declined: %s\n", e.what());
-        return false;
-    }
 }
 
 bool LiveWDFPluginProcessor::unitSolves(const wdf::Unit& unit) const {
@@ -2665,7 +2583,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
-    attemptedLinkLanes_ = linkLanesRequested();
     // A linked unit's knobs and switches move both lanes.
     const auto linkedDoc = attemptedStereoLink_ ? doc.linkedStereo() : wdf::LiveWDFDocument{};
     const auto& controlDoc = attemptedStereoLink_ ? linkedDoc : doc;
@@ -2749,12 +2666,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return false;
     const auto& drawnPlayback = !voiceDocs.empty() ? sharedDoc
         : section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
-    std::vector<std::string> linkDrives;
-    auto lane = attemptedStereoLink_ && attemptedLinkLanes_ && !dynamicsLight && !dynamicsWhole ? drawnPlayback.linkedLane(linkDrives) : std::nullopt;
-    if (lane && !linkDrives.empty() && !lanesSaveWork(*lane, drawnPlayback, drawnPlayback.linkedStereo(), linkDrives))
-        lane.reset(), linkDrives.clear();
-    const bool joint = attemptedStereoLink_ && !lane;
-    auto linkedPlayback = lane ? *std::move(lane) : joint ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
+    const auto linkedPlayback = attemptedStereoLink_ ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
     const auto& playbackDoc = attemptedStereoLink_ ? linkedPlayback : drawnPlayback;
 
     const int factor = kOversamplingFactors[static_cast<size_t>(std::clamp(attemptedOversamplingChoice_, 0, 5))];
@@ -2840,8 +2752,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             sharedDoc.keepHeardParts(std::move(read));
         }
     }
-    if (!linkDrives.empty() && !liteAlone)
-        restLinkRails(linkedPlayback, linkDrives, [&] { return unitCircuit(drawnPlayback, {}, effectiveFs, portPositions, nullptr); }, effectiveFs, attemptedGridCurrent_);
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
@@ -3041,7 +2951,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             newLfo.reset(), newLfoRight.reset();
     }
     int linkIn = -1, linkOut = -1;
-    if (joint) {
+    if (attemptedStereoLink_) {
         const auto sources = playbackDoc.toCircuit().src;
         linkIn = static_cast<int>(std::ranges::find(sources, playbackDoc.inputId(true), &wdf::Src::name) - sources.begin());
         linkOut = newLeft ? newLeft->nodeIndex(playbackDoc.outputNet(true)) : outIdx; // a Lite alone reads only that it is linked
@@ -3056,7 +2966,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         };
         for (size_t j = 0; j < parts.size(); ++j) {
             jackSources[j + 1] = source(parts[j]->id);
-            jackSourcesRight[j + 1] = joint ? source(parts[j]->id + "_R") : -1;
+            jackSourcesRight[j + 1] = attemptedStereoLink_ ? source(parts[j]->id + "_R") : -1;
             if (dynamicsWhole && isDetector(parts[j]))
                 dynamicsKey = newDynamics->restSense();
         }
@@ -3111,18 +3021,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool ownLane = !joint && !doc.instrument;
-    std::vector<int> readNodes, linkNodes;
-    std::vector<size_t> linkSources;
-    std::vector<double> linkVolts;
-    const auto laneSources = linkDrives.empty() ? std::vector<wdf::Src>{} : playbackDoc.toCircuit().src;
-    for (size_t k = 0; newLeft && k < linkDrives.size(); ++k) {
-        linkNodes.push_back(newLeft->nodeIndex(linkDrives[k]));
-        linkSources.push_back(static_cast<size_t>(std::ranges::find(laneSources, "LINK_" + std::to_string(k), &wdf::Src::name) - laneSources.begin()));
-        linkVolts.push_back(baseSources[linkSources.back()]);
-    }
-    readNodes = linkNodes;
-    if (joint && newLeft)
+    const bool ownLane = !attemptedStereoLink_ && !doc.instrument;
+    std::vector<int> readNodes;
+    if (attemptedStereoLink_ && newLeft)
         readNodes.push_back(linkOut);
     for (const auto& [net, node] : probeNodes)
         if (!doc.instrument && node != outIdx)
@@ -3240,7 +3141,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     // From rest a gate opens and a compressor sets its gain only once heard, so Full first plays what its Lite does, unheard, at the knobs' moves.
     std::atomic<int> shadowed{0};
-    std::array sources{baseSources, baseSources}, shadowLink{linkVolts, linkVolts};
+    std::array sources{baseSources, baseSources};
     const double tolerance = playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance);
     const std::function<void(const juce::AudioBuffer<float>&, double, bool)> shadow = [&](const juce::AudioBuffer<float>& in, double volts, bool stereo) {
         for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, groups.size()); ++i)
@@ -3256,16 +3157,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 for (const auto [source, ch] : {std::pair(linkIn, 1), std::pair(inSrcIdx, static_cast<int>(lane))})
                     if (source >= 0)
                         sources[lane][static_cast<size_t>(source)] = in.getSample(std::min(ch, in.getNumChannels() - 1), i / factor) * volts;
-                const auto& nodes = engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, tolerance);
-                for (size_t k = 0; k < linkNodes.size(); ++k)
-                    shadowLink[lane][k] = nodes[static_cast<size_t>(linkNodes[k])];
+                engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, tolerance);
             }
         };
         stereo ? rightWorker_.runBeside([&] { play(0); }, [&] { play(1); }) : play(0);
-        // Unheard, a linked pair trades its drives once a block.
-        for (size_t lane = 0; lane < 2; ++lane)
-            for (size_t k = 0; k < linkNodes.size(); ++k)
-                sources[lane][linkSources[k]] = shadowLink[1 - lane][k];
         shadowed += in.getNumSamples();
     };
     if (takesOver && previewReady && !waitsForTails())
@@ -3399,9 +3294,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(voices_, newVoices);
         smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
-        linkNodes_.swap(linkNodes);
-        linkSources_.swap(linkSources);
-        linkVolts_ = linkNext_ = shadowLink;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
         linkable_ = doc.linkable();
