@@ -9,6 +9,8 @@
 #include <numbers>
 #include <vector>
 
+#include "wdf/StateWalk.h"
+
 namespace wdf {
 
 /// A combined-output BBD and its clock. Transfer defaults use the MN3005
@@ -185,6 +187,12 @@ public:
     }
 
     double outputCurrent() const noexcept { return output_ / model_.outputOhms; }
+
+    void walkState(StateWalk& walk, const BucketBrigadeState& other) {
+        walk(ring_, other.ring_), walk(history_, other.history_), walk(inputs_, other.inputs_), walk(newest_, other.newest_);
+        walk(state_, other.state_), walk(written_, other.written_), walk(filtered_, other.filtered_);
+        walk(phase_, other.phase_), walk(filterTime_, other.filterTime_), walk(output_, other.output_), walk(level_, other.level_);
+    }
 
 private:
     static constexpr std::size_t kPoles = 4, kTaps = 16, kPhases = 512;
