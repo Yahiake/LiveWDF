@@ -113,7 +113,7 @@ struct CachedParameters {
 class LiveWDFPluginProcessor;
 std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
-class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
+class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer, private juce::AsyncUpdater {
 public:
     enum class AmpSection { preamp, powerAmp, both };
 
@@ -933,8 +933,32 @@ private:
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     juce::AudioBuffer<float> sideIn_;
-    // Plays a block of volts per unit, mono or stereo, through the Full a switch built; called and cleared under engineMutex_.
-    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, bool)>*> shadow_{nullptr};
+    // Plays a block through the Full a switch built, at volts per unit and output per volt, or through its Lite at a gain, into sideIn_;
+    // called and cleared under engineMutex_.
+    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, double, double, bool)>*> shadow_{nullptr};
+    // The loudness of what plays and of what takes over, how many samples they have been alike, and how far the new one has faded in.
+    struct TakeOver {
+        std::array<std::array<double, 2>, 2> filter{};
+        std::array<double, 2> power{};
+        int played = 0, alike = 0;
+        float mix = 0.f;
+        bool fades = false, plays = false;
+        std::atomic<bool> done{false};
+    } takeOver_;
+    double takeOverLevel_ = 1.; // that Full's output per volt over what plays now, where the level is matched
+    void fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept;
+    // Full built and planned while its Lite plays, for the sheet of `key` at these knobs.
+    struct Standby {
+        size_t key = 0;
+        std::vector<double> knobs;
+        std::unique_ptr<wdf::Engine> left, right;
+        double bias = 0.;
+        bool refineLamp = false;
+        std::atomic<bool> done{false}, cancelled{false};
+    };
+    std::shared_ptr<Standby> standby_;
+    std::function<void(Standby&)> buildStandby_;
+    std::optional<juce::SharedResourcePointer<CurveThread>> standbyThread_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
@@ -1471,7 +1495,12 @@ private:
                             std::optional<bool>& previewPentodePairs,
                             std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
 
-    std::optional<KnobWatch> eqFollow_; // last, as its thread reads the rest
+    void handleAsyncUpdate() override {
+        if (!handoverCopy_ && (host_ ? host_ : this)->isTimerRunning())
+            timerCallback();
+    }
+    std::atomic<bool> liteChosen_{false}; // a tick is due for it now
+    std::optional<KnobWatch> eqFollow_, liteFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
