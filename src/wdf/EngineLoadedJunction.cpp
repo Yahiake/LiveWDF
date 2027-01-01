@@ -111,6 +111,7 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
     auto reads = junctionReads_;
     for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
+    for (const auto& bias : dbx200Biases_) reads.insert(reads.end(), {bias.bases.pos, bias.bases.neg});
     for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
     for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
     for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
@@ -156,7 +157,6 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
-    if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
@@ -294,7 +294,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
             }
             p.injection.push_back({r, j, .001});
-        } else if (d.kind == RootKind::ControlledRes && comp_.dbx200Crossover[ci] == 0.0) {
+        } else if (d.kind == RootKind::ControlledRes) {
             // Photo, VCA and OTA controls are held from the previous accepted sample in every mode.
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
@@ -391,8 +391,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r, e.did_ds});
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
-        } else {
-            return decline("dbx200 crossover present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
@@ -835,6 +833,13 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 // Solve its loaded branch exactly within the simultaneous junction system.
                 slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
                 y = slope * x;
+                if (const double crossover = comp_.dbx200Crossover[law.resistor]; crossover != 0.0) {
+                    // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
+                    const double ohms = .001 * ctrlResValues_[law.resistor];
+                    const double split = std::copysign(std::sqrt(x * x + crossover * crossover * (1.0 + law.resistance / ohms)), crossover);
+                    y = .5 * slope * (x + split);
+                    slope *= .5 * (1.0 + x / split);
+                }
             } else if (law.regenerative()) {
                 // Both rails can solve the sample: the feedback carries the output on from where it stood. One flip a sample.
                 const bool high = x > (1.0 + law.resistance) * opAmpVp_[law.pole];
