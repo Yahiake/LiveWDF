@@ -1724,6 +1724,11 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
                 }, &rig.changes_);
             return;
         }
+        // Full is built and warmed up under a Lite for up to seconds, which only the loader has time for.
+        if (beside && profileChanged && litePlaying() && !copy_ && !waitsForTails()) {
+            gatedSwitchChanged_ = gatedSwitchChanged;
+            return rig.loadAsync([this] { applyPendingCircuitOptions(); return true; });
+        }
         const juce::File circuitFile = currentFile_;
         switchHandOver_ = false;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
