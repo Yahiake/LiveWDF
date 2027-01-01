@@ -2,7 +2,11 @@
 
 #include "format/MidiCv.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 TEST_CASE("A note moves pitch and gate at its sample offset") {
@@ -124,4 +128,27 @@ TEST_CASE("A key priority switch thrown with keys held plays the key it now pick
     cv.setKnob("Trigger", .5);
     cv.finish(1);
     CHECK(cv.ports()[0].buffer[0] == 0.f);
+}
+
+TEST_CASE("The Juno-106's envelope peaks and falls 20 dB after the loops its CPU's tables take") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/synths/Roland Juno-106.livewdf", doc, error));
+    for (const auto [slider, toPeak, toTenth] : {std::array{.25, 63., 77.}, {.5, 128., 528.}, {.75, 315., 1057.}}) {
+        wdf::MidiCv cv(doc, doc.toCircuit().src, 48000.);
+        cv.setKnob("Attack", slider), cv.setKnob("Decay", slider), cv.setKnob("Sustain", 0.);
+        const auto& env = *std::ranges::find(cv.ports(), wdf::MidiCv::Kind::adsr, &wdf::MidiCv::Port::kind);
+        const std::uint8_t on[] = {0x90, 60, 100};
+        cv.play(0, on, 3);
+        int at = 0, peak = -1, tenth = -1;
+        for (; tenth < 0 && at < 400000; ++at) {
+            cv.finish(1);
+            if (peak < 0 && env.buffer[0] == 5.f)
+                peak = at;
+            else if (peak >= 0 && env.buffer[0] <= .5f)
+                tenth = at;
+        }
+        CHECK(std::abs(peak - toPeak * 4.2335 * 48.) <= 1.);
+        CHECK(std::abs(tenth - peak - toTenth * 4.2335 * 48.) <= 1.);
+    }
 }
