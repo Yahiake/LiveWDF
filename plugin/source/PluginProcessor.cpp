@@ -420,6 +420,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     eachSlot([&](const juce::String& id, const juce::String& name) {
         addChoice(id + "_sidechain", 13, name + "Sidechain", {"Own input", "Sidechain"}, 0);
     });
+    if (synthParameters)
+        addChoice("keys", 14, "Keys", {"Real", "Modern"}, 0);
 
     return { params.begin(), params.end() };
 }
@@ -478,6 +480,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         velocityLevel_ = knobParameters().getRawParameterValue("velocity_level");
         velocityCutoff_ = knobParameters().getRawParameterValue("velocity_cutoff");
         extNoise_ = knobParameters().getRawParameterValue("ext_noise");
+        modernKeys_ = knobParameters().getRawParameterValue("keys");
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
@@ -3259,6 +3262,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                   {profileLoaded ? lightSection : nullptr, preampLight ? &*preampSection : nullptr}, {lightJson, preampJson}, {profileActive, preampLight},
                                   {&lightKnobs, &preampKnobs});
     auto playedDoc = doc;
+    playedDoc.extra.erase("presets"); // the card reads them from the file; here every copy of the sheet would carry them
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.
@@ -4692,6 +4696,18 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
             static_cast<JackSource*>(apvts_.getParameter("jack_" + juce::String(i)))->follow(inputs[i], outputs);
         updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
     }
+    // One parameter serves every synth, so the state lists the ones set to Modern.
+    if (auto* keys = host_ ? nullptr : apvts_.getParameter("keys")) {
+        auto modern = juce::StringArray::fromLines(apvts_.state.getProperty("modern_keys").toString());
+        const juce::String device(currentDoc_.name);
+        const bool listed = modern.contains(device), chosen = keys->getValue() > .5f;
+        if (newDevice && listed != chosen) {
+            keys->setValueNotifyingHost(listed ? 1.f : 0.f);
+        } else if (listed != chosen) {
+            chosen ? modern.add(device) : modern.removeString(device);
+            apvts_.state.setProperty("modern_keys", modern.joinIntoString("\n"), nullptr);
+        }
+    }
     for (int i = 0; i < kMaxSwitches && switchParams_[static_cast<size_t>(i)]; ++i) {
         auto& parameter = static_cast<SwitchThrow&>(*switchParams_[static_cast<size_t>(i)]);
         // A position's text is its name on the device's switch (`steps`), else its throw number.
@@ -5072,6 +5088,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             restoreMissing("velocity_level", 0.f);
             restoreMissing("velocity_cutoff", 0.f);
             restoreMissing("ext_noise", 0.f);
+            restoreMissing("keys", 0.f);
         }
         for (int i = 0; patches_[0] && i < kMaxPatchJacks; ++i)
             restoreMissing(("jack_" + juce::String(i)).toRawUTF8(), 0.f);
@@ -5284,6 +5301,7 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.deleteAllChildElements();
     state.removeAttribute("quick_rigs");
     state.removeAttribute("quick_rig");
+    state.setAttribute("modern_keys", player->getStringAttribute("modern_keys"));
     // Kept in the state, the files would load again at their drawn knobs when this state is loaded, as a quick rig's is.
     for (const auto& unit : chain::circuitSlots)
         state.removeAttribute(juce::String(unit.id) + "_file");
@@ -5319,24 +5337,46 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
         if (at == chain::circuitSlots.end())
             return false;
         auto& circuit = slot(static_cast<int>(at - chain::circuitSlots.begin()));
-        const auto groups = isSwitch ? circuit.getSwitchGroups() : circuit.getPotGroups();
-        const auto group = std::find_if(groups.begin(), groups.end(),
-                                        [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
-        if (group == groups.end() && !isSwitch && knob->getStringAttribute("name") == "Mix") {
-            circuit.apvts_.getParameter("mix")->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+        const auto name = knob->getStringAttribute("name");
+        const double value = knob->getDoubleAttribute("value");
+        if (circuit.setControl(isSwitch, name, value))
             continue;
-        }
-        if (group == groups.end() || (!isSwitch && group - groups.begin() >= kMaxPotKnobs))
+        if (isSwitch || name != "Mix")
             return false;
-        if (isSwitch) {
-            circuit.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), knob->getIntAttribute("value"));
-            continue;
-        }
-        auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
-        parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+        circuit.apvts_.getParameter("mix")->setValueNotifyingHost(static_cast<float>(value / 10.0));
     }
     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
     return true;
+}
+
+bool LiveWDFPluginProcessor::setControl(bool isSwitch, const juce::String& name, double value) {
+    const auto groups = isSwitch ? getSwitchGroups() : getPotGroups();
+    const auto group = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return name.equalsIgnoreCase(juce::String(g.name)); });
+    const int index = static_cast<int>(group - groups.begin());
+    if (group == groups.end() || (!isSwitch && index >= kMaxPotKnobs))
+        return false;
+    if (isSwitch)
+        setSwitchGroupPosition(index, static_cast<int>(std::clamp(value, 0.0, static_cast<double>(getSwitchGroupThrowCount(index)))));
+    else
+        knobParameters().getParameter(potParameterId(index))->setValueNotifyingHost(static_cast<float>(std::clamp(value / 10.0, 0.0, 1.0)));
+    return true;
+}
+
+void LiveWDFPluginProcessor::loadDevicePreset(const wdf::json::Value& preset) {
+    for (const bool isSwitch : {false, true})
+        for (const auto& [name, value] : preset[isSwitch ? "switches" : "knobs"].objVal)
+            if (value.isNumber())
+                setControl(isSwitch, name, value.numVal);
+}
+
+wdf::json::Value LiveWDFPluginProcessor::devicePreset() {
+    wdf::json::Value preset(wdf::json::Type::Object);
+    const auto knobs = getPotGroups(), switches = getSwitchGroups();
+    for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(knobs.size())); ++i)
+        preset["knobs"][knobs[static_cast<size_t>(i)].name] = 10.0 * knobParameters().getParameter(potParameterId(i))->getValue();
+    for (int i = 0; i < static_cast<int>(switches.size()); ++i)
+        preset["switches"][switches[static_cast<size_t>(i)].name] = getSwitchGroupPosition(i);
+    return preset;
 }
 
 void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
