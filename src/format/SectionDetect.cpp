@@ -608,6 +608,9 @@ void detectEq(const Graph& g, std::vector<ProfileSection>& found) {
 } // namespace
 
 std::vector<ProfileSection> LiveWDFDocument::detectedSections() const {
+    // Without an input net there is nothing to detect, and a synth's graph is large.
+    if (std::ranges::none_of(components, [input = inputNet()](const auto& part) { return std::ranges::any_of(part.pins, [&](const auto& pin) { return pin.second == input; }); }))
+        return {};
     const Graph g(*this);
     std::vector<ProfileSection> found;
     if (g.in < 0 || g.out < 0)

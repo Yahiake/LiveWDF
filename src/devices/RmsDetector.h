@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "wdf/StateWalk.h"
+
 namespace wdf {
 
 /// Log-domain RMS detection. Rectification, doubling
@@ -95,6 +97,8 @@ public:
     }
 
     double outputCurrent() const noexcept { return model_.current(meanPower_); }
+
+    void walkState(StateWalk& walk, const RmsDetectorState& other) { walk(meanPower_, other.meanPower_); }
 
 private:
     RmsDetectorModel model_;
