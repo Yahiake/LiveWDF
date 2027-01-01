@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace juce { class File; }
@@ -65,16 +66,17 @@ public:
         length_ = left_ = kFirst;
         std::ranges::fill(now_, Span{});
     }
-    void watch(const wdf::Engine& engine, double volts) noexcept {
+    void watch(wdf::Engine& engine, double volts) noexcept {
         if (now_.empty() || (skip_ > 0 && skip_-- > 0))
             return;
         auto* span = now_.data();
         const auto see = [&](double x) { span->low = std::min(span->low, x), span->high = std::max(span->high, x), ++span; };
         see(volts);
         if (length_ < kLong) {
-            for (const double x : engine.capacitorStates())
+            engine.readStates();
+            for (const double x : std::as_const(engine).capacitorStates())
                 see(x);
-            for (const double x : engine.inductorStates())
+            for (const double x : std::as_const(engine).inductorStates())
                 see(x);
             for (size_t i = 0; i < static_cast<size_t>(engine.opAmpCount()); ++i)
                 see(engine.opAmpPole(i));
