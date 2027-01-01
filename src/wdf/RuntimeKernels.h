@@ -34,6 +34,7 @@ struct RuntimeKernels {
     void (*solvePlain)(const double*, double*, int);
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
+    void (*stepModes)(const double* own, const double* other, const double* drive, const double* x, double* next, int modes, int sources);
     /// y[t] = gain * sum taps[k] x[t - k] over n outputs; none where the caller's own loop is the fastest.
     void (*fir)(const float* taps, int size, float gain, const float* x, float* y, int n);
 };
