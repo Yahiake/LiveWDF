@@ -612,6 +612,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     auto engineLock = std::unique_lock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
+    cutMidi_.ensureSize(4096);
     chainChanged_ = true;
     if (!host_ && !noHelpers())
         keepAwake_.prepare();

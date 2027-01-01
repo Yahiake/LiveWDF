@@ -253,6 +253,9 @@ public:
     const std::vector<Port>& ports() const noexcept { return ports_; }
     std::vector<Port>& ports() noexcept { return ports_; }
 
+    /// All Sound Off: silence at once, where All Notes Off lets the releases ring.
+    static bool soundOff(const std::uint8_t* bytes, int size) noexcept { return size > 1 && (bytes[0] & 0xf0) == 0xb0 && bytes[1] == 120; }
+
     /// The held note that sounds, or -1.
     int held() const noexcept { return active() ? active()->note : -1; }
 
@@ -268,7 +271,14 @@ public:
             noteOff(data1);
         else if (status == 0xb0 && (data1 == 120 || data1 == 123))
             allOff();
-        else if (status == 0xb0 && data1 == 1)
+        if (soundOff(bytes, size)) {
+            behind_ = 0., sounding_ = -1;
+            for (auto& port : ports_) {
+                port.pulse = 0;
+                if (port.kind == Kind::adsr)
+                    port.value = 0.;
+            }
+        } else if (status == 0xb0 && data1 == 1)
             set(Kind::modwheel, data2 / 127.);
         else if (status == 0xe0) {
             bend_ = ((data2 << 7 | data1) - 8192) / 8192.;

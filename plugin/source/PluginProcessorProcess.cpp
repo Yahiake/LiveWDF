@@ -241,8 +241,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
 
 void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool toLite) noexcept {
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
-    // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within a fade in.
-    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
+    // A reload while playing, All Sound Off, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within a fade in.
+    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite || std::exchange(cut_, false)) && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
             easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - (1.f - easeMix_[static_cast<size_t>(ch)]) * buffer.getSample(ch, 0);
     ease(buffer, lastHeard_, easeOffset_, easeMix_, held_);
@@ -1304,6 +1304,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         sidechain_ = {};
         return;
     }
+    // All Sound Off cuts the voices at a block's start, so a block that holds one later is played in parts.
+    const auto nextCut = [&](int after) {
+        for (const auto event : midiMessages)
+            if (event.samplePosition > after && wdf::MidiCv::soundOff(event.data, event.numBytes))
+                return std::min(event.samplePosition, buffer.getNumSamples());
+        return buffer.getNumSamples();
+    };
+    if (nextCut(0) < buffer.getNumSamples()) {
+        for (int from = 0, to; from < buffer.getNumSamples(); from = to) {
+            to = nextCut(from);
+            juce::AudioBuffer<float> part(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), from, to - from);
+            cutMidi_.clear();
+            cutMidi_.addEvents(midiMessages, from, to - from, -from);
+            processBlock(part, cutMidi_);
+        }
+        return;
+    }
     // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
     if (top)
@@ -1655,6 +1672,17 @@ double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer
     return sum / numSamples;
 }
 
+void LiveWDFPluginProcessor::silenceVoices() noexcept {
+    if (voices_)
+        voices_->silence();
+    else if (voiceLoaded_)
+        voiceLite_.reset(), voiceSkipped_ = 0;
+    for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
+        if (engine)
+            engine->silence();
+    cut_ = true;
+}
+
 bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples,
                                           BlockSetup& setup) {
     auto& [compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, meterGainReduction,
@@ -1723,10 +1751,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         midiCv_.setModern(modernKeys);
         if (voices_)
             voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100., modernKeys);
+        bool silent = false; // a host sends All Sound Off on all sixteen channels
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)
                 voices_->play(offset, bytes, size);
+            if (!wdf::MidiCv::soundOff(bytes, size))
+                silent = false;
+            else if (!std::exchange(silent, true))
+                silenceVoices();
             voiceQuiet_ = sharedQuiet_ = 0;
             stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
