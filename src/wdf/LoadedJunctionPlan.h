@@ -30,8 +30,10 @@ struct LoadedJunctionPlan {
         /// The base-emitter law, its base-collector law next, of a transistor on its full card: this law is what the card
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
-        bool forward = false, ota = false;
+        bool forward = false, ota = false, high = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
+        /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
+        bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
