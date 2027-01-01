@@ -59,7 +59,8 @@ CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, do
 constexpr double tableVolts = 1e-6;
 // What a law's current may be off by between two stages, in volts at the port it moves most.
 constexpr double stageVolts = 5e-6;
-constexpr int missWork = 8;
+// Measured: a check of one law and a table read on its own. `tableWork` holds what the joint solve spends around its read too.
+constexpr int missWork = 24, readWork = 26;
 
 bool foldsLeakyPairs() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
@@ -808,7 +809,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
         const int gate = p.fets[p.laws[i].fet].port + 1;
         p.gate[i] = p.open[gate] + dot(&p.voltageMap[gate * m], p.q.data(), m);
     }
-    work_ += int(block.size()) * m;
+    work_ += int(block.size()) * (m + missWork);
     // The law's current less `q`, along the tangent it was last read at while that is as good as reading it again.
     const auto miss = [&](int i, double ohms) {
         const auto& law = p.laws[i];
@@ -829,7 +830,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
                 p.value[i] = resistorLaw(law, x, p.slope[i]);
             } else {
                 p.value[i] = law.at(x, p.slope[i]);
-                work_ += tableWork;
+                work_ += readWork;
             }
         }
         return p.value[i] + p.slope[i] * (x - p.seen[i]) + (fet ? p.gateSlope[i] * (p.gate[i] - p.gateSeen[i]) : 0.0) - p.q[i];
@@ -869,16 +870,13 @@ bool EngineStep::solveStages(int from, int end) noexcept {
                 ++junctionCorrections_;
                 for (const int j : stage) {
                     const double by = std::clamp(p.correction[j], -8.0, 8.0);
-                    if (by == 0.0) continue;
                     if (!std::isfinite(by)) return false;
+                    if (std::abs(by) * p.reach[j] < .01 * stageVolts) continue;
                     p.q[j] += by;
                     double* LIVEWDF_RESTRICT raw = p.raw.data();
-                    double* LIVEWDF_RESTRICT gate = p.gate.data();
                     const double* LIVEWDF_RESTRICT column = &p.columns[j * m];
-                    const double* LIVEWDF_RESTRICT gateColumn = &p.gateColumns[j * m];
                     for (int i = 0; i < m; ++i) raw[i] += column[i] * by;
-                    if (!p.fets.empty())
-                        for (int i = 0; i < m; ++i) gate[i] += gateColumn[i] * by;
+                    for (const auto& f : p.fets) p.gate[f.law] += p.gateColumns[j * m + f.law] * by;
                 }
             }
         }

@@ -80,6 +80,7 @@ struct LoadedJunctionPlan {
         int device, port;
         double conductance, transconductance, offset;
         RootKind kind = RootKind::Jfet;
+        int law = -1;
     };
     struct Entry {
         int row, col;
@@ -185,6 +186,8 @@ struct LoadedJunctionPlan {
             for (to = from + 1; to < m && stages[stageOrder[to]] == stages[stageOrder[from]]; ++to) {}
             stageSizes[from] = to - from;
         }
+        for (int i = 0; i < m; ++i)
+            if (laws[i].fet >= 0) fets[laws[i].fet].law = i;
         for (int i = 0; i < m; ++i)
             for (int j = 0; j < m; ++j) {
                 columns[j * m + i] = mutual[i * m + j];

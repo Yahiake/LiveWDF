@@ -79,7 +79,7 @@ std::vector<bool> EngineStep::screenClippingAmps(size_t inputSource, std::vector
     return linear;
 }
 
-/// Whether solving the plan's stages one by one costs less than solving their blocks whole, counted at a guitar's level and pitch.
+/// Whether solving the plan's stages one by one costs a tenth less than solving their blocks whole, counted at a guitar's level and pitch.
 bool EngineStep::stagesSaveWork(size_t inputSource) const {
     const auto& plan = loadedJunction_;
     bool several = false;
@@ -107,7 +107,7 @@ bool EngineStep::stagesSaveWork(size_t inputSource) const {
         }
         work[staged] = probe.work_;
     }
-    return work[1] < .95 * work[0];
+    return work[1] < .91 * work[0];
 }
 
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs, LoadedJunctionPlan* unfolded) {
