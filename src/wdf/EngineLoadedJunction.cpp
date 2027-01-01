@@ -761,7 +761,11 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
         const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
-        if (!solveStages(from, p.ends[from]) && !solveJunctionBlock(block)) return ++junctionRefusals_, false;
+        if (!solveStages(from, p.ends[from])) {
+            if (p.stageSizes[from] != p.ends[from] - from)
+                for (const int i : block) p.q[i] = p.before[i];
+            if (!solveJunctionBlock(block)) return ++junctionRefusals_, false;
+        }
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;

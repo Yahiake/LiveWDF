@@ -1602,7 +1602,7 @@ TEST_CASE("Capacitor-coupled transistor stages step one by one and land where th
     c.addSrc("in", "0", 0.);
     c.addSrc("rail", "0", 9.);
     std::string from = "in";
-    for (const std::string n : {"1", "2", "3", "4"}) {
+    for (const std::string n : {"1", "2", "3", "4", "5"}) {
         c.addCap(from, "b" + n, 1e-7);
         c.addRes("rail", "b" + n, 470e3);
         c.addRes("b" + n, "0", 100e3);
@@ -1616,13 +1616,13 @@ TEST_CASE("Capacitor-coupled transistor stages step one by one and land where th
     REQUIRE(route.prepareLoadedJunctionPreview(0, false));
     route.useRoutes(wdf::route::Mode::preview);
     const auto& plan = route.loadedJunction_;
-    REQUIRE(plan.ends[0] == 8);
-    CHECK(std::set(plan.stages.begin(), plan.stages.end()).size() == 4);
+    REQUIRE(plan.ends[0] == 10);
+    CHECK(std::set(plan.stages.begin(), plan.stages.end()).size() == 5);
     double worst = 0.;
     for (int i = 0; i < 9600; ++i) {
         const double sources[] = {(i < 4800 ? .02 : 1.) * std::sin(.05 * i), 9.};
-        const double expected = generic.step(sources, 2)[generic.nodeIndex("c4")];
-        worst = std::max(worst, std::abs(route.step(sources, 2, 60, wdf::Engine::kFastLiveTolerance)[route.nodeIndex("c4")] - expected));
+        const double expected = generic.step(sources, 2)[generic.nodeIndex("c5")];
+        worst = std::max(worst, std::abs(route.step(sources, 2, 60, wdf::Engine::kFastLiveTolerance)[route.nodeIndex("c5")] - expected));
     }
     CHECK(route.loadedJunctionHits() > 9000);
     CHECK(worst < 1e-4);

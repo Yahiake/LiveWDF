@@ -156,7 +156,7 @@ struct LoadedJunctionPlan {
     /// Amplifier stages of a large block: laws whose loop through each other passes more than a few percent in one sample. The rest,
     /// base currents and coupling capacitors between stages, is weak enough for `solveStages` to sweep.
     void findStages() noexcept {
-        constexpr int wholeBlock = 6;
+        constexpr int wholeBlock = 8;
         constexpr double weakLoop = .03;
         const int m = static_cast<int>(laws.size());
         // The most current one law answers another's with: its slope behind its own resistance never passes one over that resistance.
