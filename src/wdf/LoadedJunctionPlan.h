@@ -10,6 +10,7 @@
 #include <vector>
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
+#include "wdf/BlockTable.h"
 #include "wdf/LoadedDiodeString.h"
 #include "wdf/RuntimeKernels.h"
 
@@ -111,6 +112,9 @@ struct LoadedJunctionPlan {
     std::vector<int> pivots, active;
     std::vector<int> order, ends;  ///< the laws by block, and at each block's first place the place it ends
     std::vector<double> impedance;
+    std::vector<BlockTable> tables;  ///< by law
+    std::vector<TabledBlock> tabled;  ///< by the block's first place in `order`
+    long long tabledRevision = -1;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
     bool split = false;  ///< laws that do not need each other are solved one block after the other

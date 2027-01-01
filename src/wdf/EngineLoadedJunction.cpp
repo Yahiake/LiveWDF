@@ -63,6 +63,11 @@ bool foldsLeakyPairs() {
     return on;
 }
 
+bool usesBlockTables() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_BLOCK_TABLES"); return set && *set == '1'; }();
+    return on;
+}
+
 bool splitsGroups() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_SPLIT_GROUPS"); return !set || *set != '0'; }();
     return on;
@@ -577,6 +582,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
+    if (usesBlockTables()) prepareBlockTables();
     return true;
 }
 
@@ -755,7 +761,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
     int most = 0;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
+        if (!solveTabledBlock(from) && !solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
         most = std::max(most, budget - cap_.remaining);
     }
     cap_.remaining = budget - most;
