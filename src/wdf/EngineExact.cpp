@@ -2658,7 +2658,7 @@ bool EngineStep::stepExactSection() {
         latch.dir = mode == RailHigh ? 1 : mode == RailLow ? -1 : m.s[static_cast<size_t>(m.nc + lj)] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
     }
     for (auto& m : x.modules)
-        if (m.switching && !capSolves_ && !x.tangentsHold(*this, m))
+        if (m.switching && !x.tangentsHold(*this, m))
             m.tanValid = false;
     split_ = true;
     lastConverged_ = x.missed <= kLandTol;
