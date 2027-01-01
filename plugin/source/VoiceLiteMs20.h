@@ -265,7 +265,10 @@ private:
         }
         // D22 lifts the node between EG2's 100K and the base's 1M, whose 0.6 V loads it
         const double lift = jacks[2 * gain + 1] > 0. ? lift_.current(jacks[2 * gain] - (ec2_ / 1.1 * 1e6 + .6 * 90.9e3) / 1.0909e6, 83.3e3) * 90.9e3 : 0.;
-        to_[3] = base_.current(ec2_ / 1.1 + lift, 1.0909e6);
+        const double open = ec2_ / 1.1 + lift;
+        // Just below the answer: from rest its two steps of at most 2 would take five calls to get there, heard as a wait
+        base_.x = std::max(base_.x, std::min(open / ms20::kVt, std::log1p(open / (1.0909e6 * base_.is))) - 2.);
+        to_[3] = base_.current(open, 1.0909e6);
 
         // The sample and hold follows while its clock is high: 0.1 uF behind 470 ohms and the 2SK30A
         if (at(clock, 4.69) > 1.36)
