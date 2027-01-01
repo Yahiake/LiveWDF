@@ -15,10 +15,9 @@ struct ModalMap {
     std::vector<double> before, now, next;  ///< the modes, then the sources
     TransferMap read;
 
-    /// `rows` has a column per input, and a row for each state's next value and then the output; the rows from
-    /// `firstRead` on are read each sample. False, and empty, where the modes are too close to parallel to carry the map.
-    bool build(const std::vector<double>& rows, std::vector<int> stateColumns, int firstRead);
-    size_t cost() const noexcept { return own.size() + other.size() + drive.size() + read.values.size(); }
+    /// `rows` has `width` columns, one per input, and first a row for each state's next value; the rows from `firstRead`
+    /// on are read each sample. Not built where the modes are too close to parallel to carry the map, or cost no less.
+    void build(const std::vector<double>& rows, int width, std::vector<int> stateColumns, int firstRead);
     bool built() const noexcept { return !read.panels.empty(); }
     void enter(const std::vector<double>& inputs) noexcept;
     void step(const std::vector<double>& inputs) noexcept;

@@ -9,9 +9,9 @@
 
 namespace wdf::detail {
 
-bool ModalMap::build(const std::vector<double>& rows, std::vector<int> stateColumns, int firstRead) {
+void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int> stateColumns, int firstRead) {
     *this = {};
-    const int n = int(stateColumns.size()), count = n + 1, width = int(rows.size()) / count, lanes = (n + 3) & ~3;
+    const int n = int(stateColumns.size()), count = int(rows.size()) / width, lanes = (n + 3) & ~3;
     std::vector<double> a;
     for (int r = 0; r < n; ++r)
         for (const int column : stateColumns) a.push_back(rows[size_t(r) * width + column]);
@@ -37,17 +37,17 @@ bool ModalMap::build(const std::vector<double>& rows, std::vector<int> stateColu
         for (int pair = 0; pair <= (root.imag() > 0.0) && mode < n; ++pair, ++mode)
             for (int i = 0; i < n; ++i) shapes[i][mode] = start[2 * i + pair];
     }
-    if (!n || mode != n) return false;
+    if (!n || mode != n) return;
     for (int i = 0; i < n; ++i) modes[i][i] = 1.0;
     auto factors = shapes;
-    if (!solveInPlace(factors, modes)) return false;
+    if (!solveInPlace(factors, modes)) return;
 
     const auto size = [](const Dense& m) {
         double sum = 0.0;
         for (const auto& row : m) sum += dot(row.data(), row.data(), int(row.size()));
         return std::sqrt(sum);
     };
-    if (!(size(shapes) * size(modes) < 1e9)) return false;
+    if (!(size(shapes) * size(modes) < 1e9)) return;
     const auto byMode = [&](const double* row, int column) {
         double sum = 0.0;
         for (int i = 0; i < n; ++i) sum += row[i] * shapes[i][column];
@@ -63,7 +63,7 @@ bool ModalMap::build(const std::vector<double>& rows, std::vector<int> stateColu
             const double gain = dot(modes[r].data(), moved.data(), n);
             if (r == c) own[r] = gain;
             else if (r < paired && r == (c ^ 1)) other[r] = gain;
-            else if (!(std::abs(gain) < 1e-9)) return false;
+            else if (!(std::abs(gain) < 1e-9)) return;
         }
     }
 
@@ -94,8 +94,8 @@ bool ModalMap::build(const std::vector<double>& rows, std::vector<int> stateColu
     }
     states = std::move(stateColumns);
     for (auto* x : {&before, &now, &next}) x->resize(inputs);
-    read = {seen, inputs};
-    return true;
+    if (TransferMap whole(rows, width), part(seen, inputs); 2 * own.size() + drive.size() + part.values.size() < whole.values.size())
+        read = std::move(part);
 }
 
 void ModalMap::enter(const std::vector<double>& inputs) noexcept {

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "wdf/LoadedJunctionPlan.h"
-#include "wdf/ModalMap.h"
 
 // Reset seeds the reactive states from the DC operating point. Step advances
 // one sample using the prepared root solver and its fallback.
@@ -547,7 +546,8 @@ protected:
     bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes = {});
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
-    void leaveModes() noexcept { if (affineNodes_.modes.built()) settleNodes(); }
+    void leaveModes(const detail::ModalMap& modes, std::vector<double>& played, std::vector<double>& inputs) noexcept;
+    void leaveModes() noexcept { if (affineNodes_.modes.built() || loadedJunction_.states.modes.built()) settleNodes(); }
     void loadSources(const double* sources, size_t count) noexcept;
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
