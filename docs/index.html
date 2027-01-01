@@ -96,26 +96,27 @@
           <button id="clear-filters" class="button secondary" type="button">Clear filters</button>
         </div>
         <div class="catalog-meta">
-          <span id="preset-count" role="status">Loading presets…</span>
-          <span>Preview CPU per 128-sample block</span>
+          <span id="preset-count" role="status">Loading devices…</span>
+          <span>Preview CPU per 128-sample block at 48 kHz</span>
         </div>
-        <div class="table-scroll" role="region" aria-label="Factory preset timings" tabindex="0">
+        <div class="table-scroll" role="region" aria-label="Factory device costs" tabindex="0">
           <table id="preset-table">
-            <caption class="visually-hidden">Factory presets with Preview CPU timings in microseconds</caption>
+            <caption class="visually-hidden">Factory devices with their Full and Lite CPU cost in microseconds</caption>
             <thead>
               <tr>
-                <th scope="col"><button type="button" data-sort="name">Preset</button></th>
+                <th scope="col"><button type="button" data-sort="name">Device</button></th>
                 <th scope="col"><button type="button" data-sort="collection">Collection</button></th>
                 <th scope="col"><button type="button" data-sort="type">Type</button></th>
-                <th scope="col" class="timing"><button type="button" data-sort="mean_us">Mean µs</button></th>
-                <th scope="col" class="timing" aria-sort="ascending"><button type="button" data-sort="median_us">Median µs</button></th>
-                <th scope="col" class="timing"><button type="button" data-sort="p99_us">p99 µs</button></th>
+                <th scope="col" class="timing" aria-sort="ascending"><button type="button" data-sort="full_us">Full µs</button></th>
+                <th scope="col" class="timing"><button type="button" data-sort="lite_us">Lite µs</button></th>
+                <th scope="col" class="timing"><button type="button" data-sort="share">Full, share of block</button></th>
               </tr>
             </thead>
             <tbody id="preset-rows"></tbody>
           </table>
         </div>
         <noscript><p class="catalog-meta">Enable JavaScript to sort and filter presets.</p></noscript>
+        <p class="catalog-extra">The typical cost of one channel on our reference machine, an amp with its power section included. These are the same figures Auto uses in the app, which scales them to your computer.</p>
         <p class="catalog-extra"><a href="https://github.com/Yahiake/LiveWDF/blob/main/docs/factory-presets.md">GitHub Markdown catalog</a></p>
       </div>
     </section>

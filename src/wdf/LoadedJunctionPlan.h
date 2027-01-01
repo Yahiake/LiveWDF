@@ -90,7 +90,7 @@ struct LoadedJunctionPlan {
         detail::TransferMap drives, rest;
         detail::ModalMap modes;  ///< plays for `rest` in a plan without laws, where it is built
         std::vector<int> nodes, ports;
-        std::vector<double> inputs, played, controls;
+        std::vector<double> inputs, played, controls, crossovers;
         bool ahead = false;
     };
     StateMap states;
