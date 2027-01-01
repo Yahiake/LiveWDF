@@ -1115,6 +1115,7 @@ private:
     int linkIn_ = -1, linkOut_ = -1;
     bool attemptedStereoLink_ = false, linkable_ = false; // the latter kept, as an export asks every block
     /// Preview plays a linked unit as two lanes side by side, each fed the other's `linkNodes_` volts a sample late.
+    bool lanesSaveWork(const wdf::LiveWDFDocument& lane, const wdf::LiveWDFDocument& joint, const std::vector<std::string>& drives) const;
     bool linkLanesRequested() const { return linkLanesAllowed && compiledPreviewRequested(); }
     static inline const bool linkLanesAllowed = [] { const char* set = std::getenv("LIVEWDF_LINK_LANES"); return !set || *set != '0'; }();
     bool attemptedLinkLanes_ = false;

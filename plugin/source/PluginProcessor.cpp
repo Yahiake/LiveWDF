@@ -2118,6 +2118,61 @@ wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc
     return built;
 }
 
+// Lanes that trade voltages a sample late play only where the two do a quarter less counted work than the joint circuit, which is exact.
+bool LiveWDFPluginProcessor::lanesSaveWork(const wdf::LiveWDFDocument& lane, const wdf::LiveWDFDocument& joint, const std::vector<std::string>& drives) const {
+    static std::mutex mutex;
+    static std::map<std::string, bool> known;
+    const auto key = wdf::playbackCacheKey(lane, {});
+    if (const std::lock_guard lock(mutex); known.contains(key))
+        return known.at(key);
+    // At the drawn knobs and one rate, so a unit sounds the same wherever and however it loads.
+    constexpr double fs = 48000.;
+    const auto work = [&](const wdf::LiveWDFDocument& doc) {
+        const auto circuit = wdf::circuitWithPortImpedances(doc);
+        std::vector<double> sources;
+        for (const auto& source : circuit.src)
+            sources.push_back(source.dc);
+        for (const auto& source : circuit.isrc)
+            sources.push_back(source.dc);
+        std::vector<size_t> inputs;
+        for (const bool right : {false, true})
+            if (const auto at = static_cast<size_t>(std::ranges::find(circuit.src, doc.inputId(right), &wdf::Src::name) - circuit.src.begin());
+                at < circuit.src.size() && (inputs.empty() || at != inputs.front()))
+                inputs.push_back(at);
+        wdf::Engine engine(circuit, fs, true);
+        SettledTransfer ready(0, circuit, std::nullopt);
+        ready.compilePreview = true;
+        if (engine.captureLiveTransferSetup(ready.left, true)) {
+            buildSettledTransfer(ready, inputs.front(), engine.nodeIndex(doc.outputNet()), true, false, doc.previewPeakVolts(), false);
+            engine.installLiveTransferSetup(ready.left);
+        }
+        engine.useRoutes(wdf::route::Mode::previewLive);
+        std::vector<std::pair<size_t, size_t>> trades; // both lanes hear the same here, so a lane's own drive is the other's
+        for (size_t k = 0; k < drives.size(); ++k)
+            if (const auto at = std::ranges::find(circuit.src, "LINK_" + std::to_string(k), &wdf::Src::name); at != circuit.src.end())
+                trades.emplace_back(at - circuit.src.begin(), engine.nodeIndex(drives[k]));
+        const auto before = engine.work();
+        for (int i = 0; i < 4800; ++i) {
+            wdf::leaveStoppedBuild();
+            for (const auto at : inputs)
+                sources[at] = .5 * std::sin(2. * juce::MathConstants<double>::pi * 1000. * i / fs);
+            const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, doc.previewTolerance(wdf::Engine::kPreviewTolerance));
+            for (const auto& [source, node] : trades)
+                sources[source] = nodes[node];
+        }
+        return engine.work() - before;
+    };
+    try {
+        const auto apart = 2 * work(lane), together = work(joint);
+        if (std::getenv("LIVEWDF_ROUTE_WHY"))
+            std::fprintf(stderr, "linked lanes: work %.3f of the joint circuit\n", static_cast<double>(apart) / static_cast<double>(together));
+        const std::lock_guard lock(mutex);
+        return known[key] = 4 * apart < 3 * together;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 bool LiveWDFPluginProcessor::unitSolves(const wdf::Unit& unit) const {
     const auto doc = getDocumentSnapshot();
     const double fs = sampleRate_ * kOversamplingFactors[static_cast<size_t>(std::clamp(attemptedOversamplingChoice_, 0, 5))];
@@ -2739,6 +2794,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         : section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
     std::vector<std::string> linkDrives;
     auto lane = attemptedStereoLink_ && attemptedLinkLanes_ && !dynamicsLight && !dynamicsWhole ? drawnPlayback.linkedLane(linkDrives) : std::nullopt;
+    if (lane && !linkDrives.empty() && !lanesSaveWork(*lane, drawnPlayback.linkedStereo(), linkDrives))
+        lane.reset(), linkDrives.clear();
     const bool joint = attemptedStereoLink_ && !lane;
     auto linkedPlayback = lane ? *std::move(lane) : joint ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
     const auto& playbackDoc = attemptedStereoLink_ ? linkedPlayback : drawnPlayback;
@@ -5564,8 +5621,12 @@ bool LiveWDFPluginProcessor::liteSwitched() const {
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
+    if (loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || loading() || pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
+    if (!lock.owns_lock()) // the knob thread has it for a moment
+        return parameters_.fullReady->getValue() > .5f;
+    if (pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
         return false;
     const auto ready = [](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
@@ -5584,8 +5645,12 @@ bool LiveWDFPluginProcessor::fullReady() const {
 }
 
 bool LiveWDFPluginProcessor::canPlay() const {
+    if (Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || !oversamplersPrepared_ || Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+    if (!lock.owns_lock())
+        return parameters_.canPlay->getValue() > .5f;
+    if (!oversamplersPrepared_)
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
