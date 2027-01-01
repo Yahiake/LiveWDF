@@ -79,6 +79,8 @@ SnapshotResult LiveWDFPluginProcessor::snapshotReady(int slot, Mode mode) noexce
         const auto* kept = slot >= 0 && slot < static_cast<int>(snapshots_.size()) ? &snapshots_[static_cast<size_t>(slot)] : nullptr;
         return kept && kept->circuit == snapshotCircuit() && kept->used == walk.bytes ? ok : rejected;
     }
+    if ((host_ ? host_ : this)->snapshotSlots_.load(std::memory_order_relaxed) == 0)
+        return rejected;
     if (snapshots_.empty() || snapshotsFor_ != snapshotCircuit() || snapshots_.front().bytes.size() < walk.bytes) {
         snapshotBytes_.store(walk.bytes, std::memory_order_relaxed);
         (host_ ? host_ : this)->snapshotsShort_.store(true, std::memory_order_release);
