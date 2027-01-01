@@ -2544,6 +2544,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             rightEngine_.reset();
             dropCurves();
             dynamicsCircuit_.store(false, std::memory_order_relaxed);
+            liteFitted_.store(0);
             liteWhole_ = false;
             liteOnlySheet_.store(false, std::memory_order_relaxed);
             lfoEngine_.reset();
