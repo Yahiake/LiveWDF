@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "drawmer-ds201.json",
   "author": "LiveWDF",
-  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks switched to +15 V or ground. Internal key, Key Listen, Duck, Range and Bypass are available. The Key jack takes an external key through the External Key switch. The transistor pairs that switch the Hold and Attack/Decay capacitors are drawn as their two output levels, and the two comparators are drawn without their small latching feedback, which Preview cannot solve in real time. The linked second channel, LED display and mains supply are excluded.",
+  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks switched to +15 V or ground. Internal key, Key Listen, Duck, Range and Bypass are available. The Key jack takes an external key through the External Key switch. The transistor pairs that switch the Hold and Attack/Decay capacitors are drawn as their two output levels. The linked second channel, LED display and mains supply are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1460,8 +1460,7 @@
       "id": "IC5A",
       "type": "opamp",
       "properties": {
-        "model": "TL072",
-        "valueNote": "Service Fig. 2 adds 68k from output to + input, which shuts the gate about 6 dB below the level that opens it; left out, a latching comparator costs Preview several times real time"
+        "model": "TL072"
       },
       "values": {},
       "visual": {
@@ -1639,8 +1638,7 @@
       "id": "IC5B",
       "type": "opamp",
       "properties": {
-        "model": "TL072",
-        "valueNote": "Service Fig. 2 adds 100k from output to + input (0.24 V of hysteresis on 13.6 V); left out for the same reason as at IC5A"
+        "model": "TL072"
       },
       "values": {},
       "visual": {
@@ -2768,6 +2766,34 @@
         "x": 313,
         "y": 75,
         "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RHYST",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "x": 118,
+        "y": 140,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RT3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "x": 160,
+        "y": 137,
+        "rotation": 90,
         "flipped": false
       }
     }
@@ -6340,6 +6366,78 @@
         {
           "x": 311,
           "y": 75
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 114,
+          "y": 129
+        },
+        {
+          "x": 114,
+          "y": 140
+        },
+        {
+          "x": 116,
+          "y": 140
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 140
+        },
+        {
+          "x": 122,
+          "y": 140
+        },
+        {
+          "x": 122,
+          "y": 128
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 155,
+          "y": 130
+        },
+        {
+          "x": 155,
+          "y": 137
+        },
+        {
+          "x": 158,
+          "y": 137
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 162,
+          "y": 137
+        },
+        {
+          "x": 165,
+          "y": 137
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 165,
+          "y": 137
+        },
+        {
+          "x": 165,
+          "y": 129
         }
       ]
     }
