@@ -241,8 +241,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
 
 void LiveWDFPluginProcessor::easeReload(juce::AudioBuffer<float>& buffer, bool toLite) noexcept {
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
-    // A reload while playing, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within a fade in.
-    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
+    // A reload while playing, All Sound Off, or a modulation device's switch to its Lite, starts from the last sample heard, the step dying away within a fade in.
+    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); (std::exchange(cut_, false) || heard != engineGeneration_ || toLite) && heard != ~0ull && numSamples > 0)
         for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
             easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - (1.f - easeMix_[static_cast<size_t>(ch)]) * buffer.getSample(ch, 0);
     ease(buffer, lastHeard_, easeOffset_, easeMix_, held_);
@@ -879,6 +879,31 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
         sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : state == 7 ? 2 : 3, std::memory_order_release);
 }
 
+// What takes over fades in once both have been within a decibel for 50 ms, so a gate is as open and a compressor as far down.
+void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept {
+    auto& t = takeOver_;
+    const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
+    const juce::AudioBuffer<float> next(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    const double settle = kSwitchWarm * sampleRate_, fade = .01 * sampleRate_;
+    for (const size_t i : {0u, 1u})
+        t.power[i] += (meanSquare(i ? next : buffer, t.filter[i]) - t.power[i]) * std::min(1., numSamples / settle);
+    const bool alike = std::max(t.power[0], t.power[1]) > 1e-10 && std::abs(10. * std::log10((t.power[1] + 1e-12) / (t.power[0] + 1e-12))) < 1.;
+    t.alike = alike ? t.alike + numSamples : 0;
+    t.played += numSamples;
+    if (t.mix == 0.f && t.alike < settle && t.played < kOverloadWindow * sampleRate_)
+        return;
+    const float from = t.mix;
+    for (int c = 0; t.fades && c < lanes; ++c) {
+        t.mix = from;
+        for (int i = 0; i < numSamples; ++i) {
+            t.mix = std::min(t.mix + static_cast<float>(1. / fade), 1.f);
+            float& out = buffer.getWritePointer(c)[i];
+            out += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * t.mix)) * (next.getSample(c, i) - out);
+        }
+    }
+    t.done = t.done || !t.fades || t.mix >= 1.f;
+}
+
 // A slot switching in a rig plays a copy of itself loaded the other way beside it: unheard on the same input for the
 // window, then heard while the slot reloads and warms up under it, then the slot fades back and the copy goes.
 void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
@@ -1147,6 +1172,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
+            for (size_t k = 0; k < p.linkSources_.size(); ++k)
+                sources[p.linkSources_[k]] = p.linkVolts_[!right][k];
             const bool mono = !right && !setup.route.processStereo && !setup.route.linked && !rightLite;
             const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays
                 && p.sendNode_ < 0; // a send jack reads a solved node
@@ -1154,6 +1181,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.stillness_.wake();
             const auto result = mono && p.voices_ ? solveShared(*engine, sources, x, scale)
                 : alone ? solveAlone(*engine, sources, x, scale) : solve(*engine, sources, x, scale);
+            for (size_t k = 0; result.nodes && k < p.linkNodes_.size(); ++k)
+                p.linkNext_[right][k] = (*result.nodes)[static_cast<size_t>(p.linkNodes_[k])];
             if (right)
                 return result;
             lastLeft = result;
@@ -1236,6 +1265,15 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
+        // Linked lanes hear each other a sample late, so they take turns on this thread.
+        if (!p.linkNodes_.empty()) {
+            for (int s = from; s < to; ++s) {
+                leftPeak = std::max(leftPeak, runChannel(false, s, s + 1));
+                rightPeak = std::max(rightPeak, runChannel(true, s, s + 1));
+                p.linkVolts_ = p.linkNext_;
+            }
+            return std::max(leftPeak, rightPeak);
+        }
         p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
         return std::max(leftPeak, rightPeak);
     }
@@ -1264,6 +1302,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         processBlock(main, midiMessages);
         sidechain_ = {};
+        return;
+    }
+    // All Sound Off cuts the voices at a block's start, so a block that holds one later is played in parts.
+    const auto nextCut = [&](int after) {
+        for (const auto event : midiMessages)
+            if (event.samplePosition > after && wdf::MidiCv::soundOff(event.data, event.numBytes))
+                return std::min(event.samplePosition, buffer.getNumSamples());
+        return buffer.getNumSamples();
+    };
+    if (nextCut(0) < buffer.getNumSamples()) {
+        for (int from = 0, to; from < buffer.getNumSamples(); from = to) {
+            to = nextCut(from);
+            juce::AudioBuffer<float> part(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), from, to - from);
+            cutMidi_.clear();
+            cutMidi_.addEvents(midiMessages, from, to - from, -from);
+            processBlock(part, cutMidi_);
+        }
         return;
     }
     // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
@@ -1398,6 +1453,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
         sharedQuiet_ = 0;
     if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        takeOver_.done = takeOver_.plays;
         easeReload(buffer);
         if (!(pipelineChunk_ && loopStaged_))
             playUnits(buffer, ampAt_ + 1, loopEndAt_);
@@ -1534,6 +1590,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
+    if (takeOver_.plays)
+        fadeTakeOver(buffer);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
@@ -1614,6 +1672,23 @@ double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer
     return sum / numSamples;
 }
 
+void LiveWDFPluginProcessor::silenceVoices() noexcept {
+    if (voices_)
+        voices_->silence();
+    else if (voiceLoaded_)
+        voiceLite_.reset(), voiceSkipped_ = 0;
+    for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
+        if (engine)
+            engine->silence();
+    halfBandOversamplerL_.reset();
+    halfBandOversamplerR_.reset();
+    halfBandPadding_.reset();
+    liteDelay_.reset();
+    if (auto* oversampler = activePolyphaseOversampler())
+        oversampler->reset();
+    cut_ = true;
+}
+
 bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples,
                                           BlockSetup& setup) {
     auto& [compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, meterGainReduction,
@@ -1682,10 +1757,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         midiCv_.setModern(modernKeys);
         if (voices_)
             voices_->followMidi(*bendRange_, *velocityLevel_ / 100., *velocityCutoff_ / 100., modernKeys);
+        bool silent = false; // a host sends All Sound Off on all sixteen channels
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
             midiCv_.play(offset, bytes, size);
             if (voices_)
                 voices_->play(offset, bytes, size);
+            if (wdf::MidiCv::soundOff(bytes, size) && !std::exchange(silent, true))
+                silenceVoices();
+            else if (size > 2 && (bytes[0] & 0xf0) == 0x90 && bytes[2] > 0)
+                silent = false;
             voiceQuiet_ = sharedQuiet_ = 0;
             stillness_.wake(static_cast<int>(offset * acSampleRate_ / sampleRate_));
         };
@@ -1767,8 +1847,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
-    if (const auto* shadow = canProcess ? shadow_.load(std::memory_order_acquire) : nullptr)
-        (*shadow)(buffer, inputScale * previewPadGain_.getCurrentValue(), wantStereo);
     meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     inputPower = meterGainReduction ? meanSquare(buffer, grInputFilter_) : 0.;
     if (!chain::rig)
@@ -1786,6 +1864,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     playedOutputScale_.store(outputScale, std::memory_order_relaxed);
+    const auto* shadow = canProcess && numSamples <= sideIn_.getNumSamples() ? shadow_.load(std::memory_order_acquire) : nullptr;
+    takeOver_.plays = shadow != nullptr;
+    if (shadow) {
+        const double pad = previewPadGain_.getCurrentValue();
+        (*shadow)(buffer, inputScale * pad, outputScale * (levelMakeup || (matchOutput && !afterAmp_) ? takeOverLevel_ : 1.) / pad, inputScale / presetInput, wantStereo);
+    }
     if (canProcess || previewLoading)
         playedAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     if (!canProcess) {
@@ -1830,8 +1914,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // The voices play first, the shared parts after from their sums.
     int sharedCapSteps = capSteps;
     if (voices_ && playsCv) {
-        const int voiceCapSteps = voices_->lite() ? 0 : capSteps / 2;
-        sharedCapSteps -= voiceCapSteps;
+        const int voiceCapSteps = voices_->lite() ? 0 : (capSteps + 1) / 2;
+        if (capSteps > 1) // 0 would lift the cap
+            sharedCapSteps -= voiceCapSteps;
         for (size_t i = 0; i < patches_.size() && patches_[i]; ++i)
             voices_->patch(i, juce::roundToInt(patches_[i]->load(std::memory_order_relaxed)));
         voices_->plug(*extNoise_ > .5f ? nullptr : buffer.getReadPointer(0));

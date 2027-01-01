@@ -19,6 +19,7 @@
 #include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
+#include "StateSnapshot.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
 #include "VoicePool.h"
@@ -269,6 +270,11 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+    /// StateSnapshot.h's calls.
+    void setSnapshotSlots(int count);
+    SnapshotResult canSnapshot() noexcept { return snapshot(-1, wdf::StateWalk::count); }
+    SnapshotResult saveSnapshot(int slot) noexcept { return snapshot(slot, wdf::StateWalk::save); }
+    SnapshotResult restoreSnapshot(int slot, bool knobs = false) noexcept { return snapshot(slot, wdf::StateWalk::restore, knobs); }
     void audioWorkgroupContextChanged(const juce::AudioWorkgroup& workgroup) override { BlockWorker::callerWorkgroup() = workgroup; }
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -551,6 +557,7 @@ private:
     friend bool checkReductionMeter(const juce::File& file, double from, double to, bool lite, const juce::String& settings);
     friend bool checkRecalledReference(const juce::File& first, const juce::File& second);
     friend bool checkHeldMidi(const juce::File& voice);
+    friend bool checkSoundOff(const juce::File& instrument);
     friend bool checkHeldPowerSection(const juce::File&);
     friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
@@ -1105,6 +1112,9 @@ private:
     juce::AudioBuffer<float> dryBuffer_;
     std::array<float, 2> easeOffset_{}, easeMix_{}, lastHeard_{};
     unsigned long long heardGeneration_ = ~0ull;
+    bool cut_ = false; // All Sound Off cut the voices in this block
+    juce::MidiBuffer cutMidi_;
+    void silenceVoices() noexcept;
     std::array<float, 2> headLast_{}, headOffset_{}, headMix_{}; // the same at a split amp's cut
     bool held_ = false, headHeld_ = false;
     void holdLast(juce::AudioBuffer<float>& buffer, std::array<float, 2>& last, bool& held) noexcept;
@@ -1200,6 +1210,35 @@ private:
         bool paused = false, cold = false;
     };
     std::array<ModulationLane, 2> modulationLanes_{};
+
+    // What a snapshot holds of this circuit alone: the walked state, and copies of the parts that only assign whole.
+    auto snapshotTwins() noexcept {
+        return std::tie(modulation_, modulationRight_, bbd_, bbdRight_, halfBandOversamplerL_, halfBandOversamplerR_, halfBandPadding_, liteDelay_,
+                        dryDelay_, leslie_);
+    }
+    // Digital devices loaded and rates prepared: new sizes without a new engine.
+    unsigned long long snapshotLoads_ = 0;
+    using SnapshotCircuit = std::pair<unsigned long long, unsigned long long>;
+    SnapshotCircuit snapshotCircuit() const noexcept { return {engineGeneration_, snapshotLoads_}; }
+    struct Snapshot {
+        std::optional<SnapshotCircuit> circuit; // none while empty
+        size_t used = 0;
+        std::vector<std::byte> bytes;
+        std::tuple<ModulationLite, ModulationLite, BbdLite, BbdLite, wdf::HalfBandOversampler, wdf::HalfBandOversampler, decltype(halfBandPadding_),
+                   decltype(liteDelay_), decltype(dryDelay_), Leslie> twins;
+        std::vector<DynamicsLight> dynamics;
+    };
+    std::vector<Snapshot> snapshots_; // under engineMutex_, made for the circuit beside them
+    SnapshotCircuit snapshotsFor_{};
+    std::atomic<int> snapshotSlots_{0};
+    std::atomic<size_t> snapshotBytes_{0}; // what the audio thread last found a slot needs
+    std::atomic<bool> snapshotsShort_{false};
+    SnapshotResult snapshot(int slot, wdf::StateWalk::Mode mode, bool knobs = true) noexcept;
+    void walkKnobs(wdf::StateWalk& walk) noexcept;
+    SnapshotResult snapshotReady(int slot, wdf::StateWalk::Mode mode) noexcept;
+    void moveSnapshot(int slot, wdf::StateWalk::Mode mode, bool knobs) noexcept;
+    void walkState(wdf::StateWalk& walk);
+    void makeSnapshots();
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.

@@ -99,6 +99,9 @@ public:
     void idle(int frames, const EqLight& heard) noexcept;
     /// Takes over what the lane heard for both has played, its models loaded here already.
     void follow(const EqLight& heard) noexcept;
+    /// The heard model's own; the motion a turned knob plays is not in it.
+    void walkState(wdf::StateWalk& walk) { if (current_) current_->layers.walkState(walk); }
+    bool still() const noexcept { return fade_ == 0 && leaving_ == 0 && !moves(); }
     /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
     void process(float* samples, int frames) noexcept;
 

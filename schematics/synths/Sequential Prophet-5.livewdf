@@ -944,7 +944,7 @@
       "id": "V48",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1003,7 +1003,7 @@
       "id": "V51",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1036,7 +1036,7 @@
       "id": "V52",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1121,7 +1121,7 @@
       "id": "V57",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1180,7 +1180,7 @@
       "id": "V60",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1239,7 +1239,7 @@
       "id": "V63",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1272,7 +1272,7 @@
       "id": "V64",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
@@ -1357,7 +1357,7 @@
       "id": "V69",
       "type": "rail",
       "values": {
-        "dc": 10.67
+        "dc": 10.0
       },
       "properties": {
         "label": "s/h"
