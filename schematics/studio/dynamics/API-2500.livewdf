@@ -2145,7 +2145,7 @@
     {
       "id": "ATTACK_R0",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 0.01
       },
@@ -2159,7 +2159,7 @@
     {
       "id": "ATTACK_R1",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 11.276595744680854
       },
@@ -2173,7 +2173,7 @@
     {
       "id": "ATTACK_R2",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 53.82978723404255
       },
@@ -2187,7 +2187,7 @@
     {
       "id": "ATTACK_R3",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 202.76595744680853
       },
@@ -2201,7 +2201,7 @@
     {
       "id": "ATTACK_R4",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 628.2978723404256
       },
@@ -2215,7 +2215,7 @@
     {
       "id": "ATTACK_R5",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 2117.6595744680853
       },
@@ -2229,7 +2229,7 @@
     {
       "id": "ATTACK_R6",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 6372.978723404255
       },
@@ -2318,7 +2318,7 @@
     {
       "id": "RELEASE_R0",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 0.01
       },
@@ -2332,7 +2332,7 @@
     {
       "id": "RELEASE_R1",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 10276.595744680853
       },
@@ -2346,7 +2346,7 @@
     {
       "id": "RELEASE_R2",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 31553.191489361707
       },
@@ -2360,7 +2360,7 @@
     {
       "id": "RELEASE_R3",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 95382.97872340426
       },
@@ -2374,7 +2374,7 @@
     {
       "id": "RELEASE_R4",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 201765.95744680852
       },
@@ -2388,7 +2388,7 @@
     {
       "id": "RELEASE_R5",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 414531.91489361704
       },
