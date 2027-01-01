@@ -536,7 +536,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     if (loading_.valid())
         loading_.wait();
     cancelTunes(); // the load may have started one
-    eqFollow_.reset(); // after the last load, which can set it
+    knobFollow_.reset(); // after the last load, which can set it
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
     if (auto* standalone = juce::StandalonePluginHolder::getInstance())
@@ -3520,8 +3520,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
-    if ((eqLight_ || warpCorrected_) && !eqFollow_)
-        eqFollow_.emplace([this] { return followEqKnobs(); });
+    if ((eqLight_ || warpCorrected_ || showsEqCurve() || showsCompressorCurve()) && !knobFollow_)
+        knobFollow_.emplace([this] {
+            const bool eq = followEqKnobs();
+            return followCurves() || eq;
+        });
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
 
@@ -3975,6 +3978,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         switchGroupStates_[static_cast<size_t>(index)] = position;
     }
     (host_ ? host_ : this)->movement_.seen = true;
+    movement_.knobs->wake();
 
     // Keep the document in step, so the plugin's saved state carries the throw
     // the user is looking at. The group is the label, so every member moves.
@@ -4465,6 +4469,15 @@ bool LiveWDFPluginProcessor::followEqKnobs() {
     if (!eqJob_.valid())
         eqMoves_ = moves;
     return true;
+}
+
+bool LiveWDFPluginProcessor::followCurves() {
+    const std::unique_lock load(loadMutex_, std::try_to_lock);
+    if (!load.owns_lock())
+        return true;
+    measureEqCurve();
+    measureCompressorCurve();
+    return eqCurve_.runs() || compressorCurve_.runs();
 }
 
 void LiveWDFPluginProcessor::swapThrowLite() {
@@ -5313,8 +5326,12 @@ bool LiveWDFPluginProcessor::liteSwitched() const {
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
+    if (loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || loading() || pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
+    if (!lock.owns_lock()) // the knob thread has it for a moment
+        return parameters_.fullReady->getValue() > .5f;
+    if (pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
         return false;
     const auto ready = [](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
@@ -5333,8 +5350,12 @@ bool LiveWDFPluginProcessor::fullReady() const {
 }
 
 bool LiveWDFPluginProcessor::canPlay() const {
+    if (Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || !oversamplersPrepared_ || Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+    if (!lock.owns_lock())
+        return parameters_.canPlay->getValue() > .5f;
+    if (!oversamplersPrepared_)
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
