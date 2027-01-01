@@ -965,7 +965,8 @@ private:
     };
     std::shared_ptr<Standby> standby_;
     std::function<void(Standby&)> buildStandby_;
-    std::optional<juce::SharedResourcePointer<CurveThread>> standbyThread_;
+    struct StandbyThread : CurveThread {}; // its own, as a plan would hold up the curves that follow a knob
+    std::optional<juce::SharedResourcePointer<StandbyThread>> standbyThread_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
@@ -1417,6 +1418,7 @@ private:
     void takeEqMotion();
     bool eqRests(int frames);
     bool followEqKnobs();
+    bool followCurves();
     std::uint32_t eqMoves_ = 0; // the rig's move count its models are up to
     /// A Lite fitted to the corrected card has the top end already, so alone it plays without the correction.
     bool warps() const noexcept { return warpCorrected_ && (eqLight_ || (dynamicsWhole_ ? lightLeft_->sidechain()->fitWarped : !preampLight_ || preampLeft_->fitWarped)); }
@@ -1539,7 +1541,7 @@ private:
             timerCallback();
     }
     std::atomic<bool> liteChosen_{false}; // a tick is due for it now
-    std::optional<KnobWatch> eqFollow_, liteFollow_; // last, as its thread reads the rest
+    std::optional<KnobWatch> knobFollow_, liteFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
