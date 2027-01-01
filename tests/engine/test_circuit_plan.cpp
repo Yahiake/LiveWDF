@@ -918,12 +918,14 @@ TEST_CASE("Bipolar Preview takes over the states a junction plan's modes stand f
     const auto in = size_t(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
     Candidate modal(circuit, 48000.), whole(circuit, 48000.);
     const int out = modal.nodeIndex(document.outputNet());
+    wdf::fixedPlanScreen = 1;
     for (auto* engine : {&modal, &whole}) {
         engine->prepareLiveControls();
         engine->prepareRoutes(in, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, document.previewPeakVolts());
         engine->useRoutes(wdf::route::Mode::previewLive);
         engine->capSolve(true);
     }
+    wdf::fixedPlanScreen = 0;
     REQUIRE(modal.loadedJunction_.states.modes.built());
     whole.loadedJunction_.states.modes = {};
     auto sources = modal.dcValues();

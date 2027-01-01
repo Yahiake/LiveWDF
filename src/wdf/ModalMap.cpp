@@ -88,6 +88,31 @@ void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int
         for (int c = 0; c < n; ++c) out[c] = byMode(byState.data(), c);
         for (size_t s = 0; s < sources.size(); ++s) out[lanes + s] = row[sources[s]];
     }
+    // Slow modes that are nearly parallel can pass all that and still settle elsewhere than the whole map.
+    const int fed = int(sources.size());
+    Dense loop(n, std::vector<double>(n)), settled(n, std::vector<double>(fed));
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) loop[r][c] = (r == c) - a[size_t(r) * n + c];
+        for (int s = 0; s < fed; ++s) settled[r][s] = rows[size_t(r) * width + sources[s]];
+    }
+    if (!solveInPlace(loop, settled)) return;
+    std::vector<double> dc(size_t(n) * fed);
+    for (int r = 0; r < n; ++r) {
+        const int mate = r < paired ? r ^ 1 : r;
+        if (!(own[r] * own[mate] - other[r] * other[mate] < 1.0 && std::abs(own[r]) < 1.0)) return;
+        const double rest = (1.0 - own[r]) * (1.0 - own[mate]) - other[r] * other[mate];
+        for (int s = 0; s < fed; ++s)
+            dc[size_t(r) * fed + s] = ((1.0 - own[mate]) * drive[size_t(s) * lanes + r] + other[r] * drive[size_t(s) * lanes + mate]) / rest;
+    }
+    for (int r = firstRead; r < count; ++r)
+        for (int s = 0; s < fed; ++s) {
+            double whole = 0.0, modal = 0.0;
+            for (int i = 0; i < n; ++i) {
+                whole += rows[size_t(r) * width + stateColumns[i]] * settled[i][s];
+                modal += seen[size_t(r - firstRead) * inputs + i] * dc[size_t(i) * fed + s];
+            }
+            if (!(std::abs(whole - modal) <= 1e-6 * std::max(1.0, std::abs(whole)))) return;
+        }
     for (int i = 0; i < n; ++i) {
         toStates.insert(toStates.end(), shapes[i].begin(), shapes[i].end());
         toModes.insert(toModes.end(), modes[i].begin(), modes[i].end());

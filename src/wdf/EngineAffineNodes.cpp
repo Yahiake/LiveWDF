@@ -112,6 +112,7 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
     if (K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
         powerSagEnabled_ || hasAdjustedLiveTransfer() || staticMode_)
         return decline("more than op-amps");
+    if (!nOpAmp_ && outputNode < 0) return decline("no nonlinear part");  // the state step alone plays those
     // The clipped-root certificate excludes positive-feedback latches even if
     // their locally linear equations have a perfectly small residual.
     AffineRootPlan root;
@@ -442,6 +443,10 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
 /// The reactive waves the modes stand for now, and in `played` those the last sample started with.
 void EngineStep::leaveModes(const detail::ModalMap& modes, std::vector<double>& played, std::vector<double>& inputs) noexcept {
     modes.leave(modes.before, played);
+    readModes(modes, inputs);
+}
+
+void EngineStep::readModes(const detail::ModalMap& modes, std::vector<double>& inputs) noexcept {
     modes.leave(modes.now, inputs);
     std::copy_n(inputs.begin() + 1, nCaps_, capState_.begin());
     std::copy_n(inputs.begin() + 1 + nCaps_, nInds_, indState_.begin());
@@ -490,7 +495,7 @@ void EngineStep::settleNodes() noexcept {
 
 bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept {
     auto& plan = affineNodes_;
-    if (!affineNodesReady(count))
+    if (plan.amps.empty() || !affineNodesReady(count))
         return false;
     loadAffineInputs(plan.inputs, sources);
     const int nout = int(plan.outputs.size());

@@ -241,6 +241,11 @@ public:
     using EngineCore::capacitorStates, EngineCore::inductorStates;
     const std::vector<double>& capacitorStates() { return leaveModes(), capState_; }
     const std::vector<double>& inductorStates() { return leaveModes(), indState_; }
+    /// Writes out the states the modes stand for, which go on playing.
+    void readStates() noexcept {
+        if (affineNodes_.ahead && affineNodes_.modes.built()) readModes(affineNodes_.modes, affineNodes_.inputs);
+        if (auto& map = loadedJunction_.states; map.ahead && map.modes.built()) readModes(map.modes, map.inputs);
+    }
     void copyStateFrom(EngineStep& other) {
         other.settleNodes();
         StateWalk walk{StateWalk::copy};
@@ -560,6 +565,7 @@ protected:
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
     void leaveModes(const detail::ModalMap& modes, std::vector<double>& played, std::vector<double>& inputs) noexcept;
+    void readModes(const detail::ModalMap& modes, std::vector<double>& inputs) noexcept;
     void leaveModes() noexcept { if (affineNodes_.modes.built() || loadedJunction_.states.modes.built()) settleNodes(); }
     void loadSources(const double* sources, size_t count) noexcept;
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
