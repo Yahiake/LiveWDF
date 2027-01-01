@@ -701,7 +701,7 @@ std::vector<float> fitLettering(const juce::Array<var>& items, std::vector<Rect>
         const auto above = Rect(widths[i], line).withCentre(covered[i].getCentre().translated(0.0f, -0.8f * line));
         bool tight = false, free = true;
         for (size_t j = 0; j < count; ++j) {
-            const bool leavesPlate = covered[j].contains(covered[i]) && covered[j].getY() > above.getCentreY();
+            const bool leavesPlate = types[j] == "rect" && covered[j].contains(covered[i]) && covered[j].getY() > above.getCentreY();
             tight = tight || (j < i && widths[j] > 0.0f && inRow(i, j) && apart(i, j) < 0.35f * (widths[i] + widths[j]));
             free = free && !leavesPlate && !(stacked(i, j) && lower(i, j) < line)
                    && (types[j] == "text" || types[j] == "rect" || types[j] == "lines" || !covered[j].intersects(above));
