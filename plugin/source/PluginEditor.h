@@ -133,6 +133,7 @@ private:
     std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
     juce::Label blockLiteCaption_{{}, "In Preview"};
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
+    juce::Slider temperature_{juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft}; // of the shown device, both lanes
     void showUnits();
     std::pair<bool, bool> unitLites_; // as the unit box shows them
     void showService();

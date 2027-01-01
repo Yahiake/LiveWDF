@@ -651,7 +651,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             return showUnits();
         }
         if (picked == 1)
-            units = {};
+            for (auto& unit : units)
+                unit.serial = 0, unit.set.clear();
         else if (picked == 2)
             units[0].serial = reroll();
         else if (picked == 3)
@@ -670,6 +671,23 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         showUnits();
     };
     addChildComponent(unitBox_);
+    temperature_.setRange(0., 60., 1.);
+    temperature_.setIncDecButtonsMode(juce::Slider::incDecButtonsDraggable_AutoDirection);
+    temperature_.setChangeNotificationOnlyOnRelease(true);
+    temperature_.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 130, 24);
+    temperature_.textFromValueFunction = [](double celsius) { return "Temperature " + juce::String(juce::roundToInt(celsius)) + juce::String::fromUTF8(" °C"); };
+    temperature_.valueFromTextFunction = [](const juce::String& text) { return text.retainCharacters("0123456789.").getDoubleValue(); };
+    temperature_.setTooltip("Temperature inside this device: type it or drag the buttons. Greyed out while a Lite plays that only knows 27 degrees.");
+    temperature_.onValueChange = [this] {
+        processor_.finishSwap();
+        auto& circuit = processor_.slot(circuitSlot_);
+        auto units = circuit.units();
+        for (auto& unit : units)
+            unit.temperature = temperature_.getValue();
+        circuit.setUnits(units[0], units[1]);
+        showUnits();
+    };
+    addChildComponent(temperature_);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
@@ -1603,7 +1621,7 @@ void LiveWDFPluginEditor::showService() {
 void LiveWDFPluginEditor::showUnits() {
     const auto units = circuit().units();
     const auto name = [](const wdf::Unit& unit) { return unit.serial == 0 ? juce::String("Ideal") : juce::String(static_cast<juce::int64>(unit.serial)); };
-    const bool stereo = stereoBtn_.getToggleState(), ideal = units[0].ideal() && (!stereo || units[1].ideal());
+    const bool stereo = stereoBtn_.getToggleState(), ideal = units[0].drawn() && (!stereo || units[1].drawn());
     juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (stereo && units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
@@ -1629,6 +1647,7 @@ void LiveWDFPluginEditor::showUnits() {
     if (!ideal && (tuning || liteIdeal))
         text << (tuning ? ", Lite tuning" : ", Lite Ideal");
     unitBox_.setText(text, juce::dontSendNotification);
+    temperature_.setValue(units[0].temperature, juce::dontSendNotification);
     circuitView_.setUnits(units, liteIdeal);
     const auto& parts = drawn.components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
@@ -1707,6 +1726,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const bool drawable = circuit().hasCircuit() && !circuit().playsNamCapture() && !dspUnit(doc.name, 0);
     const bool circuitShown = chain::rig && showCircuit_ && drawable;
     circuitBtn_.setVisible(chain::rig && drawable);
+    temperature_.setVisible(drawable);
     circuitBtn_.setToggleState(showCircuit_, juce::dontSendNotification);
     devicePicture_ = chain::rig && !circuitShown ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
     circuitView_.setVisible(compactLayout ? circuitShown : devicePicture_.isEmpty());
@@ -2163,6 +2183,7 @@ void LiveWDFPluginEditor::timerCallback() {
     refreshChain();
     if (circuit().unitLites() != unitLites_)
         showUnits();
+    temperature_.setEnabled(circuit().temperatureHeard());
     const auto revision = processor_.getRestoredDocumentRevision();
     // A quick switch shows the stand-in's rig from the click on, and this chain's again once it has loaded it.
     if (const auto* shown = &processor_.shown(); revision != restoredDocumentRevision_ || shown != std::exchange(shown_, shown)) {
@@ -2416,15 +2437,16 @@ void LiveWDFPluginEditor::resized() {
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
     auto knobStrip = controlStripBounds_.reduced(12, 4);
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
-    previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
-    slotMakeupBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
+    previewPadBtn_.setBounds(routes.removeFromLeft(previewPadBtn_.isVisible() ? 112 : 0).reduced(5, 0));
+    slotMakeupBtn_.setBounds(routes.removeFromLeft(slotMakeupAttach_ ? 112 : 0).reduced(5, 0));
     routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
     if (cardOversampling_.isVisible())
         cardOversampling_.setBounds(routes.removeFromRight(110).reduced(5, 0));
     for (auto& choice : blockLite_)
-        choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
+        choice.setBounds(routes.removeFromRight(choice.isVisible() ? 140 : 0).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
-    unitBox_.setBounds(routes.removeFromRight(190).reduced(5, 0));
+    temperature_.setBounds(routes.removeFromRight(170).reduced(5, 0));
+    unitBox_.setBounds(routes.removeFromRight(170).reduced(5, 0));
     circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
 
     if (chain::rig)
@@ -2599,10 +2621,12 @@ void LiveWDFPluginEditor::resizedMobile() {
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
         bounds.removeFromTop(Ui::gap);
     }
-    if (unitBox_.isVisible() || circuitBtn_.isVisible()) {
+    if (unitBox_.isVisible() || circuitBtn_.isVisible() || temperature_.isVisible()) {
         auto row = bounds.removeFromTop(Ui::deviceButton);
         if (circuitBtn_.isVisible())
-            circuitBtn_.setBounds(row.removeFromRight(fitted("Circuit")).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
+            circuitBtn_.setBounds(row.removeFromRight(fitted("Circuit")).withTrimmedLeft(Ui::gap));
+        if (temperature_.isVisible())
+            temperature_.setBounds(row.removeFromRight(160).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
         unitBox_.setBounds(row);
         bounds.removeFromTop(Ui::gap);
     }

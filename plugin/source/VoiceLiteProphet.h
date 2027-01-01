@@ -8,6 +8,7 @@
 
 #include "VoiceLiteOta4Fast.h"
 #include "VoiceLiteOsc.h"
+#include "devices/Diode.h"
 #include "devices/WrightOmega.h"
 
 #include <initializer_list>
@@ -185,6 +186,7 @@ public:
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         fs_ = sampleRate;
+        vt_ = prophet::vt * wdf::warmth(block["temperature"].asDouble(wdf::kNominalCelsius));
         return prophet::read(p, {{"threshold", &threshold_}, {"tau0", &tau0_}, {"target", &target_}, {"peak", &peak_}, {"supply", &supply_}, {"pot", &pot_},
                                  {"r_in", &rIn_}, {"r_shift", &rShift_}, {"shift_volts", &shift_}, {"r_ground", &rGround_}, {"r_sustain", &rSustain_},
                                  {"buffer_amps", &bufferAmps_}, {"c", &c_}})
@@ -216,14 +218,15 @@ public:
     }
 
 private:
-    /// The way to the target one sample goes: the inverted knob volts through their divider scale the current e-fold per VT.
+    /// The way to the target one sample goes: the inverted knob volts through their divider scale the current e-fold per VT,
+    /// which is the data sheet's 60 mV a decade and its +3300 ppm/K.
     double share(double knob) const noexcept {
         const double gIn = 1. / (rIn_ + pot_ * knob * (1. - knob));
         const double control = (supply_ * (1. - knob) * gIn + shift_ / rShift_) / (gIn + 1. / rShift_ + 1. / rGround_);
-        return -std::expm1(-std::exp(control / prophet::vt) / (tau0_ * fs_));
+        return -std::expm1(-std::exp(control / vt_) / (tau0_ * fs_));
     }
 
-    double fs_ = 48000., threshold_ = 0., tau0_ = 0., target_ = 0., peak_ = 0., supply_ = 0., pot_ = 0., rIn_ = 0., rShift_ = 0., shift_ = 0., rGround_ = 0.;
+    double fs_ = 48000., vt_ = prophet::vt, threshold_ = 0., tau0_ = 0., target_ = 0., peak_ = 0., supply_ = 0., pot_ = 0., rIn_ = 0., rShift_ = 0., shift_ = 0., rGround_ = 0.;
     double rSustain_ = 0., sustain_ = 0., bufferAmps_ = 0., c_ = 0., hold_ = 0., droop_ = 0., v_ = 0.;
     std::array<double, 3> share_{};
     bool gate_ = false, attacking_ = false;
