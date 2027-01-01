@@ -26,6 +26,7 @@ public:
     bool load(const wdf::LiveWDFDocument& doc, const wdf::ProfileSection& section, double rate, const Knob& knob);
     static bool covers(const wdf::ProfileSection::Tremolo& tremolo, const wdf::SchematicComponent& part);
     void process(float* const* channels, int numChannels, int frames) noexcept;
+    void walkState(wdf::StateWalk& walk) { walk(phase_); }
     bool power = false;
 
 private:
