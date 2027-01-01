@@ -1,5 +1,7 @@
 #include "Bench.h"
 
+#include "wdf/Eigenvalues.h"
+
 #include <array>
 #include <complex>
 #include <numeric>
@@ -3083,7 +3085,7 @@ bool checkEqSweep(const juce::File& eq) {
     double worst = 0.;
     for (double hz = 20.; hz < 20000.; hz *= 1.05) {
         const auto z = std::polar(1., juce::MathConstants<double>::twoPi * hz / (4. * kSampleRate));
-        const auto x = resolvent(a, b, n, z), y = resolvent(reducedA, reducedB, n, z, 1);
+        const auto x = wdf::resolvent(a, b, n, z), y = wdf::resolvent(reducedA, reducedB, n, z, 1);
         const std::complex<double> direct = step->jacobian.back();
         const auto exact = std::inner_product(x.begin(), x.end(), c.begin(), direct), reduced = std::inner_product(y.begin(), y.end(), reducedC.begin(), direct);
         worst = std::max(worst, std::abs(reduced - exact) / std::abs(exact));
