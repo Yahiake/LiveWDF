@@ -346,6 +346,29 @@ TEST_CASE("Loaded diode solves high-current steps within the compact correction 
     }
 }
 
+TEST_CASE("The right lane's transistor of a linked stereo circuit is no buffer just because the left one is played", "[engine][circuit-plan]") {
+    struct Screen : wdf::Engine {
+        using Engine::Engine;
+        std::vector<bool> buffers(size_t input) const {
+            std::vector<bool> amps, held(nBjt_);
+            screenJunctionDevices(input, amps, held);
+            return held;
+        }
+    };
+    wdf::Circuit c;
+    c.addSrc("supply", "0", 9.);
+    for (const std::string lane : {"", "_R"}) {
+        c.addSrc("in" + lane, "0", 0., 0., {}, "in" + lane);
+        c.addCap("in" + lane, "base" + lane, 1e-6);
+        c.addRes("supply", "base" + lane, 470e3);
+        c.addRes("base" + lane, "0", 47e3);
+        c.addRes("supply", "collector" + lane, 10e3);
+        c.addRes("emitter" + lane, "0", 100.);
+        c.addBjt("collector" + lane, "base" + lane, "emitter" + lane, wdf::findBjtByName("2N3904")->model, "Q" + lane);
+    }
+    CHECK(Screen(c, 48000.).buffers(1) == std::vector<bool>{false, false});
+}
+
 TEST_CASE("Loaded junction preview declines a transistor with extra transport terms", "[engine][circuit-plan]") {
     wdf::Circuit c;
     c.addSrc("supply", "0", 5.0);
