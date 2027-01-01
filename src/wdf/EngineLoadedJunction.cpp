@@ -100,6 +100,16 @@ void EngineStep::preparePlainBjts() {
     plainBjtsRevision_ = linearRebuilds();
 }
 
+/// The nodes the caller reads, and those a VCA, an OTA, a level detector or a delay chip reads.
+std::vector<int> EngineStep::heldReads() const {
+    auto reads = junctionReads_;
+    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
+    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
+    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
+    for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
+    return reads;
+}
+
 /// Opposed zeners whose midpoint only leaks to a third node leave Newton a floating node between two exponentials. They
 /// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), in the samples the leak does not decide.
 std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
@@ -108,11 +118,7 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     if (!foldsLeakyPairs() || !photoresistors_.empty() || !note_.empty()) return pairs;
     std::map<std::string, int> pins;
     circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
-    auto reads = junctionReads_;
-    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
-    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
-    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
-    for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
+    const auto reads = heldReads();
     for (int i = 0; i < nD_; ++i)
         for (int j = i + 1; j < nD_; ++j) {
             const auto &a = circuit_.diode[i], &b = circuit_.diode[j];

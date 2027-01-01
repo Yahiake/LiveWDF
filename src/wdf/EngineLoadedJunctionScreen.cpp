@@ -185,11 +185,22 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 }
             }
     }
-    // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
+    // A node nobody reads may be off: what it does to the circuit shows at a law, a state or a node somebody reads.
+    std::vector<bool> judged(N_, junctionReads_.empty());  // the caller does not say what it reads
+    const auto judge = [&](int node) { if (node >= 0 && node < N_) judged[node] = true; };
+    std::ranges::for_each(heldReads(), judge);
+    const auto judgeEnds = [&](const auto& part) { judge(nodeIndex(part.a)), judge(nodeIndex(part.b)); };
+    std::ranges::for_each(circuit_.cap, judgeEnds);
+    std::ranges::for_each(circuit_.ind, judgeEnds);
+    const auto judgePort = [&](int port) { if (port >= 0) judge(rootPortInfo_[port].a), judge(rootPortInfo_[port].b); };
+    for (const auto& law : preview.loadedJunction_.laws) judgePort(law.sense.port), judgePort(law.sense.negativePort);
+    for (const auto& fet : preview.loadedJunction_.fets) judgePort(fet.port + 1);
+    // Every judged node within −90 dB of Fast, or within the Preview stop when it barely moves.
     // The route replaces the generic solve, so a node where that solve is further from Fast is no loss.
     // Leaving a pair's leak out moves the NS-2's clipper by up to −82.4 dB, so the fold may take −80; its midpoint is read by nobody.
     const auto& pairs = preview.loadedJunction_.pairs;
     for (int j = 0; j < N_; ++j) {
+        if (!judged[j]) continue;
         const double floor = kPreviewTolerance*kPreviewTolerance*blocks*frames;
         if (!(difference[j] <= std::max({floor, 1e-9*signal[j], genericDifference[j]})) ||
             (!(foldDifference[j] <= std::max(floor, 1e-8*signal[j])) &&

@@ -3018,7 +3018,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool ownLane = !attemptedStereoLink_ && !doc.instrument;
     std::vector<int> readNodes;
     for (const auto& [net, node] : probeNodes)
-        if (ownLane && node != outIdx)
+        if (!doc.instrument && node != outIdx)
+            readNodes.push_back(node);
+    for (const int node : {linkOut, dynamicsSense, dynamicsSenseRight})
+        if (node >= 0)
             readNodes.push_back(node);
     if (ownLane && !acSources.empty())
         readNodes.push_back(outIdx);  // the bipolar route plays the input alone, the junction state step any source
