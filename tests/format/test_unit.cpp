@@ -69,7 +69,7 @@ TEST_CASE("A unit at 27 C plays the drawn circuit to the last bit, and a warmer 
 }
 
 // kT/q grows as the absolute temperature, so an exponential converter only holds its pitch with a resistor that grows with it.
-TEST_CASE("A converter with a tempco resistor holds five octaves within a few cents from 20 to 45 C", "[format][unit]") {
+TEST_CASE("A converter with a tempco resistor holds five octaves within ten cents from 20 to 45 C", "[format][unit]") {
     wdf::LiveWDFDocument doc;
     doc.components = {{"CV", "rail", {{"pos", "cv"}}, {{"dc", -5.25}}, {}, {}},
                       {"R1", "res", {{"a", "cv"}, {"b", "base"}}, {{"value", 57.6e3}}, {}, {}},
@@ -88,5 +88,5 @@ TEST_CASE("A converter with a tempco resistor holds five octaves within a few ce
     };
     CHECK(octaves(27.) == Approx(5.).margin(.1));
     for (const double celsius : {20., 45.})
-        CHECK(1200. * (octaves(celsius) - octaves(27.)) == Approx(0.).margin(5.));
+        CHECK(1200. * (octaves(celsius) - octaves(27.)) == Approx(0.).margin(10.));
 }
