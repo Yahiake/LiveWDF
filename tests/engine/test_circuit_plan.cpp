@@ -1538,10 +1538,10 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     for (int i = 0; i < 6000; ++i) {
         preview.useRoutes(wdf::route::Mode::preview, routes | (i % 97 < 80 ? wdf::route::states : 0u));
         // A knob that returns to where the maps were built leaves the transfer unadjusted but the junction maps moved.
-        if (i == 1000 || i == 1100)
+        if (i == 1000 || i == 1100 || i == 4000)
             for (auto* engine : {&preview, &reference})
-                REQUIRE(engine->setLiveControls({{0, i == 1000 ? .5 * position : position}}, {}));
-        sources[input] = (i < 2000 ? .5 : i < 3000 ? 12. : 0.) * std::sin(.13 * i);
+                REQUIRE(engine->setLiveControls({{0, i == 1100 ? position : .5 * position}}, {}));
+        sources[input] = (i < 2000 || i > 4000 ? .5 : i < 3000 ? 12. : 0.) * std::sin(.13 * i);
         const auto &expected = reference.step(sources), &played = preview.step(sources);
         for (const int node : {output, read[0]})
             difference = std::max(difference, std::abs(played[node] - expected[node]));
