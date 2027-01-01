@@ -357,6 +357,29 @@ TEST_CASE("A MOSFET solves on the loaded junction route with and without a diode
     CHECK(preview.loadedJunctionHits() == 2048);
 }
 
+TEST_CASE("A diode on a slow high-impedance node settles finely enough for the junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addSrc("bias", "0", 2.);
+    c.addRes("in", "slow", 100e3);
+    c.addCap("slow", "0", 30e-9);
+    c.addRes("bias", "hold", 10e6);
+    c.addRes("slow", "hold", 10e6);
+    c.addDiode("hold", "0", wdf::DiodeModel(2.5e-9, 1.75, 0.));
+    wdf::Engine preview(c, 48000.), generic(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0));
+    preview.useRoutes(wdf::route::Mode::preview);
+    generic.useRoutes(wdf::route::Mode::fast);
+    const int hold = preview.nodeIndex("hold");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = std::sin(.03 * i);
+        const double expected = generic.step(sources)[hold];
+        CHECK(std::abs(preview.step(sources)[hold] - expected) < 20e-6);
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("A CA3080 with a moving bias solves on the loaded junction route like Fast", "[engine][circuit-plan]") {
     wdf::Circuit c;
     c.addSrc("pos", "0", 0.);
