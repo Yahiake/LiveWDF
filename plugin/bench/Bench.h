@@ -96,7 +96,7 @@ struct LikeApp {
             for (long long tick = 1; run; ++tick) {
                 while (run && (paced || rendered == 0 ? std::chrono::steady_clock::now() < began + tick * std::chrono::milliseconds(100)
                                                       : rendered < static_cast<long long>(rate * .1 * static_cast<double>(tick - early))))
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    processor.liteChosen_ ? LikeApp::tick(processor) : std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 if (!run)
                     break;
                 early += !paced && rendered == 0;

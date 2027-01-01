@@ -879,6 +879,31 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
         sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : state == 7 ? 2 : 3, std::memory_order_release);
 }
 
+// Full fades in over the Lite once both have been within a decibel for 10 ms, so a gate is as open and a compressor as far down.
+void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept {
+    auto& t = takeOver_;
+    const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
+    const juce::AudioBuffer<float> full(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    const double settle = .01 * sampleRate_;
+    for (const size_t i : {0u, 1u})
+        t.power[i] += (meanSquare(i ? full : buffer, t.filter[i]) - t.power[i]) * std::min(1., numSamples / settle);
+    const bool alike = std::max(t.power[0], t.power[1]) < 1e-10 || std::abs(10. * std::log10((t.power[1] + 1e-12) / (t.power[0] + 1e-12))) < 1.;
+    t.alike = alike ? t.alike + numSamples : 0;
+    t.played += numSamples;
+    if (t.mix == 0.f && t.alike < settle && t.played < kOverloadWindow * sampleRate_)
+        return;
+    const float from = t.mix;
+    for (int c = 0; t.fades && c < lanes; ++c) {
+        t.mix = from;
+        for (int i = 0; i < numSamples; ++i) {
+            t.mix = std::min(t.mix + static_cast<float>(1. / settle), 1.f);
+            float& out = buffer.getWritePointer(c)[i];
+            out += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * t.mix)) * (full.getSample(c, i) - out);
+        }
+    }
+    t.done = t.done || !t.fades || t.mix >= 1.f;
+}
+
 // A slot switching in a rig plays a copy of itself loaded the other way beside it: unheard on the same input for the
 // window, then heard while the slot reloads and warms up under it, then the slot fades back and the copy goes.
 void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
@@ -1398,6 +1423,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
         sharedQuiet_ = 0;
     if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        takeOver_.done = takeOver_.plays;
         easeReload(buffer);
         if (!(pipelineChunk_ && loopStaged_))
             playUnits(buffer, ampAt_ + 1, loopEndAt_);
@@ -1534,6 +1560,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
+    if (takeOver_.plays)
+        fadeTakeOver(buffer);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
@@ -1765,8 +1793,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
-    if (const auto* shadow = canProcess ? shadow_.load(std::memory_order_acquire) : nullptr)
-        (*shadow)(buffer, inputScale * previewPadGain_.getCurrentValue(), wantStereo);
     meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     inputPower = meterGainReduction ? meanSquare(buffer, grInputFilter_) : 0.;
     if (!chain::rig)
@@ -1784,6 +1810,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     playedOutputScale_.store(outputScale, std::memory_order_relaxed);
+    const auto* shadow = canProcess && numSamples <= sideIn_.getNumSamples() ? shadow_.load(std::memory_order_acquire) : nullptr;
+    takeOver_.plays = shadow != nullptr;
+    if (shadow) {
+        const double pad = previewPadGain_.getCurrentValue();
+        (*shadow)(buffer, inputScale * pad, outputScale * (levelMakeup || (matchOutput && !afterAmp_) ? takeOverLevel_ : 1.) / pad, wantStereo);
+    }
     if (canProcess || previewLoading)
         playedAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     if (!canProcess) {
