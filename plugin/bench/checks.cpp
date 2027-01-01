@@ -2467,16 +2467,17 @@ static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const S
     return static_cast<Interface*>(found);
 }
 
-static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0) {
+static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0, bool ticks = true) {
     std::uint32_t counter = 0;
     for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {
-        livewdf::LikeApp::tick(device);
+        if (ticks)
+            livewdf::LikeApp::tick(device);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     return counter > after ? counter : 0;
 }
 
-// A host's EQ curve is what Preview Full plays, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
+// A host's EQ curve is what Preview Full plays, follows a knob without a tick, and goes with the device. `knobs`: a knob and its 0..1, or a switch and its throw.
 static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     livewdf::LiveWDFPluginProcessor eq;
     const auto set = [&](const juce::String& id, float value) { eq.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
@@ -2490,6 +2491,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
     auto* host = hostInterface<livewdf::IEqCurve>(eq, livewdf::IEqCurve_iid);
     const auto ask = [&] { return host->eqCurve(curve); };
     const auto before = askForCurve(eq, ask);
+    auto still = livewdf::LikeApp::hold(eq); // so the next curve has every knob
+    ask();
     for (int i = 0; i + 1 < count; i += 2) {
         const auto named = [&](const auto& group) { return group.name == knobs[i]; };
         const auto pots = eq.getPotGroups();
@@ -2501,7 +2504,8 @@ static bool checkEqCurve(const juce::File& eqFile, int count, char** knobs) {
         else
             return false;
     }
-    if (before == 0 || (count > 0 && askForCurve(eq, ask, before) == 0))
+    still.unlock();
+    if (before == 0 || (count > 0 && askForCurve(eq, ask, before, false) == 0))
         return false;
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
@@ -3645,8 +3649,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         turns[full] = 0;
         float last = 0.f;
         const auto pots = p.getPotGroups();
-        for (const auto* name : {"Sub", "Noise"})
-            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
+        for (const auto* name : {"Sub", "Sub Level", "Noise"})
+            if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
+                setParameter(p, ("pot_" + std::to_string(pot - pots.begin())).c_str(), 0.f);
         juce::AudioBuffer<float> block(2, 128);
         double power = 0., hz = 0.;
         for (int b = 0; b < 600; ++b) {

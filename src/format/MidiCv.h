@@ -30,7 +30,8 @@ public:
     // rms from a fixed seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts`, or by its `wave` property a
     // saw or a square from 0 to `volts`, whose rate a knob sets between `minHz` and `maxHz` exponentially, or a switch
     // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob, or over an exponential time from
-    // `delayMinMs`, shut for the first `delayShut` of it. A CPU's lfo has the steps its counters take every `loopMs` instead:
+    // `delayMinMs`, shut for the first `delayShut` of it. With its `mode` switch on, it opens only while the `trigger` switch
+    // is, over `manualMs` at the longest, shut for the first `manualShut`. A CPU's lfo has the steps its counters take every `loopMs` instead:
     // `rateSteps` of a quarter turn in 8192, `delaySteps` of the silence in 16384 and then `delayRamps` of 65536.
     // Filled by the voice pool, not by MIDI: voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
     // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
@@ -84,6 +85,8 @@ public:
         bool linearBend = false;
         double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
         double shut = 0.;                            // lfo: the share of its delay it is silent for
+        double manualShut = 0., manualOpens = 1.;    // lfo: that share by its trigger, and how much faster it opens
+        bool manual = false, pressed = false;        // lfo: its mode and trigger switches
         double potOhms = 0., pullOhms = 0., footOhms = 0.; // adsr: its time sliders, bent by a resistor from wiper to supply; the attack's foot
         double lfoCents = 0., vibratoCents = 0.;           // dco and sub: the vibrato at the full slider, and now
         Wave wave = Wave::triangle;
@@ -169,6 +172,9 @@ public:
                 numbers("rates", port.steps), numbers("depths", port.depths);
                 if (const auto wave = part.properties.find("wave"); wave != part.properties.end())
                     port.wave = wave->second == "saw" ? Wave::saw : wave->second == "square" ? Wave::square : Wave::triangle;
+                port.knobs[2] = part.properties.contains("mode") ? part.properties.at("mode") : "";
+                port.knobs[3] = part.properties.contains("trigger") ? part.properties.at("trigger") : "";
+                port.manualShut = value("manualShut", 0.), port.manualOpens = value("delayMs", 1.) / value("manualMs", value("delayMs", 1.));
                 port.times = {value("minHz", 1.), value("maxHz", 1.), value("delayMinMs", 0.) * 1e-3, value("delayMs", 0.) * 1e-3};
                 port.hz = port.times[0];
                 computed(port, {"rateSteps", "delaySteps", "delayRamps"});
@@ -262,6 +268,11 @@ public:
                 port.depth = port.depths.empty() ? 1. : at(port.depths);
             }
         for (auto& port : ports_)
+            if (port.kind == Kind::lfo && port.knobs[2] == label)
+                port.manual = position >= 1.;
+            else if (port.kind == Kind::lfo && port.knobs[3] == label)
+                port.pressed = position >= 1.;
+        for (auto& port : ports_)
             if (port.kind == Kind::lfo && port.knobs[1] == label && port.loops > 0.) {
                 const double silent = std::floor(16383. / port.tables[1][slider]) + 1.;
                 const double full = silent + std::ceil(65536. / port.tables[2][slider >> 4]) - 1.;
@@ -347,7 +358,7 @@ public:
         for (auto& port : ports_) {
             port.pulse = std::max(port.pulse - n, 0);
             if (port.kind == Kind::lfo)
-                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase), port.opening = std::min(port.opening + n * port.opens, 1.);
+                port.phase += n * port.hz / fs_, port.phase -= std::floor(port.phase), open(port, n);
             else if (port.kind == Kind::noise) // every voice hears the one generator
                 for (int s = 0; s < n; ++s)
                     port.shift.sample();
@@ -436,6 +447,10 @@ private:
         at_ = to;
     }
 
+    static void open(Port& port, int samples) noexcept {
+        port.opening = port.manual && !port.pressed ? 0. : std::min(port.opening + samples * port.opens * (port.manual ? port.manualOpens : 1.), 1.);
+    }
+
     double advance(Port& port, int s) noexcept {
         if (port.kind == Kind::white)
             return port.volts * std::sqrt(3.) * white();
@@ -450,8 +465,9 @@ private:
         }
         if (port.kind == Kind::lfo) {
             port.phase -= std::floor(port.phase += port.hz / fs_);
-            port.opening = std::min(port.opening + port.opens, 1.);
-            return port.volts * port.depth * std::max((port.opening - port.shut) / (1. - port.shut), 0.) * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
+            open(port, 1);
+            const double shut = port.manual ? port.manualShut : port.shut;
+            return port.volts * port.depth * std::max((port.opening - shut) / (1. - shut), 0.) * (port.wave == Wave::saw ? port.phase : port.wave == Wave::square ? double(port.phase < .5) : 4. * std::abs(port.phase - .5) - 1.);
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
         const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
