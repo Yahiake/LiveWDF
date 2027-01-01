@@ -2166,8 +2166,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
     // Parallel triode sections are one tube in Preview only, so a sheet that has them reloads when the mode changes.
+    const char* fold = std::getenv("LIVEWDF_TUBE_GROUPS");
     for (auto* circuit : {&c, cRight ? &*cRight : nullptr})
-        if (auto folded = circuit ? *circuit : wdf::Circuit{}; wdf::foldParallelTriodes(folded) != 0) {
+        if (auto folded = circuit ? *circuit : wdf::Circuit{}; (!fold || *fold != '0') && wdf::foldParallelTriodes(folded) != 0) {
             foldedTriodes_ = compiledPreviewRequested();
             if (*foldedTriodes_)
                 *circuit = std::move(folded);
