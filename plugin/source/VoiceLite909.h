@@ -58,6 +58,7 @@ private:
 class TriangleVco final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"gate", "env"}; }
+    std::vector<std::string> knobs() const override { return {"tune"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
@@ -67,12 +68,16 @@ public:
         slope_ = 1. / (p["r_in"].asDouble() * c), clear_ = 1. - std::exp(-1. / (p["r_reset"].asDouble() * c));
         sag_ = p["sag"].asDouble(), leakAbove_ = p["leak"].asDouble() * p["bf"].asDouble() / c, leakBelow_ = p["leak"].asDouble() * (p["br"].asDouble() + 1.) / c;
         held_ = p["r_reset"].asDouble() / p["r_in"].asDouble(), pull_ = p["r_reset"].asDouble() * p["i_reset"].asDouble();
+        for (size_t i = 0; i < trim_.size(); ++i)
+            trim_[i] = p["trim"].arrVal.at(i).asDouble();
         return c > 0. && slope_ > 0. && turn_ > 0.;
     }
     void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., up_ = true; }
 
-    void step(const double* in, const double*, double* out) noexcept override {
-        const double volts = std::min(rest_ + gain_ * in[1], limit_);
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        const double at = knob[0] * (trim_.size() - 1);
+        const size_t below = std::min(static_cast<size_t>(at), trim_.size() - 2);
+        const double volts = std::min(rest_ * std::lerp(trim_[below], trim_[below + 1], at - below) + gain_ * in[1], limit_);
         if (in[0] > 2.5) {
             up_ = true, v_ += (volts * held_ - pull_ - v_) * clear_;
         } else if (v_ += (up_ ? volts * slope_ - (v_ > 0. ? leakAbove_ : -leakBelow_) : (sag_ - volts) * slope_); std::abs(v_) > turn_ && (v_ > 0.) == up_) {
@@ -84,6 +89,7 @@ public:
 private:
     double rest_ = 0., gain_ = 0., limit_ = 0., turn_ = 0., slope_ = 0., clear_ = 0., held_ = 0., pull_ = 0., v_ = 0.;
     double sag_ = 0., leakAbove_ = 0., leakBelow_ = 0.; // the inverter's saturated transistor; the reset transistor's gain on D12's leakage
+    std::array<double, 5> trim_{}; // on `rest`, at Tune 0, 1/4 .. 1: what brings the tail to Accurate's pitch
     bool up_ = true;
 };
 
