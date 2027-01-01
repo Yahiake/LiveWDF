@@ -840,20 +840,25 @@ TEST_CASE("The output-only state step hands over to the generic solve and back w
     REQUIRE(preview.buildAffineNodePreview(output));
     auto sources = preview.dcValues();
     double difference = 0., peak = 0.;
-    int stepped = 0;
+    const auto drive = [](int i) { return (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i); };
+    std::array<double, wdf::detail::modeSpan> span;
+    int from = 0, to = 0, spanned = 0;  // the samples `span` holds the output of
     for (int i = 0; i < 6000; ++i) {
         // Generic samples in between by choice, and in the hot stretch because op-amps rail. Accurate's stops on both
         // sides: Preview's looser ones move a railed sample by more than the hand-over does.
         preview.useRoutes(wdf::route::Mode::accurate, reference.routes() | (i % 97 < 80 ? wdf::route::states : 0u));
-        sources[input] = (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i);
-        const auto hits = preview.affineNodePreviewHits();
-        const double played = preview.step(sources)[output], expected = reference.step(sources)[output];
-        stepped += preview.affineNodePreviewHits() > hits;
+        sources[input] = drive(i);
+        if (i >= to && preview.stepsModes()) {
+            for (size_t k = 0; k < span.size(); ++k) span[k] = drive(i + int(k));
+            to = (from = i) + preview.stepStates(sources.data(), sources.size(), input, span.data());
+            spanned += to - from;
+        }
+        const double played = i < to ? span[size_t(i - from)] : preview.step(sources)[output], expected = reference.step(sources)[output];
         difference = std::max(difference, std::abs(played - expected));
         peak = std::max(peak, std::abs(expected));
     }
-    CHECK(stepped > 3000);
-    CHECK(stepped < 4900);
+    CHECK(spanned > 3000);
+    CHECK(preview.affineNodePreviewHits() < 5400);
     CHECK(difference < 1e-9 * peak);
 }
 

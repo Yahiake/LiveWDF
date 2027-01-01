@@ -922,6 +922,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
     const int numSamples;
     double targetPad = 1., paddedInputScale = 0., makeup = 1.;
     bool padSettled = false;
+    // No control moves between here and the next that `advanceControls` takes: read before the two lanes run.
+    bool still = false;
     const StepSettings settings{setup.inIdx, p.outNodeIndex_, setup.solveTolerance};
     const int color = p.lfoColorGroup_ < 0 ? 0 : p.switchGroupStates_[static_cast<size_t>(p.lfoColorGroup_)];
     // Set by the one-core path when stereo plays the modulation Lite: the right channel's samples, played in place.
@@ -960,12 +962,19 @@ struct LiveWDFPluginProcessor::ChunkRun {
     bool eqAlone() const {
         return p.eqLight_ && !p.useHalfBand_ && oversampling == 1 && !setup.route.linked && !setup.route.modulationPlays;
     }
+    // The engine's output follows the main input alone, and nothing beside it is stepped or read by the sample.
+    bool spansFit() const {
+        return still && !p.eqLight_ && oversampling == 1 && setup.inIdx >= 0 && !setup.route.linked && !setup.route.modulationPlays && !setup.cabledCount
+            && !setup.playsCv && !p.voices_ && p.acSources_.empty() && p.dynamicsControl_ < 0 && p.sendNode_ < 0
+            && p.railFollow_.empty();
+    }
     // With no control moving either, one scale does for the block and stereo's lanes play together; returns where it stopped.
     int playStillEq(int from, int to, float& peak) {
-        const bool both = setup.route.processStereo, still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing() && eqAlone();
+        const bool both = setup.route.processStereo;
+        still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing();
         const double scale = paddedInputScale, gainMakeup = makeup;
         const float outputScale = setup.outputScale;
-        for (int n = 0; still && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
+        for (int n = 0; still && eqAlone() && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
             std::array<std::array<double, EqLight::chunk>, 2> volts;
             for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane)
                 for (int i = 0; i < n; ++i)
@@ -1209,8 +1218,24 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (!right)
                 lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
         }
+        const bool spans = engine && spansFit();
         for (size_t s = static_cast<size_t>(from * oversampling); engine && s < static_cast<size_t>(to * oversampling); ++s) {
             const int at = static_cast<int>(s) / oversampling;
+            if (constexpr int span = wdf::detail::modeSpan; spans && at + span <= to && engine->stepsModes()) {
+                std::array<double, span> volts;
+                for (int i = 0; i < span; ++i)
+                    volts[static_cast<size_t>(i)] = data[at + i] * scale;
+                if (const int n = engine->stepStates(sources.data(), sources.size(), static_cast<size_t>(setup.inIdx), volts.data())) {
+                    for (int i = 0; i < n; ++i) {
+                        data[at + i] = static_cast<float>(compensate(volts[static_cast<size_t>(i)], gainMakeup)) * setup.outputScale;
+                        peak = std::max(peak, std::abs(data[at + i]));
+                    }
+                    if (!right)
+                        lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
+                    s += static_cast<size_t>(n - 1);
+                    continue;
+                }
+            }
             if (s % static_cast<size_t>(oversampling) == 0)
                 controls(at);
             const auto result = solveAt(at, (s + 1.) / (numSamples * oversampling), linked ? rightData[s] * scale : 0., data[s]);
