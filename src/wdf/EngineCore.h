@@ -64,6 +64,8 @@ class DenseDc;
 /// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
 /// device, before its remaining samples keep their last iterate.
 constexpr long long kWorkCapPerStep = 64;
+/// Of those, what every sample still to come in the block keeps whatever the samples before it need.
+constexpr long long kWorkReserve = 12;
 
 /// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
 /// is one bit and `forMode` is the table of the routes each mode plays. Adding one: a prepare step that recognises the
@@ -304,10 +306,12 @@ public:
     bool lastStateRejected() const { return lastStateRejected_; }
     /// Total rejected samples since construction (diagnostic only).
     long long stateRejectCount() const { return stateRejections_; }
-    /// Starts a played block of `steps` steps under one work cap shared by all its solves; 0 means none (offline).
-    void capBlockWork(int steps) {
+    /// Starts a played block of `samples` samples under one work cap, `steps` steps' worth, shared by all its solves; 0 means
+    /// none (offline). One sample takes at most half of it.
+    void capBlockWork(int steps, int samples) {
         blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
         blockEvals_ = 0;
+        samplesLeft_ = samples;
     }
     /// Samples that ran past their block's work cap; each still plays its own best iterate.
     long long cappedCount() const { return capped_; }
@@ -1168,6 +1172,7 @@ protected:
     int consecutiveStateRejects_ = 0;
     bool settling_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
+    int samplesLeft_ = 0;
     long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
     long long recoveries_ = 0;
     // Recovery runs on the audio thread, so its DC solve starts from this

@@ -1823,8 +1823,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    const int capSamples = numSamples * (useHalfBand_ || activeOversampler ? currentOversamplingFactor_ : 1);
     // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
-    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ || activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
+    const int capSteps = isNonRealtime() ? 0 : capSamples * (compiledPreview ? 1 : 4);
     // The voices play first, the shared parts after from their sums.
     int sharedCapSteps = capSteps;
     if (voices_ && playsCv) {
@@ -1896,7 +1897,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
-            engine->capBlockWork(sharedCapSteps);
+            engine->capBlockWork(sharedCapSteps, capSamples);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
                                         (statesFit ? ~0u : ~unsigned{wdf::route::states}));
             engine->capSolve(compiledPreview);
