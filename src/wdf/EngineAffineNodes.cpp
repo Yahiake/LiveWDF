@@ -268,7 +268,7 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
 
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
 bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes) {
-    if (outputNode < 0 || plan.laws.empty() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
+    if (outputNode < 0 || !plan.built() || plan.fullJunctions || !photoresistors_.empty() || !bucketBrigades_.empty() ||
         !latches_.empty() || exact_ || !heldRails_.empty())
         return decline("no output, photoresistor, bucket brigade, latch or held rail");
     auto& map = plan.states;
@@ -341,7 +341,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     auto& p = loadedJunction_;
     auto& map = p.states;
     // A plan starting cold or still on an earlier knob position, and a knob in motion, play the route over every node.
-    if (!plays(route::states) || !plays(route::junction) || map.inputs.empty() || p.seed || !hasLoadedJunctionPreview() ||
+    if (!plays(route::states) || !plays(route::junction) || map.inputs.empty() || p.seed || railsReleased() || !hasLoadedJunctionPreview() ||
         p.controlRevision != liveControlRevision() || hasAdjustedLiveTransfer() || lamp_.length || count < size_t(nsrc_))
         return false;
     const int m = int(p.laws.size());
@@ -397,6 +397,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     map.inputs.swap(map.played);
     map.ahead = true;
     p.accepted = p.q;
+    countOffRails();
     lastConverged_ = true;
     lastResidual_ = 0.0;
     consecutiveStateRejects_ = 0;
@@ -409,10 +410,10 @@ void EngineStep::settleNodes() noexcept {
     if (std::exchange(loadedJunction_.states.ahead, false)) {
         // Play the last sample again over every node, from the states and controls it started with.
         auto& map = loadedJunction_.states;
-        const double* saved = map.played.data();
+        const size_t from = railedAt_;
         const auto exchange = [&] {
-            // The replay may have swapped in the railed plan.
-            auto& map = (loadedJunction_.states.played.data() == saved ? loadedJunction_ : railedJunction_).states;
+            // The replay may have swapped in railed plans: the first of them left this one in its slot.
+            auto& map = (railedAt_ == from ? loadedJunction_ : railedJunctions_[from]).states;
             auto at = std::swap_ranges(capState_.begin(), capState_.end(), map.played.begin() + 1);
             at = std::swap_ranges(indState_.begin(), indState_.end(), at) + nsrc_;
             std::swap_ranges(opAmpVp_.begin(), opAmpVp_.end(), at);

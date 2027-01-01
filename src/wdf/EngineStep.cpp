@@ -641,7 +641,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const solver::PentodePairSolve::Rounds rounds(capSolves_ ? kPairRounds : 0, capSolves_ ? kPairCall : 0);
     const int closing = (cap_.raw & solver::NewtonContext::KeepBest) != 0;  // a cut there ends on one solve more
     if (capSolves_ && K_)
-        cap_.remaining = cap_.budget = std::min(kSolveCap + (loadedJunction_.laws.empty() ? 0 : kRouteSteps), kMostSolves - closing);
+        cap_.remaining = cap_.budget = std::min(kSolveCap + (loadedJunction_.built() ? kRouteSteps : 0), kMostSolves - closing);
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase = profileOn_ ? clk::now() : clk::time_point{};
     if ((playsStateStep() && tryStateStep(sourceValues, sourceCount)) || tryJunctionStep(sourceValues, sourceCount)) {
@@ -652,6 +652,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return node_;
     }
     settleNodes();
+    if (railsReleased()) swapRailedJunctions(true);  // the plan before checks its rails on this very sample
     work_ += xeVals_.size() + xrVals_.size() + nodeWork * (N_ + nCaps_ + K_);
     evalCap_ = blockCap_ - blockEvals_;
 

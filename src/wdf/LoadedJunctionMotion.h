@@ -30,7 +30,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
     const int ports = static_cast<int>(independentRows.size());
     const int laws = static_cast<int>(plan.laws.size());
     const int poles = static_cast<int>(plan.linearPoles.size());
-    if (ports < 1 || ports > maxPorts || laws < 1 || laws > maxPorts || poles > maxPorts ||
+    if (ports < 1 || ports > maxPorts || laws > maxPorts || poles > maxPorts ||
         impedance.size() != static_cast<size_t>(ports * ports) ||
         impedance.size() != plan.impedance.size())
         return false;
@@ -121,7 +121,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
             if (!std::isfinite(row[j])) return false;
         }
         const double resistance = -row[i];
-        if (!(resistance >= 0.0)) return false;
+        if (!(resistance >= 0.0 || (law.pole >= 0 && std::isfinite(resistance)))) return false;
         if (law.fet >= 0 || law.resistor >= 0 || law.pole >= 0) {
             law.resistance = resistance;
             row[i] = 0.0;

@@ -30,8 +30,11 @@ struct LoadedJunctionPlan {
         /// The base-emitter law, its base-collector law next, of a transistor on its full card: this law is what the card
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
-        bool forward = false, ota = false;
+        bool forward = false, ota = false, high = false;
+        bool clamped = false;  ///< an op-amp the plan below holds linear
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
+        /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
+        bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }
         double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
         UniformTable<double> table;
         std::vector<UniformTable<double>> below, above;
@@ -113,11 +116,14 @@ struct LoadedJunctionPlan {
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
+    /// A plan without laws is one linear map.
+    bool built() const noexcept { return !impedance.empty(); }
+
     /// Laws that need each other's currents make one block, behind the blocks they read.
     void orderLaws() noexcept {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
-        ends[0] = m;
+        if (m) ends[0] = m;
         if (!split) return;
         std::array<std::uint64_t, maxSplitLaws> reads{};
         // Under a nanovolt per milliamp the last sample's current is as good as this one's.

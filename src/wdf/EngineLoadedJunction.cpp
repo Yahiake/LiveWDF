@@ -71,20 +71,23 @@ bool splitsGroups() {
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
+    return loadedJunction_.built() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
-    std::swap(railedJunction_, prepared.railedJunction_);
+    std::swap(railedJunctions_, prepared.railedJunctions_);
+    std::swap(railedAt_, prepared.railedAt_);
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
     const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
-    for (auto* plan : {&loadedJunction_, &railedJunction_}) {
-        plan->revision = same ? linearRebuilds() : -1;
-        if (same) plan->controlRevision = liveControlRevision();
-    }
+    const auto stamp = [&](Plan& plan) {
+        plan.revision = same ? linearRebuilds() : -1;
+        if (same) plan.controlRevision = liveControlRevision();
+    };
+    stamp(loadedJunction_);
+    std::ranges::for_each(railedJunctions_, stamp);
 }
 
 void EngineStep::preparePlainBjts() {
@@ -144,10 +147,11 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
-    railedJunction_ = {};
-    const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
+    railedJunctions_.clear();
+    railedAt_ = 0;
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
-    if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Triode || d.kind == RootKind::Pentode) return decline("tube present");
     if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
@@ -156,10 +160,11 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    if (!note_.empty())  // a note moves every transistor
+    if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
-    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
+    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread: first the
+    // plan that clamps the op-amps a loud input rails, behind it the one that clamps them all.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
         if (std::getenv("LIVEWDF_ROUTE_WHY")) {
             std::fputs("junction groups:", stderr);
@@ -168,11 +173,23 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
             std::fputs("\n", stderr);
         }
         if (loadedJunction_.linearPoles.empty()) return true;
-        auto primary = std::move(loadedJunction_);
-        bool unused = false;
-        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained))
-            railedJunction_ = std::move(loadedJunction_);
-        loadedJunction_ = std::move(primary);
+        const auto clamped = [&](const std::vector<bool>& linear) {
+            auto primary = std::move(loadedJunction_);
+            bool unused = false, sound = buildLoadedJunctionPlan(linear, bufferTransistors, omitReverse, unused, retained);
+            if (sound)
+                for (auto& law : loadedJunction_.laws) {
+                    law.clamped = std::ranges::find(primary.linearPoles, law.pole, &Plan::LinearPole::device) != primary.linearPoles.end();
+                    // An op-amp that stayed linear is no trigger: its positive feedback is held by another op-amp, and the generic solve plays their clipping.
+                    sound &= !(law.clamped && law.regenerative());
+                }
+            if (sound) railedJunctions_.insert(railedJunctions_.begin(), std::move(loadedJunction_));
+            loadedJunction_ = std::move(primary);
+            return sound;
+        };
+        if (!clamped(std::vector<bool>(nOpAmp_, false)) || !note_.empty()) return true;
+        const auto steady = screenClippingAmps(inputSource, linearAmps);
+        if (steady != linearAmps && std::ranges::find(steady, true) != steady.end() && clamped(steady))
+            for (auto& law : railedJunctions_.back().laws) law.clamped = law.pole >= 0 && steady[law.pole];
         return true;
     };
     if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
@@ -374,12 +391,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
         } else {
-            return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
-                           "dbx200 crossover present");
+            return decline("dbx200 crossover present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
-    if (!m) return decline("no junction laws");
+    if (!k) return decline("no nonlinear part");
     if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
@@ -452,11 +468,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
-        if (!(law.resistance >= 0.0)) {
+        if (!(law.resistance >= 0.0 || (law.pole >= 0 && std::isfinite(law.resistance)))) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
-                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "non-finite loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
         p.mutual[j * m + j] = 0.0;
@@ -564,13 +580,21 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     return true;
 }
 
-/// Play the plan whose op-amps are all junction laws; false when there is none.
-bool EngineStep::swapRailedJunctions() noexcept {
-    if (railedJunction_.laws.empty()) return false;
-    std::swap(loadedJunction_, railedJunction_);
+/// Play the next plan that clamps more op-amps, or go `back` to the one before; false when there is none.
+bool EngineStep::swapRailedJunctions(bool back) noexcept {
+    if (railedAt_ == (back ? 0 : railedJunctions_.size())) return false;
+    std::swap(loadedJunction_, railedJunctions_[back ? --railedAt_ : railedAt_++]);
     loadedJunction_.seed = true;
-    loadedJunction_.cooldown = loadedJunction_.misses = 0;
+    loadedJunction_.cooldown = loadedJunction_.misses = offRails_ = 0;
     return true;
+}
+
+void EngineStep::countOffRails() noexcept {
+    if (!railedAt_) return;
+    const auto& p = loadedJunction_;
+    ++offRails_;
+    for (size_t i = 0; i < p.laws.size(); ++i)
+        if (p.laws[i].clamped && !(p.q[i] > p.low[i] && p.q[i] < p.high[i])) offRails_ = 0;
 }
 
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
@@ -641,7 +665,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     work_ += k * (int(p.affineSources.size()) + m);
     if (!solveLoadedJunctions()) return false;
     for (int i = 0; i < k; ++i) {
-        vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
+        vt_[i] = p.open[i] + dot(p.voltageMap.data() + i * m, p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
     }
     iv_ = p.constant;
@@ -652,6 +676,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double previous = opAmpVp_[pole.device];
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
+        // Off the rails is a solution too while two op-amps hold each other on them: without a clamped plan the generic solve leads the way back.
+        if (railedAt_ == railedJunctions_.size() && !(previous > a.railLow() + 1e-6 && previous < a.railHigh() - 1e-6)) return false;
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
             return swapRailedJunctions() && tryLoadedJunctionRoot();
         }
@@ -701,6 +727,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     p.seed = false;
     p.accepted = p.q;
     p.misses = p.cooldown = 0;
+    countOffRails();
     ++loadedJunctionHits_;
     return true;
 }
@@ -745,6 +772,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         work_ += m;
     }
     double error = 0.0;
+    int flips = 0;
     // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to ten Preview stops in volts.
     const auto residual = [&](int i) {
         const auto& law = p.laws[i];
@@ -756,7 +784,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         error = 0.0;
         work_ += int(block.size()) * (tableWork + m);
         for (const int i : block) {
-            const auto& law = p.laws[i];
+            auto& law = p.laws[i];
             const double* row = &p.mutual[i * m];
             const double x = p.drive[i] + dot(row, p.q.data(), m);
             if (!std::isfinite(x)) return false;
@@ -805,6 +833,13 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 // Solve its loaded branch exactly within the simultaneous junction system.
                 slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
                 y = slope * x;
+            } else if (law.regenerative()) {
+                // Both rails can solve the sample: the feedback carries the output on from where it stood. One flip a sample.
+                const bool high = x > (1.0 + law.resistance) * opAmpVp_[law.pole];
+                if (iteration && high != law.high && ++flips > 1) return false;
+                law.high = high;
+                y = high ? p.high[i] : p.low[i];
+                slope = 0.0;
             } else if (law.pole >= 0) {
                 const double gain = 1.0 / (1.0 + law.resistance);
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
@@ -818,8 +853,9 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         }
         if (error <= 1e-7) break;
         if (capSolves_) {
-            // The bounded pass shares its steps with this route, which goes past its own only while its error halves.
-            if (iteration >= kRouteSteps && (cap_.remaining <= kRouteSteps || error > .5 * previousError))
+            // The bounded pass shares its steps with this route, which goes past its own only while its error halves. Every plan
+            // tried in a sample draws on the same steps, and the last `kRouteSteps` stay with the bounded pass.
+            if (cap_.remaining <= kRouteSteps || (iteration >= kRouteSteps && error > .5 * previousError))
                 return false;
             --cap_.remaining;
         } else if (iteration >= usualCorrections) {
@@ -862,7 +898,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         double fraction = 1.0;
         for (const int i : block) {
             if (!std::isfinite(p.correction[i])) return false;
-            if (p.laws[i].pole < 0) continue;
+            if (p.laws[i].pole < 0 || p.laws[i].regenerative()) continue;
             const double dz = dot(&p.mutual[i * m], p.correction.data(), m);
             const double gain = 1.0 + p.laws[i].resistance;
             const double lo = p.low[i] * gain, hi = p.high[i] * gain, x = p.raw[i];
