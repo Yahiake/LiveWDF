@@ -30,10 +30,11 @@ public:
     // rms from a fixed seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts`, or by its `wave` property a
     // saw or a square from 0 to `volts`, whose rate a knob sets between `minHz` and `maxHz` exponentially, or a switch
     // picks from `rates`, opening evenly over up to `delayMs` at its `delay` knob, or over an exponential time from
-    // `delayMinMs`, shut for the first `delayShut` of it. Filled by the voice pool, not by MIDI:
-    // voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
+    // `delayMinMs`, shut for the first `delayShut` of it. A CPU's lfo has the steps its counters take every `loopMs` instead:
+    // `rateSteps` of a quarter turn in 8192, `delaySteps` of the silence in 16384 and then `delayRamps` of 65536.
+    // Filled by the voice pool, not by MIDI: voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
     // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
-    // in `glideMs` to `glideMaxMs`.
+    // in `glideMs` to `glideMaxMs`, or by a CPU's `glideSteps` of 1/256 semitone every `loopMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Wave { triangle, saw, square };
     enum class Priority { last, low, high };
@@ -74,8 +75,9 @@ public:
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
-        std::vector<double> attackSteps{}, decayFactors{}; // adsr of a CPU: its tables, an entry per slider byte
-        double loops = 0.;                                 // adsr of a CPU: loops per sample
+        // A CPU's, an entry per slider byte; adsr: attack, decay; lfo: rate, delay, its ramp per 16 bytes; pitch: glide.
+        std::array<std::vector<double>, 3> tables{};
+        double loops = 0.;                       // of a CPU: per sample
         int level = 0;
         std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; pitch, dco and sub: pitch ratios
         double range = 1.;                       // pitch, dco and sub: the ratio now
@@ -112,6 +114,17 @@ public:
                     for (double number; in >> number;)
                         to.push_back(number);
                 }
+            };
+            const auto computed = [&](Port& port, std::initializer_list<const char*> keys) {
+                size_t k = 0;
+                bool whole = true;
+                for (const char* key : keys) {
+                    numbers(key, port.tables[k]);
+                    whole = whole && port.tables[k].size() == (k == 2 ? 8 : 128);
+                    ++k;
+                }
+                if (whole)
+                    port.loops = 1. / std::max(value("loopMs", 4.) * 1e-3 * fs_, 1.);
             };
             static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared", "ext"};
             const auto kind = std::ranges::find(names, cv->second);
@@ -158,6 +171,7 @@ public:
                     port.wave = wave->second == "saw" ? Wave::saw : wave->second == "square" ? Wave::square : Wave::triangle;
                 port.times = {value("minHz", 1.), value("maxHz", 1.), value("delayMinMs", 0.) * 1e-3, value("delayMs", 0.) * 1e-3};
                 port.hz = port.times[0];
+                computed(port, {"rateSteps", "delaySteps", "delayRamps"});
             }
             if (port.kind == Kind::dco || port.kind == Kind::sub) {
                 port.knobs[0] = part.properties.contains("bend") ? part.properties.at("bend") : "";
@@ -173,6 +187,7 @@ public:
             if (port.kind == Kind::pitch && part.properties.contains("glide")) {
                 port.knobs[0] = part.properties.at("glide"), port.knobs[1] = part.properties.at("glideOn");
                 port.times = {value("glideMs", 1.) * 1e-3, value("glideMaxMs", 3000.) * 1e-3, 0., 0.};
+                computed(port, {"glideSteps"});
             }
             if (port.kind == Kind::adsr) {
                 static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
@@ -181,9 +196,7 @@ public:
                         port.knobs[k] = label->second;
                 port.times = {value("attackMs", 1.) * 1e-3, value("attackMaxMs", 3000.) * 1e-3, value("decayMs", 2.) * 1e-3, value("decayMaxMs", 12000.) * 1e-3};
                 port.potOhms = value("potOhms", 50e3), port.pullOhms = value("pullOhms", 0.), port.footOhms = value("footOhms", 0.);
-                numbers("attackSteps", port.attackSteps), numbers("decayFactors", port.decayFactors);
-                if (port.attackSteps.size() == 128 && port.decayFactors.size() == 128)
-                    port.loops = 1. / std::max(value("loopMs", 4.) * 1e-3 * fs_, 1.);
+                computed(port, {"attackSteps", "decayFactors"});
                 port.value = 0.;
             }
             ports_.push_back(std::move(port));
@@ -208,6 +221,7 @@ public:
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
         const int was = held();
+        const auto slider = static_cast<size_t>(std::lround(std::clamp(position, 0., 1.) * 127.));
         for (const auto& port : ports_)
             if (!label.empty() && port.lastKeyAt == label)
                 priority_ = position < .5 ? Priority::last : Priority::low;
@@ -219,7 +233,9 @@ public:
                 port.range = at(port.steps), tune();
             if (port.kind != Kind::pitch || port.times[0] <= 0.)
                 continue;
-            if (port.knobs[0] == label)
+            if (port.knobs[0] == label && port.loops > 0.)
+                glide_ = port.tables[0][slider] > 0. ? port.tables[0][slider] / 256. * port.loops : 1e3; // no step is no glide
+            else if (port.knobs[0] == label)
                 glide_ = 12. / (port.times[0] * std::pow(port.times[1] / port.times[0], position) * fs_);
             if (port.knobs[1] == label && !(glides_ = position >= 1.))
                 behind_ = 0.;
@@ -234,20 +250,24 @@ public:
             }
         for (auto& port : ports_)
             if (port.kind == Kind::lfo && port.knobs[0] == label) {
-                port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position) : at(port.steps);
+                port.hz = port.loops > 0. ? port.loops * fs_ / (4. * std::ceil(8192. / port.tables[0][slider]))
+                    : port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position) : at(port.steps);
                 port.depth = port.depths.empty() ? 1. : at(port.depths);
             }
         for (auto& port : ports_)
-            if (port.kind == Kind::lfo && port.knobs[1] == label)
+            if (port.kind == Kind::lfo && port.knobs[1] == label && port.loops > 0.) {
+                const double silent = std::floor(16383. / port.tables[1][slider]) + 1.;
+                const double full = silent + std::ceil(65536. / port.tables[2][slider >> 4]) - 1.;
+                port.shut = silent / full, port.opens = port.loops / full;
+            } else if (port.kind == Kind::lfo && port.knobs[1] == label)
                 port.opens = 1. / std::max((port.times[2] > 0. ? port.times[2] * std::pow(port.times[3] / port.times[2], bent(port, position, 0.)) : position * port.times[3]) * fs_, 1.);
         for (auto& port : ports_)
             for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
                 if (port.knobs[k] == label && port.loops > 0.) {
-                    const auto slider = static_cast<size_t>(std::lround(std::clamp(position, 0., 1.) * 127.));
                     if (k == 2)
                         port.sustain = static_cast<double>(slider << 7);
                     else
-                        port.rates[k] = (k == 0 ? port.attackSteps : port.decayFactors)[slider];
+                        port.rates[k] = port.tables[k == 0 ? 0 : 1][slider];
                 } else if (port.knobs[k] == label) {
                     // A segment's time is reaching within 1 % of its target, about 4.6 time constants; the attack
                     // charges towards 1.2 times the peak and turns at the peak, as an RC envelope chip does.
