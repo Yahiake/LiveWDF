@@ -1554,8 +1554,8 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
 TEST_CASE("Junction laws that do not couple are counted apart, however many there are", "[engine][circuit-plan]") {
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
-    for (int i = 0; i < 70; ++i) {
-        const auto node = i == 69 ? std::string("out") : "n" + std::to_string(i);
+    for (int i = 0; i < 90; ++i) {
+        const auto node = i == 89 ? std::string("out") : "n" + std::to_string(i);
         c.addRes("in", node, 1e3 * (i + 1));
         c.addDiode(node, "0", wdf::DiodeModel(2.52e-9, 1.752, 0.));
     }
