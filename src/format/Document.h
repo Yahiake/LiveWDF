@@ -311,7 +311,7 @@ struct LiveWDFDocument {
     /// is the audio input. Absent for an effect.
     struct Instrument {
         std::string priority = "last"; // last, low or high: which held note sounds
-        bool retrigger = true;         // a new note restarts the envelopes; false plays legato
+        bool retrigger = true;         // a new note, or the return to a held one, restarts the envelopes; false plays legato
         // A circuit played `count` times at once, each copy on its own notes, the copies' outputs summed into the rest.
         struct Voices {
             int count = 1;

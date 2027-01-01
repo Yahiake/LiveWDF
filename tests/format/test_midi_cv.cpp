@@ -178,3 +178,28 @@ TEST_CASE("The Juno-106's portamento and LFO take the loops its CPU's tables tak
         CHECK(std::abs(at - octave * loop) <= 2.);
     }
 }
+TEST_CASE("A second key strikes, its release strikes the key still held, and the last release ends the note") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent pitch, gate;
+    pitch.id = "KEY";
+    gate.id = "GATE";
+    pitch.type = gate.type = "src";
+    pitch.properties["cv"] = "pitch";
+    gate.properties["cv"] = "gate";
+    gate.values["widthMs"] = 0.; // the gap is then one sample
+    doc.components = {pitch, gate};
+    std::vector<wdf::Src> sources(2);
+    sources[0].name = "KEY";
+    sources[1].name = "GATE";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t keys[][3] = {{0x90, 60, 100}, {0x90, 72, 100}, {0x80, 72, 0}, {0x80, 60, 0}};
+    for (int k = 0; k < 4; ++k)
+        cv.play(10 * k, keys[k], 3);
+    cv.finish(40);
+    const auto& key = cv.ports()[0].buffer;
+    const auto& high = cv.ports()[1].buffer;
+    CHECK((high[9] == 5.f && high[10] == 0.f && high[11] == 5.f && key[11] == 1.f));
+    CHECK((high[19] == 5.f && high[20] == 0.f && high[21] == 5.f && key[21] == 0.f));
+    CHECK((high[30] == 0.f && high[39] == 0.f));
+}
