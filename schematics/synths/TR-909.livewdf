@@ -5675,6 +5675,46 @@
       }
     },
     {
+      "id": "R495_BD",
+      "type": "res",
+      "values": {
+        "value": 150000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 120,
+        "y": 114,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N1642",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "bd_q6b"
+      },
+      "visual": {
+        "x": 122,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G2961",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 120,
+        "y": 118,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
       "id": "N178",
       "type": "net_label",
       "values": {},
