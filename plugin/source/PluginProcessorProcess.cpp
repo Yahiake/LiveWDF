@@ -1147,6 +1147,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
+            for (size_t k = 0; k < p.linkSources_.size(); ++k)
+                sources[p.linkSources_[k]] = p.linkVolts_[!right][k];
             const bool mono = !right && !setup.route.processStereo && !setup.route.linked && !rightLite;
             const bool alone = mono && kVoiceRest && setup.playsCv && !p.voices_ && setup.compiledPreview && setup.cabledCount == 0 && !setup.route.modulationPlays
                 && p.sendNode_ < 0; // a send jack reads a solved node
@@ -1154,6 +1156,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.stillness_.wake();
             const auto result = mono && p.voices_ ? solveShared(*engine, sources, x, scale)
                 : alone ? solveAlone(*engine, sources, x, scale) : solve(*engine, sources, x, scale);
+            for (size_t k = 0; result.nodes && k < p.linkNodes_.size(); ++k)
+                p.linkNext_[right][k] = (*result.nodes)[static_cast<size_t>(p.linkNodes_[k])];
             if (right)
                 return result;
             lastLeft = result;
@@ -1236,6 +1240,15 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         chunkFrom = from;
         rightAcSample = p.acSampleCounter_;
+        // Linked lanes hear each other a sample late, so they take turns on this thread.
+        if (!p.linkNodes_.empty()) {
+            for (int s = from; s < to; ++s) {
+                leftPeak = std::max(leftPeak, runChannel(false, s, s + 1));
+                rightPeak = std::max(rightPeak, runChannel(true, s, s + 1));
+                p.linkVolts_ = p.linkNext_;
+            }
+            return std::max(leftPeak, rightPeak);
+        }
         p.rightWorker_.runBeside([&] { leftPeak = std::max(leftPeak, runChannel(false, from, to)); }, [&] { rightPeak = runChannel(true, from, to); });
         return std::max(leftPeak, rightPeak);
     }
