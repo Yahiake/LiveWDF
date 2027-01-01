@@ -1551,6 +1551,25 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     CHECK(difference < 1e-6 * peak);
 }
 
+TEST_CASE("Junction laws that do not couple are counted apart, however many there are", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    for (int i = 0; i < 90; ++i) {
+        const auto node = i == 89 ? std::string("out") : "n" + std::to_string(i);
+        c.addRes("in", node, 1e3 * (i + 1));
+        c.addDiode(node, "0", wdf::DiodeModel(2.52e-9, 1.752, 0.));
+    }
+    wdf::Engine route(c, 48000.), generic(c, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(0, false));
+    route.useRoutes(wdf::route::Mode::preview);
+    for (int i = 0; i < 200; ++i) {
+        const double input = 2. * std::sin(.1 * i);
+        const double expected = generic.step(&input, 1, 60, 1e-9)[generic.nodeIndex("out")];
+        REQUIRE(route.step(&input, 1, 60, 1e-9)[route.nodeIndex("out")] == Approx(expected).margin(1e-5));
+    }
+    CHECK(route.loadedJunctionHits() == 200);
+}
+
 TEST_CASE("Only the op-amps on their rails play as laws", "[engine][circuit-plan]") {
     struct Candidate : wdf::Engine {
         using Engine::Engine;
