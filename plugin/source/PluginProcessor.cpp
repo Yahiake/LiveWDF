@@ -3015,12 +3015,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool inputAlone = acSources.empty() && !attemptedStereoLink_ && !doc.instrument;
+    const bool ownLane = !attemptedStereoLink_ && !doc.instrument;
     std::vector<int> readNodes;
     for (const auto& [net, node] : probeNodes)
-        if (inputAlone && node != outIdx)
+        if (ownLane && node != outIdx)
             readNodes.push_back(node);
-    const bool outputOnly = inputAlone && readNodes.empty();
+    if (ownLane && !acSources.empty())
+        readNodes.push_back(outIdx);  // the bipolar route plays the input alone, the junction state step any source
+    const bool outputOnly = ownLane && readNodes.empty();
     // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
     // values again under it rebuilds nothing.
     for (size_t i = 0; i < controls; ++i)
