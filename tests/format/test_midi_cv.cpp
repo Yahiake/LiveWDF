@@ -208,3 +208,29 @@ TEST_CASE("The Juno-106's envelope peaks and falls 20 dB after the loops its CPU
         CHECK(std::abs(tenth - peak - toTenth * 4.2335 * 48.) <= 1.);
     }
 }
+
+TEST_CASE("The Juno-106's portamento and LFO take the loops its CPU's tables take") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/synths/Roland Juno-106.livewdf", doc, error));
+    constexpr double loop = 4.2335 * 48.;
+    struct Loops { double slider, octave, cycle, silent, full; };
+    for (const auto& [slider, octave, cycle, silent, full] : {Loops{.25, 3072. / 49., 100., 64., 189.}, {.5, 3072. / 13., 52., 130., 385.}, {.75, 3072. / 7., 32., 316., 571.}}) {
+        wdf::MidiCv cv(doc, doc.toCircuit().src, 48000.);
+        cv.setKnob("Portamento", 1.), cv.setKnob("Portamento Time", slider), cv.setKnob("LFO Rate", slider), cv.setKnob("LFO Delay", slider);
+        const auto& lfo = *std::ranges::find(cv.ports(), wdf::MidiCv::Kind::lfo, &wdf::MidiCv::Port::kind);
+        CHECK(std::abs(48000. / lfo.hz - cycle * loop) < 1.);
+        CHECK(std::abs(lfo.shut / lfo.opens - silent * loop) < 1.);
+        CHECK(std::abs(1. / lfo.opens - full * loop) < 1.);
+        const auto& key = *std::ranges::find(cv.ports(), wdf::MidiCv::Kind::pitch, &wdf::MidiCv::Port::kind);
+        const std::uint8_t low[] = {0x90, 60, 100}, high[] = {0x90, 72, 100};
+        cv.play(0, low, 3), cv.play(0, high, 3);
+        int at = 0;
+        for (; at < 200000; ++at) {
+            cv.finish(1);
+            if (key.buffer[0] == 1.f)
+                break;
+        }
+        CHECK(std::abs(at - octave * loop) <= 2.);
+    }
+}

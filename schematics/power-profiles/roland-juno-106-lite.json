@@ -122,12 +122,12 @@
    "type": "sum",
    "params": {
     "rf": 100000.0,
-    "least": -5.335,
-    "most": 8.55,
+    "least": -5.487,
+    "most": 7.655,
     "terms": [
      {
-      "volts": 5.18,
-      "low": -8.82,
+      "volts": 8.735,
+      "low": -5.487,
       "pot": "cutoff",
       "ohms": 1000.0,
       "r": 100000.0
