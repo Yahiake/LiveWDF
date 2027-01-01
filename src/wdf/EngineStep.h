@@ -566,6 +566,7 @@ protected:
     bool loadedJunctionsHold() noexcept;
     std::vector<LoadedJunctionPlan::OpposedPair> opposedPairs_;  ///< what the next plan plays as one law each
     std::vector<int> junctionReads_;                            ///< nodes the caller reads while a plan plays
+    std::vector<int> heldReads() const;
     std::vector<LoadedJunctionPlan::OpposedPair> findOpposedPairs() const;
     bool prepareJunctionPlan(size_t inputSource, bool screenBenefit);
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
