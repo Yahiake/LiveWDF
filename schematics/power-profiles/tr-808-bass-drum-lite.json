@@ -69,10 +69,17 @@
      "ohms": 500000.0,
      "taper": "Linear"
     },
+    "tune": {
+     "ohms": 100000.0,
+     "taper": "RevLog",
+     "mid": 0.15
+    },
     "limit": 12.6
    },
    "knobs": {
-    "decay": "BD Decay"
+    "decay": "BD Decay",
+    "mod": "BD Tune Mod",
+    "tune": "BD Tune"
    }
   },
   {

@@ -1,12 +1,110 @@
 {
   "version": 3,
-  "name": "Mono Voice",
+  "name": "Poly Voice",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Test circuit, a textbook mono voice: the test VCO's sawtooth into a four-pole transistor ladder lowpass with resonance feedback, an OTA VCA on one supply, and an attack-release envelope from the gate.",
+  "description": "Polyphonic synthesizer voice (8-voice rotate) based on the Mono Voice circuit",
   "instrument": {
     "priority": "last",
-    "retrigger": true
+    "retrigger": true,
+    "voices": [
+      {
+        "count": 8,
+        "assign": "rotate",
+        "notes": [],
+        "out": "voice_sum",
+        "in": [],
+        "parts": [
+          "KEY",
+          "R1",
+          "R3",
+          "R2",
+          "Q1",
+          "C1",
+          "R28",
+          "U8",
+          "R29",
+          "R30",
+          "R31",
+          "D2",
+          "R8",
+          "R4",
+          "U2",
+          "R5",
+          "U3",
+          "C10",
+          "R10",
+          "R11",
+          "QA",
+          "QB",
+          "R12",
+          "QCS",
+          "R13",
+          "P1",
+          "Q1L",
+          "Q1R",
+          "C11",
+          "Q2L",
+          "Q2R",
+          "C12",
+          "Q3L",
+          "Q3R",
+          "C13",
+          "Q4L",
+          "Q4R",
+          "C14",
+          "RK0L",
+          "RK0R",
+          "RK1L",
+          "RK1R",
+          "RK2L",
+          "RK2R",
+          "RK3L",
+          "RK3R",
+          "RKT",
+          "RLL",
+          "RLR",
+          "R14",
+          "R15",
+          "R16",
+          "U4",
+          "R17",
+          "VR1",
+          "C23",
+          "R18",
+          "C20",
+          "R20",
+          "R21",
+          "R22",
+          "U5",
+          "R23",
+          "U6",
+          "C21",
+          "R24",
+          "GATE",
+          "D20",
+          "VR2",
+          "C22",
+          "VR3",
+          "U7",
+          "R27",
+          "VEL",
+          "PV1",
+          "QV1",
+          "VELC",
+          "PV2",
+          "QV2",
+          "R32",
+          "R33",
+          "QS1",
+          "QS2",
+          "R34",
+          "R35",
+          "R36",
+          "VOICE_COUPLER"
+        ]
+      }
+    ]
   },
   "io": {
     "inputNode": "in",
@@ -2344,6 +2442,62 @@
         "rotation": 180,
         "flipped": false
       }
+    },
+    {
+      "id": "VOICE_COUPLER",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 188,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VOICE_SUM_LABEL",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "voice_sum"
+      },
+      "visual": {
+        "x": 190,
+        "y": 16,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SHARED_COUPLER",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 188,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SHARED_SUM_LABEL",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "voice_sum"
+      },
+      "visual": {
+        "x": 190,
+        "y": 16,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "wires": [
@@ -3867,5 +4021,14 @@
         "file": "mono-voice-lite.json"
       }
     }
-  ]
+  ],
+ "presets": [
+  {"name": "Warm Pad", "knobs": {"Cutoff": 5.5, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 6, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Dark Pad", "knobs": {"Cutoff": 2, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 0, "Attack": 6, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Resonant Pad", "knobs": {"Cutoff": 6, "Resonance": 7.5, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 5.5, "Release": 7, "Level": 5.0}, "switches": {}},
+  {"name": "Synth Strings", "knobs": {"Cutoff": 7.5, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 2, "Attack": 4.5, "Release": 5.5, "Level": 5.0}, "switches": {}},
+  {"name": "Soft Brass", "knobs": {"Cutoff": 5.8, "Resonance": 2, "Vel to level": 6, "Vel to cutoff": 6, "Attack": 3.5, "Release": 3, "Level": 5.0}, "switches": {}},
+  {"name": "Saw Organ", "knobs": {"Cutoff": 8, "Resonance": 1, "Vel to level": 5, "Vel to cutoff": 0, "Attack": 0, "Release": 0.5, "Level": 5.0}, "switches": {}},
+  {"name": "Velocity Keys", "knobs": {"Cutoff": 4.8, "Resonance": 2, "Vel to level": 8, "Vel to cutoff": 8, "Attack": 0, "Release": 3, "Level": 5.0}, "switches": {}}
+ ]
 }

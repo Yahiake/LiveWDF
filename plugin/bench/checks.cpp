@@ -1,5 +1,7 @@
 #include "Bench.h"
 
+#include "wdf/Eigenvalues.h"
+
 #include <array>
 #include <complex>
 #include <numeric>
@@ -919,8 +921,11 @@ bool checkVoiceRest(const juce::File& instrument) {
         constexpr int apart = 4500; // blocks, past the time the shared part takes to rest
         for (int b = 0; b < 3 * apart; ++b) {
             const int at = b % apart;
-            if (b == 2 * apart)
-                processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
+            if (b == 2 * apart) {
+                const auto pots = processor.getPotGroups();
+                const auto knob = std::ranges::find_if(pots, [](const auto& pot) { return pot.name == "BD Tone" || pot.name == "Cutoff"; });
+                setParameter(processor, ("pot_" + std::to_string(knob - pots.begin())).c_str(), 0.f);
+            }
             auto& hit = hits[static_cast<size_t>(b / apart)];
             juce::MidiBuffer midi;
             if (at == 10)
@@ -3080,7 +3085,7 @@ bool checkEqSweep(const juce::File& eq) {
     double worst = 0.;
     for (double hz = 20.; hz < 20000.; hz *= 1.05) {
         const auto z = std::polar(1., juce::MathConstants<double>::twoPi * hz / (4. * kSampleRate));
-        const auto x = resolvent(a, b, n, z), y = resolvent(reducedA, reducedB, n, z, 1);
+        const auto x = wdf::resolvent(a, b, n, z), y = wdf::resolvent(reducedA, reducedB, n, z, 1);
         const std::complex<double> direct = step->jacobian.back();
         const auto exact = std::inner_product(x.begin(), x.end(), c.begin(), direct), reduced = std::inner_product(y.begin(), y.end(), reducedC.begin(), direct);
         worst = std::max(worst, std::abs(reduced - exact) / std::abs(exact));
@@ -4603,6 +4608,19 @@ static int writeState(int argc, char** argv) {
     return ok(plays && builtHash == restoredHash);
 }
 
+// A preset naming controls the sheet no longer has turns the rest, a knob and a switch of one label each by its own.
+static bool checkDevicePreset(const juce::File& device) {
+    livewdf::LiveWDFPluginProcessor p(false);
+    wdf::json::Value preset, expected;
+    std::string error;
+    if (!p.loadCircuitFromFile(device)
+        || !wdf::json::Value::parse(R"({"knobs": {"Buzz": 7.5, "Contour": 2.5, "Gone": 3, "Volume": 99}, "switches": {"Buzz": 1, "Gone": 1}})", preset, error)
+        || !wdf::json::Value::parse(R"({"knobs": {"Buzz": 7.5, "Contour": 2.5, "Volume": 10}, "switches": {"Buzz": 1}})", expected, error))
+        return false;
+    p.loadDevicePreset(preset);
+    return p.devicePreset().serialize() == expected.serialize();
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -4914,6 +4932,7 @@ const BenchCommand commands[] = {
     {"--check-preset-load-held", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPresetLoadHeld(f)); }},
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
+    {"--check-device-preset", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDevicePreset(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--write-state", false, 6, 30, [](const juce::File&, int argc, char** argv) { return (argc - 3) % 3 ? 1 : writeState(argc, argv); }},
     {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},

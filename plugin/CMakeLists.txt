@@ -246,7 +246,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-tb-303-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/korg-ms-20-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-sh-101-lite.json"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/mono-voice-lite.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/mono-voice-lite.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/roland-juno-60-lite.json")
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
@@ -318,6 +318,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_quick_rig_knobs COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Santana.rig" --check-quick-rig-knobs)
     add_test(NAME livewdf_preset_load_held COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Santana.rig" --check-preset-load-held)
     add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
+    add_test(NAME livewdf_device_preset COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/UMI Buzz Tone & Volume Expander.livewdf" --check-device-preset)
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
     add_test(NAME livewdf_echo_after_prepare COMMAND LiveWDF_PluginBench
@@ -515,9 +517,15 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_stereo_link_neve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Neve-33609J.livewdf"
         --check-stereo-link)
-    add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
-    foreach(synth "Mono Voice" "Roland Juno-106" TR-909)
+    foreach(check held-midi sound-off voice-rest bend-velocity voice-lite-switch polyphony)
+        add_test(NAME "livewdf_mono_voice ${check}" COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/Mono Voice.livewdf" --check-${check})
+        set_tests_properties("livewdf_mono_voice ${check}" PROPERTIES ENVIRONMENT "LIVEWDF_LITE_NEXT=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+    endforeach()
+    add_test(NAME livewdf_poly_voice_bend_velocity COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/Poly Voice.livewdf" --check-bend-velocity)
+    set_tests_properties(livewdf_poly_voice_bend_velocity PROPERTIES ENVIRONMENT "LIVEWDF_LITE_NEXT=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+    foreach(synth "Roland Juno-106" TR-909)
         add_test(NAME "livewdf_sound_off ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-sound-off)
     endforeach()
@@ -529,7 +537,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_voice_tune ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-tune)
     endforeach()
-    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Mono Voice" "Poly Voice" "Minimoog Model D")
+    foreach(synth "Roland Juno-60" "Sequential Prophet-5" "Minimoog Model D")
         add_test(NAME "livewdf_added_knobs ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-added-knobs)
     endforeach()
@@ -537,7 +545,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Sequential Prophet-5.livewdf" --check-first-note)
     add_test(NAME livewdf_lfo_delay COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-106.livewdf" --check-lfo-delay)
-    foreach(synth TR-808 "TR-808 Bass Drum" "Mono Voice" "Roland Juno-106" "Roland Juno-60")
+    foreach(synth TR-808 "TR-808 Bass Drum" "Roland Juno-106" "Roland Juno-60")
         add_test(NAME "livewdf_voice_rest ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-voice-rest)
     endforeach()
@@ -549,18 +557,10 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME "livewdf_kit_lite ${kit}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${kit}.livewdf" --check-kit-lite)
     endforeach()
-    foreach(synth "Mono Voice" "Poly Voice")
-        add_test(NAME "livewdf_bend_velocity ${synth}" COMMAND LiveWDF_PluginBench
-            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-bend-velocity)
-    endforeach()
     add_test(NAME livewdf_ext_input COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Oberheim SEM.livewdf" --check-ext-input)
     add_test(NAME livewdf_patch_cable COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Korg MS-20.livewdf" --check-patch-cable)
-    add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-lite-switch)
-    add_test(NAME livewdf_polyphony COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-polyphony)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)

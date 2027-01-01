@@ -112,7 +112,7 @@ public:
     std::vector<std::string> inputs() const override { return {"gate"}; }
     std::vector<std::string> knobs() const override {
         return {"tune", "fm_mg", "fm_eg1", "hpf", "hpf_mg", "hpf_eg2", "lpf", "lpf_mg", "lpf_eg2", "mg_wave", "mg_rate",
-                "delay1", "attack1", "release1", "hold2", "attack2", "decay2", "sustain2", "release2", "wheel", "momentary"};
+                "delay1", "attack1", "release1", "hold2", "attack2", "decay2", "sustain2", "release2", "wheel", "momentary", "keys"};
     }
     std::vector<std::string> outputs() const override {
         return {"sweep", "hpf", "lpf", "gain", "kbd_trig", "eg1", "eg1_reverse", "eg2_reverse", "triangle", "rectangle", "sampled", "mvca", "wheel", "momentary"};
@@ -129,7 +129,7 @@ public:
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        t2_ = kIdle, c39_v_ = 0., ec1_ = 10., c42_v_ = 15., ec2_ = 0., triangle_ = 0., rising_ = true, down_ = struck_ = high1_ = attacking_ = false, releasing_ = true;
+        t2_ = kIdle, c39_v_ = 0., ec1_ = 10., c42_v_ = 15., ec2_ = 0., triangle_ = 0., rising_ = true, down_ = struck_ = high1_ = attacking_ = gate_ = false, releasing_ = true;
         strike_ = sampled_ = light_ = 0., wait_ = 0, base_ = {3.58e-14 / 12.5, ms20::kVt, 0.};
         pace(kEvery);
         for (int i = 0; i < 50; ++i)
@@ -150,26 +150,29 @@ public:
 private:
     static constexpr int kEvery = 16;
     static constexpr double kIdle = 11.9; // the detector's capacitor behind 1M, loaded by the Schmitt trigger's 11M
-    enum Knob { tune, fmMg, fmEg1, hpf, hpfMg, hpfEg2, lpf, lpfMg, lpfEg2, mgWave, mgRate, delay1, attack1, release1, hold2, attack2, decay2, sustain2, release2, wheel, momentary, count };
+    enum Knob { tune, fmMg, fmEg1, hpf, hpfMg, hpfEg2, lpf, lpfMg, lpfEg2, mgWave, mgRate, delay1, attack1, release1, hold2, attack2, decay2, sustain2, release2, wheel, momentary, keys, count };
     enum Jack { total, freq, hpfFreq, lpfFreq, gain, trig, trig1, sample, clock, mvca, mvcaControl, jackCount };
 
     /// Its outputs `stride` apart.
     void play(const double* const* in, double* out, size_t stride, int samples) noexcept {
         for (int n = 0, run; n < samples; n += run) {
-            if (wait_ == 0) {
-                now_ = to_;
+            if (const bool gate = in[0][n] > 2.5; std::exchange(gate_, gate) != gate || wait_ == 0) { // at once when the gate moves, so every key waits the same
+                if (wait_ == 0)
+                    now_ = to_;
                 std::array<double, 2 * jackCount> jack;
                 bool cabled = false;
                 for (size_t k = 0; k < jack.size(); ++k)
                     jack[k] = in[k + 1][n], cabled |= k % 2 == 1 && jack[k] > 0.;
                 if (const int every = cabled ? 1 : kEvery; every != every_)
                     pace(every);
-                advance(in[0][n] > 2.5, jack.data(), knob_.data());
+                advance(gate, jack.data(), knob_.data());
                 for (size_t i = 0; i < slope_.size(); ++i)
                     slope_[i] = (to_[i] - now_[i]) / every_;
                 wait_ = every_;
             }
-            run = std::min(wait_, samples - n), wait_ -= run;
+            for (run = 1; run < std::min(wait_, samples - n) && (in[0][n + run] > 2.5) == gate_;)
+                ++run;
+            wait_ -= run;
             for (size_t i = 0; i < slope_.size(); ++i) {
                 double* const line = out + i * stride + n;
                 for (int k = 0; k < run; ++k)
@@ -214,13 +217,14 @@ private:
         turn(knob);
         const auto at = [&](Jack jack, double normal) { return ms20::plugged(jacks + 2 * jack, normal); };
         t2_ += ((gate ? -kIdle : kIdle) - t2_) * rate17_;
-        down_ = down_ ? t2_ < 1.2 : t2_ < -1.2;
+        const bool modern = knob[keys] > .5;
+        down_ = modern ? gate : t2_ < (down_ ? 1.2 : -1.2);
         // The volts that let Q20's and Q22's base go: .55 across 33K, through 100K and a diode, less the jack's diode
         constexpr double pulled = 2.15;
         const double key = down_ ? 0. : ms20::kHigh, both = at(trig, key);
         const bool struck = both < pulled, struck1 = at(trig1, both) < pulled;
         if (struck != std::exchange(struck_, struck) && struck)
-            strike_ = retrigger_;
+            strike_ = modern ? 0. : retrigger_, attacking_ = true;
 
         // EG1: C39 behind DELAY fires a Schmitt trigger, which empties C38 through ATTACK and refills it through RELEASE
         c39_v_ = struck1 ? c39_v_ + (15. - c39_v_) * rate39_ : c39_v_ - c39_v_ * empty39_;
@@ -261,7 +265,10 @@ private:
         }
         // D22 lifts the node between EG2's 100K and the base's 1M, whose 0.6 V loads it
         const double lift = jacks[2 * gain + 1] > 0. ? lift_.current(jacks[2 * gain] - (ec2_ / 1.1 * 1e6 + .6 * 90.9e3) / 1.0909e6, 83.3e3) * 90.9e3 : 0.;
-        to_[3] = base_.current(ec2_ / 1.1 + lift, 1.0909e6);
+        const double open = ec2_ / 1.1 + lift;
+        // Just below the answer: from rest its two steps of at most 2 would take five calls to get there, heard as a wait
+        base_.x = std::max(base_.x, std::min(open / ms20::kVt, std::log1p(open / (1.0909e6 * base_.is))) - 2.);
+        to_[3] = base_.current(open, 1.0909e6);
 
         // The sample and hold follows while its clock is high: 0.1 uF behind 470 ohms and the 2SK30A
         if (at(clock, 4.69) > 1.36)
@@ -283,7 +290,7 @@ private:
     std::array<double, count> turned_{}, knob_{};
     double ohms39_ = 1., rate17_ = 0., rate39_ = 0., empty39_ = 0., rate42_ = 0., rateAttack_ = 0., rateDecay_ = 0., rateRelease_ = 0., sustain_ = 0., rise_ = 0., fall_ = 0., fixed_ = 0.;
     double t2_ = 0., c39_v_ = 0., ec1_ = 0., c42_v_ = 0., ec2_ = 0., triangle_ = 0., strike_ = 0., sampled_ = 0., light_ = 0.;
-    bool down_ = false, struck_ = false, high1_ = false, releasing_ = true, attacking_ = false, rising_ = true;
+    bool down_ = false, struck_ = false, high1_ = false, releasing_ = true, attacking_ = false, rising_ = true, gate_ = false;
     tb303::Junction base_, lift_;
     std::array<double, 14> now_{}, to_{}, slope_{};
     int wait_ = 0, every_ = kEvery;
