@@ -25,7 +25,7 @@ namespace wdf {
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
     static constexpr int maxPorts = 160;
-    static constexpr int maxGroup = 34;  ///< laws solved together: at the usual 2.5 steps a sample this size alone fills the block
+    static constexpr int maxGroup = 34;  ///< laws solved together: at 2.5 steps a sample this size alone takes real time at 48 kHz on a laptop's efficiency core (Core Ultra 7 155H)
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
