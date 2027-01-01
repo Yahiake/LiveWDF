@@ -71,7 +71,7 @@ bool splitsGroups() {
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return !loadedJunction_.laws.empty() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
+    return loadedJunction_.built() && (capSolves_ || !loadedJunction_.behind) && loadedJunction_.revision == linearRebuilds() &&
            !powerSagEnabled_ && !staticMode_;
 }
 
@@ -145,9 +145,9 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     railedJunction_ = {};
-    const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
-    if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Triode || d.kind == RootKind::Pentode) return decline("tube present");
     if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
@@ -156,7 +156,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    if (!note_.empty())  // a note moves every transistor
+    if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
@@ -374,12 +374,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
         } else {
-            return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
-                           "dbx200 crossover present");
+            return decline("dbx200 crossover present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
-    if (!m) return decline("no junction laws");
+    if (!k) return decline("no nonlinear part");
     if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
@@ -566,7 +565,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
 
 /// Play the plan whose op-amps are all junction laws; false when there is none.
 bool EngineStep::swapRailedJunctions() noexcept {
-    if (railedJunction_.laws.empty()) return false;
+    if (!railedJunction_.built()) return false;
     std::swap(loadedJunction_, railedJunction_);
     loadedJunction_.seed = true;
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
@@ -641,7 +640,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     work_ += k * (int(p.affineSources.size()) + m);
     if (!solveLoadedJunctions()) return false;
     for (int i = 0; i < k; ++i) {
-        vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
+        vt_[i] = p.open[i] + dot(p.voltageMap.data() + i * m, p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
     }
     iv_ = p.constant;
