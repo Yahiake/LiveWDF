@@ -1765,6 +1765,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
+    if (const auto* shadow = canProcess ? shadow_.load(std::memory_order_acquire) : nullptr)
+        (*shadow)(buffer, inputScale * previewPadGain_.getCurrentValue(), wantStereo);
     meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     inputPower = meterGainReduction ? meanSquare(buffer, grInputFilter_) : 0.;
     if (!chain::rig)
