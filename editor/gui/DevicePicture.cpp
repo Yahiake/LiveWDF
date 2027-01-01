@@ -674,22 +674,27 @@ Rect coverage(const var& look, Pt size, const var& it) {
 }
 
 /** Lettering lower than `line` grows to it: squeezed, then shrunk, into the room its neighbours leave, and a line up where
-    that is too little. Gives each small label its place in `covered` and returns how far it is squeezed. */
+    that is too little and no control is in the way. Gives each small label its place in `covered` and returns how far it is squeezed. */
 std::vector<float> fitLettering(const juce::Array<var>& items, std::vector<Rect>& covered, float line) {
     std::vector<float> widths(covered.size()), squeezes(covered.size(), 1.0f);
+    const auto typeOf = [&](size_t i) { return items.getReference(static_cast<int>(i))["t"].toString(); };
     const auto inRow = [&](size_t a, size_t b) { return covered[a].getY() < covered[b].getBottom() && covered[b].getY() < covered[a].getBottom(); };
     const auto apart = [&](size_t a, size_t b) { return std::abs(covered[a].getCentreX() - covered[b].getCentreX()); };
     for (size_t i = 0; i < covered.size(); ++i) {
-        const auto& it = items.getReference(static_cast<int>(i));
-        if (it["t"] != "text")
+        if (typeOf(i) != "text")
             continue;
         const float height = covered[i].getHeight();
-        widths[i] = juce::GlyphArrangement::getStringWidth(Fonts::semiBold(std::max(line, height)), it["s"].toString());
-        for (size_t j = 0; j < i && height < line; ++j)
-            if (widths[j] > 0.0f && inRow(i, j) && apart(i, j) < 0.3f * (widths[i] + widths[j])) {
-                covered[i].translate(0.0f, -0.8f * line);
-                break;
-            }
+        widths[i] = juce::GlyphArrangement::getStringWidth(Fonts::semiBold(std::max(line, height)), items.getReference(static_cast<int>(i))["s"].toString());
+        if (height >= line)
+            continue;
+        const auto above = Rect(widths[i], line).withCentre(covered[i].getCentre().translated(0.0f, -0.8f * line));
+        bool tight = false, free = true;
+        for (size_t j = 0; j < covered.size(); ++j) {
+            tight = tight || (j < i && widths[j] > 0.0f && inRow(i, j) && apart(i, j) < 0.35f * (widths[i] + widths[j]));
+            free = free && (!covered[j].intersects(above) || juce::StringArray{"text", "rect", "lines"}.contains(typeOf(j)));
+        }
+        if (tight && free)
+            covered[i].translate(0.0f, -0.8f * line);
     }
     auto grown = covered;
     for (size_t i = 0; i < covered.size(); ++i) {
@@ -699,15 +704,18 @@ std::vector<float> fitLettering(const juce::Array<var>& items, std::vector<Rect>
         const float gap = 0.25f * line;
         float fit = 1.0f;
         for (size_t j = 0; j < covered.size(); ++j) {
-            if (j == i || !inRow(i, j) || items.getReference(static_cast<int>(j))["t"] == "led")
+            const bool label = widths[j] > 0.0f;
+            // Grown labels also meet where one sits a little higher than the other.
+            const bool beside = label && std::abs(own.getCentreY() - covered[j].getCentreY()) < 0.6f * line
+                                && (own.getRight() <= covered[j].getX() || covered[j].getRight() <= own.getX());
+            if (j == i || (!beside && !inRow(i, j)) || typeOf(j) == "led")
                 continue;
-            if (widths[j] > 0.0f) {
+            if (label) {
                 fit = std::min(fit, apart(i, j) / (0.5f * (widths[i] + widths[j]) + gap));
                 continue;
             }
             // The plate it is printed on, or the control beside it.
-            const float left = own.getCentreX() - covered[j].getX(), right = covered[j].getRight() - own.getCentreX();
-            const float half = std::min(left, right) >= own.getWidth() / 2 ? std::min(left, right) : -std::min(left, right);
+            const float half = std::abs(std::min(own.getCentreX() - covered[j].getX(), covered[j].getRight() - own.getCentreX()));
             if (half >= own.getWidth() / 2)
                 fit = std::min(fit, 2.0f * half / (widths[i] + gap));
         }
