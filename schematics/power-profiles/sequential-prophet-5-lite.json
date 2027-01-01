@@ -30,13 +30,15 @@
     "tau0": 0.000949716,
     "target": 6.5,
     "peak": 5.0,
-    "supply": 10.67,
+    "supply": 10.0,
     "pot": 1000.0,
     "r_in": 24300.0,
     "r_shift": 13000.0,
     "shift_volts": -5.0,
     "r_ground": 806,
-    "r_sustain": 4750.0
+    "r_sustain": 4750.0,
+    "buffer_amps": 5e-10,
+    "c": 3.9e-08
    },
    "knobs": {
     "attack": "Filter Attack",
@@ -54,13 +56,15 @@
     "tau0": 0.000949716,
     "target": 6.5,
     "peak": 5.0,
-    "supply": 10.67,
+    "supply": 10.0,
     "pot": 1000.0,
     "r_in": 24300.0,
     "r_shift": 13000.0,
     "shift_volts": -5.0,
     "r_ground": 806,
-    "r_sustain": 4750.0
+    "r_sustain": 4750.0,
+    "buffer_amps": 5e-10,
+    "c": 3.9e-08
    },
    "knobs": {
     "attack": "Amp Attack",

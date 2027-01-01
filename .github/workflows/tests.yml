@@ -58,6 +58,7 @@ jobs:
             full=true
           else
             while read -r file; do
+              case $file in docs/presets.json | plugin/source/ChainSlots.h | schematics/*) python=true ;; esac
               case $file in
                 docs/* | media/* | *.md | LICENSE*) ;;
                 fit-tools/*) python=true ;;
@@ -103,6 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m compileall -q fit-tools
+      - name: The website's costs are the app's
+        run: python3 tools/site_costs.py && git diff --exit-code docs/presets.json
 
   linux:
     needs: changes
