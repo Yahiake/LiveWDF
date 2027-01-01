@@ -126,7 +126,7 @@ inline constexpr Option gates[] = {
     {noiseGate, 4}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 170, 0, 330},
     {"ISP Decimator II G String (Noise Terminator Reference)", 180, 0, 91},
-    {"Drawmer-DS201", 240, 0, 200},
+    {"Drawmer-DS201", 7300, 0, 200},
 };
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 32, 250, 11},
