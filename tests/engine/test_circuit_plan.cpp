@@ -1597,6 +1597,8 @@ TEST_CASE("Capacitor-coupled transistor stages step one by one and land where th
     struct Candidate : wdf::Engine {
         using Engine::Engine;
         using EngineStep::loadedJunction_;
+        using EngineStep::cap_;
+        using EngineStep::solveStages;
     };
     wdf::Circuit c;
     c.addSrc("in", "0", 0.);
@@ -1630,6 +1632,12 @@ TEST_CASE("Capacitor-coupled transistor stages step one by one and land where th
     CHECK(route.loadedJunctionHits() > 9000);
     INFO("worst " << worst);
     CHECK(worst < 2e-3);
+    for (const int steps : {5, 0}) {
+        std::ranges::fill(route.loadedJunction_.q, 1.);
+        route.cap_.remaining = steps;
+        CHECK_FALSE(route.solveStages(0, 10));
+        CHECK(route.cap_.remaining == std::min(steps, wdf::Engine::kRouteSteps));
+    }
 }
 
 TEST_CASE("A note's junction route plays a switching transistor and a stage behind it as the regular solve does", "[engine][circuit-plan]") {

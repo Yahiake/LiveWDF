@@ -186,6 +186,8 @@ struct LoadedJunctionPlan {
             for (to = from + 1; to < m && stages[stageOrder[to]] == stages[stageOrder[from]]; ++to) {}
             stageSizes[from] = to - from;
         }
+        std::ranges::fill(reach, 0.0);
+        for (size_t i = 0; i < voltageMap.size(); ++i) reach[i % m] = std::max(reach[i % m], std::abs(voltageMap[i]));
         for (int i = 0; i < m; ++i)
             if (laws[i].fet >= 0) fets[laws[i].fet].law = i;
         for (int i = 0; i < m; ++i)

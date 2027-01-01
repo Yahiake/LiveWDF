@@ -577,8 +577,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
     p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m); p.stages.resize(m); p.stageSizes.resize(m); p.before.resize(m); p.rise.resize(m); p.reach.resize(m); p.columns.resize(m * m); p.gateColumns.resize(m * m); p.gate.resize(m); p.gateSeen.resize(m); p.gateSlope.resize(m); p.seen.resize(m); p.value.resize(m);
-    for (int r = 0; r < k; ++r)
-        for (int j = 0; j < m; ++j) p.reach[j] = std::max(p.reach[j], std::abs(p.voltageMap[r * m + j]));
     p.orderLaws();
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
@@ -669,6 +667,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
         }
     }
+    if (seed) p.before = p.q;
     work_ += k * (int(p.affineSources.size()) + m);
     if (!solveLoadedJunctions()) return false;
     for (int i = 0; i < k; ++i) {
@@ -817,7 +816,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
         const bool fet = law.fet >= 0;
         const double x = p.raw[i] - (fet ? law.resistance * p.q[i] : 0.0);
         const double moved = std::abs(p.slope[i] * (x - p.seen[i])) + (fet ? std::abs(p.gateSlope[i] * (p.gate[i] - p.gateSeen[i])) : 0.0);
-        if (!(moved * ohms <= .2 * stageVolts && std::abs(x - p.seen[i]) < 1e-3)) {
+        if (!(moved * ohms <= .2 * stageVolts && std::abs(x - p.seen[i]) < 1e-3 && (!fet || std::abs(p.gate[i] - p.gateSeen[i]) < 1e-3))) {
             p.seen[i] = x;
             if (fet) {
                 const auto& f = p.fets[law.fet];
@@ -849,8 +848,11 @@ bool EngineStep::solveStages(int from, int end) noexcept {
                     volts = std::max(volts, std::abs(p.correction[i]) * p.reach[i]);
                 }
                 if (volts <= stageVolts) break;
-                if (step == left) return false;
-                most = std::max(most, step + 1);
+                if (step >= left) return false;
+                if (step == most) {
+                    ++most;
+                    if (capSolves_) --cap_.remaining;
+                }
                 int n = 0;
                 for (const int i : stage)
                     if (p.laws[i].fet >= 0 || std::abs(p.slope[i]) >= 1e-9) p.active[n++] = i;
@@ -882,7 +884,6 @@ bool EngineStep::solveStages(int from, int end) noexcept {
         }
         settled = !most;
         left -= most;
-        if (capSolves_) cap_.remaining -= most;
     }
     return true;
 }
