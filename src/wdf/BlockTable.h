@@ -2,61 +2,44 @@
 
 #include <array>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <vector>
 #include "dsp/UniformTable.h"
 
-// A bending one-port and the clamping op-amps of its group, without iteration. With each op-amp free or held on a limit the
-// rest is linear, so the part sees one source u behind one resistance R: its voltage v(u, R) is a table computed from its
-// own law, and a knob anywhere only moves R. Volts, kilohms, milliamps.
+// A diode law and the clamping op-amps of its group, without iteration. With each op-amp free or held on a limit the rest is
+// linear, so the diode sees one source u behind one resistance R, wherever the knobs are. Volts, kilohms, milliamps.
 namespace wdf {
 
+/// The diode's voltage v(u, R), straight between its knots: where one Newton step on the law itself starts.
 struct BlockTable {
-    static constexpr double volts = .01;  ///< the width of the first octave of |u|
-    static constexpr int octaves = 20, knots = 17, rows = 39, lowestOctave = -7;
-    static constexpr size_t curves = size_t(rows) * 2 * octaves;
-    /// For each R, sign and octave of |u| the cubic of v over `knots`, then as many of dv/dR.
-    std::vector<Hermite<float>> cubics;
+    static constexpr int octaves = 20, perOctave = 16, knots = octaves * perOctave + 1, rows = 78, rowsPerOctave = 4;
+    static constexpr double volts = .01, leastOhms = -7.0;  ///< the first octave of |u|; log2 of the lowest R
+    std::vector<float> value;  ///< by row, sign of u and knot
 
-    static double ohms(int row) noexcept { return std::ldexp(1.0 + .5 * (row & 1), (row >> 1) + lowestOctave); }
+    /// log2, straight between the powers of two.
+    static double octave(double x) noexcept { return double(std::bit_cast<std::int64_t>(x)) * 0x1p-52 - 1023.0; }
+    static double power(double octave) noexcept { return std::bit_cast<double>(std::int64_t((octave + 1023.0) * 0x1p52)); }
 
-    /// R's place between two rows, which the cubic through both voltages and their dv/dR joins.
-    struct Row {
-        double R = 0.0;
-        int row = -1;
-        std::array<double, 4> weight{};
-    };
-    static Row row(double R) noexcept {
-        if (!(R >= ohms(0) && R < ohms(rows - 1))) return {};
-        const int octave = std::ilogb(R), k = 2 * (octave - lowestOctave) + (R >= std::ldexp(1.5, octave));
-        const double h = ohms(k + 1) - ohms(k), t = (R - ohms(k)) / h, s = 1.0 - t;
-        return {R, k, {(1.0 + 2.0 * t) * s * s, t * t * (3.0 - 2.0 * t), t * s * s * h, -t * t * s * h}};
-    }
-
-    bool volt(const Row& r, double u, double& v) const noexcept {
-        const double x = 1.0 + std::abs(u) * (1.0 / volts);
-        if (!(x < double(1 << octaves))) return false;
-        static constexpr std::array<float, knots> count{};  // the view reads its size alone
-        const int octave = int(std::bit_cast<std::uint64_t>(x) >> 52) - 1023;
-        const float from = float(1 << octave);
-        const auto read = [&](size_t curve) {
-            return double(UniformTableView<float>{from, float(knots - 1) / from, count, std::span(cubics).subspan(curve * knots, knots)}.at(float(x)));
+    bool volt(double u, double R, double& v) const noexcept {
+        const double row = (octave(R) - leastOhms) * rowsPerOctave, column = octave(1.0 + std::abs(u) / volts);
+        if (!(R > 0.0 && row >= 0.0 && row < rows - 1 && column < octaves)) return false;
+        const auto read = [&](int r) {
+            return UniformTableView<float>{0.f, float(perOctave), std::span(value).subspan(size_t(2 * r + (u > 0.0)) * knots, knots), {}}.at(float(column));
         };
-        const size_t a = size_t(2 * r.row + (u >= 0.0)) * octaves + octave, b = a + 2 * octaves;
-        v = r.weight[0] * read(a) + r.weight[1] * read(b) + r.weight[2] * read(curves + a) + r.weight[3] * read(curves + b);
+        const double low = read(int(row));
+        v = low + (row - int(row)) * (read(int(row) + 1) - low);
         return true;
     }
 };
 
-/// A group the table solves, and its elimination for the op-amps' present sides.
+/// A group the table solves, eliminated for the op-amps' present sides.
 struct TabledBlock {
     static constexpr int maxAmps = 6;
     int law = -1, amps = 0;
-    std::array<int, maxAmps> amp{}, side{};  ///< side: -1 or 1 on that limit, 0 free
+    std::array<int, maxAmps> amp{}, side{}, pivot{};  ///< side: -1 or 1 on that limit, 0 free
     std::array<double, maxAmps> perMilliamp{};
-    std::array<double, maxAmps * maxAmps> free{};  ///< the free op-amps' outputs by their drives
-    BlockTable::Row row;
+    std::array<double, maxAmps * maxAmps> factors{};
+    double R = 0.0;
     bool eliminated = false;
 };
 

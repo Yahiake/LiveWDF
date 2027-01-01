@@ -159,13 +159,21 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     // A standing error of a nanoampere is nothing in a sample and a tenth of a millivolt on a detector's or an oscillator's
     // integrator, so a plan that misses its replay is tried once more with a hundredth of it.
+    const auto prepare = [&] {
+        if (!prepareJunctionPlan(inputSource, screenBenefit)) return false;
+        if (usesBlockTables()) {
+            prepareBlockTables(loadedJunction_);
+            std::ranges::for_each(railedJunctions_, prepareBlockTables);
+        }
+        return true;
+    };
     for (const double fineness : {1.0, 100.0}) {
         junctionFineness_ = fineness;
         opposedPairs_ = findOpposedPairs();
-        if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+        if (prepare()) return true;
         if (!opposedPairs_.empty()) {
             opposedPairs_.clear();
-            if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+            if (prepare()) return true;
         }
         if (declineReason_ != kReplayDiffers) break;
     }
@@ -643,7 +651,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.corrections.resize(m);
     for (int r = 0; r < k; ++r)
         for (int j = 0; j < m; ++j) p.reach[j] = std::max(p.reach[j], std::abs(p.voltageMap[r * m + j]));
     p.findStages();
@@ -651,7 +659,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
-    if (usesBlockTables()) prepareBlockTables();
     return true;
 }
 
@@ -828,19 +835,22 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.high[i] = std::clamp(prev + maxDv, p.low[i], p.high[i]);
         }
     }
+    ++p.solves;
     for (bool settled = false; !settled;) {
         const int budget = cap_.remaining;
         int most = 0;
         for (int from = 0; from < m; from = p.ends[from]) {
             cap_.remaining = budget;
             const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
+            const auto before = junctionCorrections_;
             const bool staged = p.staged && p.stageSizes[from] != p.ends[from] - from;
-            // A resweep settles by the corrections it counts, and a table makes none.
+            // A resweep settles by the corrections it counts, and a table counts none.
             if ((p.resweep || !solveTabledBlock(from)) && (!staged || !solveStages(from, p.ends[from]))) {
                 if (staged)
                     for (const int i : block) p.q[i] = p.before[i];
                 if (!solveJunctionBlock(block)) return ++junctionRefusals_, false;
             }
+            p.corrections[from] += junctionCorrections_ - before;
             most = std::max(most, budget - cap_.remaining);
         }
         cap_.remaining = budget - most;

@@ -134,7 +134,8 @@ struct LoadedJunctionPlan {
     std::vector<double> impedance;
     std::vector<BlockTable> tables;  ///< by law
     std::vector<TabledBlock> tabled;  ///< by the block's first place in `order`
-    long long tabledRevision = -1;
+    long long tabledRevision = -1, solves = 0;
+    std::vector<long long> corrections;  ///< by block as `tabled`, over those solves
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
     double fineness = 1.0;  ///< what the laws' tables and the stop are tightened by

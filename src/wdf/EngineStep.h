@@ -586,8 +586,7 @@ protected:
     std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
     void driveInputs(std::vector<double>& source, size_t input, double volts) const noexcept;
     bool solveLoadedJunctions() noexcept;
-    std::uint64_t blockKey(const LoadedJunctionPlan::Law& law) const;
-    void prepareBlockTables();
+    static void prepareBlockTables(LoadedJunctionPlan& p);
     static int recogniseBlock(LoadedJunctionPlan& p, int from) noexcept;
     bool solveTabledBlock(int from) noexcept;
     double resistorLaw(const LoadedJunctionPlan::Law& law, double x, double& slope) const noexcept;

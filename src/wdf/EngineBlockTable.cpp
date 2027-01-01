@@ -2,105 +2,48 @@
 #include "wdf/DenseSolve.h"
 
 #include <algorithm>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
 
 namespace wdf {
 namespace {
 
-/// v(u, R) from the law's own loaded current i(x) at the resistance R0 it was solved for: v = x - R0 i.
 BlockTable tabulate(const LoadedJunctionPlan::Law& law) {
     BlockTable t;
-    t.cubics.reserve(2 * t.curves * t.knots);
-    struct Point { double v, du, dR; };
-    const auto solve = [&](double u, double R) {
-        const double R0 = law.resistance, more = R - R0;
-        double low = law.lowest, high = law.highest, x = std::clamp(0.0, low, high), i, slope;
-        // Newton kept inside its bracket: x + (R - R0) i(x) rises with x.
-        for (int n = 0; n < 100; ++n) {
-            i = law.at(x, slope);
-            const double f = x + more * i - u;
-            (f > 0.0 ? high : low) = x;
-            double next = x - f / (1.0 + more * slope);
-            if (!(next > low && next < high)) next = .5 * (low + high);
-            if (std::abs(next - x) <= 1e-13 * (1.0 + std::abs(x))) break;
-            x = next;
-        }
-        const double du = (1.0 - R0 * slope) / (1.0 + more * slope);
-        return Point{x - R0 * i, du, -i * du};
-    };
-    for (const bool perOhm : {false, true})
-        for (int row = 0; row < t.rows; ++row)
-            for (const double side : {-t.volts, t.volts})
-                for (int octave = 0; octave < t.octaves; ++octave) {
-                    const auto f = [&](double x, double& slope) {
-                        const auto p = solve(side * (x - 1.0), t.ohms(row));
-                        constexpr double near = 1e-4;
-                        slope = perOhm ? (solve(side * (x + near - 1.0), t.ohms(row)).dR - solve(side * (x - near - 1.0), t.ohms(row)).dR) / (2.0 * near)
-                                       : side * p.du;
-                        return perOhm ? p.dR : p.v;
-                    };
-                    UniformTable<double> curve;
-                    curve.fill(f, double(1 << octave), double(2 << octave), 0.0, true, t.knots);
-                    for (const auto& c : curve.hermite) t.cubics.push_back({float(c.p), float(c.m), float(c.c), float(c.d)});
+    for (int row = 0; row < t.rows; ++row)
+        for (const double side : {-t.volts, t.volts}) {
+            const double more = t.power(t.leastOhms + double(row) / t.rowsPerOctave) - law.resistance;
+            double x = 0.0;
+            for (int k = 0; k < t.knots; ++k) {
+                const double u = side * (t.power(double(k) / t.perOctave) - 1.0);
+                // Newton kept inside its bracket, from the last knot's answer: x + (R - R0) i(x) rises with x.
+                double low = law.lowest, high = law.highest, i, slope;
+                for (int n = 0; n < 60; ++n) {
+                    i = law.at(x, slope);
+                    const double f = x + more * i - u, last = x;
+                    (f > 0.0 ? high : low) = x;
+                    x -= f / (1.0 + more * slope);
+                    if (!(x > low && x < high)) x = .5 * (low + high);
+                    if (std::abs(x - last) < 1e-6) break;
                 }
+                t.value.push_back(float(x - law.resistance * law.at(x, slope)));
+            }
+        }
     return t;
-}
-
-std::filesystem::path cacheFile(std::uint64_t key) {
-    const char *cache = std::getenv("XDG_CACHE_HOME"), *home = std::getenv("HOME");
-    if (!cache && !home) return {};
-    char name[32];
-    std::snprintf(name, sizeof name, "%016llx.bin", static_cast<unsigned long long>(key));
-    return (cache ? std::filesystem::path(cache) : std::filesystem::path(home) / ".cache") / "LiveWDF" / "block-tables" / name;
 }
 
 } // namespace
 
-std::uint64_t EngineStep::blockKey(const LoadedJunctionPlan::Law& law) const {
-    std::uint64_t key = 14695981039346656037ull;
-    const auto add = [&](double v) { key = (key ^ std::bit_cast<std::uint64_t>(v)) * 1099511628211ull; key ^= key >> 29; };
-    for (const double grid : {double(BlockTable::rows), double(BlockTable::knots), double(BlockTable::octaves), BlockTable::volts, double(BlockTable::lowestOctave)}) add(grid);
-    for (int n = -200; n <= 200; ++n)
-        for (const int d : {law.diode, law.opposite}) {
-            double i = 0.0, slope;
-            if (d >= 0) comp_.of<DiodeDevice>()[d].model.eval(.00001 * n * n * n / 8.0, i, slope);
-            add(i);
-        }
-    if (law.string >= 0)
-        for (const double drop : loadedJunction_.strings[law.string].firstDrop) add(drop);
-    return key;
-}
-
-/// Off the audio thread: finds the groups of one diode law and its op-amps, and computes or reads their tables.
-void EngineStep::prepareBlockTables() {
-    auto& p = loadedJunction_;
+/// Off the audio thread: a table for every group of one diode law and its op-amps the screen had to correct more than once a sample.
+void EngineStep::prepareBlockTables(LoadedJunctionPlan& p) {
     p.tabled.resize(p.laws.size());
     p.tables.resize(p.laws.size());
-    for (int from = 0; from < int(p.laws.size()); from = p.ends[from]) {
-        const int law = recogniseBlock(p, from);
-        if (law < 0) continue;
-        auto& table = p.tables[law];
-        const auto file = cacheFile(blockKey(p.laws[law]));
-        table.cubics.resize(2 * BlockTable::curves * BlockTable::knots);
-        const auto bytes = std::streamsize(table.cubics.size() * sizeof(table.cubics[0]));
-        if (std::ifstream in(file, std::ios::binary); in.read(reinterpret_cast<char*>(table.cubics.data()), bytes)) continue;
-        table = tabulate(p.laws[law]);
-        std::error_code failed;
-        std::filesystem::create_directories(file.parent_path(), failed);
-        auto part = file;
-        part += std::to_string(reinterpret_cast<std::uintptr_t>(&table));
-        std::ofstream(part, std::ios::binary).write(reinterpret_cast<const char*>(table.cubics.data()), bytes);
-        std::filesystem::rename(part, file, failed);
-    }
+    for (int from = 0; from < int(p.laws.size()); from = p.ends[from])
+        if (const int law = recogniseBlock(p, from); law >= 0 && 4 * p.corrections[from] >= 5 * p.solves) p.tables[law] = tabulate(p.laws[law]);
     p.tabledRevision = -1;
 }
 
 /// The one diode law of the group at `from` when op-amps are all it has beside it, else -1.
 int EngineStep::recogniseBlock(LoadedJunctionPlan& p, int from) noexcept {
-    auto& b = p.tabled[from];
-    b = {};
+    auto& b = p.tabled[from] = {};
     for (int k = from; k < p.ends[from]; ++k) {
         const int i = p.order[k];
         const auto& law = p.laws[i];
@@ -114,82 +57,66 @@ int EngineStep::recogniseBlock(LoadedJunctionPlan& p, int from) noexcept {
 /// The group's currents from its table. Another pass only where an op-amp reaches or leaves a limit within the sample.
 bool EngineStep::solveTabledBlock(int from) noexcept {
     auto& p = loadedJunction_;
-    if (p.tabled.empty()) return false;
+    if (p.tables.empty()) return false;
     const int m = int(p.laws.size());
     if (p.tabledRevision != p.controlRevision) {  // a knob moved the couplings, and may have moved the groups
         for (int at = 0; at < m; at = p.ends[at])
-            if (const int law = recogniseBlock(p, at); law >= 0 && p.tables[law].cubics.empty()) p.tabled[at].law = -1;
+            if (const int law = recogniseBlock(p, at); law >= 0 && p.tables[law].value.empty()) p.tabled[at].law = -1;
         p.tabledRevision = p.controlRevision;
     }
     auto& b = p.tabled[from];
     if (b.law < 0) return false;
     const int n = b.amps, l = b.law;
+    const auto& law = p.laws[l];
     const auto z = [&](int i, int j) { return p.mutual[i * m + j]; };
-    std::array<double, TabledBlock::maxAmps + 1> held, drive, q;
     const auto member = [&](int k) { return k < n ? b.amp[k] : l; };
+    std::array<double, TabledBlock::maxAmps + 1> held, drive, q;
     for (int k = 0; k <= n; ++k) held[k] = std::exchange(p.q[member(k)], 0.0);
     for (int k = 0; k <= n; ++k) drive[k] = p.drive[member(k)] + detail::dot(&p.mutual[member(k) * m], p.q.data(), m);
-    const auto putBack = [&] { for (int k = 0; k <= n; ++k) p.q[member(k)] = held[k]; return false; };
     for (int pass = 0; pass <= 2 * n; ++pass) {
         if (pass && capSolves_ && --cap_.remaining <= kRouteSteps) break;
         if (!b.eliminated) {
-            // (1 - gain Z) of the free op-amps, inverted; its last column is their answer to the part's current.
-            std::array<double, TabledBlock::maxAmps * TabledBlock::maxAmps> lu{};
-            std::array<int, TabledBlock::maxAmps> pivot;
-            for (int a = 0; a < n; ++a)
+            for (int a = 0; a < n; ++a) {
                 for (int c = 0; c < n; ++c)
-                    lu[a * n + c] = (a == c) - (b.side[a] || b.side[c] ? 0.0 : z(b.amp[a], b.amp[c]) / (1.0 + p.laws[b.amp[a]].resistance));
-            if (n && !detail::factorLUData(lu.data(), pivot.data(), n)) return putBack();
-            double R = p.laws[l].resistance - z(l, l);
-            b.perMilliamp.fill(0.0);
-            for (int c = 0; c < n; ++c) {
-                std::array<double, TabledBlock::maxAmps> x{};
-                x[c] = b.side[c] ? 0.0 : 1.0 / (1.0 + p.laws[b.amp[c]].resistance);
-                detail::solveLUData(lu.data(), pivot.data(), x.data(), n);
-                for (int a = 0; a < n; ++a) b.free[a * n + c] = x[a], b.perMilliamp[a] += x[a] * z(b.amp[c], l);
+                    b.factors[a * n + c] = (a == c ? b.side[a] ? 1.0 : 1.0 + p.laws[b.amp[a]].resistance : 0.0) - (b.side[a] ? 0.0 : z(b.amp[a], b.amp[c]));
+                b.perMilliamp[a] = b.side[a] ? 0.0 : z(b.amp[a], l);
             }
-            for (int a = 0; a < n; ++a) R -= z(l, b.amp[a]) * b.perMilliamp[a];
-            b.row = BlockTable::row(R);
-            if (b.row.row < 0) return b.law = -1, putBack();
+            if (!detail::factorLUData(b.factors.data(), b.pivot.data(), n)) break;
+            detail::solveLUData(b.factors.data(), b.pivot.data(), b.perMilliamp.data(), n);
+            b.R = law.resistance - z(l, l);
+            for (int a = 0; a < n; ++a) b.R -= z(l, b.amp[a]) * b.perMilliamp[a];
             b.eliminated = true;
         }
-        std::array<double, TabledBlock::maxAmps> x;
-        double u = drive[n];
-        for (int a = 0; a < n; ++a) q[a] = b.side[a] < 0 ? p.low[b.amp[a]] : b.side[a] > 0 ? p.high[b.amp[a]] : 0.0;
-        for (int a = 0; a < n; ++a) {
-            x[a] = drive[a];
-            for (int c = 0; c < n; ++c) if (b.side[c]) x[a] += z(b.amp[a], b.amp[c]) * q[c];
-        }
-        for (int a = 0; a < n; ++a) {
-            if (!b.side[a]) for (int c = 0; c < n; ++c) q[a] += b.free[a * n + c] * x[c];
-            u += z(l, b.amp[a]) * q[a];
-        }
-        double v;
+        for (int a = 0; a < n; ++a) q[a] = b.side[a] < 0 ? p.low[b.amp[a]] : b.side[a] > 0 ? p.high[b.amp[a]] : drive[a];
+        detail::solveLUData(b.factors.data(), b.pivot.data(), q.data(), n);
+        double u = drive[n], v, slope;
+        for (int a = 0; a < n; ++a) u += z(l, b.amp[a]) * q[a];
         work_ += tableWork + 3 * n * n + m * (n + 1);
-        if (!p.tables[l].volt(b.row, u, v)) return putBack();
-        const double i = (u - v) / b.row.R;
+        if (!p.tables[l].volt(u, b.R, v)) break;
+        const double more = b.R - law.resistance, x = v + law.resistance * (u - v) / b.R, y = law.at(x, slope);
+        const double step = (u - x - more * y) / (1.0 + more * slope), i = y + slope * step;
         bool moved = false;
         for (int a = 0; a < n; ++a) q[a] += b.perMilliamp[a] * i;
         for (int a = 0; a < n; ++a) {
-            const int amp = b.amp[a], was = b.side[a];
-            double y = q[a];
-            if (was) {
-                y = drive[a] + z(amp, l) * i;
-                for (int c = 0; c < n; ++c) y += z(amp, b.amp[c]) * q[c];
-                y /= 1.0 + p.laws[amp].resistance;
-            }
-            b.side[a] = y < p.low[amp] ? -1 : y > p.high[amp] ? 1 : 0;
+            const int amp = b.amp[a];
+            double free = drive[a] + z(amp, l) * i;
+            for (int c = 0; c < n; ++c) free += z(amp, b.amp[c]) * q[c];
+            free /= 1.0 + p.laws[amp].resistance;
+            const int was = std::exchange(b.side[a], free < p.low[amp] ? -1 : free > p.high[amp] ? 1 : 0);
             moved |= b.side[a] != was;
         }
-        if (!moved) {
-            for (int a = 0; a < n; ++a) p.q[b.amp[a]] = q[a];
-            p.q[l] = i;
-            p.raw[l] = v + p.laws[l].resistance * i;
-            return std::isfinite(i) || putBack();
+        if (moved) {
+            b.eliminated = false;
+            continue;
         }
-        b.eliminated = false;
+        if (!std::isfinite(i)) break;
+        for (int a = 0; a < n; ++a) p.q[b.amp[a]] = q[a];
+        p.q[l] = i;
+        p.raw[l] = x + step;
+        return true;
     }
-    return putBack();
+    for (int k = 0; k <= n; ++k) p.q[member(k)] = held[k];
+    return false;
 }
 
 } // namespace wdf
