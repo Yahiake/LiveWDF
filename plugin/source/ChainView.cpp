@@ -45,8 +45,10 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::Audio
     const std::array<std::tuple<VintageKnob*, juce::AudioProcessorValueTreeState*, const char*>, 4> knobs{{
         {&inputKnob_, &parameters, "input_trim"}, {&outputKnob_, &parameters, "output_master"},
         {&delayKnob_, delaySlot, "mix"}, {&reverbKnob_, &parameters, "reverb_mix"}}};
-    for (size_t i = 0; i < (chain::rig ? knobs.size() : 2); ++i) {
+    for (size_t i = 0; i < knobs.size(); ++i) {
         auto& [knob, tree, id] = knobs[i];
+        if (!chain::rig && i >= 2 && !(chain::synth && knob == &reverbKnob_))
+            continue;
         knob->setAccentColor(gold);
         knob->setViewportIgnoreDragFlag(true);
         addAndMakeVisible(*knob);
@@ -54,6 +56,19 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::Audio
     }
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+    if (chain::synth) {
+        reverbKnob_.setLabel("REVERB " + juce::String::charToString(0x25BE));
+        reverbKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+        reverbKnob_.addMouseListener(this, true);
+        cabName_.setFont(editor::Fonts::semiBold(titleSize));
+        cabName_.setColour(juce::Label::textColourId, juce::Colour(0xFFCBD5E1));
+        cabName_.setJustificationType(juce::Justification::centred);
+        cabName_.addMouseListener(this, false);
+        cabOn_.onStateChange = [this] { cabOn_.setButtonText(cabOn_.getToggleState() ? "On" : "Off"); };
+        addAndMakeVisible(cabName_);
+        addAndMakeVisible(cabOn_);
+        cabAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, "cab_enabled", cabOn_);
+    }
 }
 
 ChainView::~ChainView() = default;
@@ -142,6 +157,8 @@ void ChainView::refresh() {
         now[static_cast<size_t>(slot)] = bypassed(slot);
     if (now != bypassed_) {
         bypassed_ = now;
+        if (chain::synth)
+            reverbKnob_.setAlpha(now[reverb] ? 0.55f : 1.0f);
         repaint();
     }
 }
@@ -299,7 +316,7 @@ void ChainView::resized() {
     const auto band = getLocalBounds().removeFromTop(topStrip());
     auto strip = narrow(getWidth()) ? band.reduced(0, editor::Ui::gap / 2) : band.reduced(4, 3);
     // The size of the circuit's own knobs, or as large as four fit across a phone.
-    const int count = chain::rig ? 4 : 2;
+    const int count = knobCells;
     const int cell = slim_ ? slimKnobCell : juce::jmin(92, strip.getWidth() / count);
     strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
@@ -307,6 +324,9 @@ void ChainView::resized() {
         knob->setCompact(narrow(getWidth()));
         knob->setBounds(strip.removeFromLeft(cell));
     }
+    auto cabCell = delayKnob_.getBounds(); // the synth has no delay
+    cabName_.setBounds(cabCell.removeFromTop(20));
+    cabOn_.setBounds(cabCell.withSizeKeepingCentre(48, 28));
 }
 
 void ChainView::paint(juce::Graphics& g) {
@@ -778,6 +798,14 @@ void ChainView::mouseDrag(const juce::MouseEvent& event) {
 }
 
 void ChainView::mouseUp(const juce::MouseEvent& event) {
+    if (chain::synth) {
+        const auto* name = event.eventComponent;
+        const int page = name == &cabName_ ? cab
+            : name->getParentComponent() == &reverbKnob_ && name != &reverbKnob_.slider() ? reverb : -1;
+        if (page >= 0 && event.mouseWasClicked() && onSelect)
+            onSelect(page == selected_ ? amp : page);
+        return;
+    }
     pressed_ = -1;
     const float reach = event.source.isTouch() ? 16.0f : 9.0f;
     for (int slot = 0; routing_ && slot < cab; ++slot)

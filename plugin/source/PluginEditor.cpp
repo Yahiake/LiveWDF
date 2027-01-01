@@ -1991,7 +1991,7 @@ void LiveWDFPluginEditor::closeBrowser() {
         safe->browser_.reset();
         safe->typeWall_.reset();
         safe->rigPresetPage_.reset();
-        if (safe->selectedSlot_ < ChainView::cab)
+        if (chain::synth || safe->selectedSlot_ < ChainView::cab)
             safe->selectedSlot_ = safe->circuitSlot_;
         if (!safe->circuit().hasCircuit())
             safe->refreshCircuitView();
@@ -2521,9 +2521,11 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
     effectsPanel_->toFront(false);
     effectsPanel_->show(page ? -1 : selectedSlot_);
     if (!compactLayout) {
-        backBtn_.setVisible(page);
-        if (page) {
-            backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
+        const bool output = chain::synth && !page && effectsPanel_->isVisible();
+        backBtn_.setVisible(page || output);
+        if (page || output) {
+            backBtn_.setBounds(output ? bounds.withHeight(sourceRowsHeight).withTrimmedRight(64).removeFromRight(80).reduced(0, 6)
+                                      : bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
             backBtn_.toFront(false);
         }
     }
