@@ -783,8 +783,9 @@ bool Engine::setLiveControls(const std::vector<std::pair<int, double>>& pots, co
         releaseBipolarPreview();
         bipolarPreview_->transfer = -1;
     }
-    settleNodes();
-    return EngineStep::setLiveControls(pots, rheostats, resistors);
+    const bool stepped = knobsAhead() && (affineNodes_.ahead || loadedJunction_.states.ahead);
+    if (!stepped) settleNodes();
+    return EngineStep::setLiveControls(pots, rheostats, resistors, stepped);
 }
 
 void Engine::resetBipolarPreviewHistory() noexcept {

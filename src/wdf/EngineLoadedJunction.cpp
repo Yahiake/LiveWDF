@@ -83,6 +83,7 @@ void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     // the complete port impedance (also catches the wrong knob position).
     const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
     const auto stamp = [&](Plan& plan) {
+        plan.states.pots.revision = -1;
         plan.revision = same ? linearRebuilds() : -1;
         if (same) plan.controlRevision = liveControlRevision();
     };
@@ -601,6 +602,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     if (!hasLoadedJunctionPreview())
         return false;
     auto& p = loadedJunction_;
+    p.lendLoading(false);
     const int k = K_, m = static_cast<int>(p.laws.size());
     const bool changed = p.controlRevision != liveControlRevision() &&
                          std::memcmp(p.impedance.data(), Z_.data(), Z_.size() * sizeof(double)) != 0;

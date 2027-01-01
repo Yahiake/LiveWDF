@@ -1134,6 +1134,7 @@ private:
     std::array<PotControl, kMaxPotKnobs + numPorts> potControls_;
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
+    int potInterval_ = 8;  ///< host samples between two updates of a moving knob; an engine that glides reaches each one an update later
     bool potsMoving_ = false;
     bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false, warpFollows_ = false;
     mutable std::mutex unitsMutex_;

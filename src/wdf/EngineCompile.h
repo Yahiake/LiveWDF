@@ -136,7 +136,7 @@ public:
     /// A failed update leaves both the old settings and the old transfer live.
     bool setLiveControls(const std::vector<std::pair<int, double>>& pots,
                          const std::vector<std::pair<int, double>>& rheostats,
-                         const std::vector<std::pair<int, double>>& resistors = {}) {
+                         const std::vector<std::pair<int, double>>& resistors = {}, bool deferTransfer = false) {
         if (pots.empty() && rheostats.empty() && resistors.empty())
             return true;
         if (!adjustableTransfer_.ready() || pots.size() > circuit_.pots.size() ||
@@ -161,12 +161,15 @@ public:
         }
         auto ctx = makeParametersContext();
         bool transferFailed = false;
-        const auto update = [this, &transferFailed] {
-            transferFailed = !adjustableTransfer_.update(net_.eG, Z_);
+        const auto update = [this, &transferFailed, deferTransfer] {
+            transferFailed = !(deferTransfer ? adjustableTransfer_.turn(net_.eG) : adjustableTransfer_.update(net_.eG, Z_));
             if (transferFailed)
                 return false;
-            compileZred();
-            refreshBlockZValues();
+            transferDeferred_ = deferTransfer;
+            if (!deferTransfer) {
+                compileZred();
+                refreshBlockZValues();
+            }
             ++liveControlRevision_;
             return true;
         };
@@ -277,6 +280,15 @@ protected:
         adjustableTransfer_.prepare(net_, linXe_, N_, Xr_, Z_, adjustableResistors_);
     }
 
+    /// Write the network's transfer for the knob moves a state step has played without it.
+    void loadTransfer() noexcept {
+        if (!std::exchange(transferDeferred_, false) || !adjustableTransfer_.load(Z_))
+            return;
+        compileZred();
+        refreshBlockZValues();
+    }
+
+    bool transferDeferred_ = false;
     engine::AdjustableTransfer adjustableTransfer_;
     std::vector<int> adjustableResistors_;
     std::vector<std::pair<int, double>> previousPots_, previousRheostats_, previousResistors_;

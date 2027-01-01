@@ -4084,7 +4084,6 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
     // Use a host-sample interval so oversampling and block boundaries have
     // no effect on the control curve. Batch ganged and simultaneous changes.
-    constexpr int interval = 8;
     potsMoving_ = false;
     for (int i = 0; i < potControlCount_; ++i) {
         auto& position = potControls_[static_cast<size_t>(i)].position;
@@ -4099,7 +4098,7 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
         return false;
     }
 
-    samplesUntilPotUpdate_ = interval - 1;
+    samplesUntilPotUpdate_ = potInterval_ - 1;
     if (!potsMoving_)
         samplesUntilPotUpdate_ = 0;
     return true;

@@ -11,6 +11,7 @@
 #include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
+#include "wdf/PotPorts.h"
 #include "wdf/RuntimeKernels.h"
 
 namespace wdf {
@@ -90,6 +91,13 @@ struct LoadedJunctionPlan {
         std::vector<int> nodes, ports;
         std::vector<double> inputs, played, controls;
         bool ahead = false;
+        // `coupling` is what a unit of each law's current adds to the rows of `drives`, `reach` what a pot port's does. The
+        // plan's loading for the knob as the state step plays it waits here while the route over every node plays.
+        PotPorts pots;
+        std::vector<double> compiledCoupling, coupling, couplingStep, couplingTarget, reach;
+        std::vector<int> turning;
+        std::vector<double> mutual, voltageMap, resistance;
+        std::vector<int> order, ends;
     };
     StateMap states;
     std::vector<Law> laws;
@@ -113,11 +121,35 @@ struct LoadedJunctionPlan {
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
+    bool statesLoaded = false;
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
     /// A plan without laws is one linear map.
     bool built() const noexcept { return !impedance.empty(); }
+
+    void lendLoading(bool toStates) noexcept {
+        if (toStates == statesLoaded) return;
+        statesLoaded = toStates;
+        mutual.swap(states.mutual), voltageMap.swap(states.voltageMap);
+        order.swap(states.order), ends.swap(states.ends);
+        for (size_t i = 0; i < laws.size(); ++i) std::swap(laws[i].resistance, states.resistance[i]);
+    }
+
+    /// Row `r` of `coupling` where the solve reads it: a law's drive, then the FET gates.
+    void loadCoupling(int r) noexcept {
+        const int m = static_cast<int>(laws.size());
+        const double* row = &states.coupling[r * m];
+        if (r >= m) {
+            std::copy_n(row, m, &voltageMap[(fets[r - m].port + 1) * m]);
+            return;
+        }
+        std::copy_n(row, m, &mutual[r * m]);
+        auto& law = laws[r];
+        // As in updateJunctionLoading: a table keeps the resistance it was made for.
+        if (law.fet < 0 && law.resistor < 0 && law.pole < 0) mutual[r * m + r] += law.resistance;
+        else law.resistance = -row[r], mutual[r * m + r] = 0.0;
+    }
 
     /// Laws that need each other's currents make one block, behind the blocks they read.
     void orderLaws() noexcept {

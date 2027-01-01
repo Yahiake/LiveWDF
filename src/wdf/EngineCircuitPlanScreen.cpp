@@ -173,6 +173,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode, bool o
         }
         affineNodes_ = std::move(candidate.affineNodes_);
         affineNodes_.revision = linearRebuilds();
+        affineNodes_.pots.revision = -1;
         affineNodes_.ahead = false;
     } else {
         affineNodes_ = {};

@@ -60,6 +60,10 @@ public:
     bool active() const noexcept { return !active_.empty(); }
 
     bool update(const std::vector<double>& conductances, std::vector<double>& impedance) noexcept {
+        return turn(conductances) && load(impedance);
+    }
+
+    bool turn(const std::vector<double>& conductances) noexcept {
         active_.clear();
         for (size_t i = 0; i < ports_.size(); ++i) {
             const auto& port = ports_[i];
@@ -80,9 +84,11 @@ public:
             for (int j = 0; j < m; ++j)
                 lu_[i * m + j] = (i == j ? 1.0 : 0.0) +
                     delta_[i] * interaction_[active_[i] * count + active_[j]];
-        if (m != 0 && !detail::factorLUData(lu_.data(), pivots_.data(), m))
-            return false;
+        return m == 0 || detail::factorLUData(lu_.data(), pivots_.data(), m);
+    }
 
+    bool load(std::vector<double>& impedance) noexcept {
+        const int m = static_cast<int>(active_.size());
         for (int c = 0; c < roots_ && m != 0; ++c) {
             for (int i = 0; i < m; ++i)
                 rhs_[i] = delta_[i] * rootInput_[active_[i] * roots_ + c];

@@ -57,7 +57,7 @@ Engine::LiveTransferSetup Engine::LiveTransferSetup::makePeer() {
 
 void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
     prepared_ = std::make_unique<Engine>(circuit_, rate_, gridCurrent_);
-    if (!planOnly_) {
+    if (!planOnly_ || knobsAhead()) {
         prepared_->prepareLiveControls();
         prepared_->addLiveResistors(liveResistors_);
     }

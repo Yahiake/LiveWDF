@@ -1851,9 +1851,11 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // In Preview, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
     const int normalRamp = std::max(1, static_cast<int>(sampleRate_ * .015));
-    const int rampSamples = compiledPreview && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
+    const int rampSamples = compiledPreview && (wdf::knobsAhead() || !isNonRealtime()) ? std::min(hostSamples, normalRamp) : normalRamp;
     readLivePotTargets(rampSamples);
     applySettledLiveTransfer(route.processStereo);
+    // The voices of an instrument step their knobs themselves.
+    potInterval_ = compiledPreview && !voices_ && leftEngine_ && leftEngine_->glidesKnobs() ? 16 : 8;
     if (leftEngine_)
         audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
             ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
@@ -1897,6 +1899,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
             engine->capBlockWork(sharedCapSteps);
+            engine->glideKnobs(potInterval_ > 8 ? potInterval_ * (useHalfBand_ || activeOversampler ? currentOversamplingFactor_ : 1) : 0);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}) &
                                         (statesFit ? ~0u : ~unsigned{wdf::route::states}));
             engine->capSolve(compiledPreview);

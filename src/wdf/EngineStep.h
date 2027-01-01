@@ -30,6 +30,11 @@ public:
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    /// A state step reaches a knob position this many samples after `setLiveControls`.
+    void glideKnobs(int samples) noexcept { knobGlide_ = samples; }
+    bool glidesKnobs() const noexcept {
+        return knobsAhead() && (affineNodes_.pots.size() || (hasLoadedJunctionPreview() && loadedJunction_.states.pots.size()));
+    }
     static constexpr int kSolveCap = 12, kRouteSteps = 4, kMostSteps = kSolveCap + kRouteSteps, kSplitEnd = 5, kSweeps = 12, kPairRounds = 48, kPairCall = 16, kCheapSteps = 4;
     static constexpr int kMostSolves = 16, kFreeChanges = 4;  ///< a sample's in all; its changes of side or region that take no step from the cap
     /// Preview's solve: one Newton pass of at most `kSolveCap` steps, `kRouteSteps` more where a junction route goes first, which keeps its last linearised solution at the cut.
@@ -474,8 +479,10 @@ protected:
         std::vector<double> played;
         bool ahead = false;  // the states have moved past node_, vv_ and ii_
         int cooldown = 0, retry = 1;
+        PotPorts pots;
     };
     AffineNodePlan affineNodes_;
+    int knobGlide_ = 0;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
     bool sweepTriodes(double stop) noexcept;
@@ -532,6 +539,10 @@ protected:
     bool buildAffineNodePreview(int outputNode = -1);
     void swapAffineNodePreview(EngineStep& prepared) noexcept;
     bool affineNodesReady(size_t sourceCount) const noexcept;
+    bool followKnobs(PotPorts& pots, bool ahead, LoadedJunctionPlan* plan = nullptr) noexcept;
+    bool turnCoupling(LoadedJunctionPlan& plan, int glide) noexcept;
+    void portNodes(int port, std::vector<double>& nodes) const;
+    double portVolts(int port, int column, const double* nodes) const noexcept;
     void loadAffineInputs(std::vector<double>& inputs, const double* sources) const noexcept;
     double affineColumn(const AffineOffset& offset, int column) const noexcept;
     void openNodes(int column, std::vector<double>& nodes) const;
