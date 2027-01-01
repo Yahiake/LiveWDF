@@ -6,10 +6,12 @@
 #include "LiteFitCore.h"
 
 #include "ChainSlots.h"
+#include "DynamicsLight.h"
 #include "FactoryImpulseData.h"
 #include "FactorySchematics.h"
 #include "NumpyRandom.h"
 #include "PluginProcessor.h"
+#include "SuperSimplePowerAmp.h"
 #include "format/Document.h"
 #include "format/PartLibrary.h"
 #include "wdf/compile/DcStarts.h"
@@ -26,6 +28,8 @@
 #include <numbers>
 #include <sstream>
 #include <thread>
+#include <tuple>
+#include <type_traits>
 
 namespace livewdf::litefit {
 namespace {
@@ -586,6 +590,47 @@ std::string shippedLite(const wdf::ProfileSection& section) {
          : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
 }
 
+// About 200 pieces spread over the pool, enough to say how far a Lite is from Full.
+static Pool scoredPieces(const Pool& pool) {
+    Pool some;
+    some.knobs = pool.knobs, some.length = pool.length, some.fullScaleVolts = pool.fullScaleVolts;
+    for (int i = 0; i < pool.pieces(); i += std::max(1, pool.pieces() / 200))
+        for (const auto& [from, into, width] : {std::tuple{&pool.input, &some.input, pool.length}, {&pool.target, &some.target, pool.length},
+                                                {&pool.positions, &some.positions, static_cast<int>(pool.knobs.size())}})
+            into->insert(into->end(), from->begin() + std::ptrdiff_t{i} * width, from->begin() + std::ptrdiff_t{i + 1} * width);
+    return some;
+}
+
+// Writes into the fitted Lite's own file how far it plays from Full.
+template <class Lite>
+static Result stated(Result result, const Pool& pool) {
+    const auto lite = std::make_unique<Lite>();
+    if (result.outcome != Result::Outcome::ok || !lite->load(result.profileJson, 48000))
+        return result;
+    if constexpr (std::is_same_v<Lite, DynamicsLight>)
+        lite->prepare(48000);
+    else if (pool.fullScaleVolts > 0)
+        lite->followFullScale(pool.fullScaleVolts);
+    LiteError error;
+    const size_t length = static_cast<size_t>(pool.length), knobs = pool.knobs.size();
+    for (size_t p = 0; p < static_cast<size_t>(pool.pieces()); ++p) {
+        lite->reset();
+        for (size_t j = 0; j < knobs; ++j)
+            if (const int index = lite->knobIndex(pool.knobs[j].name); index >= 0)
+                lite->setKnob(index, pool.positions[p * knobs + j]);
+        const float *input = pool.input.data() + p * length, *full = pool.target.data() + p * length;
+        std::vector<float> played(input, input + length);
+        if constexpr (std::is_same_v<Lite, DynamicsLight>)
+            lite->processWhole(played.data(), pool.length);
+        else
+            lite->process(played.data(), pool.length);
+        error.add(input + leadIn, full + leadIn, played.data() + leadIn, pool.length - leadIn);
+    }
+    if (const double combined = error.combined(); combined >= 0 && std::isfinite(combined))
+        result.profileJson = "{\"liteError\": " + juce::String(std::min(combined, 1000.), 3).toStdString() + ", " + result.profileJson.substr(result.profileJson.find('{') + 1);
+    return result;
+}
+
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
     return prepareLite(document, section, threads, cancel, progress, false, {}, 1);
@@ -699,8 +744,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return prepareModulationLite(doc, rendered.pool, threads, callTimers, cancel,
                                      [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
     if (kind->second == Kind::dynamics)
-        return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel,
-                                   [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
+        return stated<DynamicsLight>(prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel,
+                                   [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log), pool);
     // the start's type prior: never this device's own Lites (or their variants), so the start is what a user's own circuit gets
     std::vector<std::string> own{document.powerAmpProfile};
     for (const auto& s : document.profileSections)
@@ -713,8 +758,9 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
     rendered.pool.category = shape;
-    return fit(kind->second, std::move(rendered.pool), threads, cancel,
-               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log, starts);
+    const Pool scored = scoredPieces(pool);
+    return stated<SuperSimplePowerAmp>(fit(kind->second, std::move(rendered.pool), threads, cancel,
+               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log, starts), scored);
 }
 
 }
