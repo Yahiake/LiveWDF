@@ -1550,7 +1550,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     std::unique_lock loadLock(loadMutex_);
     followSwitchParameters();
-    if (buildStandby_ && !standby_ && !isNonRealtime()) {
+    if (buildStandby_ && !leftEngine_ && !isNonRealtime()) {
         standby_ = std::make_shared<Standby>();
         for (int i = 0; i < potControlCount_; ++i)
             standby_->knobs.push_back(potControls_[static_cast<size_t>(i)].targetPosition());
@@ -1752,8 +1752,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
                 }, &rig.changes_);
             return;
         }
-        // Full is built and warmed up under a Lite for up to seconds, which only the loader has time for.
-        if (beside && profileChanged && litePlaying() && !copy_ && !waitsForTails()) {
+        // What takes over is built and runs unheard for up to seconds, which only the loader has time for.
+        if (beside && profileChanged && (litePlaying() || dynamicsCircuit_.load(std::memory_order_relaxed)) && !copy_ && !waitsForTails()) {
             gatedSwitchChanged_ = gatedSwitchChanged;
             return rig.loadAsync([this] { applyPendingCircuitOptions(); return true; });
         }
@@ -2787,7 +2787,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool offersStandby = !isNonRealtime() && compiledPreviewRequested() && !doc.instrument && playingUnits_[0].ideal() && playingUnits_[1].ideal();
     bool stoodBy = offersStandby && !liteAlone && !initializePotParameters && standby && standby->done.load(std::memory_order_acquire) && standby->left;
     buildEngines(!liteAlone && !stoodBy);
-    const size_t standbyKey = !offersStandby || !(liteAlone || stoodBy) ? 0 : std::hash<std::string>{}(
+    const size_t standbyKey = !offersStandby || !(liteWhole || eqWhole || stoodBy) ? 0 : std::hash<std::string>{}(
         wdf::playbackCacheKey(playbackDoc, fixtureNames) + std::to_string(effectiveFs) + (attemptedGridCurrent_ ? "g" : ""));
     if (stoodBy && standby->key == standbyKey)
         newLeft = std::move(standby->left), newRight = std::move(standby->right), outputBias = standby->bias;
@@ -3139,7 +3139,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (readyBeforeSwap && newLeft && !stoodBy && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f)
         previewReady = plan(*newLeft, *newRight, outputOnly, readNodes, refineLamp);
     const bool beside = canPlayBeside && !(byHand && previewReady), takesOver = replacesLite && !beside;
-    if (offersStandby && liteAlone && acSources.empty() && inSrcIdx >= 0 && !handoverCopy_) {
+    if (offersStandby && (liteWhole || eqWhole) && acSources.empty() && inSrcIdx >= 0 && !handoverCopy_) {
         std::vector<std::string> probes;
         for (const auto& probe : playbackDoc.allProbes())
             probes.push_back(probe.second);
@@ -3205,7 +3205,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::array sources{baseSources, baseSources};
     const double tolerance = playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance);
     const double level = engineOutputFullScaleVolts_ * outputPreviewTrim_.load(std::memory_order_relaxed) / (playbackDoc.outputFullScaleVolts() * playbackDoc.previewTrim());
-    const std::function<void(const juce::AudioBuffer<float>&, double, double, bool)> shadow = [&](const juce::AudioBuffer<float>& in, double volts, double perVolt, bool stereo) {
+    const std::function<void(const juce::AudioBuffer<float>&, double, double, double, bool)> fullShadow = [&](const juce::AudioBuffer<float>& in, double volts, double perVolt, double, bool stereo) {
         for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, groups.size()); ++i)
             if (const double now = newControls[i].position.getCurrentValue(), to = newControls[i].targetPosition(knobValues_[i]->load()); now != to)
                 newControls[i].position.setCurrentAndTargetValue(std::abs(to - now) < 1e-3 ? to : .5 * (now + to)), refineLamp = true; // plans again
@@ -3228,10 +3228,25 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (!stereo)
             sideIn_.copyFrom(1, 0, sideIn_, 0, 0, in.getNumSamples());
     };
-    if (takesOver && previewReady && !side_ && !waitsForTails()) {
+    const std::function<void(const juce::AudioBuffer<float>&, double, double, double, bool)> liteShadow = [&](const juce::AudioBuffer<float>& in, double, double, double gain, bool stereo) {
+        const int frames = in.getNumSamples();
+        for (int ch = 0; ch < 2; ++ch)
+            sideIn_.copyFrom(ch, 0, in, std::min(ch, in.getNumChannels() - 1), 0, frames), sideIn_.applyGain(ch, 0, frames, static_cast<float>(gain));
+        auto &left = *light->sidechain(), &right = *lightRight->sidechain();
+        for (const auto& [knob, position] : lightKnobs)
+            left.setKnob(knob, position->load()), right.setKnob(knob, position->load());
+        if (stereo && !attemptedStereoLink_)
+            left.processApart(sideIn_.getWritePointer(0), frames, right, sideIn_.getWritePointer(1));
+        else
+            left.processWhole(sideIn_.getWritePointer(0), frames, stereo ? &right : nullptr, stereo ? sideIn_.getWritePointer(1) : nullptr);
+        if (!stereo)
+            sideIn_.copyFrom(1, 0, sideIn_, 0, 0, frames);
+    };
+    const bool toLite = dynamicsWhole && !litePlaying() && leftEngine_ && !initializePotParameters && !copy_;
+    if (((takesOver && previewReady) || toLite) && !side_ && !waitsForTails()) {
         takeOver_.filter = {}, takeOver_.power = {}, takeOver_.played = takeOver_.alike = 0, takeOver_.mix = 0.f, takeOver_.fades = factor == 1, takeOver_.done = false;
         takeOverLevel_ = level;
-        shadow_.store(&shadow, std::memory_order_release);
+        shadow_.store(toLite ? &liteShadow : &fullShadow, std::memory_order_release);
     }
     for (int ms = 0; shadow_.load() && ms < 1000 && !takeOver_.done && !isNonRealtime() && (host_ ? host_ : this)->heard(); ++ms)
         juce::Thread::sleep(1);

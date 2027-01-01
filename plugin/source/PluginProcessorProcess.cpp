@@ -879,7 +879,7 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
         sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : state == 7 ? 2 : 3, std::memory_order_release);
 }
 
-// Full fades in over the Lite once both have been within a decibel for 10 ms, so a gate is as open and a compressor as far down.
+// What takes over fades in once both have been within a decibel for 10 ms, so a gate is as open and a compressor as far down.
 void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept {
     auto& t = takeOver_;
     const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
@@ -1814,7 +1814,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     takeOver_.plays = shadow != nullptr;
     if (shadow) {
         const double pad = previewPadGain_.getCurrentValue();
-        (*shadow)(buffer, inputScale * pad, outputScale * (levelMakeup || (matchOutput && !afterAmp_) ? takeOverLevel_ : 1.) / pad, wantStereo);
+        (*shadow)(buffer, inputScale * pad, outputScale * (levelMakeup || (matchOutput && !afterAmp_) ? takeOverLevel_ : 1.) / pad, inputScale / presetInput, wantStereo);
     }
     if (canProcess || previewLoading)
         playedAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);

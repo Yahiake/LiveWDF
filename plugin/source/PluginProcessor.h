@@ -933,9 +933,10 @@ private:
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     juce::AudioBuffer<float> sideIn_;
-    // Plays a block at volts and output per unit through the Full a switch built, into sideIn_; called and cleared under engineMutex_.
-    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, double, bool)>*> shadow_{nullptr};
-    // The Lite's loudness and that Full's, how many samples they have been alike, and how far Full has faded in.
+    // Plays a block through the Full a switch built, at volts per unit and output per volt, or through its Lite at a gain, into sideIn_;
+    // called and cleared under engineMutex_.
+    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, double, double, bool)>*> shadow_{nullptr};
+    // The loudness of what plays and of what takes over, how many samples they have been alike, and how far the new one has faded in.
     struct TakeOver {
         std::array<std::array<double, 2>, 2> filter{};
         std::array<double, 2> power{};
