@@ -4,14 +4,15 @@ namespace livewdf {
 namespace {
 
 JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE("-Wnon-virtual-dtor")
-struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurve {
+struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurve, ILiteFitted {
     explicit HostDisplay(LiveWDFPluginProcessor& p) : processor(p) {}
     int32_t queryIEditController(const Steinberg::TUID iid, void** obj) override { return queryInterface(iid, obj); }
     int32_t queryIAudioProcessor(const Steinberg::TUID iid, void** obj) override { return queryInterface(iid, obj); }
 
     Steinberg::tresult PLUGIN_API queryInterface(const Steinberg::TUID iid, void** obj) override {
         *obj = Steinberg::FUnknownPrivate::iidEqual(iid, IEqCurve_iid) ? static_cast<IEqCurve*>(this)
-            : Steinberg::FUnknownPrivate::iidEqual(iid, ICompressorCurve_iid) ? static_cast<void*>(static_cast<ICompressorCurve*>(this)) : nullptr;
+            : Steinberg::FUnknownPrivate::iidEqual(iid, ICompressorCurve_iid) ? static_cast<ICompressorCurve*>(this)
+            : Steinberg::FUnknownPrivate::iidEqual(iid, ILiteFitted_iid) ? static_cast<void*>(static_cast<ILiteFitted*>(this)) : nullptr;
         return *obj ? Steinberg::kResultOk : Steinberg::kNoInterface;
     }
     // The processor owns it, not its references.
@@ -36,6 +37,10 @@ struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurv
         return first(curve, &LiveWDFPluginProcessor::showsCompressorCurve, &LiveWDFPluginProcessor::compressorCurve);
     }
     void PLUGIN_API meters(float& gainReductionDb, float& envelopeDb) override { processor.meters(gainReductionDb, envelopeDb); }
+    Steinberg::int32 PLUGIN_API liteFitted(Steinberg::int32 unit) override {
+        const bool known = unit == chain::ampSlot || (chain::rig && unit >= 0 && unit < chain::cabUnit);
+        return known && processor.slot(unit).hasCircuit() ? processor.slot(unit).liteFitted() : 0;
+    }
 
     LiveWDFPluginProcessor& processor;
 };
