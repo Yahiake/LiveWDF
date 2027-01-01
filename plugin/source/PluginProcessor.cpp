@@ -5326,8 +5326,12 @@ bool LiveWDFPluginProcessor::liteSwitched() const {
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
+    if (loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || loading() || pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
+    if (!lock.owns_lock()) // the knob thread has it for a moment
+        return parameters_.fullReady->getValue() > .5f;
+    if (pendingPrepare_ || swap_.load(std::memory_order_relaxed) != Swap::idle)
         return false;
     const auto ready = [](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
@@ -5346,8 +5350,12 @@ bool LiveWDFPluginProcessor::fullReady() const {
 }
 
 bool LiveWDFPluginProcessor::canPlay() const {
+    if (Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+        return false;
     std::unique_lock lock(loadMutex_, std::try_to_lock);
-    if (!lock.owns_lock() || !oversamplersPrepared_ || Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+    if (!lock.owns_lock())
+        return parameters_.canPlay->getValue() > .5f;
+    if (!oversamplersPrepared_)
         return false;
     // As prepareBlock's previewLoading, whose block is silent.
     const auto waits = [](const LiveWDFPluginProcessor& unit) {
