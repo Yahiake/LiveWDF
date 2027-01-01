@@ -3789,7 +3789,10 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     for (size_t i = 0; i < devices.size(); ++i) {
-        auto& unit = devices[i].getParentDirectory().getFileName() == "amps" ? p : p.slot(static_cast<int>(i));
+        const bool amp = devices[i].getParentDirectory().getFileName() == "amps";
+        if (amp)
+            setParameter(p, "cab_enabled", 1.f);
+        auto& unit = amp ? p : p.slot(static_cast<int>(i));
         if (!unit.loadCircuitFromFile(devices[i]) || !waitForBenchmarkPlan(unit, block, midi, true))
             return false;
     }
@@ -3827,19 +3830,22 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     const bool kept = ready == SnapshotResult::ok && p.saveSnapshot(0) == SnapshotResult::ok;
     const auto seed = random.getSeed();
     const auto first = render(200);
-    render(100);
-    random.setSeed(seed);
+    const auto again = [&] {
+        random.setSeed(seed);
+        const auto second = render(200);
+        double power = 0., difference = 0.;
+        for (size_t i = 0; i < first.size(); ++i)
+            power += first[i] * first[i], difference += (second[i] - first[i]) * (second[i] - first[i]);
+        return 10. * std::log10(difference / power + 1e-30);
+    };
+    const double without = again();
     const bool back = p.restoreSnapshot(0) == SnapshotResult::ok;
-    const auto second = render(200);
-    double power = 0., difference = 0.;
-    for (size_t i = 0; i < first.size(); ++i)
-        power += first[i] * first[i], difference += (second[i] - first[i]) * (second[i] - first[i]);
-    const double db = 10. * std::log10(difference / power + 1e-30);
+    const double db = again();
     auto& unit = p.hasCircuit() ? p : p.slot(0);
     const bool refused = unit.loadCircuitFromFile(devices.front()) && p.restoreSnapshot(0) == SnapshotResult::rejected;
-    std::printf("snapshot %d, played again %.1f dB re the first time, after a load %s; %zu bytes, save %.1f us (worst %.1f), restore %.1f us (worst %.1f)\n",
-                static_cast<int>(ready), db, refused ? "refused" : "TAKEN", LikeApp::snapshotBytes(p), saved.first, saved.second, restored.first, restored.second);
-    return kept && back && refused && power > 0. && db < -80.;
+    std::printf("snapshot %d, played again %.1f dB re the first time (%.1f without), after a load %s; %zu bytes, save %.1f us (worst %.1f), restore %.1f us (worst %.1f)\n",
+                static_cast<int>(ready), db, without, refused ? "refused" : "TAKEN", LikeApp::snapshotBytes(p), saved.first, saved.second, restored.first, restored.second);
+    return kept && back && refused && db < -80. && without > -80.;
 }
 } // namespace livewdf
 

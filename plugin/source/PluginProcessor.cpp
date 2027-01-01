@@ -2564,6 +2564,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             setCost(doc.name);
             processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
+            for (auto& kept : snapshots_) // no engine, so no new generation to tell them apart
+                kept.circuit.reset();
             setHasCircuit(true);
         }
         if (initializePotParameters)
