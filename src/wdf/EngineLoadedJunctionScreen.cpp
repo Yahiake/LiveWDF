@@ -117,8 +117,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     auto source = dcValues_;
     bool valid = true;
     std::array<std::vector<double>, 4> samples;
-    auto travelled = preview.loadedJunction_.buffers;
-    for (auto& buffer : travelled) buffer.vbeReach = buffer.vceReach = kPreviewTolerance;
     for (auto& s : samples) s.resize(size_t(N_)*frames);
     for (int b = 0; b < blocks; ++b) {
         leaveStoppedBuild();
@@ -141,12 +139,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 drive(i);
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
-                if (mode)
-                    for (auto& buffer : travelled) {
-                        const double sign = bjts_[buffer.device].pnp ? -1.0 : 1.0;
-                        buffer.vbeReach = std::max(buffer.vbeReach, std::abs(sign * engine.vv_[buffer.port + 1] - buffer.vbe));
-                        buffer.vceReach = std::max(buffer.vceReach, std::abs(engine.vv_[buffer.port] - buffer.vce));
-                    }
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
             }
             work[mode] += engine.work_ - start;
@@ -205,7 +197,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             valid = false;
     }
     loadedJunction_ = std::move(preview.loadedJunction_);
-    if (screenLevel_ < 1.0) loadedJunction_.buffers = std::move(travelled);
     loadedJunction_.seed = true;
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();

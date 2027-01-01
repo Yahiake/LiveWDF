@@ -564,7 +564,6 @@ protected:
     bool solveLoadedJunctions() noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
-    bool buffersHold(std::span<const LoadedJunctionPlan::Buffer> buffers, double share = 1.0) const noexcept;
     bool prepareRatedJunctions(size_t inputSource, double peak);
     static constexpr double kScreenVolts = 1.2;
     double screenLevel_ = 1.0;  ///< the junction screens' test signal, as a share of its usual level

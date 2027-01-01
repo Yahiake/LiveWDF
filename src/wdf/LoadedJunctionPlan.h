@@ -5,7 +5,6 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <numeric>
 #include <tuple>
 #include <vector>
@@ -69,8 +68,7 @@ struct LoadedJunctionPlan {
     };
     struct Buffer {
         int device, port;
-        double vbe, vce;
-        double vbeReach = .012, vceReach = std::numeric_limits<double>::infinity();  ///< how far either may move from there
+        double vbe;
     };
     struct ReverseCutoff {
         int device, port;
@@ -101,8 +99,6 @@ struct LoadedJunctionPlan {
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;
     std::vector<Buffer> buffers;
-    std::vector<Buffer> watched;  ///< those of the plan before, which plays again once they are back in reach
-    bool rated = false;  ///< screened at the input's rated level: the plan behind plays what is louder
     std::vector<ReverseCutoff> reverseCutoffs;
     // Only affine-current source rows are needed to apply (I + ZJ)^-1.
     // Keep a row-major map for loading updates and packed columns for audio.
