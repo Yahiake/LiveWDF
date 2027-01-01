@@ -504,6 +504,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_stereo_link_neve COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Neve-33609J.livewdf"
         --check-stereo-link)
+    add_test(NAME livewdf_stereo_link_rnla COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/FMR-RNLA7239.livewdf"
+        --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench

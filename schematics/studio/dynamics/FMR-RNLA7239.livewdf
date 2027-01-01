@@ -4,7 +4,7 @@
  "name": "FMR RNLA7239",
  "category": "Dynamics",
  "author": "LiveWDF",
- "description": "FMR Audio RNLA7239 Really Nice Levelling Amp, one channel. The analogue circuit follows the unit's main board (RNCMB0205, shared with the RNC1773); the gain computer is firmware in a microcontroller and is drawn here as a behaviour block. Board: input 10u into a 20k resistor and the THAT 2181C VCA (our 2180-family model), an OP275 half as the I/V stage with 20k, 100 ohm out, a DPDT relay for Bypass from the input jack, +-15 V regulators. There is no analogue make-up stage: Gain is added to the VCA control voltage. The side chain is fed from the input through a 20k summer (so the input is about 10k, as the quick start says) and a precision full-wave rectifier; the micro reads it with its ADC and drives both VCAs from one 8-bit DAC (stereo linked; the DAC steps and update rate are not modelled). Assumed, not traced: the exact side-chain and control-voltage nodes, the VCA bias network, the summer feeding the rectifier directly (the insert jack is left closed). Behaviour (everything after the rectifier): a 2N3904 log converter, a threshold amplifier at about 0.1 V per dB, the applied reduction subtracted from the level so the law acts on the output level like the maker's 1984 patent (US 4,459,557, a feedback levelling circuit), the Ratio pot as a log divider into a x33.4 stage so the law gives 1 + 24 x the divider, an ideal-diode charge into TIMING_C 100n whose voltage drives the VCA at 6.1 mV per dB. Ranges from the RNLA quick start: Threshold -40 to +20 dBu, Ratio 1:1 to 25:1, Gain -15 to +15 dB, Log Rel accelerating the release from about 6 dB of reduction. Times from the RNC1773 manual (same board, the RNLA quick start gives none): attack 0.2 to 200 ms for full correction, release 0.05 to 5 s for full recovery from 15 dB, read here as 3.4 time constants: Attack 590 ohm plus a 590k log rheostat, Release 150k plus a 14.7M log rheostat across TIMING_C, Log Rel a 1N4148 and TIMING_LOGREL_R 1.5M; the factory test point of 6 ms attack and 0.5 s release at 6:1 is assumed at 12 o'clock on Attack, Release and Ratio. Pot laws fitted to the panel marks: Ratio 6:1 at 12 o'clock and 25:1 at the end (the 3 o'clock mark reads near 17:1 rather than 10:1), Threshold exact at the ends and about 5 dB low of the marks in between, Gain linear. Recordings of a unit fit this law as well as a feed-forward one, so the feedback form stays for its documented ancestry. The VCA model has no distortion of its own, so the colour of the 2181C (set by its trims) is not in this card. Stereo link, the side-chain insert and the meter are outside the audio model.",
+ "description": "FMR Audio RNLA7239 Really Nice Levelling Amp, one channel. The analogue circuit follows the unit's main board (RNCMB0205, shared with the RNC1773); the gain computer is firmware in a microcontroller and is drawn here as a behaviour block. Board: input 10u into a 20k resistor and the THAT 2181C VCA (our 2180-family model), an OP275 half as the I/V stage with 20k, 100 ohm out, a DPDT relay for Bypass from the input jack, +-15 V regulators. There is no analogue make-up stage: Gain is added to the VCA control voltage. The side chain is fed from the input through a 20k summer (so the input is about 10k, as the quick start says) and a precision full-wave rectifier; the micro reads it with its ADC and drives both VCAs from one 8-bit DAC (stereo linked; the DAC steps and update rate are not modelled). Assumed, not traced: the exact side-chain and control-voltage nodes, the VCA bias network, the summer feeding the rectifier directly (the insert jack is left closed). Behaviour (everything after the rectifier): a 2N3904 log converter, a threshold amplifier at about 0.1 V per dB, the applied reduction subtracted from the level so the law acts on the output level like the maker's 1984 patent (US 4,459,557, a feedback levelling circuit), the Ratio pot as a log divider into a x33.4 stage so the law gives 1 + 24 x the divider, an ideal-diode charge into TIMING_C 100n whose voltage drives the VCA at 6.1 mV per dB. Ranges from the RNLA quick start: Threshold -40 to +20 dBu, Ratio 1:1 to 25:1, Gain -15 to +15 dB, Log Rel accelerating the release from about 6 dB of reduction. Times from the RNC1773 manual (same board, the RNLA quick start gives none): attack 0.2 to 200 ms for full correction, release 0.05 to 5 s for full recovery from 15 dB, read here as 3.4 time constants: Attack 590 ohm plus a 590k log rheostat, Release 150k plus a 14.7M log rheostat across TIMING_C, Log Rel a 1N4148 and TIMING_LOGREL_R 1.5M; the factory test point of 6 ms attack and 0.5 s release at 6:1 is assumed at 12 o'clock on Attack, Release and Ratio. Pot laws fitted to the panel marks: Ratio 6:1 at 12 o'clock and 25:1 at the end (the 3 o'clock mark reads near 17:1 rather than 10:1), Threshold exact at the ends and about 5 dB low of the marks in between, Gain linear. Recordings of a unit fit this law as well as a feed-forward one, so the feedback form stays for its documented ancestry. The VCA model has no distortion of its own, so the colour of the 2181C (set by its trims) is not in this card. With Stereo circuits on, the unit's one side chain hears both inputs and drives both VCAs. The guide shows a single side-chain insert and one set of controls but not how the inputs mix, so they are averaged and a matched pair compresses at the panel marks; a plain sum, 6 dB more sensitive, is the alternative. The side-chain insert and the meter are outside the audio model.",
  "io": {
   "groundNode": "0",
   "inputNode": "in",
@@ -547,6 +547,7 @@
    "id": "U_SUM",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -674,7 +675,7 @@
   {
    "id": "R_H1",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 10000.0
    },
@@ -717,6 +718,7 @@
    "id": "U_R1",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -803,6 +805,7 @@
    "id": "D_H1",
    "type": "diode",
    "properties": {
+    "channel": "both",
     "model": "1N4148",
     "tol": "10% gauss3"
    },
@@ -846,6 +849,7 @@
    "id": "D_H2",
    "type": "diode",
    "properties": {
+    "channel": "both",
     "model": "1N4148",
     "tol": "10% gauss3"
    },
@@ -888,7 +892,7 @@
   {
    "id": "R_H2",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 10000.0
    },
@@ -930,7 +934,7 @@
   {
    "id": "R_S1",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 20000.0
    },
@@ -972,7 +976,7 @@
   {
    "id": "R_S2",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 10000.0
    },
@@ -1014,7 +1018,7 @@
   {
    "id": "R_SF",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 20000.0
    },
@@ -1057,6 +1061,7 @@
    "id": "U_R2",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -1142,7 +1147,7 @@
   {
    "id": "R_LOG",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 10000.0
    },
@@ -1184,7 +1189,7 @@
   {
    "id": "R_FLOOR",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 47000000.0
    },
@@ -1229,6 +1234,7 @@
    "id": "Q_LOG",
    "type": "bjt",
    "properties": {
+    "channel": "both",
     "model": "2N3904",
     "tol": "-50%/+50% gauss3"
    },
@@ -1283,7 +1289,7 @@
   {
    "id": "C_LOG",
    "type": "cap",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1e-09
    },
@@ -1326,6 +1332,7 @@
    "id": "U_L",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -1411,7 +1418,7 @@
   {
    "id": "R_THA",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 46700.0
    },
@@ -1456,6 +1463,7 @@
    "id": "VR_THRESH",
    "type": "pot",
    "properties": {
+    "channel": "both",
     "label": "Threshold",
     "taper": "W",
     "taperNote": "RNLA quick start: threshold -40 to +20 dBu, clockwise less compression; panel marks -20, -10, -5, 0, +10 between the ends. Derived: a 10k pot in a divider from +16 V, W law fitted to the marks, into the excess amplifier."
@@ -1517,7 +1525,7 @@
   {
    "id": "R_THB",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 27400.0
    },
@@ -1558,6 +1566,7 @@
    "id": "U_THB",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -1645,7 +1654,7 @@
   {
    "id": "R_TIN",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1000.0
    },
@@ -1687,7 +1696,7 @@
   {
    "id": "R_TH",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 10000.0
    },
@@ -1729,7 +1738,7 @@
   {
    "id": "R_TF",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 33200.0
    },
@@ -1771,7 +1780,7 @@
   {
    "id": "R_GFB",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 33200.0
    },
@@ -1814,6 +1823,7 @@
    "id": "U_T",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -1900,6 +1910,7 @@
    "id": "VR_RATIO",
    "type": "pot",
    "properties": {
+    "channel": "both",
     "label": "Ratio",
     "taper": "Log",
     "taperNote": "RNLA quick start: ratio 1:1 to 25:1, panel marks 2, 6 and 10 at 9, 12 and 3 o'clock. Derived: a log divider on the excess into a x24 stage, so the feedback loop gives 1 + 24 x the divider; law fitted to the marks."
@@ -1960,6 +1971,7 @@
    "id": "U_RA",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -2047,7 +2059,7 @@
   {
    "id": "R_RAF",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 32400.0
    },
@@ -2089,7 +2101,7 @@
   {
    "id": "R_RAG",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1000.0
    },
@@ -2130,6 +2142,7 @@
    "id": "U_PK",
    "type": "opamp",
    "properties": {
+    "channel": "both",
     "model": "TL072"
    },
    "values": {},
@@ -2218,6 +2231,7 @@
    "id": "D_PK",
    "type": "diode",
    "properties": {
+    "channel": "both",
     "model": "1N4148",
     "tol": "10% gauss3"
    },
@@ -2262,7 +2276,7 @@
   {
    "id": "TIMING_ATTACK_MIN",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 590.0
    },
@@ -2305,6 +2319,7 @@
    "id": "TIMING_ATTACK",
    "type": "pot",
    "properties": {
+    "channel": "both",
     "label": "Attack",
     "taper": "Log",
     "taperNote": "RNLA quick start: Attack 1 to 11, no times; RNC1773 manual (same board): 0.2 to 200 ms for full correction, factory THD test at 6 ms. Behaviour: full correction read as 3.4 time constants (within 0.5 dB of 15 dB), 6 ms at 12 o'clock assumed."
@@ -2366,7 +2381,7 @@
   {
    "id": "TIMING_C",
    "type": "cap",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1e-07
    },
@@ -2406,7 +2421,7 @@
   {
    "id": "TIMING_RELEASE_MIN",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 150000.0
    },
@@ -2449,6 +2464,7 @@
    "id": "TIMING_RELEASE",
    "type": "pot",
    "properties": {
+    "channel": "both",
     "label": "Release",
     "taper": "Log",
     "taperNote": "RNLA quick start: Release 1 to 11, no times; RNC1773 manual (same board): 0.05 to 5 s for full recovery from 15 dB, factory THD test at 0.5 s. Behaviour: full recovery read as 3.4 time constants, 0.5 s at 12 o'clock assumed.",
@@ -2510,6 +2526,7 @@
    "id": "SW_LOGREL",
    "type": "switch_res",
    "properties": {
+    "channel": "both",
     "label": "Log Rel",
     "steps": "Off|On",
     "select": "0",
@@ -2554,6 +2571,7 @@
    "id": "D_LR",
    "type": "diode",
    "properties": {
+    "channel": "both",
     "model": "1N4148",
     "tol": "10% gauss3"
    },
@@ -2598,7 +2616,7 @@
   {
    "id": "TIMING_LOGREL_R",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1500000.0
    },
@@ -2640,7 +2658,7 @@
   {
    "id": "U_ENV",
    "type": "idealopamp",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {},
    "visual": {
     "x": 152,
@@ -2694,7 +2712,7 @@
   {
    "id": "R_CV1",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 15300.0
    },
@@ -2736,7 +2754,7 @@
   {
    "id": "R_CV2",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 1000.0
    },
@@ -2777,6 +2795,7 @@
    "id": "VR_GAIN",
    "type": "pot",
    "properties": {
+    "channel": "both",
     "label": "Gain",
     "taper": "Linear",
     "taperNote": "RNLA quick start: output trim -15 to +15 dB (panel marks -8, 0, +8 at 9, 12 and 3 o'clock). Board: no analogue make-up stage, so the micro adds Gain to the VCA control voltage; drawn as a pot across the rails into the control port."
@@ -2841,7 +2860,7 @@
   {
    "id": "R_GN",
    "type": "res",
-   "properties": {},
+   "properties": {"channel": "both"},
    "values": {
     "value": 150000.0
    },
