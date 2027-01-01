@@ -1865,7 +1865,9 @@
       "values": {
         "value": 47000.0
       },
-      "properties": {},
+      "properties": {
+        "enabledBy": "!BD TUNE MOD"
+      },
       "visual": {
         "x": 190,
         "y": 46,
@@ -1895,6 +1897,81 @@
       "visual": {
         "x": 190,
         "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "BD TUNE",
+      "type": "pot",
+      "values": {
+        "totalR": 100000.0,
+        "pos": 0.287614,
+        "taperMid": 0.15
+      },
+      "properties": {
+        "label": "BD Tune",
+        "taper": "RevLog",
+        "enabledBy": "BD TUNE MOD",
+        "valueNote": "known modification, not on the drawing: in place of R165 (e-licktronic.com, TR-808 clone mods list)"
+      },
+      "visual": {
+        "x": 204,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N_BD_TUNE",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "c43"
+      },
+      "visual": {
+        "x": 206,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G_BD_TUNE",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 204,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G_BD_TUNE_W",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 207,
+        "y": 48,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "BD TUNE MOD",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "BD Tune Mod",
+        "select": "0",
+        "steps": "Stock|Tune"
+      },
+      "visual": {
+        "x": 218,
+        "y": 46,
         "rotation": 0,
         "flipped": false
       }
@@ -4291,6 +4368,7 @@
       "BD Level",
       "BD Tone",
       "BD Decay",
+      "BD Tune",
       "Accent",
       "Master Volume"
     ]

@@ -311,7 +311,7 @@ struct LiveWDFDocument {
     /// is the audio input. Absent for an effect.
     struct Instrument {
         std::string priority = "last"; // last, low or high: which held note sounds
-        bool retrigger = true;         // a new note restarts the envelopes; false plays legato
+        bool retrigger = true;         // a new note, or the return to a held one, restarts the envelopes; false plays legato
         // A circuit played `count` times at once, each copy on its own notes, the copies' outputs summed into the rest.
         struct Voices {
             int count = 1;
@@ -330,6 +330,10 @@ struct LiveWDFDocument {
             int topNote = 127;
         } keys;
         bool fullReady = true;         // false: the drawn circuit does not play yet, so only its Lite may load
+        /// Its keys do not simply play the last one and strike every one.
+        bool ownKeys() const {
+            return priority != "last" || !retrigger || std::ranges::any_of(voices, [](const Voices& set) { return !set.unison.empty(); });
+        }
     };
     std::optional<Instrument> instrument;
 
