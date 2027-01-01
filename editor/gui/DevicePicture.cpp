@@ -11,6 +11,7 @@
 #include <map>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 // Devices are drawn from schematics/device-looks.json as a set of flat icons: a form factor (the enclosure, in
 // millimetres) plus colours and controls placed in fractions of the face. One light, one bevel, one shadow and
@@ -173,9 +174,17 @@ void knob(Ctx& c, const var& k) {
     stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), r * 0.16f, ink);
 }
 
+Pt sizeOf(const juce::String& form, const var& look);
+
+/** A slider's track on a face of `size`, which a panel to play may stretch. */
+float sliderLength(const var& look, Pt size, const var& s) {
+    const auto own = sizeOf(look["form"].toString(), look);
+    return num(s, "len", 25.0f) * (s["horizontal"] ? size.x / own.x : size.y / own.y);
+}
+
 void slider(Ctx& c, const var& s) {
     const auto centre = c.at(s["at"]);
-    const float length = num(s, "len", 25.0f), w = num(s, "w", 5.0f), h = num(s, "h", 7.0f), travel = num(s, "v", 0.0f) * (length - h) * 0.5f;
+    const float length = sliderLength(c.look, {c.face.getWidth(), c.face.getHeight()}, s), w = num(s, "w", 5.0f), h = num(s, "h", 7.0f), travel = num(s, "v", 0.0f) * (length - h) * 0.5f;
     const bool across = s["horizontal"];
     c.g.setColour(Colour(0xFF050505));
     c.g.fillRoundedRectangle(across ? Rect(length, 1.5f).withCentre(centre) : Rect(1.5f, length).withCentre(centre), 0.75f);
@@ -399,15 +408,14 @@ void wheel(Ctx& c, const var& it) {
 }
 
 /** Panel lettering, left out where it would be too small to read; `fill` breaks the frame it sits on. */
-void text(Ctx& c, const var& it) {
-    const auto r = c.box(it["rect"]);
+void text(Ctx& c, const var& it, Rect r, float squeeze = 1.0f) {
     if (r.getHeight() < c.readable * c.px)
         return;
     if (it.hasProperty("fill")) {
         c.g.setColour(colour(it["fill"], c.body));
         c.g.fillRect(r);
     }
-    c.g.setFont(Fonts::semiBold(r.getHeight()));
+    c.g.setFont(Fonts::semiBold(r.getHeight()).withHorizontalScale(squeeze));
     c.g.setColour(colour(it["colour"], Colours::white));
     c.g.drawText(it["s"].toString(), r, juce::Justification::centred, false);
 }
@@ -447,7 +455,7 @@ void item(Ctx& c, const var& it) {
     else if (type == "wheel")
         wheel(c, it);
     else if (type == "text")
-        text(c, it);
+        text(c, it, c.box(it["rect"]));
     else if (type == "cone") {
         // A speaker seen through the grille cloth: just a shade darker.
         const auto at = c.at(it["at"]);
@@ -631,6 +639,13 @@ void render(Graphics& g, Rect area, const var& look) {
 
 // --- a panel to play ----------------------------------------------------------------------------------------
 
+/** The face drawn across `area`: up to 1.4 times as wide or as tall as the device, so the lettering gets the free room. */
+Pt panelSize(Rect area, const var& look) {
+    const auto size = sizeOf(look["form"].toString(), look);
+    const float k = std::min(area.getWidth() / size.x, area.getHeight() / size.y);
+    return {std::min(area.getWidth() / k, 1.4f * size.x), std::min(area.getHeight() / k, 1.4f * size.y)};
+}
+
 AffineTransform panelFit(Rect area, Pt size) {
     const float k = std::min(area.getWidth() / size.x, area.getHeight() / size.y);
     return AffineTransform::scale(k).translated(area.getCentreX() - k * size.x / 2, area.getCentreY() - k * size.y / 2);
@@ -645,7 +660,7 @@ Rect coverage(const var& look, Pt size, const var& it) {
     if (type == "knob")
         w = h = knobDiameter(look, it);
     else if (type == "slider") {
-        w = num(it, "w", 5.0f) + 2.0f, h = num(it, "len", 25.0f);
+        w = num(it, "w", 5.0f) + 2.0f, h = sliderLength(look, size, it);
         if (it["horizontal"])
             std::swap(w, h);
     } else if (type == "led" || type == "jewel")
@@ -656,6 +671,52 @@ Rect coverage(const var& look, Pt size, const var& it) {
         return {size.x, size.y};
     const auto& at = it["at"];
     return Rect(w, h).withCentre({size.x * static_cast<float>(at[0]), size.y * static_cast<float>(at[1])});
+}
+
+/** Lettering lower than `line` grows to it: squeezed, then shrunk, into the room its neighbours leave, and a line up where
+    that is too little. Gives each small label its place in `covered` and returns how far it is squeezed. */
+std::vector<float> fitLettering(const juce::Array<var>& items, std::vector<Rect>& covered, float line) {
+    std::vector<float> widths(covered.size()), squeezes(covered.size(), 1.0f);
+    const auto inRow = [&](size_t a, size_t b) { return covered[a].getY() < covered[b].getBottom() && covered[b].getY() < covered[a].getBottom(); };
+    const auto apart = [&](size_t a, size_t b) { return std::abs(covered[a].getCentreX() - covered[b].getCentreX()); };
+    for (size_t i = 0; i < covered.size(); ++i) {
+        const auto& it = items.getReference(static_cast<int>(i));
+        if (it["t"] != "text")
+            continue;
+        const float height = covered[i].getHeight();
+        widths[i] = juce::GlyphArrangement::getStringWidth(Fonts::semiBold(std::max(line, height)), it["s"].toString());
+        for (size_t j = 0; j < i && height < line; ++j)
+            if (widths[j] > 0.0f && inRow(i, j) && apart(i, j) < 0.3f * (widths[i] + widths[j])) {
+                covered[i].translate(0.0f, -0.8f * line);
+                break;
+            }
+    }
+    auto grown = covered;
+    for (size_t i = 0; i < covered.size(); ++i) {
+        const auto own = covered[i];
+        if (widths[i] <= 0.0f || own.getHeight() >= line)
+            continue;
+        const float gap = 0.25f * line;
+        float fit = 1.0f;
+        for (size_t j = 0; j < covered.size(); ++j) {
+            if (j == i || !inRow(i, j) || items.getReference(static_cast<int>(j))["t"] == "led")
+                continue;
+            if (widths[j] > 0.0f) {
+                fit = std::min(fit, apart(i, j) / (0.5f * (widths[i] + widths[j]) + gap));
+                continue;
+            }
+            // The plate it is printed on, or the control beside it.
+            const float left = own.getCentreX() - covered[j].getX(), right = covered[j].getRight() - own.getCentreX();
+            const float half = std::min(left, right) >= own.getWidth() / 2 ? std::min(left, right) : -std::min(left, right);
+            if (half >= own.getWidth() / 2)
+                fit = std::min(fit, 2.0f * half / (widths[i] + gap));
+        }
+        squeezes[i] = std::max(fit, 0.75f);
+        const float height = std::max(own.getHeight(), line * std::min(1.0f, fit / squeezes[i]));
+        grown[i] = Rect(widths[i] * squeezes[i] * height / line + 0.1f * line, height).withCentre(own.getCentre());
+    }
+    covered = std::move(grown);
+    return squeezes;
 }
 
 // --- devices without a look yet ------------------------------------------------------------------------------
@@ -788,7 +849,7 @@ void drawPanel(Graphics& g, Rect area, const var& look) {
     if (items == nullptr || area.isEmpty())
         return;
     const auto form = look["form"].toString();
-    const auto size = sizeOf(form, look);
+    const auto size = panelSize(area, look);
     const auto toPixels = panelFit(area, size);
     const float k = toPixels.mat00;
     const Graphics::ScopedSaveState state(g);
@@ -796,10 +857,19 @@ void drawPanel(Graphics& g, Rect area, const var& look) {
     Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, 0.0f, colour(look["body"], Colour(0xFF888888)), 3.0f};
     enclosure(c, form, size, 0.0f, 0.0f);
     const auto clip = g.getClipBounds().toFloat();
-    for (const auto& it : *items) {
-        const auto covered = coverage(look, size, it);
+    std::vector<Rect> places;
+    for (const auto& it : *items)
+        places.push_back(coverage(look, size, it));
+    const auto squeezes = fitLettering(*items, places, 13.5f / k);
+    for (size_t i = 0; i < places.size(); ++i) {
+        const auto& it = items->getReference(static_cast<int>(i));
+        const auto covered = places[i];
         if (!covered.expanded(2.0f + 0.5f * std::min(covered.getWidth(), covered.getHeight())).intersects(clip))
             continue;
+        if (it["t"] == "text") {
+            text(c, it, covered, squeezes[i]);
+            continue;
+        }
         if (!it["idle"]) {
             item(c, it);
             continue;
@@ -813,7 +883,7 @@ void drawPanel(Graphics& g, Rect area, const var& look) {
 }
 
 Rect itemBounds(Rect area, const var& look, const var& item) {
-    const auto size = sizeOf(look["form"].toString(), look);
+    const auto size = panelSize(area, look);
     return coverage(look, size, item).transformedBy(panelFit(area, size));
 }
 
