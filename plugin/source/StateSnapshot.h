@@ -12,14 +12,14 @@ namespace livewdf {
 
 enum class SnapshotResult : Steinberg::int32 {
     ok,
-    rejected,    ///< nothing in the slot, or a circuit was loaded since
+    rejected,    ///< nothing in the slot, or since the save a circuit was loaded, the plugin prepared or its state changed size
     unsupported, ///< the instance holds sound that cannot be kept: a late reverb, a capture, polyphase oversampling, a long cab, an instrument
     busy         ///< not now: a load, a switch or a fade is under way, or the slots still wait for their memory; try again at a later block
 };
 
 struct IStateSnapshot : Steinberg::FUnknown {
-    /// How many slots the instance keeps, 0 at first. Off the audio thread, as it allocates; the slots get their size after
-    /// the first canSnapshot() or save(), and again after a load, on the message thread.
+    /// How many slots the instance keeps, 0 at first and 16 at most. Off the audio thread, as it allocates; the slots get
+    /// their size after the first canSnapshot() or save(), and again after a load or a prepare, on the message thread.
     virtual void PLUGIN_API setSlots(Steinberg::int32 count) = 0;
     /// These three on the processing thread, between two process calls. They never allocate or wait. Anything but ok leaves
     /// the instance and the slot as they were.

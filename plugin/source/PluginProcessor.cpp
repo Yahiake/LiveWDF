@@ -624,6 +624,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     dryDelay_.setMaximumDelayInSamples(static_cast<int>(slots_.size() + 1) * (32 + static_cast<int>(16. * sampleRate / 8000.)));
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
+    ++snapshotLoads_;
     engineLock.unlock();
 
     // Scratch for the dry/wet copy. Pre-size larger than the announced host
@@ -2564,8 +2565,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             setCost(doc.name);
             processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
-            for (auto& kept : snapshots_) // no engine, so no new generation to tell them apart
-                kept.circuit.reset();
+            ++snapshotLoads_;
             setHasCircuit(true);
         }
         if (initializePotParameters)

@@ -1205,8 +1205,10 @@ private:
         return std::tie(modulation_, modulationRight_, bbd_, bbdRight_, halfBandOversamplerL_, halfBandOversamplerR_, halfBandPadding_, liteDelay_,
                         dryDelay_, leslie_);
     }
-    using SnapshotCircuit = std::pair<unsigned long long, Dsp>;
-    SnapshotCircuit snapshotCircuit() const noexcept { return {engineGeneration_, dsp_.load(std::memory_order_relaxed)}; }
+    // Digital devices loaded and rates prepared: new sizes without a new engine.
+    unsigned long long snapshotLoads_ = 0;
+    using SnapshotCircuit = std::pair<unsigned long long, unsigned long long>;
+    SnapshotCircuit snapshotCircuit() const noexcept { return {engineGeneration_, snapshotLoads_}; }
     struct Snapshot {
         std::optional<SnapshotCircuit> circuit; // none while empty
         size_t used = 0;

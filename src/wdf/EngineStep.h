@@ -250,7 +250,7 @@ public:
         walk(vv_, other.vv_), walk(ii_, other.ii_), walk(vvPrev_, other.vvPrev_), walk(vvPrev2_, other.vvPrev2_);
         walk(triodeDomainPin_, other.triodeDomainPin_), walk(gridLag_, other.gridLag_);
         walk(ctrlResValues_, other.ctrlResValues_), walk(comp_.dbx200Crossover, other.comp_.dbx200Crossover);
-        walk(opAmpVp_, other.opAmpVp_), walk(opAmpPsuPos_, other.opAmpPsuPos_), walk(opAmpPsuNeg_, other.opAmpPsuNeg_);
+        walk(opAmpVp_, other.opAmpVp_);
         walk(cap_.goesOn, other.cap_.goesOn), walk(cap_.goV, other.cap_.goV), walk(cap_.goI, other.cap_.goI);
         walk(cap_.rest, other.cap_.rest), walk(cap_.picks.seed, other.cap_.picks.seed);
         walk(blockFallbackCooldown_, other.blockFallbackCooldown_);

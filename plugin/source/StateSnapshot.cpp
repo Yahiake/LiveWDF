@@ -5,7 +5,7 @@ using Mode = wdf::StateWalk::Mode;
 using enum SnapshotResult;
 
 void LiveWDFPluginProcessor::setSnapshotSlots(int count) {
-    snapshotSlots_.store(std::max(count, 0), std::memory_order_relaxed);
+    snapshotSlots_.store(std::clamp(count, 0, 16), std::memory_order_relaxed);
     makeSnapshots();
 }
 

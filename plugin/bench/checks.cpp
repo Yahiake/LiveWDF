@@ -3814,19 +3814,6 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     for (int t = 0; t < 1000 && ready == SnapshotResult::busy; ++t, std::this_thread::sleep_for(std::chrono::milliseconds(2)))
         render(37), LikeApp::tick(p), ready = p.canSnapshot();
     render(400);
-    const auto timed = [&](auto&& call) {
-        std::vector<double> us;
-        for (int i = 0; i < 200; ++i, render(1)) {
-            const auto begin = std::chrono::steady_clock::now();
-            if (const auto result = call(); result != SnapshotResult::ok)
-                ready = result;
-            us.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
-        }
-        std::ranges::sort(us);
-        return std::pair{us[100], us.back()};
-    };
-    const auto saved = timed([&] { return p.saveSnapshot(1); });
-    const auto restored = timed([&] { return p.restoreSnapshot(1); });
     const bool kept = ready == SnapshotResult::ok && p.saveSnapshot(0) == SnapshotResult::ok;
     const auto seed = random.getSeed();
     const auto first = render(200);
@@ -3847,8 +3834,8 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     const bool back = p.restoreSnapshot(0, true) == SnapshotResult::ok;
     const double db = again();
     const bool refused = unit.loadCircuitFromFile(devices.front()) && p.restoreSnapshot(0) == SnapshotResult::rejected;
-    std::printf("snapshot %d, played again %.1f dB re the first time (%.1f without), after a load %s; %zu bytes, save %.1f us (worst %.1f), restore %.1f us (worst %.1f)\n",
-                static_cast<int>(ready), db, without, refused ? "refused" : "TAKEN", LikeApp::snapshotBytes(p), saved.first, saved.second, restored.first, restored.second);
+    std::printf("snapshot %d, played again %.1f dB re the first time (%.1f without), after a load %s\n",
+                static_cast<int>(ready), db, without, refused ? "refused" : "TAKEN");
     return kept && back && refused && db < -80. && without > -80.;
 }
 } // namespace livewdf
