@@ -3127,7 +3127,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool byHand = !switchWaits() && !(hasPowerAmp && section == AmpSection::both), replacesLite = litePlaying() && !initializePotParameters && !copy_;
     const bool canPlayBeside = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_
         && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo;
-    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || (replacesLite && !(canPlayBeside && switchWaits()));
+    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || (replacesLite && (byHand || !canPlayBeside));
     const auto planner = [compile = compiledPreviewRequested(), pad = doc.allowPreviewInputPad](const wdf::LiveWDFDocument& sheet, const wdf::Circuit& control, const std::optional<wdf::Circuit>& rightControl, int input, int output) {
         return [=, peak = sheet.previewPeakVolts()](wdf::Engine& left, wdf::Engine& right, bool onlyOutput, const std::vector<int>& reads, bool& lamp) {
             SettledTransfer ready(0, control, rightControl);
