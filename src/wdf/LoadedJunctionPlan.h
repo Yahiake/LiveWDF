@@ -143,7 +143,9 @@ struct LoadedJunctionPlan {
         };
         // Under a nanovolt per milliamp the last sample's current is as good as this one's.
         constexpr double negligible = 1e-9;
-        for (const double least : {negligible, 1e-3}) {
+        // Groups of up to four laws cost less swept twice than one large one solved whole, so a large one is split
+        // at its weak couplings if that leaves none larger.
+        for (const double least : {negligible, 1e-3, negligible}) {
             for (int i = 0; i < m; ++i) reads[i] = needs(i, least);
             for (int k = 0; k < m; ++k)
                 for (int i = 0; i < m; ++i)
@@ -155,8 +157,7 @@ struct LoadedJunctionPlan {
                 ends[from] = to;
                 largest = std::max(largest, to - from);
             }
-            // Up to four laws cost less solved together than swept twice.
-            if (fineness == 1.0 || largest <= 4) break;
+            if (largest <= 4) break;
         }
         for (int i = 0; i < m; ++i) resweep |= (needs(i, negligible) & ~reads[i]) != 0;
     }
