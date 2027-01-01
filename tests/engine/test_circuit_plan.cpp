@@ -381,6 +381,42 @@ TEST_CASE("A CA3080 with a moving bias solves on the loaded junction route like 
     CHECK(preview.loadedJunctionHits() == 2048);
 }
 
+TEST_CASE("A chorus oscillator keeps its rate and depth on the loaded junction route", "[engine][circuit-plan][live-junction]") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(doc.loadFromFile("schematics/pedals_fx/EHX Small Clone MN3007.livewdf", error));
+    auto circuit = doc.toCircuit();
+    circuit.useLinearOutputs();
+    wdf::Engine generic(circuit, 48000.), route(circuit, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview());
+    const int node = route.nodeIndex(circuit.bucketBrigades[0].control), rate = route.potIndexByName("Rate");
+    int samples = 0;
+    for (const auto& [position, seconds] : {std::pair{1., 1}, {.5, 3}, {0., 8}}) {
+        std::array<double, 2> period{}, depth{};
+        for (const bool routed : {false, true}) {
+            auto& engine = routed ? route : generic;
+            engine.useRoutes(wdf::route::Mode::preview);
+            engine.prepareLiveControls();
+            REQUIRE(engine.setLiveControls({{rate, position}}, {}));
+            std::vector<double> volts(seconds * 48000);
+            for (auto& v : volts) v = engine.step(engine.dcValues(), 60, wdf::Engine::kFastLiveTolerance)[node];
+            volts.erase(volts.begin(), volts.begin() + volts.size() / 4);
+            const auto [low, high] = std::ranges::minmax(volts);
+            std::vector<size_t> rises;
+            for (size_t i = 1; i < volts.size(); ++i)
+                if (volts[i - 1] < .5 * (low + high) && volts[i] >= .5 * (low + high)) rises.push_back(i);
+            CAPTURE(position, routed);
+            REQUIRE(rises.size() > 2);
+            period[routed] = double(rises.back() - rises.front()) / double(rises.size() - 1);
+            depth[routed] = high - low;
+        }
+        CHECK(period[1] == Approx(period[0]).epsilon(.001));
+        CHECK(depth[1] == Approx(depth[0]).epsilon(.01));
+        samples += seconds * 48000;
+    }
+    CHECK(route.loadedJunctionHits() > samples * .999);
+}
+
 TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a depth sweep",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;

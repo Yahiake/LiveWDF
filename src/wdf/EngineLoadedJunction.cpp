@@ -451,11 +451,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
-        if (!(law.resistance >= 0.0)) {
+        if (!(law.resistance >= 0.0 || (law.pole >= 0 && std::isfinite(law.resistance)))) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
-                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "non-finite loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
         p.mutual[j * m + j] = 0.0;
@@ -744,6 +744,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         work_ += m;
     }
     double error = 0.0;
+    int flips = 0;
     // 0.1 nA left over on a port near an open circuit is millivolts there, so a current also settles to ten Preview stops in volts.
     const auto residual = [&](int i) {
         const auto& law = p.laws[i];
@@ -755,7 +756,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         error = 0.0;
         work_ += int(block.size()) * (tableWork + m);
         for (const int i : block) {
-            const auto& law = p.laws[i];
+            auto& law = p.laws[i];
             const double* row = &p.mutual[i * m];
             const double x = p.drive[i] + dot(row, p.q.data(), m);
             if (!std::isfinite(x)) return false;
@@ -804,6 +805,13 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 // Solve its loaded branch exactly within the simultaneous junction system.
                 slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
                 y = slope * x;
+            } else if (law.regenerative()) {
+                // Both rails can solve the sample: the feedback carries the output on from where it stood. One flip a sample.
+                const bool high = x > (1.0 + law.resistance) * opAmpVp_[law.pole];
+                if (iteration && high != law.high && ++flips > 1) return false;
+                law.high = high;
+                y = high ? p.high[i] : p.low[i];
+                slope = 0.0;
             } else if (law.pole >= 0) {
                 const double gain = 1.0 / (1.0 + law.resistance);
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
@@ -861,7 +869,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
         double fraction = 1.0;
         for (const int i : block) {
             if (!std::isfinite(p.correction[i])) return false;
-            if (p.laws[i].pole < 0) continue;
+            if (p.laws[i].pole < 0 || p.laws[i].regenerative()) continue;
             const double dz = dot(&p.mutual[i * m], p.correction.data(), m);
             const double gain = 1.0 + p.laws[i].resistance;
             const double lo = p.low[i] * gain, hi = p.high[i] * gain, x = p.raw[i];
