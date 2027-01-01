@@ -760,14 +760,17 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.high[i] = std::clamp(prev + maxDv, p.low[i], p.high[i]);
         }
     }
-    const int budget = cap_.remaining;
-    int most = 0;
-    for (int from = 0; from < m; from = p.ends[from]) {
-        cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
-        most = std::max(most, budget - cap_.remaining);
+    for (bool settled = false; !settled;) {
+        const int budget = cap_.remaining;
+        int most = 0;
+        for (int from = 0; from < m; from = p.ends[from]) {
+            cap_.remaining = budget;
+            if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
+            most = std::max(most, budget - cap_.remaining);
+        }
+        cap_.remaining = budget - most;
+        settled = !p.resweep || most == 0;
     }
-    cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
         if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
     return true;
