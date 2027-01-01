@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <numeric>
 #include <sstream>
@@ -1083,16 +1084,16 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 
 // Auto blocks play Full in Preview while the chain plan, the other Auto blocks on their Lite, keeps every thread in its
 // share at 1.15 times the table's cost, and stay Full while it does at 1. Only the cost table and the machine's
-// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first: no
-// fit records its own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then
-// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
+// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first:
+// by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order, as not every Lite
+// states its error; those that do share out their places by it. One block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
 // the stored core speeds and no other instance.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
     const bool preview = compiledPreviewRequested();
     const auto order = chainOrder();
-    struct Block { int unit, bit, rank; long at; };
+    struct Block { int unit, bit, rank; long at; float error; };
     std::vector<Block> blocks;
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
@@ -1105,11 +1106,20 @@ void LiveWDFPluginProcessor::planAutoFull() {
             if (const bool preamp = bit == 2; onAuto(preamp) && !(together && preamp)) {
                 static constexpr std::array rank{0, 2, 5, 4, 1, 3};
                 const auto kind = preamp || together ? 0 : std::ranges::find(liteSwitches, circuit.liteSwitch_) - std::begin(liteSwitches);
-                blocks.push_back({unit, together ? 3 : bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin())});
+                const float error = circuit.liteError(preamp), other = together ? circuit.liteError(true) : error;
+                blocks.push_back({unit, together ? 3 : bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin()),
+                                  std::min(error, other) < 0.f ? -1.f : std::max(error, other)});
                 bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & blocks.back().bit;
             }
     }
     std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
+    // Comparing by error only where both state one would be no order at all: an unknown between two could close a circle.
+    std::vector<Block> stated;
+    std::ranges::copy_if(blocks, std::back_inserter(stated), [](const Block& b) { return b.error >= 0.f; });
+    std::ranges::stable_sort(stated, std::ranges::greater{}, &Block::error);
+    for (auto next = stated.begin(); auto& block : blocks)
+        if (block.error >= 0.f)
+            block = *next++;
     const auto fits = [&](double scale, unsigned twice) {
         unsigned lite = 0;
         bool power = true;
