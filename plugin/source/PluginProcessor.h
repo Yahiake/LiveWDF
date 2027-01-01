@@ -473,7 +473,8 @@ public:
     bool liteAllowed() const { return compiledPreviewRequested(); }
     /// The device has only a Lite so far and Full is asked of it live, where its Lite plays on.
     bool fullRefused() const { return !isNonRealtime() && liteOnlySheet_.load(std::memory_order_relaxed) && !liteRequested(liteSwitch_); }
-    static constexpr const char* kFullRefused = "Full does not play yet for this device, choose Lite in Preview";
+    bool liteOnlySheet() const noexcept { return liteOnlySheet_.load(std::memory_order_relaxed); }
+    static constexpr const char* kFullRefused = "Full does not play yet for this device, its Lite plays";
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
 

@@ -635,7 +635,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(mixKnob_);
     for (size_t i = 0; i < blockLite_.size(); ++i) {
         blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
-        blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Accurate plays Full.");
         blockLite_[i].onChange = [this, i] {
             processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1);
             showUnits();
@@ -1289,6 +1288,9 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
     }
 }
 
+static constexpr const char* kBlockLiteTip =
+    "What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Accurate plays Full.";
+
 void LiveWDFPluginEditor::showSettings() {
     // Recalibrate CPU, the standalone's audio settings, Noise and hum, the exact output tube solve, every block's
     // Lite switch, the host's export choices, the app's USB audio settings, the standalone synth's computer keyboard, About.
@@ -1315,7 +1317,7 @@ void LiveWDFPluginEditor::showSettings() {
                 row.kind.setText(amp ? name + (row.preamp ? " preamp" : " power amp") : name, juce::dontSendNotification);
                 row.kind.setMinimumHorizontalScale(1.0f);
                 row.choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Accurate plays Full.");
+                row.choice.setTooltip(row.slot >= 0 && processor.slot(row.slot).liteOnlySheet() ? LiveWDFPluginProcessor::kFullRefused : kBlockLiteTip);
                 row.choice.onChange = [this, &row] {
                     for (auto& target : lite)
                         if (target.slot >= 0 && (row.slot < 0 || &target == &row) && fitted(target))
@@ -1379,7 +1381,7 @@ void LiveWDFPluginEditor::showSettings() {
             for (auto& row : lite)
                 if (row.slot >= 0) {
                     row.choice.setEnabled(fitted(row));
-                    const auto value = fitted(row) ? processor.slot(row.slot).blockLite(row.preamp) : 0;
+                    const auto value = fitted(row) ? processor.slot(row.slot).blockLite(row.preamp) : processor.slot(row.slot).liteOnlySheet() ? 2 : 0;
                     row.choice.setSelectedId(static_cast<int>(value) + 1, juce::dontSendNotification);
                     if (fitted(row))
                         values.insert(value);
@@ -1434,7 +1436,7 @@ void LiveWDFPluginEditor::showSettings() {
             juce::ComboBox choice;
         };
         std::deque<LiteRow> lite;
-        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 4 : 1); }
+        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 4 : 1) && !processor.slot(row.slot).liteOnlySheet(); }
         juce::Viewport blocks;
         juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
@@ -2277,11 +2279,12 @@ void LiveWDFPluginEditor::timerCallback() {
     }
     for (size_t i = 0; i < blockLite_.size(); ++i) {
         auto& circuit = processor_.slot(circuitSlot_);
-        const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1);
+        const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1) && !circuit.liteOnlySheet();
         for (size_t choice = 0; choice < 3; ++choice)
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
-        blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
+        blockLite_[i].setTooltip(circuit.liteOnlySheet() ? LiveWDFPluginProcessor::kFullRefused : kBlockLiteTip);
+        blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : circuit.liteOnlySheet() ? 3 : 1, juce::dontSendNotification);
         if (const bool shown = circuit.hasCircuit() && !circuit.playsNamCapture() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
             blockLiteCaption_.setVisible(blockLite_[0].isVisible());
