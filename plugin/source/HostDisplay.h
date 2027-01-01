@@ -3,7 +3,7 @@
 #include <pluginterfaces/base/funknown.h>
 
 /// The curves of the loaded device at its current knobs, for a VST3 host in the same process. Copy this header, then ask
-/// the plugin's IComponent or IEditController for IEqCurve_iid or ICompressorCurve_iid with queryInterface and call it from
+/// the plugin's IComponent or IEditController for IEqCurve_iid, ICompressorCurve_iid or ILiteFitted_iid with queryInterface and call it from
 /// any thread but the audio thread, as often as the display repaints: a curve follows only while it is asked for. A call
 /// returns 0 and leaves `curve` alone while there is none (no such device loaded, or not computed yet), else a counter:
 /// skip the redraw while it is the one of the last call. The pointers live as long as the plugin instance.
@@ -37,5 +37,14 @@ struct ICompressorCurve : Steinberg::FUnknown {
     virtual void PLUGIN_API meters(float& gainReductionDb, float& envelopeDb) = 0;
 };
 DECLARE_CLASS_IID(ICompressorCurve, 0x675605D6, 0x0E904BC0, 0x90A3395E, 0x8842F524)
+
+/// Whether a unit has a Lite at its knobs and switches as they sit: a switch thrown off what its Lite was fitted at leaves
+/// it none. Queried like the curves.
+struct ILiteFitted : Steinberg::FUnknown {
+    /// `unit` counts the circuit places from 0, 4 the amp, whatever the chain's order. Bit 0: the device or power amp has a
+    /// Lite; bit 1: an amp whose preamp has its own switch; bit 2: that preamp has a Lite. 0 for an empty or unknown unit.
+    virtual Steinberg::int32 PLUGIN_API liteFitted(Steinberg::int32 unit) = 0;
+};
+DECLARE_CLASS_IID(ILiteFitted, 0x965103FF, 0x6AA74BD7, 0xA7DD77E1, 0x2712FF95)
 
 } // namespace livewdf
