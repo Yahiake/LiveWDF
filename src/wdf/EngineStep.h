@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wdf/LoadedJunctionPlan.h"
+#include "wdf/ModalMap.h"
 
 // Reset seeds the reactive states from the DC operating point. Step advances
 // one sample using the prepared root solver and its fallback.
@@ -238,6 +239,9 @@ public:
         settleNodes();
         return EngineCompile::setParametersByIndex(pots, varRes, resistors);
     }
+    using EngineCore::capacitorStates, EngineCore::inductorStates;
+    const std::vector<double>& capacitorStates() { return leaveModes(), capState_; }
+    const std::vector<double>& inductorStates() { return leaveModes(), indState_; }
     void copyStateFrom(EngineStep& other) {
         other.settleNodes();
         capState_ = other.capState_;
@@ -471,6 +475,7 @@ protected:
         // The same map from one sample's states to the next, for a caller that reads `output` alone (EngineAffineNodes.cpp).
         int output = -1;
         detail::TransferMap states;
+        detail::ModalMap modes;  // plays for `states` where it is built; capState_ and indState_ wait for `settleNodes`
         std::vector<double> played;
         bool ahead = false;  // the states have moved past node_, vv_ and ii_
         int cooldown = 0, retry = 1;
@@ -542,6 +547,7 @@ protected:
     bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes = {});
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
+    void leaveModes() noexcept { if (affineNodes_.modes.built()) settleNodes(); }
     void loadSources(const double* sources, size_t count) noexcept;
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);

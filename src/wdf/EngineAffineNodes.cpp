@@ -109,13 +109,13 @@ std::vector<double> EngineStep::linearised(size_t input, int outputNode, std::sp
 
 bool EngineStep::buildAffineNodePreview(int outputNode) {
     affineNodes_ = {};
-    if (!nOpAmp_ || K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
+    if (K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
         powerSagEnabled_ || hasAdjustedLiveTransfer() || staticMode_)
-        return decline("not op-amps alone");
+        return decline("more than op-amps");
     // The clipped-root certificate excludes positive-feedback latches even if
     // their locally linear equations have a perfectly small residual.
     AffineRootPlan root;
-    if (!buildAffineRoot(root))
+    if (nOpAmp_ && !buildAffineRoot(root))
         return decline("op-amp rails soft, output class AB or clipped root not unique");
     const int m = nOpAmp_;
     if (int(root.rows.size()) != m)
@@ -211,6 +211,10 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
         }
         plan.states = {next, width};
         plan.output = outputNode;
+        std::vector<int> columns(passive + m);
+        for (int s = 0; s < passive + m; ++s) columns[s] = s < passive ? 1 + s : poleBase + s - passive;
+        if (!plan.modes.build(next, columns, passive)) decline("modes too close to parallel, the map stays whole");
+        else if (plan.modes.cost() >= plan.states.values.size()) plan.modes = {};
     }
     plan.revision = linearRebuilds();
     affineNodes_ = std::move(plan);
@@ -239,10 +243,22 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
         --plan.cooldown;
         return false;
     }
-    loadAffineInputs(plan.inputs, sources);
-    plan.states.apply(plan.inputs);
-    const double* next = plan.states.out.data();
-    const double* poles = next + nCaps_ + nInds_;
+    auto& modes = plan.modes;
+    const double *next = plan.states.out.data(), *poles = next + nCaps_ + nInds_;
+    if (modes.built()) {
+        if (plan.ahead) {
+            plan.inputs[0] = 1.0;
+            std::copy_n(sources, nsrc_, plan.inputs.begin() + 1 + nCaps_ + nInds_);
+        } else {
+            loadAffineInputs(plan.inputs, sources);
+            modes.enter(plan.inputs);
+        }
+        modes.step(plan.inputs);
+        poles = modes.read.out.data();
+    } else {
+        loadAffineInputs(plan.inputs, sources);
+        plan.states.apply(plan.inputs);
+    }
     for (int i = 0; i < nOpAmp_; ++i) {
         const auto& amp = opAmps_[i];
         if (amp.softRails || !(poles[i] >= amp.railLow() && poles[i] <= amp.railHigh()) ||
@@ -253,8 +269,12 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
         }
     }
     plan.retry = 1;
-    std::copy_n(next, nCaps_, capState_.begin());
-    std::copy_n(next + nCaps_, nInds_, indState_.begin());
+    if (modes.built()) {
+        modes.commit();
+    } else {
+        std::copy_n(next, nCaps_, capState_.begin());
+        std::copy_n(next + nCaps_, nInds_, indState_.begin());
+    }
     std::copy_n(poles, nOpAmp_, opAmpVp_.begin());
     node_[plan.output] = poles[nOpAmp_];
     plan.inputs.swap(plan.played);
@@ -429,7 +449,13 @@ void EngineStep::settleNodes() noexcept {
         exchange();
     }
     if (!std::exchange(affineNodes_.ahead, false)) return;
-    const auto& plan = affineNodes_;
+    auto& plan = affineNodes_;
+    if (plan.modes.built()) {
+        plan.modes.leave(plan.modes.before, plan.played);
+        plan.modes.leave(plan.modes.now, plan.inputs);
+        std::copy_n(plan.inputs.begin() + 1, nCaps_, capState_.begin());
+        std::copy_n(plan.inputs.begin() + 1 + nCaps_, nInds_, indState_.begin());
+    }
     std::fill(node_.begin(), node_.end(), 0.0);
     std::fill(ii_.begin(), ii_.end(), 0.0);
     const double* row = plan.coefficients.data();
@@ -500,7 +526,7 @@ void EngineStep::swapAffineNodePreview(EngineStep& prepared) noexcept {
     settleNodes();
     std::swap(affineNodes_, prepared.affineNodes_);
     resetAffineMotion();
-    if (!affineNodes_.amps.empty())
+    if (!affineNodes_.coefficients.empty())
         affineNodes_.revision = linearRebuilds();
 }
 
