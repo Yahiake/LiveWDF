@@ -595,7 +595,6 @@ protected:
     bool loadedJunctionsHold() noexcept;
     bool prepareRatedJunctions(size_t inputSource, double peak);
     static constexpr double kScreenVolts = 1.2;
-    double bufferTravel_ = .010;  // build vehicle only
     double screenLevel_ = 1.0;  ///< the junction screens' test signal, as a share of its usual level
     std::vector<LoadedJunctionPlan::OpposedPair> opposedPairs_;  ///< what the next plan plays as one law each
     double junctionFineness_ = 1.0;

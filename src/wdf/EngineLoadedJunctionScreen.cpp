@@ -55,7 +55,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
             } else if (d.kind == RootKind::Bjt && !hot) {
                 const double sign = bjts_[ci].pnp ? -1.0 : 1.0;
                 const double vbe = sign * probe.vv_[r + 1];
-                if (std::abs(vbe - sign * vv_[r + 1]) > bufferTravel_ || vbe - sign * probe.vv_[r] > .10)
+                if (std::abs(vbe - sign * vv_[r + 1]) > .010 || vbe - sign * probe.vv_[r] > .10)
                     buffers[ci] = false;
             }
         }
@@ -148,9 +148,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     std::optional<Engine> drawn;
     if (unfolded) load(drawn.emplace(circuit_, fs_), *unfolded);
 
-    static const int longer = [] { const char* v = std::getenv("LIVEWDF_SCREEN_LONG"); return v ? std::atoi(v) : 1; }();
-    const int blocks = 24 * longer;
-    constexpr int frames = 32;
+    constexpr int blocks = 24, frames = 32;
     long long work[2]{};  // the generic solve's, the route's
     std::vector<double> signal(N_), difference(N_), genericDifference(N_), foldDifference(N_);
     const auto initial = reference ? reference->node_ : fast.node_;
@@ -167,8 +165,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         };
         for (int i = 0; i < frames; ++i) {
             const double t = (b*frames+i)/fs_;
-            const double a = screenLevel_ * (b < 5 * longer ? .008 : kScreenVolts);
-            input[i] = b >= 19 * longer ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
+            const double a = screenLevel_ * (b < 5 ? .008 : kScreenVolts);
+            input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
         for (int mode = 0; mode < 2; ++mode) {
             if (!mode && !reference)
@@ -226,7 +224,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             }
     }
     // A node nobody reads may be off: what it does to the circuit shows at a law, a state or a node somebody reads.
-    std::vector<bool> judged(N_, junctionReads_.empty() || std::getenv("LIVEWDF_SCREEN_ALL_NODES"));  // the caller does not say what it reads
+    std::vector<bool> judged(N_, junctionReads_.empty());  // the caller does not say what it reads
     const auto judge = [&](int node) { if (node >= 0 && node < N_) judged[node] = true; };
     std::ranges::for_each(heldReads(), judge);
     const auto judgeEnds = [&](const auto& part) { judge(nodeIndex(part.a)), judge(nodeIndex(part.b)); };
@@ -240,14 +238,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     // Leaving a pair's leak out moves the NS-2's clipper by up to −82.4 dB, so the fold may take −80; its midpoint is read by nobody.
     const auto& pairs = preview.loadedJunction_.pairs;
     for (int j = 0; j < N_; ++j) {
-        const double floor = kPreviewTolerance*kPreviewTolerance*blocks*frames;
-        if (std::getenv("LIVEWDF_ROUTE_WHY") && !(difference[j] <= std::max({floor, 1e-9*signal[j], genericDifference[j]}))) {
-            std::string name;
-            for (const auto& [n, i] : comp_.index) if (i == j) name = n;
-            std::fprintf(stderr, "screen miss: level %.3f laws %zu buffers %zu node %s %s off %.3g uV of %.3g V, generic %.3g uV\n", screenLevel_, preview.loadedJunction_.laws.size(),
-                         travelled.size(), name.c_str(), judged[j] ? "read" : "unread", 1e6*std::sqrt(difference[j]/(blocks*frames)), std::sqrt(signal[j]/(blocks*frames)), 1e6*std::sqrt(genericDifference[j]/(blocks*frames)));
-        }
         if (!judged[j]) continue;
+        const double floor = kPreviewTolerance*kPreviewTolerance*blocks*frames;
         if (!(difference[j] <= std::max({floor, 1e-9*signal[j], genericDifference[j]})) ||
             (!(foldDifference[j] <= std::max(floor, 1e-8*signal[j])) &&
              std::ranges::find(pairs, j, &LoadedJunctionPlan::OpposedPair::middle) == pairs.end()))
@@ -258,8 +250,6 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
-    if (std::getenv("LIVEWDF_ROUTE_WHY"))
-        std::fprintf(stderr, "screened: level %.3f laws %zu buffers %zu valid %d hits %lld of %d\n", screenLevel_, loadedJunction_.laws.size(), loadedJunction_.buffers.size(), int(valid), preview.loadedJunctionHits(), blocks*frames);
     if (!valid) return decline(kReplayDiffers);
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : work[1] >= .92 * work[0]) return decline("screen: not less work");

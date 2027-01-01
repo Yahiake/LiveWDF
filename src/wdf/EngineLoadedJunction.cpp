@@ -263,17 +263,6 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     if (screened({}, crossed))
         return finish({});
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
-    if (std::getenv("LIVEWDF_LADDER") && std::ranges::any_of(bufferTransistors, [](bool b) { return b; }))
-        for (const double travel : {.0025, .0006}) {
-            std::vector<bool> amps(nOpAmp_), held(nBjt_);
-            bufferTravel_ = travel;
-            screenJunctionDevices(inputSource, amps, held);
-            bufferTravel_ = .010;
-            if (held == bufferTransistors || !bucketBrigades_.empty()) continue;
-            bufferTransistors = held;
-            if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) && screened({}, crossed))
-                return finish({});
-        }
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
         if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&
