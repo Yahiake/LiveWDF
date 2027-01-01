@@ -3,7 +3,7 @@
   "name": "TR-909 Hand Clap",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "TR-909 hand clap (service notes p.11): the noise generator band-passed by IC26b, gated twice: the claps through OTA IC30 steered by Q38 from ENV1, which comparator IC29d resets through Q40 every few milliseconds while the window of IC29a/b is open, and the reverb tail through VCA Q37 on the trigger-charged C59/C61. LEVEL amp IC28a. Output is the CP multi out. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
+  "description": "TR-909 hand clap (service notes p.11): the noise generator band-passed by IC26b, gated twice: the claps through OTA IC30 steered by Q38 from ENV1, which comparator IC29d resets through Q40 every few milliseconds while the window of IC29a/b is open, and the reverb tail through VCA Q37 on the trigger-charged C59/C61. LEVEL amp IC28a. Output is the CP multi out.",
   "instrument": {
     "priority": "last",
     "retrigger": true
@@ -3734,14 +3734,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,

@@ -3,7 +3,7 @@
   "name": "TR-909",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it. The \"(s)\" transistors are drawn here as 2SC2878; the service notes name that type only for Q82/Q83, the other reading is 2SC2603.",
+  "description": "Roland TR-909 analog voices from the service notes, keyed by General MIDI drum notes (velocity sets each strike's accent, TOTAL ACCENT scales it): bass drum, snare, three toms, rim shot and hand clap, each its own circuit with its own trigger and accent; shared noise generator, multi jack board mix and MASTER VOLUME. Hi-hats and cymbals play ROM samples and are not in it.",
   "instrument": {
     "priority": "last",
     "retrigger": true,
@@ -4104,14 +4104,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -5602,14 +5602,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 64,
@@ -10078,14 +10078,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -10712,14 +10712,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -17741,14 +17741,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -18448,14 +18448,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -18811,14 +18811,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -19465,14 +19465,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -25093,14 +25093,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -25800,14 +25800,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -26163,14 +26163,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -26817,14 +26817,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -32445,14 +32445,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -33152,14 +33152,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 162,
@@ -33515,14 +33515,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 92,
@@ -34169,14 +34169,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 148,
@@ -36917,14 +36917,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -41265,14 +41265,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,

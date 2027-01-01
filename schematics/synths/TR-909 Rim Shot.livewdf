@@ -1979,14 +1979,14 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 150.0,
+        "br": 12.89,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
       },
       "properties": {
         "model": "Custom",
-        "part": "2SC2878"
+        "part": "2SC2603-F"
       },
       "visual": {
         "x": 78,
