@@ -191,7 +191,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -2875,7 +2875,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -3796,7 +3796,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -4125,7 +4125,7 @@
       "properties": {
         "model": "Custom",
         "part": "2SC2603-F",
-        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every voice gate; the alternative was 12.89, another part's figure"
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -4475,7 +4475,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -4760,7 +4760,7 @@
       "properties": {
         "model": "Custom",
         "part": "2SC2603-F",
-        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every voice gate; the alternative was 12.89, another part's figure"
+        "valueNote": "reverse gain 1.6: the data sheet gives none, so it is calibrated on the service notes p.9 voice levels, one value for every 2SC2603-F"
       },
       "visual": {
         "x": 78,
@@ -5110,7 +5110,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
@@ -6202,7 +6202,7 @@
       "type": "bjt",
       "values": {
         "bf": 238.2,
-        "br": 12.89,
+        "br": 1.6,
         "nf": 1.01,
         "nr": 1.015,
         "is": 3.577e-14
