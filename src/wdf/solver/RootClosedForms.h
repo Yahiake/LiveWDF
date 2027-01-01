@@ -161,19 +161,47 @@ public:
         return changed;
     }
 
+    /// The same for parallel sections: ip = sum kP2 (Q - w ip)^2 over those not cut off. A section is cut off from ip = Q/w
+    /// on and the sum falls with ip, so one conducts where its own cutoff current is more than the sum there.
+    static inline double sectionsCurrent(const TriodeModel& m, double pv, double pz, double gv, double gz) noexcept
+    {
+        double Q[4], w[4], kP2[4], a = 0.0, b = 1.0, c = 0.0;
+        for (int s = 0; s < m.sections; ++s) {
+            const auto x = s ? m.more[s - 1] : TriodeModel::Section{m.p.kP2, m.cg, m.c0};
+            kP2[s] = x.kP2, Q[s] = pv + x.cg * gv + x.c0, w[s] = pz + x.cg * gz;
+        }
+        for (int s = 0; s < m.sections; ++s) {
+            if (Q[s] <= 0.0)
+                continue;
+            const double cut = Q[s] / w[s];
+            double sum = 0.0;
+            for (int o = 0; o < m.sections; ++o) {
+                const double h = std::max(0.0, Q[o] - w[o] * cut);
+                sum += kP2[o] * h * h;
+            }
+            if (cut > sum)
+                a += kP2[s] * w[s] * w[s], b += 2.0 * kP2[s] * Q[s] * w[s], c += kP2[s] * Q[s] * Q[s];
+        }
+        return 2.0 * c / (b + std::sqrt(std::max(0.0, b * b - 4.0 * a * c)));
+    }
+
     /// The plate law for `vpk = pv - pz*ip`, `vgk = gv - gz*ip`.
     static inline unsigned char solvePlate(
         const TriodeModel& m, double pv, double pz, double gv, double gz, double& ip) noexcept
     {
-        const double Q = pv + m.cg * gv + m.c0;
-        const double D = 1.0 + 4.0 * m.p.kP2 * (pz + m.cg * gz) * Q;
-        ip = 0.0;
-        if (D < 0.0)
-            return 0;
-        const double q = 2.0 * Q / (1.0 + std::sqrt(D));
-        if (q <= 0.0)
-            return 0;
-        ip = m.p.kP2 * q * q;
+        if (m.sections > 1) {
+            ip = sectionsCurrent(m, pv, pz, gv, gz);
+        } else {
+            const double Q = pv + m.cg * gv + m.c0;
+            const double D = 1.0 + 4.0 * m.p.kP2 * (pz + m.cg * gz) * Q;
+            ip = 0.0;
+            if (D < 0.0)
+                return 0;
+            const double q = 2.0 * Q / (1.0 + std::sqrt(D));
+            if (q <= 0.0)
+                return 0;
+            ip = m.p.kP2 * q * q;
+        }
         if (pv - pz * ip >= 0.0)
             return 0;
         if (pz > 0.0 && pv > 0.0) {
@@ -206,12 +234,12 @@ public:
         unsigned char pin = solvePlate(m, voPk, zp[o], voGik, zg[o], ip);
         ig = 0.0;
         for (const TriodeModel::GridLine& l : TriodeModel::kGridLines) {
-            if (!m.gridConducts || voGik - zg[o] * ip - zg[o + 2] * ig - l.on <= l.r * ig)
+            if (!m.gridConducts || voGik - zg[o] * ip - zg[o + 2] * ig - l.on <= l.r / m.sections * ig)
                 break;
-            const double a = 1.0 / (l.r + zg[o + 2]);
+            const double r = l.r / m.sections, a = 1.0 / (r + zg[o + 2]);
             const double e = a * (voGik - l.on);
             pin = solvePlate(m, voPk - zp[o + 2] * e, zp[o] - zp[o + 2] * a * zg[o],
-                             l.on + l.r * e, l.r * a * zg[o], ip);
+                             l.on + r * e, r * a * zg[o], ip);
             ig = e - a * zg[o] * ip;
         }
         return pin;

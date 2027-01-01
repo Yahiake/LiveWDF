@@ -1655,6 +1655,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
+    const bool foldChanged = foldedTriodes_ && compiledPreviewRequested() != *foldedTriodes_;
     // A switch move a rig slot must reload for crosses over to a copy at the new throw, as a Lite choice does.
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false) || switchHandOver_;
     switchHandOver_ = gatedSwitchChanged && host_ && !handoverCopy_ && chain::rig && slotIndex_ != chain::ampSlot && !isNonRealtime();
@@ -1709,7 +1710,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*parameters_.gridCurrent > 0.5f) != attemptedGridCurrent_ ||
         attemptedStereoLink_ != (*parameters_.stereo > 0.5f && linkable_) ||
-        powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
+        powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged || foldChanged
         || attemptedSplit_ != requestedSplit(chainOrder(), ampSection_ == AmpSection::both) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
         || (*parameters_.stereo > 0.5f ? unitsFolded_ : unitsSplit_))) {
@@ -2164,6 +2165,14 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         if (settledRightCircuit)
             *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
+    // Parallel triode sections are one tube in Preview only, so a sheet that has them reloads when the mode changes.
+    const char* fold = std::getenv("LIVEWDF_TUBE_GROUPS");
+    for (auto* circuit : {&c, cRight ? &*cRight : nullptr})
+        if (auto folded = circuit ? *circuit : wdf::Circuit{}; (!fold || *fold != '0') && wdf::foldParallelTriodes(folded) != 0) {
+            foldedTriodes_ = compiledPreviewRequested();
+            if (*foldedTriodes_)
+                *circuit = std::move(folded);
+        }
     if (c.pent.size() >= 2) {
         std::vector<std::size_t> varyingSources;
         if (inSrcIdx >= 0)
@@ -2583,6 +2592,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedProfileActive_ = powerAmpProfileControlsAtDefaults();
     if (mainsSupply_)
         mainsSupply_ = mainsSupplyRequested();
+    foldedTriodes_.reset();
     // Detected sections have no prepared model yet.
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
@@ -2998,6 +3008,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::string settings;
     if (previewPentodePairs_.value_or(false))
         settings += "\npreview-pentode-pairs";
+    if (foldedTriodes_.value_or(false))
+        settings += "\npreview-triode-sections";
     if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
         settings += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
     cacheDocument_ = std::async(std::launch::deferred, [sheet = playbackDoc, fixtureNames, settings] {
