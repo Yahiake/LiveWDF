@@ -121,7 +121,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
             if (!std::isfinite(row[j])) return false;
         }
         const double resistance = -row[i];
-        if (!(resistance >= 0.0 || (law.pole >= 0 && std::isfinite(resistance)))) return false;
+        if (!law.takes(resistance)) return false;
         if (law.fet >= 0 || law.resistor >= 0 || law.pole >= 0) {
             law.resistance = resistance;
             row[i] = 0.0;

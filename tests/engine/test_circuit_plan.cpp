@@ -323,6 +323,29 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     REQUIRE_FALSE(preview.hasLoadedJunctionPreview());
 }
 
+TEST_CASE("A VCA whose output copy more than cancels its load plays on the junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addSrc("control", "0", .5);
+    c.addRes("out", "0", 1000.);
+    c.addVCVS("copy", "0", "out", "0", 1.01);
+    c.addVCVS("drive", "copy", "in", "0", 1.);
+    c.addControlledRes("drive", "out", 10e3 / wdf::VcaControl::minimumGain, "VCA");
+    c.ctrlRes.back().vca = wdf::VcaControl{"control", "0"};
+    wdf::Engine preview(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+    const int out = preview.nodeIndex("out");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        const double held = sources[1];
+        sources[0] = std::sin(.03 * i);
+        sources[1] = .5 + .4 * std::sin(.002 * i);
+        CHECK(preview.step(sources)[out] == Approx(sources[0] * 1000. / (10e3 / held - 10.)).margin(1e-6));
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("A MOSFET solves on the loaded junction route with and without a diode clipper", "[engine][circuit-plan]") {
     const bool clipper = GENERATE(true, false);
     wdf::Circuit c;
