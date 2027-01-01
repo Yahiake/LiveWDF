@@ -113,6 +113,8 @@ struct LoadedJunctionPlan {
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
+    double fineness = 1.0;  ///< what the laws' tables and the stop are tightened by
+    bool resweep = false;  ///< a block reads a later one, too weakly to be solved with it
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
@@ -124,28 +126,40 @@ struct LoadedJunctionPlan {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
         if (m) ends[0] = m;
+        resweep = false;
         if (!split) return;
         std::array<std::uint64_t, maxSplitLaws> reads{};
-        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
-        const auto row = [m](const double* z) {
-            std::uint64_t bits = 0;
-            for (int j = 0; j < m; ++j) bits |= std::uint64_t{std::abs(z[j]) > 1e-9} << j;
+        const auto needs = [&](int i, double least) {
+            const auto row = [&](const double* z) {
+                std::uint64_t bits = 0;
+                for (int j = 0; j < m; ++j) bits |= std::uint64_t{std::abs(z[j]) > least} << j;
+                return bits;
+            };
+            const auto& law = laws[i];
+            auto bits = std::uint64_t{1} << i | row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
+            if (law.card >= 0) bits |= std::uint64_t{3} << law.card;
+            if (law.fet >= 0) bits |= row(&voltageMap[(fets[law.fet].port + 1) * m]);
             return bits;
         };
-        for (int i = 0; i < m; ++i) {
-            const auto& law = laws[i];
-            reads[i] = std::uint64_t{1} << i | row(&mutual[(law.card >= 0 ? law.card + 1 : i) * m]);
-            if (law.card >= 0) reads[i] |= std::uint64_t{3} << law.card;
-            if (law.fet >= 0) reads[i] |= row(&voltageMap[(fets[law.fet].port + 1) * m]);
+        // Under a nanovolt per milliamp the last sample's current is as good as this one's.
+        constexpr double negligible = 1e-9;
+        // Groups of up to four laws cost less swept twice than one large one solved whole, so a large one is split
+        // at its weak couplings if that leaves none larger.
+        for (const double least : {negligible, 1e-3, negligible}) {
+            for (int i = 0; i < m; ++i) reads[i] = needs(i, least);
+            for (int k = 0; k < m; ++k)
+                for (int i = 0; i < m; ++i)
+                    if (reads[i] >> k & 1) reads[i] |= reads[k];
+            std::ranges::sort(order, {}, [&](int i) { return std::tuple(std::popcount(reads[i]), reads[i], i); });
+            int largest = 0;
+            for (int from = 0, to; from < m; from = to) {
+                for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
+                ends[from] = to;
+                largest = std::max(largest, to - from);
+            }
+            if (largest <= 4) break;
         }
-        for (int k = 0; k < m; ++k)
-            for (int i = 0; i < m; ++i)
-                if (reads[i] >> k & 1) reads[i] |= reads[k];
-        std::ranges::sort(order, {}, [&](int i) { return std::tuple(std::popcount(reads[i]), reads[i], i); });
-        for (int from = 0, to; from < m; from = to) {
-            for (to = from + 1; to < m && reads[order[to]] == reads[order[from]]; ++to) {}
-            ends[from] = to;
-        }
+        for (int i = 0; i < m; ++i) resweep |= (needs(i, negligible) & ~reads[i]) != 0;
     }
 
     void packAffineColumns(int ports) noexcept {

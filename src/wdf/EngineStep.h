@@ -212,6 +212,7 @@ public:
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
     const char* declineReason_ = "";
+    static constexpr const char* kReplayDiffers = "screen: replay differs from generic";
     bool decline(const char* reason) noexcept { declineReason_ = reason; return false; }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
@@ -565,6 +566,7 @@ protected:
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
     std::vector<LoadedJunctionPlan::OpposedPair> opposedPairs_;  ///< what the next plan plays as one law each
+    double junctionFineness_ = 1.0;
     std::vector<int> junctionReads_;                            ///< nodes the caller reads while a plan plays
     std::vector<LoadedJunctionPlan::OpposedPair> findOpposedPairs() const;
     bool prepareJunctionPlan(size_t inputSource, bool screenBenefit);

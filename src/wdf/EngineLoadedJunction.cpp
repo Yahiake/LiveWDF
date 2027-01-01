@@ -142,11 +142,19 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
 }
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
-    opposedPairs_ = findOpposedPairs();
-    if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
-    if (opposedPairs_.empty()) return false;
-    opposedPairs_.clear();
-    return prepareJunctionPlan(inputSource, screenBenefit);
+    // A standing error of a nanoampere is nothing in a sample and a tenth of a millivolt on a detector's or an oscillator's
+    // integrator, so a plan that misses its replay is tried once more with a hundredth of it.
+    for (const double fineness : {1.0, 100.0}) {
+        junctionFineness_ = fineness;
+        opposedPairs_ = findOpposedPairs();
+        if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+        if (!opposedPairs_.empty()) {
+            opposedPairs_.clear();
+            if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+        }
+        if (declineReason_ != kReplayDiffers) break;
+    }
+    return false;
 }
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
@@ -241,6 +249,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                                          bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
     Plan p;
     p.impedance = Z_;
+    p.fineness = junctionFineness_;
     const bool voice = !note_.empty();
     p.split = voice || splitsGroups();
     p.constant.assign(K_, 0.0);
@@ -551,7 +560,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
-        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        const double tolerance = tableVolts / p.fineness / std::max(reach, 1e-9);
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
         law.window = reachable;
@@ -755,14 +764,17 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.high[i] = std::clamp(prev + maxDv, p.low[i], p.high[i]);
         }
     }
-    const int budget = cap_.remaining;
-    int most = 0;
-    for (int from = 0; from < m; from = p.ends[from]) {
-        cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
-        most = std::max(most, budget - cap_.remaining);
+    for (bool settled = false; !settled;) {
+        const int budget = cap_.remaining;
+        int most = 0;
+        for (int from = 0; from < m; from = p.ends[from]) {
+            cap_.remaining = budget;
+            if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
+            most = std::max(most, budget - cap_.remaining);
+        }
+        cap_.remaining = budget - most;
+        settled = !p.resweep || most == 0;
     }
-    cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
         if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
     return true;
@@ -856,7 +868,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             error = std::max(error, residual(i));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        if (error * p.fineness <= 1e-7) break;
         if (capSolves_) {
             // The bounded pass shares its steps with this route, which goes past its own only while its error halves. Every plan
             // tried in a sample draws on the same steps, and the last `kRouteSteps` stay with the bounded pass.

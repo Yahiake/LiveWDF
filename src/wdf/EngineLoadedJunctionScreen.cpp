@@ -201,7 +201,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
-    if (!valid) return decline("screen: replay differs from generic");
+    if (!valid) return decline(kReplayDiffers);
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : work[1] >= .92 * work[0]) return decline("screen: not less work");
     return true;
