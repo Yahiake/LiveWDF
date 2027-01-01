@@ -275,6 +275,7 @@ struct ExactModule {
     bool quadratic = false, midValid = false;
     // The remainder's window: the whole sample, or the piece between two points of a boundary input's trajectory.
     long long rw0 = 0, rw1 = kFull;
+    long long flip = kFull;  ///< where a switching module's march met its first switch
     std::vector<long long> wins;
     double remF(long long t) const noexcept { return static_cast<double>(t - rw0) / static_cast<double>(rw1 - rw0); }
     double remSpan() const noexcept { return static_cast<double>(rw1 - rw0) / static_cast<double>(kFull); }
@@ -286,7 +287,7 @@ struct ExactModule {
     const Dyn* fastDyn = nullptr;
     const double* fastQuad = nullptr;
     std::vector<Point> traj;
-    int trajCount = 0;
+    int trajCount = 0, trajHeld = 0;  ///< points so far, and those before the window being landed
     std::vector<long long> bps;
     long long tA = 0, tE = 0;
     const Alg* segAlg = nullptr;
@@ -1636,10 +1637,12 @@ struct ExactSection {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         const bool first = m.rw0 == 0;
-        if (first) {
-            m.trajCount = 0;
+        if (first || m.switching) {
+            m.trajCount = first ? 0 : m.trajHeld;
             m.pendN = 0;
         }
+        if (first)
+            m.flip = kFull;
         m.midValid = false;
         m.slopeValid = false;
         double* s = m.s.data();
@@ -1694,6 +1697,8 @@ struct ExactSection {
                 propagate(e, m, *dy, m.s2.data(), s, tl, kLevels);
                 t = tl + 1;
                 hit = true;
+                if (first)
+                    m.flip = std::min(m.flip, t);
             }
             if (!hit) {
                 if (t >= m.rw1)
@@ -1805,7 +1810,7 @@ struct ExactSection {
             if (!march(e, m))
                 return false;
             m.tanValid = tangentServes(e, m);
-            return m.tanValid || (e.capSolves_ && landWindow(e, m, vLin));
+            return m.tanValid || (e.capSolves_ && landFromFlip(e, m, vLin));
         }
         const size_t nWin = m.wins.size() - 1;
         m.ampModeS = m.ampMode0;
@@ -1830,6 +1835,30 @@ struct ExactSection {
             }
         }
         return false;
+    }
+
+    // Lands a switching module. One tangent over a sample in which a comparator flips plays an oscillator flat: the
+    // held tangent keeps the part before the flip, and only the rest is landed.
+    bool landFromFlip(EngineStep& e, ExactModule& m, const std::vector<double>& vLin) {
+        if (m.flip == kFull)
+            return landWindow(e, m, vLin);
+        m.ampModeS = m.ampMode0;
+        m.segS = m.seg0;
+        m.rw1 = m.flip;
+        ++m.passes;
+        bool ok = march(e, m);
+        flush(m);
+        m.trajHeld = m.trajCount;
+        m.s0 = m.s;
+        m.ampMode0 = m.ampMode;
+        m.seg0 = m.seg;
+        m.rw0 = m.flip;
+        m.rw1 = kFull;
+        ok = ok && landWindow(e, m, vLin);
+        m.ampMode0 = m.ampModeS;
+        m.seg0 = m.segS;
+        m.rw0 = 0;
+        return ok;
     }
 
     // One remainder window of a smooth module: the remainder quadratic through it, settled by fixed-point passes.

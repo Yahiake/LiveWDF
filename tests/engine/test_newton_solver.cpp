@@ -725,7 +725,7 @@ TEST_CASE("A circuit with no start state fails to load instead of searching agai
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
 
-TEST_CASE("The TR-909 bass drum's oscillator starts though it has no DC operating point", "[newton][robustness]") {
+TEST_CASE("The TR-909 bass drum's oscillator starts without a DC operating point and keeps its pitch in Preview", "[newton][robustness]") {
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/TR-909 Bass Drum.livewdf", error));
@@ -735,7 +735,21 @@ TEST_CASE("The TR-909 bass drum's oscillator starts though it has no DC operatin
     });
     auto circuit = document.toCircuit();
     circuit.useLinearOutputs();
-    REQUIRE_NOTHROW(wdf::Engine(circuit, kFs));
+    wdf::Engine accurate(circuit, kFs), preview(accurate);
+    preview.capSolve(true);
+    const auto period = [](wdf::Engine& engine) {
+        const int node = engine.nodeIndex("tri");
+        double was = 0.0, first = 0.0, last = 0.0;
+        for (int n = 0, rises = 0; rises < 4; ++n) {
+            REQUIRE(n < 8000);
+            const double now = engine.step(engine.dcValues())[static_cast<size_t>(node)];
+            if (n > 0 && was < 0.0 && now >= 0.0)
+                last = n - now / (now - was), first = rises++ ? first : last;
+            was = now;
+        }
+        return last - first;
+    };
+    CHECK(std::abs(period(preview) / period(accurate) - 1.0) < 0.002);
 }
 
 TEST_CASE("A sample without a finite answer starts over from rest, never from the last sample", "[newton][robustness]") {
