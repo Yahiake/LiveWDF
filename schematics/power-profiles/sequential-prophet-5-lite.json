@@ -36,7 +36,9 @@
     "r_shift": 13000.0,
     "shift_volts": -5.0,
     "r_ground": 806,
-    "r_sustain": 4750.0
+    "r_sustain": 4750.0,
+    "buffer_amps": 5e-10,
+    "c": 3.9e-08
    },
    "knobs": {
     "attack": "Filter Attack",
@@ -60,7 +62,9 @@
     "r_shift": 13000.0,
     "shift_volts": -5.0,
     "r_ground": 806,
-    "r_sustain": 4750.0
+    "r_sustain": 4750.0,
+    "buffer_amps": 5e-10,
+    "c": 3.9e-08
    },
    "knobs": {
     "attack": "Amp Attack",
