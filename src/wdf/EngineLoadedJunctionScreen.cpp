@@ -29,7 +29,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         const bool hot = note_.empty() && n >= quietSamples;
         const double t = (n % quietSamples)/fs_;
         const double pulse = n % quietSamples < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
-        if (note_.empty()) source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*1.2*pulse;
+        if (note_.empty()) source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*screenLevel_*kScreenVolts*pulse;
         else loadNote(n, source);
         probe.step(source, 60, 1e-7);
         if (!probe.lastConverged() || probe.lastStateRejected()) {
@@ -68,7 +68,7 @@ std::vector<bool> EngineStep::screenClippingAmps(size_t inputSource, std::vector
     auto source = dcValues_, last = probe.opAmpVp_;
     for (int n = 0; n < .1 * fs_; ++n) {
         leaveStoppedBuild();
-        source[inputSource] = dcValues_[inputSource] + 4.8 * (.6 * std::sin(2300. * n / fs_) + .4 * std::sin(38700. * n / fs_));
+        source[inputSource] = dcValues_[inputSource] + screenLevel_ * 4.8 * (.6 * std::sin(2300. * n / fs_) + .4 * std::sin(38700. * n / fs_));
         probe.step(source, kDefaultMaxIterations, kFastLiveTolerance);
         for (int i = 0; i < nOpAmp_; ++i) {
             const double v = probe.opAmpVp_[i], slew = opAmpMaxDv_[i];
@@ -117,6 +117,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     auto source = dcValues_;
     bool valid = true;
     std::array<std::vector<double>, 4> samples;
+    auto travelled = preview.loadedJunction_.buffers;
+    for (auto& buffer : travelled) buffer.vbeReach = buffer.vceReach = kPreviewTolerance;
     for (auto& s : samples) s.resize(size_t(N_)*frames);
     for (int b = 0; b < blocks; ++b) {
         leaveStoppedBuild();
@@ -127,7 +129,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         };
         for (int i = 0; i < frames; ++i) {
             const double t = (b*frames+i)/fs_;
-            const double a = b < 5 ? .008 : 1.2;
+            const double a = screenLevel_ * (b < 5 ? .008 : kScreenVolts);
             input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
         for (int mode = 0; mode < 2; ++mode) {
@@ -139,6 +141,12 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
                 drive(i);
                 const auto& nodes = engine.step(source, kDefaultMaxIterations, kFastLiveTolerance);
                 valid &= !engine.lastStateRejected();
+                if (mode)
+                    for (auto& buffer : travelled) {
+                        const double sign = bjts_[buffer.device].pnp ? -1.0 : 1.0;
+                        buffer.vbeReach = std::max(buffer.vbeReach, std::abs(sign * engine.vv_[buffer.port + 1] - buffer.vbe));
+                        buffer.vceReach = std::max(buffer.vceReach, std::abs(engine.vv_[buffer.port] - buffer.vce));
+                    }
                 std::copy_n(nodes.begin(), N_, samples[mode].data()+size_t(i)*N_);
             }
             work[mode] += engine.work_ - start;
@@ -208,6 +216,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             valid = false;
     }
     loadedJunction_ = std::move(preview.loadedJunction_);
+    if (screenLevel_ < 1.0) loadedJunction_.buffers = std::move(travelled);
     loadedJunction_.seed = true;
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();

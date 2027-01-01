@@ -199,7 +199,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
             junctionReads_.resize(N_);
             std::iota(junctionReads_.begin(), junctionReads_.end(), 0);
         }
-        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
+        if (why("junction", prepareRatedJunctions(inputSource, requestedPeak)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
             for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode, readNodes);
         }
