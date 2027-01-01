@@ -113,6 +113,7 @@ struct LoadedJunctionPlan {
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
+    double fineness = 1.0;  ///< what the laws' tables and the stop are tightened by
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
