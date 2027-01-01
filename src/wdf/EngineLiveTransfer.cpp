@@ -186,7 +186,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
         return;
     const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
-    if (routes & route::junction && junctionSource) {
+    if (routes & route::junction && junctionSource && junctionSource->loadedJunction_.built()) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunctions_ = junctionSource->railedJunctions_;
         railedAt_ = junctionSource->railedAt_;

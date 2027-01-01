@@ -1723,6 +1723,11 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
                 }, &rig.changes_);
             return;
         }
+        // Full is built and warmed up under a Lite for up to seconds, which only the loader has time for.
+        if (beside && profileChanged && litePlaying() && !copy_ && !waitsForTails()) {
+            gatedSwitchChanged_ = gatedSwitchChanged;
+            return rig.loadAsync([this] { applyPendingCircuitOptions(); return true; });
+        }
         const juce::File circuitFile = currentFile_;
         switchHandOver_ = false;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
@@ -1755,9 +1760,12 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions(bool beside) {
                 previewLinearRevision_ != leftEngine_->linearRebuilds() ||
                 previewControlRevision_ != leftEngine_->liveControlRevision())) {
             const double peak = previewPeakVolts_.load(std::memory_order_relaxed);
+            const bool same = !previewPrepared_ && !settledRightCircuit_ && leftEngine_->linearRebuilds() == rightEngine_->linearRebuilds()
+                && leftEngine_->liveControlRevision() == rightEngine_->liveControlRevision();
             for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
                 engine->prepareRoutes(static_cast<size_t>(inSourceIndex_), outNodeIndex_, wdf::route::forMode(wdf::route::Mode::previewLive),
-                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad, readNodes_);
+                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad, readNodes_, false, nullptr,
+                                      same && engine == rightEngine_.get() ? leftEngine_.get() : nullptr);
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
             previewControlRevision_ = leftEngine_->liveControlRevision();
@@ -3007,28 +3015,28 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool inputAlone = acSources.empty() && !attemptedStereoLink_ && !doc.instrument;
+    const bool ownLane = !attemptedStereoLink_ && !doc.instrument;
     std::vector<int> readNodes;
     for (const auto& [net, node] : probeNodes)
-        if (inputAlone && node != outIdx)
+        if (ownLane && node != outIdx)
             readNodes.push_back(node);
-    const bool outputOnly = inputAlone && readNodes.empty();
+    if (ownLane && !acSources.empty())
+        readNodes.push_back(outIdx);  // the bipolar route plays the input alone, the junction state step any source
+    const bool outputOnly = ownLane && readNodes.empty();
     // The new engines take the knobs and switch contacts before the swap, whose lock silences a block: setting the same
     // values again under it rebuilds nothing.
+    for (size_t i = 0; i < controls; ++i)
+        newControls[i].position.setCurrentAndTargetValue(newControls[i].targetPosition());
+    std::vector<std::pair<int, double>> pots, rheostats;
+    const auto takeKnobs = [&] {
+        pots.clear(), rheostats.clear();
+        for (const auto& target : newPotTargets)
+            (target.varRes ? rheostats : pots).emplace_back(target.index, newControls[static_cast<size_t>(target.group)].position.getCurrentValue());
+    };
+    takeKnobs();
     for (auto* engine : {newLeft.get(), newRight.get()}) {
         if (!engine || initializePotParameters)
             continue;
-        std::vector<std::pair<int, double>> pots, rheostats;
-        for (size_t group = 0; group < std::min<size_t>(kMaxPotKnobs, groups.size()); ++group) {
-            PotControl control{knobValues_[group]};
-            for (const auto& member : groups[group].members) {
-                if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id); part != doc.components.end() && control.stops.empty())
-                    control.stops = wdf::potStops(*part);
-                const bool rheostat = member.type == "varres";
-                if (const int index = rheostat ? engine->varResIndexByName(member.id) : engine->potIndexByName(member.id); index >= 0)
-                    (rheostat ? rheostats : pots).emplace_back(index, control.targetPosition());
-            }
-        }
         engine->setParametersByIndex(pots, rheostats, {});
         engine->prepareLiveControls();
         std::vector<int> contacts;
@@ -3066,7 +3074,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
     // So does a rig built beside, whose Full would be silent until then with the old rig already faded.
-    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_;
+    // A Lite that cannot play on beside Full while its plan is built plays until the swap, which then brings the plan.
+    const bool beside = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_
+        && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo;
+    const bool takesOver = litePlaying() && !initializePotParameters && !copy_ && !beside;
+    readyBeforeSwap |= (host_ ? host_ : this)->quickRig_ || takesOver;
     bool previewReady = false, refineLamp = false;
     if (readyBeforeSwap && newLeft && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
         SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
@@ -3094,7 +3106,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const int sideState = sideState_.load(std::memory_order_relaxed);
     const bool carry = side_ && !initializePotParameters && (sideState == 1 || sideState == 6) && newLiteOnly && side_->preampOn == preampLight && side_->lightOn == profileActive;
     std::unique_ptr<Side> retired;
-    auto side = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedSplit_ == Split::apart) && !loopSplit_ && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo ? std::make_unique<Side>() : nullptr;
+    auto side = beside ? std::make_unique<Side>() : nullptr;
     // Another device, rate or block size drops a switch's copy at once, and another device its side in the swap below.
     if (int state = sideState; copy_ && (initializePotParameters || copy_->sampleRate_ != sampleRate_ || copy_->samplesPerBlock_ != samplesPerBlock_)) {
         switchHandOver_ = false;
@@ -3119,8 +3131,37 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (juce::String(group.name).containsIgnoreCase("threshold"))
                 gateThreshold = group.members.front().id;
     }
+    // From rest a gate opens and a compressor sets its gain only once heard, so Full first plays what its Lite does, unheard, at the knobs' moves.
+    std::atomic<int> shadowed{0};
+    std::array sources{baseSources, baseSources};
+    const double tolerance = playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance);
+    const std::function<void(const juce::AudioBuffer<float>&, double, bool)> shadow = [&](const juce::AudioBuffer<float>& in, double volts, bool stereo) {
+        for (size_t i = 0; i < std::min<size_t>(kMaxPotKnobs, groups.size()); ++i)
+            if (const double now = newControls[i].position.getCurrentValue(), to = newControls[i].targetPosition(knobValues_[i]->load()); now != to)
+                newControls[i].position.setCurrentAndTargetValue(std::abs(to - now) < 1e-3 ? to : .5 * (now + to)), refineLamp = true; // plans again
+        takeKnobs();
+        newLeft->setLiveControls(pots, rheostats), newRight->setLiveControls(pots, rheostats);
+        const auto play = [&](size_t lane) {
+            auto& engine = lane ? *newRight : *newLeft;
+            engine.useRoutes(wdf::route::Mode::previewLive);
+            engine.capSolve(true), engine.capBlockWork(in.getNumSamples() * factor);
+            for (int i = 0; i < in.getNumSamples() * factor; ++i) {
+                for (const auto [source, ch] : {std::pair(linkIn, 1), std::pair(inSrcIdx, static_cast<int>(lane))})
+                    if (source >= 0)
+                        sources[lane][static_cast<size_t>(source)] = in.getSample(std::min(ch, in.getNumChannels() - 1), i / factor) * volts;
+                engine.step(sources[lane], wdf::Engine::kDefaultMaxIterations, tolerance);
+            }
+        };
+        stereo ? rightWorker_.runBeside([&] { play(0); }, [&] { play(1); }) : play(0);
+        shadowed += in.getNumSamples();
+    };
+    if (takesOver && previewReady && !waitsForTails())
+        shadow_.store(&shadow, std::memory_order_release);
+    for (int ms = 0; shadow_.load() && ms < 1000 && shadowed < kOverloadWindow * sampleRate_ && !isNonRealtime() && (host_ ? host_ : this)->heard(); ++ms)
+        juce::Thread::sleep(1);
     {
         const auto lock = std::unique_lock(engineMutex_);
+        shadow_.store(nullptr, std::memory_order_relaxed);
         if (carry) {
             light.swap(side_->light), lightRight.swap(side_->lightRight), preamp.swap(side_->preamp), preampRight.swap(side_->preampRight);
             retired.swap(side_);
@@ -3233,7 +3274,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         readNodes_.swap(readNodes);
         ++engineGeneration_;
         builtRate_ = sampleRate_;
-        playedSinceBuild_ = false;
+        playedSinceBuild_ = shadowed > 0;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();
@@ -3437,7 +3478,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         potsMoving_ = false;
         for (int i = 0; i < potControlCount_; ++i) {
             auto& control = potControls_[static_cast<size_t>(i)];
-            const double value = drawnPower ? control.targetPosition(knobs[static_cast<size_t>(i)].load()) : control.targetPosition();
+            // A knob moved since the build glides on from there, as the plan built for it still plays.
+            const double value = initializePotParameters && !drawnPower ? control.targetPosition() : newControls[static_cast<size_t>(i)].position.getCurrentValue();
             control.position.setCurrentAndTargetValue(std::isfinite(value) ? value : 0.5);
         }
         applyLiveControlsToEngines(true, true);

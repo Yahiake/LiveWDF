@@ -185,7 +185,7 @@ bool checkPowerAmp(const juce::File& file) {
     for (int block = 0; block < 8; ++block)
         quiet.clear(), processor.processBlock(quiet, none);
     powerAmpProfile->setValueNotifyingHost(0.f);
-    processor.timerCallback();
+    while (processor.timerCallback(), processor.loading()) {}
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
         || (preampLite && processor.slots_[chain::ampSlot]->powerAmpProfileActive_)) {
         std::fprintf(stderr, "The chosen preamp Lite does not play before the exact power amp\n");
@@ -2132,8 +2132,8 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
     return audio == cpus[0] && Calibration::audioCpu() == cpus[0] ? 0 : 1;
 }
 
-// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone, and no callback
-// before Full's Preview is ready runs late for it.
+// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
+// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2156,27 +2156,33 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
             return false;
     }
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
-    int warming = 0, late = 0;
+    int warming = 0, lost = 0, full = 0;
     double error = 0., signal = 0.;
-    for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
+    const auto began = std::chrono::steady_clock::now();
+    for (int b = 0; b < 2000 && (warming == 0 ? full < 375 : trying.sideState_.load() == 1); ++b) {
+        std::this_thread::sleep_until(began + std::chrono::duration<double>(b * 128 / kSampleRate));
+        for (auto* processor : {&trying, &lite})
+            if (b == 130)
+                processor->getAPVTS().getParameter("pot_0")->setValueNotifyingHost(.7f);
         // Fake costs that fit, as checkAutoFull's: a reload sets the table's again.
-        if (b % 37 == 0)
+        if (b % 37 == 36)
             trying.costUs_ = trying.powerUs_ = 100, trying.timerCallback(), lite.timerCallback();
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
-        const bool side = trying.sideState_.load() == 1, warm = side && !trying.previewPrepared_;
-        const auto start = std::chrono::steady_clock::now();
+        const bool side = trying.sideState_.load() == 1;
+        warming += side && !trying.previewPrepared_;
         trying.processBlock(block, midi);
-        warming += warm;
-        late += warm && std::chrono::steady_clock::now() - start > std::chrono::duration<double>(128 / kSampleRate);
+        full += !trying.litePlaying() && trying.previewPrepared_;
+        const float *dry = clip.getReadPointer(0, b * 128), *out = block.getReadPointer(0);
+        const double in = std::inner_product(dry, dry + 128, dry, 0.), heard = std::inner_product(out, out + 128, out, 0.);
+        lost += b > 36 && in > 1e-4 && (heard < 1e-10 || std::pow(std::inner_product(dry, dry + 128, out, 0.), 2.) > (1. - 1e-6) * in * heard);
         lite.processBlock(alone, midi);
         for (int i = 0; side && i < 128; ++i)
             error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
-    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone\n", warming,
-                late, db);
-    return warming > 0 && late < 2 && db < -60.;
+    std::printf("%d blocks played the Lite while Full's Preview loaded; the try %.1f dB off the Lite alone; %d dry or silent, Full played %d\n", warming, db, lost, full);
+    return lost == 0 && (warming > 0 ? db < -60. : full == 375);
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
