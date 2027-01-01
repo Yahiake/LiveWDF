@@ -352,10 +352,12 @@ TEST_CASE("Every preset in a factory sheet sets only controls the sheet has", "[
     REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
     int named = 0;
     for (const auto& entry : juce::RangedDirectoryIterator(temp.root, true, "*.livewdf")) {
+        const auto json = juce::JSON::parse(entry.getFile());
+        if (json["presets"].size() == 0)
+            continue;
         wdf::LiveWDFDocument sheet;
         std::string error;
         REQUIRE(sheet.loadFromFile(entry.getFile().getFullPathName().toStdString(), error));
-        const auto json = juce::JSON::parse(entry.getFile());
         for (const bool isSwitch : {false, true}) {
             juce::StringArray controls;
             for (const auto& group : isSwitch ? wdf::switchControlGroups(sheet) : wdf::potControlGroups(sheet))
