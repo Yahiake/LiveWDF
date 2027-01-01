@@ -30,7 +30,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
     const int ports = static_cast<int>(independentRows.size());
     const int laws = static_cast<int>(plan.laws.size());
     const int poles = static_cast<int>(plan.linearPoles.size());
-    if (ports < 1 || ports > maxPorts || laws > maxPorts || poles > maxPorts ||
+    if (ports < 1 || ports > maxPorts || laws > 2 * maxPorts || poles > maxPorts ||
         impedance.size() != static_cast<size_t>(ports * ports) ||
         impedance.size() != plan.impedance.size())
         return false;
@@ -45,7 +45,8 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
         scale = std::max(scale, std::abs(impedance[i]));
     }
     const double rounding = scale * 128 * std::numeric_limits<double>::epsilon();
-    std::array<double, maxPorts> u, v, h, jacobian, projection;
+    std::array<double, maxPorts> u, v, h, jacobian;
+    std::array<double, 2 * maxPorts> projection;  // at most four laws to a transistor's three ports
     const int maxRank = std::min(maxJunctionRank, std::max(4, junctionRefreshWork / (ports * ports)));
     for (int rank = 0;; ++rank) {
         size_t pivot = 0;
@@ -132,6 +133,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
         }
     }
     plan.orderLaws();
+    if (plan.widest > LoadedJunctionPlan::maxGroup) return false;
     plan.packAffineColumns(ports);
     std::copy(impedance.begin(), impedance.end(), difference.begin());
     return true;

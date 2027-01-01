@@ -178,12 +178,6 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread: first the
     // plan that clamps the op-amps a loud input rails, behind it the one that clamps them all.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
-        if (std::getenv("LIVEWDF_ROUTE_WHY")) {
-            std::fputs("junction groups:", stderr);
-            for (int from = 0; from < int(loadedJunction_.laws.size()); from = loadedJunction_.ends[from])
-                std::fprintf(stderr, " %d", loadedJunction_.ends[from] - from);
-            std::fputs("\n", stderr);
-        }
         if (loadedJunction_.linearPoles.empty()) return true;
         const auto clamped = [&](const std::vector<bool>& linear) {
             auto primary = std::move(loadedJunction_);
@@ -406,7 +400,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!k) return decline("no nonlinear part");
-    if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -445,6 +438,15 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             for (int i = 0; i < m; ++i)
                 p.mutual[i * m + col - k] = sense(p.laws[i].sense, x.data());
     }
+    p.order.resize(m); p.ends.resize(m); p.rank.resize(m); p.reads.resize(size_t(m) * ((m + 63) / 64));
+    p.orderLaws();
+    if (std::getenv("LIVEWDF_ROUTE_WHY")) {
+        std::fputs("junction groups:", stderr);
+        for (int from = 0; from < m; from = p.ends[from])
+            std::fprintf(stderr, " %d", p.ends[from] - from);
+        std::fputs("\n", stderr);
+    }
+    if (p.widest > LoadedJunctionPlan::maxGroup) return decline("more coupled junction laws than one solve takes");
     std::vector<int> affineIndex(k, -1);
     auto affineRow = [&](int port) {
         if (affineIndex[port] < 0) {
@@ -581,8 +583,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
-    p.orderLaws();
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
