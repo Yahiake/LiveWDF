@@ -30,7 +30,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
     const int ports = static_cast<int>(independentRows.size());
     const int laws = static_cast<int>(plan.laws.size());
     const int poles = static_cast<int>(plan.linearPoles.size());
-    if (ports < 1 || ports > maxPorts || laws < 1 || laws > maxPorts || poles > maxPorts ||
+    if (ports < 1 || ports > maxPorts || laws > maxPorts || poles > maxPorts ||
         impedance.size() != static_cast<size_t>(ports * ports) ||
         impedance.size() != plan.impedance.size())
         return false;
