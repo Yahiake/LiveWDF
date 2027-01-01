@@ -156,7 +156,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    if (!note_.empty())  // a note moves every transistor
+    if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
