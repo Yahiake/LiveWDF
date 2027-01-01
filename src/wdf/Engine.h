@@ -57,6 +57,23 @@ public:
         if (bipolarPreview_) resetBipolarPreviewHistory();
         EngineStep::reset();
     }
+    void silence() noexcept {
+        if (bipolarPreview_) resetBipolarPreviewHistory();
+        returnToRest();
+        cap_.goesOn = false;
+        iiBefore_ = ii_;
+        for (auto& bbd : bucketBrigades_)
+            bbd.delay.reset(bbd.input.voltage(rest_.nodes, dcValues_.data(), dcValues_.size()));
+    }
+
+    /// Counts, saves or restores this engine's own state.
+    void walkState(StateWalk& walk) {
+        if (walk.mode != StateWalk::count)
+            releaseBipolarPreview(), settleNodes();
+        EngineStep::walkState(walk, *this);
+        if (walk.mode != StateWalk::count)
+            startFromState();
+    }
 
     /// A bipolar Preview that stops playing hands its state back at once; while it plays, `stepOutputOnly` solves the output alone.
     void useRoutes(route::Mode mode, unsigned routes) {

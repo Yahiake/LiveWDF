@@ -110,12 +110,12 @@ private:
 /// The ramp falls from 0 to `volts` over a period. The saw reaches the node through `r_saw` (`r_saw_off` to ground when
 /// switched off); while the ramp is past the pulse width's volts a switch lets `pulse_volts` draw through `r_pulse`, before it
 /// `low_volts` hold the node through `r_low` where there is one, and
-/// every other period one lets the sub level's volts draw through `r_sub`, each behind a diode's `drop`. The output is
+/// every other period one lets the sub level's volts, nothing with `sub_on` off, draw through `r_sub`, each behind a diode's `drop`. The output is
 /// the current the node sends through `c_out` into `r_out`.
 class Dco final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"pitch", "width", "noise"}; }
-    std::vector<std::string> knobs() const override { return {"saw", "pulse", "sub"}; }
+    std::vector<std::string> knobs() const override { return {"saw", "pulse", "sub", "sub_on"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
@@ -169,7 +169,7 @@ public:
 
 private:
     void read(const double* in, const double* knob) noexcept {
-        threshold_ = in[1] / volts_, noise_ = in[2], saw_ = knob[0] > .5, pulse_ = knob[1] > .5, sub_ = subVolts_ * knob[2] + drop_;
+        threshold_ = in[1] / volts_, noise_ = in[2], saw_ = knob[0] > .5, pulse_ = knob[1] > .5, sub_ = (knob[3] < .5 ? 0. : subVolts_ * knob[2]) + drop_;
     }
     double level(double phase, double& slope) const noexcept {
         const double ramp = saw_ ? gSaw_ * volts_ : 0.;

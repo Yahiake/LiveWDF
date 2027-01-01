@@ -99,7 +99,8 @@
    "knobs": {
     "saw": "Sawtooth",
     "pulse": "Pulse",
-    "sub": "Sub"
+    "sub": "Sub Level",
+    "sub_on": "Sub"
    },
    "lag": 8
   },
