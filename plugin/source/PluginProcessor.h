@@ -308,6 +308,12 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// A device preset holds this slot's `knobs` and `switches` by label, in a rig preset's units: 0 to 10, and the
+    /// position. Loading skips a control the device no longer has.
+    void loadDevicePreset(const wdf::json::Value& preset);
+    wdf::json::Value devicePreset();
+    /// Turns the knob or switch labelled `name`, false when there is none.
+    bool setControl(bool isSwitch, const juce::String& name, double value);
     /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
     static juce::String mergedCircuitName(const juce::String& name);
     /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds

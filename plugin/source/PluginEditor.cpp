@@ -183,6 +183,19 @@ std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     return std::nullopt;
 }
 
+void askName(juce::Component& editor, const juce::String& title, std::function<void(const juce::String&)> named) {
+    auto* window = new juce::AlertWindow(title, "Name", juce::MessageBoxIconType::NoIcon, &editor);
+    window->addTextEditor("name", {});
+    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer(&editor), window, named = std::move(named)](int result) {
+            const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
+            if (safe != nullptr && result == 1 && name.isNotEmpty())
+                named(name);
+        }), true);
+}
+
 } // anonymous
 
 // The cab and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
@@ -670,6 +683,29 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         showUnits();
     };
     addChildComponent(unitBox_);
+    presetBox_.setTooltip("This device's presets");
+    presetBox_.onChange = [this] {
+        shownPreset_.clear();
+        if (const int picked = presetBox_.getSelectedId(); picked > 0)
+            return playPreset(picked - 1);
+        showPreset();
+        askName(*this, "Save preset", [this](const juce::String& name) {
+            const auto folder = deviceFolder("Device presets");
+            const bool saved = folder.createDirectory().wasOk() && folder.getChildFile(name + ".preset").replaceWithText(circuit().devicePreset().serialize());
+            if (saved)
+                circuit().getAPVTS().state.setProperty("device_preset", folder.getFileName() + "/user/" + name, nullptr);
+            readPresets();
+            presetStepper_.setName(saved ? "Saved preset " + name : "Could not save preset " + name);
+        });
+    };
+    previousPreset_.setTooltip("Previous preset");
+    nextPreset_.setTooltip("Next preset");
+    previousPreset_.onClick = [this] { stepPreset(-1); };
+    nextPreset_.onClick = [this] { stepPreset(1); };
+    for (auto* button : {&previousPreset_, &nextPreset_})
+        editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
+    for (auto* control : std::initializer_list<juce::Component*>{&previousPreset_, &presetBox_, &nextPreset_})
+        addChildComponent(control);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
@@ -1416,15 +1452,8 @@ void LiveWDFPluginEditor::showLinkDevice() {
 #endif
 
 void LiveWDFPluginEditor::saveRigPreset(int block) {
-    auto* window = new juce::AlertWindow("Save rig preset", "Name", juce::MessageBoxIconType::NoIcon, this);
-    window->addTextEditor("name", {});
-    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window, block](int result) {
-            const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
-            if (safe == nullptr || result != 1 || name.isEmpty())
-                return;
+    askName(*this, "Save rig preset",
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), block](const juce::String& name) {
             juce::MemoryBlock state;
             safe->processor_.getStateInformation(state);
             const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
@@ -1433,7 +1462,7 @@ void LiveWDFPluginEditor::saveRigPreset(int block) {
             safe->presetStepper_.setName(saved ? "Saved rig preset " + name : "Could not save rig preset " + name);
             if (saved && block >= 0)
                 safe->processor_.assignQuickRig(block, file);
-        }), true);
+        });
 }
 
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
@@ -1640,14 +1669,14 @@ void LiveWDFPluginEditor::showUnits() {
     }
 }
 
-juce::File LiveWDFPluginEditor::unitFolder() const {
+juce::File LiveWDFPluginEditor::deviceFolder(const char* kind) const {
     const auto file = circuit().getCurrentCircuitFile();
     const auto device = file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit().getDocumentSnapshot().name);
-    return RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(device));
+    return RigPresetPanel::userFolder().getSiblingFile(kind).getChildFile(juce::File::createLegalFileName(device));
 }
 
 void LiveWDFPluginEditor::readSavedUnits() {
-    auto files = unitFolder().findChildFiles(juce::File::findFiles, false, "*.unit");
+    auto files = deviceFolder("Units").findChildFiles(juce::File::findFiles, false, "*.unit");
     files.sort();
     savedUnits_.clear();
     for (const auto& file : files) {
@@ -1659,20 +1688,15 @@ void LiveWDFPluginEditor::readSavedUnits() {
 
 void LiveWDFPluginEditor::saveUnit() {
     showUnits();
-    auto* window = new juce::AlertWindow("Save unit", "Name", juce::MessageBoxIconType::NoIcon, this);
-    window->addTextEditor("name", {});
-    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window, slot = circuitSlot_](int result) {
-            const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
-            if (safe == nullptr || result != 1 || name.isEmpty() || slot != safe->circuitSlot_)
+    askName(*this, "Save unit",
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), slot = circuitSlot_](const juce::String& name) {
+            if (slot != safe->circuitSlot_)
                 return;
-            const auto folder = safe->unitFolder();
+            const auto folder = safe->deviceFolder("Units");
             const auto file = folder.getChildFile(name + ".unit");
             // The answer to the overwrite question may come after the slot changed device.
             const auto write = [safe, folder, file, name, slot] {
-                if (safe == nullptr || slot != safe->circuitSlot_ || safe->unitFolder() != folder)
+                if (safe == nullptr || slot != safe->circuitSlot_ || safe->deviceFolder("Units") != folder)
                     return;
                 const auto units = safe->circuit().units();
                 juce::XmlElement xml("Unit");
@@ -1688,7 +1712,74 @@ void LiveWDFPluginEditor::saveUnit() {
             juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOkCancel(juce::MessageBoxIconType::QuestionIcon, "Save unit",
                                                                                       name + " is already saved. Overwrite it?", "Overwrite", "Cancel", safe.getComponent()),
                                          [write](int overwrite) { if (overwrite == 1) write(); });
-        }), true);
+        });
+}
+
+void LiveWDFPluginEditor::readPresets() {
+    const auto folder = deviceFolder("Device presets");
+    const auto read = [](const juce::File& file) {
+        wdf::json::Value json;
+        std::string error;
+        return wdf::json::Value::parse(file.loadFileAsString().toStdString(), json, error) ? json : wdf::json::Value();
+    };
+    const auto add = [&](const char* owner, const juce::String& name, const wdf::json::Value& preset) {
+        presets_.push_back({folder.getFileName() + owner + name, preset});
+        presetBox_.addItem(name.isEmpty() ? "Unnamed" : name, static_cast<int>(presets_.size()));
+    };
+    presets_.clear();
+    presetBox_.clear(juce::dontSendNotification);
+    const auto sheet = read(circuit().getCurrentCircuitFile());
+    for (const auto& preset : sheet["presets"].arrVal)
+        add("/", preset["name"].asString(), preset);
+    presetBox_.addSeparator();
+    auto files = folder.findChildFiles(juce::File::findFiles, false, "*.preset");
+    files.sort();
+    for (const auto& file : files)
+        add("/user/", file.getFileNameWithoutExtension(), read(file));
+    presetBox_.addSeparator();
+    presetBox_.addItem("Save preset...", -1);
+    previousPreset_.setEnabled(!presets_.empty());
+    nextPreset_.setEnabled(!presets_.empty());
+    shownPreset_.clear();
+    showPreset();
+}
+
+// The preset recalled last, with a "*" once a control it names has moved.
+void LiveWDFPluginEditor::showPreset() {
+    const auto recalled = std::ranges::find(presets_, circuit().getAPVTS().state.getProperty("device_preset").toString(), &DevicePreset::key);
+    juce::String text = "Presets";
+    if (recalled != presets_.end()) {
+        const auto now = circuit().devicePreset();
+        bool moved = false;
+        for (const auto* kind : {"knobs", "switches"})
+            for (const auto& [name, value] : std::as_const(recalled->preset)[kind].objVal)
+                if (const auto at = now[kind].objVal.find(name); at != now[kind].objVal.end())
+                    moved |= std::abs(at->second.asDouble() - value.asDouble()) > 1e-3;
+        text = presetBox_.getItemText(static_cast<int>(recalled - presets_.begin())) + (moved ? " *" : "");
+    }
+    if (std::exchange(shownPreset_, text) != text)
+        presetBox_.setText(text, juce::dontSendNotification);
+}
+
+void LiveWDFPluginEditor::playPreset(int index) {
+    processor_.finishSwap();
+    const auto& [key, preset] = presets_[static_cast<size_t>(index)];
+    circuit().loadDevicePreset(preset);
+    circuit().getAPVTS().state.setProperty("device_preset", key, nullptr);
+    rebuildDynamicControls(circuit().getDocumentSnapshot());
+    showPreset();
+}
+
+void LiveWDFPluginEditor::stepPreset(int by) {
+    const int count = static_cast<int>(presets_.size());
+    const auto recalled = std::ranges::find(presets_, circuit().getAPVTS().state.getProperty("device_preset").toString(), &DevicePreset::key);
+    playPreset(recalled == presets_.end() ? (by > 0 ? 0 : count - 1) : (static_cast<int>(recalled - presets_.begin()) + by + count) % count);
+}
+
+void LiveWDFPluginEditor::layoutPresets(juce::Rectangle<int> bounds) {
+    previousPreset_.setBounds(bounds.removeFromLeft(bounds.getHeight()));
+    nextPreset_.setBounds(bounds.removeFromRight(bounds.getHeight()));
+    presetBox_.setBounds(bounds.reduced(2, 0));
 }
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
@@ -1702,6 +1793,9 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     circuitView_.setDocument(doc);
     readSavedUnits();
     showUnits();
+    readPresets();
+    for (auto* control : std::initializer_list<juce::Component*>{&previousPreset_, &presetBox_, &nextPreset_})
+        control->setVisible(circuit().hasCircuit() && !circuit().playsNamCapture());
     // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none,
     // unless the player asked for the circuit.
     const bool drawable = circuit().hasCircuit() && !circuit().playsNamCapture() && !dspUnit(doc.name, 0);
@@ -2163,6 +2257,7 @@ void LiveWDFPluginEditor::timerCallback() {
     refreshChain();
     if (circuit().unitLites() != unitLites_)
         showUnits();
+    showPreset();
     const auto revision = processor_.getRestoredDocumentRevision();
     // A quick switch shows the stand-in's rig from the click on, and this chain's again once it has loaded it.
     if (const auto* shown = &processor_.shown(); revision != restoredDocumentRevision_ || shown != std::exchange(shown_, shown)) {
@@ -2348,6 +2443,8 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
+    if (presetBox_.isVisible())
+        layoutPresets(circuit.removeFromRight(230).reduced(4, 2));
     presetStepper_.setBounds(circuit.reduced(5, 0));
 }
 
@@ -2611,6 +2708,10 @@ void LiveWDFPluginEditor::resizedMobile() {
     selector.removeFromRight(Ui::gap);
     presetStepper_.setBounds(selector);
     bounds.removeFromTop(Ui::gap);
+    if (presetBox_.isVisible()) {
+        layoutPresets(bounds.removeFromTop(Ui::deviceButton));
+        bounds.removeFromTop(Ui::gap);
+    }
 
     mobileControlsViewport_.setBounds(bounds);
     mobileControlsViewport_.setVisible(!circuitView_.isVisible());

@@ -3106,6 +3106,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                   {profileLoaded ? lightSection : nullptr, preampLight ? &*preampSection : nullptr}, {lightJson, preampJson}, {profileActive, preampLight},
                                   {&lightKnobs, &preampKnobs});
     auto playedDoc = doc;
+    playedDoc.extra.erase("presets"); // the card reads them from the file; here every copy of the sheet would carry them
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.
@@ -5147,24 +5148,46 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
         if (at == chain::circuitSlots.end())
             return false;
         auto& circuit = slot(static_cast<int>(at - chain::circuitSlots.begin()));
-        const auto groups = isSwitch ? circuit.getSwitchGroups() : circuit.getPotGroups();
-        const auto group = std::find_if(groups.begin(), groups.end(),
-                                        [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
-        if (group == groups.end() && !isSwitch && knob->getStringAttribute("name") == "Mix") {
-            circuit.apvts_.getParameter("mix")->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+        const auto name = knob->getStringAttribute("name");
+        const double value = knob->getDoubleAttribute("value");
+        if (circuit.setControl(isSwitch, name, value))
             continue;
-        }
-        if (group == groups.end() || (!isSwitch && group - groups.begin() >= kMaxPotKnobs))
+        if (isSwitch || name != "Mix")
             return false;
-        if (isSwitch) {
-            circuit.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), knob->getIntAttribute("value"));
-            continue;
-        }
-        auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
-        parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+        circuit.apvts_.getParameter("mix")->setValueNotifyingHost(static_cast<float>(value / 10.0));
     }
     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
     return true;
+}
+
+bool LiveWDFPluginProcessor::setControl(bool isSwitch, const juce::String& name, double value) {
+    const auto groups = isSwitch ? getSwitchGroups() : getPotGroups();
+    const auto group = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return name.equalsIgnoreCase(juce::String(g.name)); });
+    const int index = static_cast<int>(group - groups.begin());
+    if (group == groups.end() || (!isSwitch && index >= kMaxPotKnobs))
+        return false;
+    if (isSwitch)
+        setSwitchGroupPosition(index, static_cast<int>(std::clamp(value, 0.0, static_cast<double>(getSwitchGroupThrowCount(index)))));
+    else
+        knobParameters().getParameter(potParameterId(index))->setValueNotifyingHost(static_cast<float>(std::clamp(value / 10.0, 0.0, 1.0)));
+    return true;
+}
+
+void LiveWDFPluginProcessor::loadDevicePreset(const wdf::json::Value& preset) {
+    for (const bool isSwitch : {false, true})
+        for (const auto& [name, value] : preset[isSwitch ? "switches" : "knobs"].objVal)
+            if (value.isNumber())
+                setControl(isSwitch, name, value.numVal);
+}
+
+wdf::json::Value LiveWDFPluginProcessor::devicePreset() {
+    wdf::json::Value preset(wdf::json::Type::Object);
+    const auto knobs = getPotGroups(), switches = getSwitchGroups();
+    for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(knobs.size())); ++i)
+        preset["knobs"][knobs[static_cast<size_t>(i)].name] = 10.0 * knobParameters().getParameter(potParameterId(i))->getValue();
+    for (int i = 0; i < static_cast<int>(switches.size()); ++i)
+        preset["switches"][switches[static_cast<size_t>(i)].name] = getSwitchGroupPosition(i);
+    return preset;
 }
 
 void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
