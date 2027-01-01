@@ -138,6 +138,19 @@ void DeviceView::readAs(int pot, const juce::Slider& card) {
         }
 }
 
+void DeviceView::showPreset(int index) {
+    if (const auto* items = look_["items"].getArray())
+        for (const auto& item : *items)
+            if (item["preset"]) {
+                // Eight patches to a bank, and a second group of eight banks counts from 11 again.
+                const auto number = index < 0 ? juce::String() : juce::String((index / 8 % 8 + 1) * 10 + index % 8 + 1);
+                if (item["s"].toString() == number)
+                    continue;
+                item.getDynamicObject()->setProperty("s", number);
+                repaint(Picture::itemBounds(getLocalBounds().toFloat(), look_, item).getSmallestIntegerContainer());
+            }
+}
+
 bool DeviceView::met(const Control& control) const {
     return std::ranges::all_of(control.sets, [&](const auto& set) { return switchPosition(set.first) == set.second; });
 }

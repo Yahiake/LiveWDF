@@ -29,6 +29,8 @@ public:
     bool placesSwitch(int group) const;
     /// The panel's knob for this pot reads and resets as its card does.
     void readAs(int pot, const juce::Slider& card);
+    /// Writes the recalled preset's number on the panel's display, blank for -1.
+    void showPreset(int index);
     /// Draws the controls where the circuit has them.
     void refresh();
 
