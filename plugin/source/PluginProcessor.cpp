@@ -2540,6 +2540,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             rightEngine_.reset();
             dropCurves();
             dynamicsCircuit_.store(false, std::memory_order_relaxed);
+            liteFitted_.store(0);
             liteWhole_ = false;
             liteOnlySheet_.store(false, std::memory_order_relaxed);
             lfoEngine_.reset();
@@ -3996,7 +3997,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         const auto lock = std::unique_lock(engineMutex_); // an export derives from it on its own thread
         eqSeries_ = std::move(series);
     }
-    const auto sections = currentDoc_.sections();
+    const auto sections = changed ? currentDoc_.sections() : std::vector<wdf::ProfileSection>{};
     const bool picked = changed && storeLiteFitted(currentDoc_, sections);
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
     const bool playing = playedSincePrepare_.load(std::memory_order_relaxed);
