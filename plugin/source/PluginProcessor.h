@@ -1091,6 +1091,13 @@ private:
     /// A linked stereo unit's right input and output in its one engine, or -1.
     int linkIn_ = -1, linkOut_ = -1;
     bool attemptedStereoLink_ = false, linkable_ = false; // the latter kept, as an export asks every block
+    /// Preview plays a linked unit as two lanes side by side, each fed the other's `linkNodes_` volts a sample late.
+    bool linkLanesRequested() const { return linkLanesAllowed && compiledPreviewRequested(); }
+    static inline const bool linkLanesAllowed = [] { const char* set = std::getenv("LIVEWDF_LINK_LANES"); return !set || *set != '0'; }();
+    bool attemptedLinkLanes_ = false;
+    std::vector<int> linkNodes_;
+    std::vector<size_t> linkSources_;
+    std::array<std::vector<double>, 2> linkVolts_, linkNext_;
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.
