@@ -38,6 +38,9 @@ CONTROL_CASES = (
     ('Marshall 1959 Super Lead', 'Treble', 'tone', {'JCM800 era': 1}),
 )
 
+# The gate's own default, 0 dB on its dial, shuts out this stimulus.
+SMOKE_POSITIONS = {'Drawmer-DS201': {'Threshold': .5}}
+
 
 def read_wave(path, code='d'):
     data = array(code)
@@ -119,7 +122,7 @@ def cases(root, suite):
     documents = factory_documents(root)
     if suite == 'smoke':
         for name, path in documents.items():
-            yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': {}, 'moves': []}
+            yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': SMOKE_POSITIONS.get(name, {}), 'moves': []}
             for channel in channel_settings(path):
                 yield {'name': name + '/' + ','.join(f'{group}={position}' for group, position in channel.items()),
                        'circuit': path, 'samples': 2048, 'positions': {}, 'moves': [], 'switches': channel}

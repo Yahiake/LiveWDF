@@ -113,11 +113,14 @@ struct LoadedJunctionPlan {
     bool split = false;  ///< laws that do not need each other are solved one block after the other
     long long revision = -1, controlRevision = -1;
 
+    /// A plan without laws is one linear map.
+    bool built() const noexcept { return !impedance.empty(); }
+
     /// Laws that need each other's currents make one block, behind the blocks they read.
     void orderLaws() noexcept {
         const int m = static_cast<int>(laws.size());
         std::iota(order.begin(), order.end(), 0);
-        ends[0] = m;
+        if (m) ends[0] = m;
         if (!split) return;
         std::array<std::uint64_t, maxSplitLaws> reads{};
         // Under a nanovolt per milliamp the last sample's current is as good as this one's.
