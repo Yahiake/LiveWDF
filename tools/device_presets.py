@@ -29,7 +29,7 @@ def position(part):
 
 def travel(parameter, value):
     """The plugin's 0 to 1 for a value in the host's units."""
-    if "marks" in parameter:
+    if "plugin_values" in parameter:
         return parameter["plugin_values"][parameter["marks"].index(value)]
     points = sorted((units, at) for at, units in parameter.get(
         "points", [[parameter["plugin_min"], parameter["min"]], [parameter["plugin_max"], parameter["max"]]]))
