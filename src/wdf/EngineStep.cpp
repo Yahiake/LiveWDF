@@ -623,6 +623,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     cap_.remaining = std::numeric_limits<int>::max();
     cap_.spanSteps = cap_.passes = 0;
+    samplesLeft_ -= samplesLeft_ > 0;
     if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
@@ -654,7 +655,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     settleNodes();
     if (railsReleased()) swapRailedJunctions(true);  // the plan before checks its rails on this very sample
     work_ += xeVals_.size() + xrVals_.size() + nodeWork * (N_ + nCaps_ + K_);
-    evalCap_ = blockCap_ - blockEvals_;
+    if (blockCap_ != kNoCap)
+        evalCap_ = std::min(blockCap_ / 2, blockCap_ - blockEvals_ - kWorkReserve * samplesLeft_ * std::ssize(rootDevices_));
 
     split_ = false;
     if (!latches_.empty()) {

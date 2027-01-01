@@ -775,7 +775,7 @@ TEST_CASE("Past its block's work cap a sample takes one Newton iteration and kee
     wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
     engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
     engine.reset();
-    engine.capBlockWork(1);
+    engine.capBlockWork(1, 1);
     std::vector<double> drive = {0.0};
     long long worst = 0;
     for (int n = 0; n < 400; ++n) {

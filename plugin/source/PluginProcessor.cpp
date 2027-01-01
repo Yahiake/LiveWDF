@@ -3144,7 +3144,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto play = [&](size_t lane) {
             auto& engine = lane ? *newRight : *newLeft;
             engine.useRoutes(wdf::route::Mode::previewLive);
-            engine.capSolve(true), engine.capBlockWork(in.getNumSamples() * factor);
+            engine.capSolve(true), engine.capBlockWork(in.getNumSamples() * factor, in.getNumSamples() * factor);
             for (int i = 0; i < in.getNumSamples() * factor; ++i) {
                 for (const auto [source, ch] : {std::pair(linkIn, 1), std::pair(inSrcIdx, static_cast<int>(lane))})
                     if (source >= 0)
