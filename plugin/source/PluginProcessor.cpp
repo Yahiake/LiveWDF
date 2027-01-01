@@ -4129,10 +4129,10 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },
                              [&](int group) { return switchGroupStates_[static_cast<size_t>(group)]; }, switches);
     }
-    // A sheet's computed parts (an envelope chip, an LFO) follow their knobs and switches by label.
-    for (int g = 0; g < potControlCount_; ++g) {
-        const auto& name = potGroupsInCircuit_[static_cast<size_t>(g)].name;
-        const double position = potControls_[static_cast<size_t>(g)].position.getCurrentValue();
+    // A sheet's computed parts (an envelope chip, an LFO) follow their knobs and switches by label. An impedance control has none.
+    for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g) {
+        const auto& name = potGroupsInCircuit_[g].name;
+        const double position = potControls_[g].position.getCurrentValue();
         midiCv_.setKnob(name, position);
         keyboard_.setKnob(name, position);
         if (voices_)
