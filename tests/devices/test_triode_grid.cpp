@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "devices/Triode.h"
+#include "wdf/solver/RootClosedForms.h"
 
 namespace {
 
@@ -171,5 +172,22 @@ TEST_CASE("Disabling triode grid conduction zeros current and slope",
 
         REQUIRE(result.current == 0.0);
         REQUIRE(result.slope == 0.0);
+    }
+}
+TEST_CASE("Folded triode sections draw on a load line what the sections draw together", "[triode][sections]") {
+    // The Fairchild's remote-cutoff halves, as four laws on one plate, grid and cathode.
+    auto folded = wdf::quadricTriode({2.985677976e-07, 1.891335844e-06, 1.25153504e-05});
+    for (const auto& p : {wdf::QuadricTriodeParams{6.80671336e-07, 8.11856428e-06, 4.75650072e-05},
+                          wdf::QuadricTriodeParams{2.090587084e-06, 6.28772608e-05, 5.4787776e-05},
+                          wdf::QuadricTriodeParams{1.838742464e-06, 1.243850524e-04, 1.265250068e-04}})
+        REQUIRE(folded.takeIn(wdf::quadricTriode(p)));
+    const double Z[9]{20000., 0., 300., 0., 0., 0., 300., 0., 10000.};
+    for (const double grid : {-90., -40., -12., -3., 0., 4.}) {
+        INFO("grid " << grid);
+        double ip = 0., ig = 0., slope = 0.;
+        wdf::solver::RootClosedForms::solveTriode(folded, 250., grid, Z, 0, 3, ip, ig);
+        const double vpk = 250. - Z[0] * ip - Z[2] * ig, vgk = grid - Z[6] * ip - Z[8] * ig;
+        CHECK(ip == Approx(folded.evaluateQuadric(vgk, vpk).ip).epsilon(1e-9).margin(1e-15));
+        CHECK(ig == Approx(folded.gridCurrent(vgk, slope)).epsilon(1e-9).margin(1e-15));
     }
 }

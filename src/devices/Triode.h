@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -75,6 +76,21 @@ struct TriodeModel {
     double c0 = p.kP / (2.0 * p.kP2);   // kP/(2*kP2)
     double two_kP2 = 2.0 * p.kP2;
     bool gridConducts = true;
+    struct Section {
+        double kP2, cg, c0;
+    };
+    /// Further sections on the same plate, grid and cathode: their plate currents add up, and their grids are alike.
+    Section more[3]{};
+    int sections = 1;
+
+    bool takeIn(const TriodeModel& other) noexcept {
+        if (sections + other.sections > 4)
+            return false;
+        more[sections++ - 1] = {other.p.kP2, other.cg, other.c0};
+        for (int s = 1; s < other.sections; ++s)
+            more[sections++ - 1] = other.more[s - 1];
+        return true;
+    }
 
     void prepareQuadric() noexcept {
         cg = p.kPg / (2.0 * p.kP2);
@@ -101,7 +117,8 @@ struct TriodeModel {
                 ig = (vgk - l.on) / l.r;
                 slope = 1.0 / l.r;
             }
-        return ig;
+        slope *= sections;
+        return ig * sections;
     }
 
     /// Beyond the forward grid conduction threshold `kGridLines[0].on` (-0.0745 V),
@@ -153,6 +170,13 @@ struct TriodeModel {
             c.ip = p.kP2 * q * q;
             c.dvgk = p.kPg * q;
             c.dvpk = two_kP2 * q;
+        }
+        for (int s = 1; s < sections; ++s) {
+            const Section& w = more[s - 1];
+            const double h = std::max(0.0, vpk + w.cg * vgk + w.c0);
+            c.ip += w.kP2 * h * h;
+            c.dvpk += 2.0 * w.kP2 * h;
+            c.dvgk += 2.0 * w.kP2 * w.cg * h;
         }
         return c;
     }
