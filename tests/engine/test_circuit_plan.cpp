@@ -310,7 +310,15 @@ TEST_CASE("Loaded diode solves high-current steps within the compact correction 
     }
 }
 
-TEST_CASE("The right lane of a linked stereo circuit keeps its plan when it plays", "[engine][circuit-plan]") {
+TEST_CASE("The right lane's transistor of a linked stereo circuit is no buffer just because the left one is played", "[engine][circuit-plan]") {
+    struct Screen : wdf::Engine {
+        using Engine::Engine;
+        std::vector<bool> buffers(size_t input) const {
+            std::vector<bool> amps, held(nBjt_);
+            screenJunctionDevices(input, amps, held);
+            return held;
+        }
+    };
     wdf::Circuit c;
     c.addSrc("supply", "0", 9.);
     for (const std::string lane : {"", "_R"}) {
@@ -321,17 +329,8 @@ TEST_CASE("The right lane of a linked stereo circuit keeps its plan when it play
         c.addRes("supply", "collector" + lane, 10e3);
         c.addRes("emitter" + lane, "0", 100.);
         c.addBjt("collector" + lane, "base" + lane, "emitter" + lane, wdf::findBjtByName("2N3904")->model, "Q" + lane);
-        c.addDiode("collector" + lane, "0", wdf::DiodeModel(2.5e-9, 1.75, 0.));
     }
-    wdf::Engine preview(c, 48000.);
-    REQUIRE(preview.prepareLoadedJunctionPreview(1));
-    preview.useRoutes(wdf::route::Mode::preview);
-    auto sources = preview.dcValues();
-    for (int i = 0; i < 2048; ++i) {
-        sources[2] = .5 * std::sin(.03 * i);
-        preview.step(sources);
-    }
-    CHECK(preview.loadedJunctionHits() > 1900);
+    CHECK(Screen(c, 48000.).buffers(1) == std::vector<bool>{false, false});
 }
 
 TEST_CASE("Loaded junction preview declines a transistor with extra transport terms", "[engine][circuit-plan]") {
