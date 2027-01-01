@@ -183,6 +183,16 @@ struct LitePlayer {
     /// `process` on this lane and on `twin`.
     void processBoth(float* samples, LitePlayer& twin, float* twinSamples, int frames) noexcept;
     bool loaded() const noexcept { return loaded_; }
+    /// Every layer, used or not, so a throw's Lite takes over where another one stood.
+    template <class Walk> void walkState(Walk& walk) {
+        for (auto& layer : layers_) {
+            walk(layer.history), walk(layer.previous), walk(layer.lowState), walk(layer.sagState), walk(layer.sagLevel);
+            for (auto& section : layer.biquads)
+                walk(section.z1), walk(section.z2);
+        }
+        walk(control_.lowState), walk(control_.fastState), walk(control_.slowState);
+        walk(skipHistory_), walk(bandLimit_.z1), walk(bandLimit_.z2);
+    }
     /// `position` is on the pot the profile was fitted with.
     void setKnob(int index, float position) noexcept;
     // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.

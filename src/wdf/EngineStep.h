@@ -245,33 +245,45 @@ public:
     const std::vector<double>& inductorStates() { return leaveModes(), indState_; }
     void copyStateFrom(EngineStep& other) {
         other.settleNodes();
-        capState_ = other.capState_;
-        indState_ = other.indState_;
-        vv_ = other.vv_;
-        ii_ = other.ii_;
-        vvPrev_ = other.vvPrev_;
-        vvPrev2_ = other.vvPrev2_;
-        triodeDomainPin_ = other.triodeDomainPin_;
-        gridLag_ = other.gridLag_;
-        ctrlResValues_ = other.ctrlResValues_;
-        opAmpVp_ = other.opAmpVp_;
-        cap_.goesOn = other.cap_.goesOn, cap_.goV = other.cap_.goV, cap_.goI = other.cap_.goI;
-        cap_.rest = other.cap_.rest;
-        cap_.picks.seed = other.cap_.picks.seed, blockFallbackCooldown_ = other.blockFallbackCooldown_;
-        iiBefore_ = other.iiBefore_, keptV_ = other.keptV_, J_ = other.J_;
-        loadedJunction_.cooldown = other.loadedJunction_.cooldown, loadedJunction_.misses = other.loadedJunction_.misses;
-        // Both start from the copied state alone, so they land on the same bits.
-        cap_.factors.held = other.cap_.factors.held = false, loadedJunction_.seed = other.loadedJunction_.seed = true;
-        affineNodes_.ahead = loadedJunction_.states.ahead = false;
+        StateWalk walk{StateWalk::copy};
+        walkState(walk, other);
+        startFromState(), other.startFromState();
+    }
+    /// What a sample leaves for the next; the plan and the controls are not in it.
+    void walkState(StateWalk& walk, EngineStep& other) {
+        walk(capState_, other.capState_), walk(indState_, other.indState_);
+        walk(vv_, other.vv_), walk(ii_, other.ii_), walk(vvPrev_, other.vvPrev_), walk(vvPrev2_, other.vvPrev2_);
+        walk(triodeDomainPin_, other.triodeDomainPin_), walk(gridLag_, other.gridLag_);
+        walk(ctrlResValues_, other.ctrlResValues_), walk(comp_.dbx200Crossover, other.comp_.dbx200Crossover);
+        walk(opAmpVp_, other.opAmpVp_);
+        walk(cap_.goesOn, other.cap_.goesOn), walk(cap_.goV, other.cap_.goV), walk(cap_.goI, other.cap_.goI);
+        walk(cap_.rest, other.cap_.rest), walk(cap_.picks.seed, other.cap_.picks.seed);
+        walk(blockFallbackCooldown_, other.blockFallbackCooldown_);
+        walk(iiBefore_, other.iiBefore_), walk(keptV_, other.keptV_), walk(J_, other.J_);
+        walk(loadedJunction_.cooldown, other.loadedJunction_.cooldown), walk(loadedJunction_.misses, other.loadedJunction_.misses);
+        walk(lamp_.phase, other.lamp_.phase);
+        walk(latches_, other.latches_), walk(capVolts_, other.capVolts_), walk(capPrior_, other.capPrior_);
+        if (exact_ && other.exact_)
+            walkExactSection(walk, other);
         for (size_t p = 0; p < photoresistors_.size(); ++p) {
-            photoresistors_[p].illumination = other.photoresistors_[p].illumination;
-            photoresistors_[p].lit = other.photoresistors_[p].lit;
+            walk(photoresistors_[p].illumination, other.photoresistors_[p].illumination);
+            walk(photoresistors_[p].lit, other.photoresistors_[p].lit);
         }
         for (size_t h = 0; h < heldRails_.size(); ++h) {
-            heldRails_[h].volts = other.heldRails_[h].volts;
-            heldRails_[h].current = other.heldRails_[h].current;
-            heldRails_[h].total = other.heldRails_[h].total;
+            walk(heldRails_[h].volts, other.heldRails_[h].volts);
+            walk(heldRails_[h].current, other.heldRails_[h].current);
+            walk(heldRails_[h].total, other.heldRails_[h].total);
         }
+        for (size_t b = 0; b < bucketBrigades_.size(); ++b)
+            bucketBrigades_[b].delay.walkState(walk, other.bucketBrigades_[b].delay);
+        for (size_t d = 0; d < rmsDetectors_.size(); ++d)
+            rmsDetectors_[d].detector.walkState(walk, other.rmsDetectors_[d].detector);
+    }
+    /// The next sample starts from the state alone, so two engines with the same one land on the same bits.
+    void startFromState() noexcept {
+        cap_.factors.held = false, loadedJunction_.seed = true;
+        affineNodes_.ahead = loadedJunction_.states.ahead = false;
+        resetExactSection();
     }
     bool slowLagActive() const noexcept {
         return plays(route::lag) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
@@ -518,6 +530,7 @@ protected:
     struct { std::vector<double> caps, inductors, volts, currents, poles, nodes; } rest_;
     void detectExactSection();
     void resetExactSection() noexcept;
+    void walkExactSection(StateWalk& walk, EngineStep& other);
     bool stepExactSection();
     bool atRail(const SwitchLatch& latch, double vp) const noexcept;
     double latchDrive(const SwitchLatch& latch) const noexcept {
