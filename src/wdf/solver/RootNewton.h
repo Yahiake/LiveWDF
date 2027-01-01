@@ -963,6 +963,7 @@ public:
         const RootDevice* platePair = coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
+        bool nearby = false;  ///< out of steps with the last one under a millivolt: full steps from there
         bool left = false;  ///< an iterate has moved off the start; a clamp swap alone has not
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
@@ -1123,7 +1124,7 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = ctx.raw & NewtonContext::NoLineSearch ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
+            const int maxTrials = nearby || ctx.raw & NewtonContext::NoLineSearch ? 1 : allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -1262,6 +1263,11 @@ public:
                 maxV = std::max(maxV, std::abs(ctx.vv[rs]));
             }
 
+            // Close by, the largest residual is one row's rounding, and a line search on it keeps the other rows from closing in.
+            if (!nearby && it + 1 == maxIter + extra && !ctx.policy.skipIdenticalRetry && maxDelta < 1e-3) {
+                nearby = true;
+                extra += 2 * maxIter;
+            }
             left = true;
             ctx.ii.swap(ctx.iv);
             if (stepHasJ)
