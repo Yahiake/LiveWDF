@@ -176,7 +176,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 /// there. The plan screened at the usual level waits behind it; without one the generic solve plays what is louder.
 bool EngineStep::prepareRatedJunctions(size_t inputSource, double peak) {
     const bool taken = prepareLoadedJunctionPreview(inputSource);
-    if (!(peak > 0.0 && peak < kScreenVolts) || (std::getenv("LIVEWDF_RATED") && *std::getenv("LIVEWDF_RATED") == '0')) return taken;
+    if (!(peak > 0.0 && peak < kScreenVolts) || !(std::getenv("LIVEWDF_RATED") && *std::getenv("LIVEWDF_RATED") == '1')) return taken;
     auto loud = std::exchange(loadedJunction_, {});
     auto behind = std::exchange(railedJunctions_, {});
     screenLevel_ = peak / kScreenVolts;

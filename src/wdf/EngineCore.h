@@ -50,6 +50,7 @@
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/FeedbackGroup.h"
 #include "wdf/solver/HeldFactors.h"
 #include "wdf/solver/PiecePicks.h"
 #include "wdf/state/DenseDiagnostics.h"
@@ -1134,6 +1135,8 @@ protected:
         solver::HeldFactors factors;
         solver::PiecePicks picks;
     } cap_;
+    std::vector<solver::FeedbackGroup> feedback_;  ///< a tube sheet's feedback groups in signal order
+    int feedbackRest_ = 0;  ///< samples until they are tried again after a miss
     std::vector<double> iiBefore_;  ///< the root currents of the sample before the last
     std::vector<double> Mr_, rN_;
     RootLayout rootLayout_;
