@@ -1632,6 +1632,7 @@ TEST_CASE("Capacitor-coupled transistor stages step one by one and land where th
     CHECK(route.loadedJunctionHits() > 9000);
     INFO("worst " << worst);
     CHECK(worst < 2e-3);
+    route.capSolve(true);
     for (const int steps : {5, 0}) {
         std::ranges::fill(route.loadedJunction_.q, 1.);
         route.cap_.remaining = steps;
