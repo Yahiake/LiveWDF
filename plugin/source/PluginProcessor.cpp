@@ -3204,6 +3204,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         linkVolts.push_back(baseSources[linkSources.back()]);
     }
     readNodes = linkNodes;
+    if (joint && newLeft)
+        readNodes.push_back(linkOut);
     for (const auto& [net, node] : probeNodes)
         if (!doc.instrument && node != outIdx)
             readNodes.push_back(node);
