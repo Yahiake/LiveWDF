@@ -1,5 +1,7 @@
 #pragma once
 
+#include "wdf/StateWalk.h"
+
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -66,6 +68,10 @@ public:
     /// Before the parts play on their own: takes a new prepared set, once per block.
     void takePending() noexcept;
     double tailSeconds(const Settings&) const noexcept;
+    /// Between blocks, on the thread that plays them; `echo` where this plays one. The late reverb is not in the state, so
+    /// nothing is kept while it sounds, nor behind a cab too long to play again from its last inputs.
+    void walkState(wdf::StateWalk& walk, bool echo);
+    bool canSnapshot(const Settings&) const noexcept;
 
 private:
     struct Impulse {
