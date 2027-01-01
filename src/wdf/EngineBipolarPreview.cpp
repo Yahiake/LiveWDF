@@ -699,6 +699,7 @@ bool Engine::stepBipolarPreview(double inputVolts, double& outputVolts) noexcept
     const int control = p.transition.width - int(p.ports.size());
     const int sampleColumns = p.movingCount ? p.transition.width : control;
     if (!p.active) {
+        leaveModes();
         for (int i = 0; i < nCaps_; ++i) p.drive[i] = p.scale * (capState_[i] - p.biasState[i]);
         for (int i = 0; i < nInds_; ++i)
             p.drive[nCaps_ + i] = p.scale * (indState_[i] - p.biasState[nCaps_ + i]);

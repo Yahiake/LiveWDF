@@ -941,6 +941,80 @@ LiveWDFDocument LiveWDFDocument::linkedStereo() const {
     return linked;
 }
 
+std::optional<LiveWDFDocument> LiveWDFDocument::linkedLane(std::vector<std::string>& drives) const {
+    const auto linked = linkedStereo();
+    const auto amplifies = [](const SchematicComponent& part) { return part.type == "opamp" || part.type == "idealopamp" || part.type == "vcvs"; };
+    // These pins draw no current, and a gain cell's controls are read a sample late in the joint circuit too.
+    const auto controls = [](const std::string& pin) { return pin == "control" || pin == "ecPlus" || pin == "ecMinus" || pin == "vcc" || pin == "vee"; };
+    const auto reads = [&](const SchematicComponent& part, const std::string& pin) { return controls(pin) || (amplifies(part) && pin != "out"); };
+    std::set<std::string> stiff{groundNode, ""}, fed, held;
+    for (const auto& part : components)
+        if (part.type == "rail")
+            for (const auto& [pin, net] : part.pins)
+                stiff.insert(net);
+    for (const auto& part : components)
+        if (part.type != "rail" && onChannel(part, "both"))
+            for (const auto& [pin, net] : part.pins)
+                if (!stiff.contains(net))
+                    fed.insert(net);
+    std::vector<const SchematicComponent*> right, twins;
+    for (size_t i = components.size(); i < linked.components.size(); ++i)
+        if (linked.partEnabled(linked.components[i]))
+            right.push_back(&linked.components[i]);
+    const auto any = [](const SchematicComponent& part, auto&& test) { return std::ranges::any_of(part.pins, [&](const auto& pin) { return test(pin.first, pin.second); }); };
+    const auto isTwin = [&](const auto* part) { return std::ranges::find(twins, part) != twins.end(); };
+    std::set<std::string> driven;
+    for (size_t before = size_t(-1); before != twins.size();) {
+        before = twins.size();
+        for (const auto* part : right) {
+            // An amplifier that reads a shared net and drives a part on it closes its loop within the sample.
+            const bool closes = amplifies(*part) && any(*part, [&](const auto& pin, const auto& net) { return pin != "out" && fed.contains(net); })
+                && std::ranges::any_of(twins, [&](const auto* twin) { return any(*twin, [&](const auto&, const auto& net) { return net == part->pins.at("out"); }); });
+            if (!isTwin(part) && (closes || any(*part, [&](const auto& pin, const auto& net) { return !reads(*part, pin) && fed.contains(net); })))
+                twins.push_back(part);
+        }
+        driven.clear();
+        for (const auto* part : twins)
+            for (const auto& [pin, net] : part->pins)
+                if (!stiff.contains(net) && !fed.contains(net)) {
+                    const bool stiffly = std::ranges::any_of(right, [&](const auto* other) { return amplifies(*other) && !isTwin(other) && other->pins.at("out") == net; });
+                    (stiffly || reads(*part, pin) ? driven : fed).insert(net);
+                }
+        std::erase_if(driven, [&](const auto& net) { return fed.contains(net); });
+    }
+    if (std::ranges::any_of(twins, [](const auto* part) { return part->type == "in" || part->type == "out"; }))
+        return {};
+    // The loop from a shared net round a lane and back must be slow: every way passes a capacitor to ground or a gain cell's control.
+    for (const auto& part : linked.components)
+        if (part.type == "cap" && part.values.contains("value") && part.values.at("value") >= 1e-7
+            && any(part, [&](const auto&, const auto& net) { return stiff.contains(net); }))
+            for (const auto& [pin, net] : part.pins)
+                held.insert(net);
+    auto reached = fed;
+    for (size_t before = 0; before != reached.size();) {
+        before = reached.size();
+        for (const auto* part : right)
+            if (!isTwin(part) && any(*part, [&](const auto& pin, const auto& net) { return !controls(pin) && reached.contains(net) && !held.contains(net); }))
+                for (const auto& [pin, net] : part->pins)
+                    if (!controls(pin) && !stiff.contains(net))
+                        reached.insert(net);
+    }
+    if (std::ranges::any_of(driven, [&](const auto& net) { return reached.contains(net) && !held.contains(net); }))
+        return {};
+    auto lane = *this;
+    for (const auto* part : twins)
+        lane.components.push_back(*part);
+    drives.clear();
+    for (const auto& net : driven) {
+        auto& rail = lane.components.emplace_back();
+        rail.id = "LINK_" + std::to_string(drives.size());
+        rail.type = "rail";
+        rail.pins["pos"] = net;
+        drives.push_back(net.substr(0, net.size() - 2));
+    }
+    return lane;
+}
+
 bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {

@@ -42,24 +42,36 @@ struct FetPoint { double id, did_ds, did_gs; bool valid; };
 }
 /// What a full card adds, in mA, to the plain law of its junction currents a (base-emitter) and c (base-collector):
 /// Early effect and roll-off on the collector's transport current, or recombination in the base.
-struct CardRemainder { double y, da, dc = 0.0, dvbc = 0.0; };
-CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, double vbc) {
+struct CardRemainder { double y, da, dc = 0.0, dvbc = 0.0, dvbe = 0.0; };
+CardRemainder cardRemainder(const BjtModel& b, bool base, double a, double c, double vbe, double vbc) {
     if (base) {
         const double leak = 1000.0 * b.Ise, one = 1000.0 * b.Is, power = b.nfVt / (b.Ne * b.Vt);
+        // In reverse the junction's current no longer tells its voltage.
+        if (vbe < 0.0) return {leak * std::expm1(vbe / (b.Ne * b.Vt)), 0.0, 0.0, 0.0, leak * std::exp(vbe / (b.Ne * b.Vt)) / (b.Ne * b.Vt)};
         const double u = std::max(1.0 + a / one, 1.0), grown = leak * std::pow(u, power);
         return {grown - leak, power * grown / (one * u)};
     }
-    const double knee = b.Ikf > 0.0 ? 4.0 / (1000.0 * b.Ikf) : 0.0, invVaf = b.Vaf > 0.0 ? 1.0 / b.Vaf : 0.0;
+    const double knee = b.Ikf > 0.0 ? 4.0 / (1000.0 * b.Ikf) : 0.0, invVaf = b.Vaf > 0.0 ? 1.0 / b.Vaf : 0.0,
+                 invVar = b.Var > 0.0 ? 1.0 / b.Var : 0.0;
     const double root = std::sqrt(1.0 + knee * std::max(a, 0.0)), injection = .5 * (1.0 + root);
-    const double scale = (1.0 - vbc * invVaf) / injection, transport = a - c;
+    const double scale = (1.0 - vbc * invVaf - vbe * invVar) / injection, transport = a - c;
     const double slope = a > 0.0 ? .25 * knee / root : 0.0;
-    return {transport * (scale - 1.0), scale - 1.0 - transport * scale * slope / injection, 1.0 - scale, -transport * invVaf / injection};
+    return {transport * (scale - 1.0), scale - 1.0 - transport * scale * slope / injection, 1.0 - scale,
+            -transport * invVaf / injection, -transport * invVar / injection};
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
+// What a law's current may be off by between two stages, in volts at the port it moves most.
+constexpr double stageVolts = 5e-6;
+constexpr int missWork = 8;
 
 bool foldsLeakyPairs() {
     static const bool on = [] { const char* set = std::getenv("LIVEWDF_FOLD_LEAKY_PAIRS"); return !set || *set != '0'; }();
+    return on;
+}
+
+bool usesBlockTables() {
+    static const bool on = [] { const char* set = std::getenv("LIVEWDF_BLOCK_TABLES"); return set && *set == '1'; }();
     return on;
 }
 
@@ -100,6 +112,17 @@ void EngineStep::preparePlainBjts() {
     plainBjtsRevision_ = linearRebuilds();
 }
 
+/// The nodes the caller reads, and those a VCA, an OTA, a level detector or a delay chip reads.
+std::vector<int> EngineStep::heldReads() const {
+    auto reads = junctionReads_;
+    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
+    for (const auto& bias : dbx200Biases_) reads.insert(reads.end(), {bias.bases.pos, bias.bases.neg});
+    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
+    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
+    for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
+    return reads;
+}
+
 /// Opposed zeners whose midpoint only leaks to a third node leave Newton a floating node between two exponentials. They
 /// play as one monotone law instead (Werner, Nangia, Smith and Abel, DAFx 2015), in the samples the leak does not decide.
 std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
@@ -108,12 +131,7 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
     if (!foldsLeakyPairs() || !photoresistors_.empty() || !note_.empty()) return pairs;
     std::map<std::string, int> pins;
     circuit_.visitStampedNodes([&](const std::string& n) { ++pins[n]; });
-    auto reads = junctionReads_;
-    for (const auto& vca : vcas_) reads.insert(reads.end(), {vca.control, vca.reference});
-    for (const auto& bias : dbx200Biases_) reads.insert(reads.end(), {bias.bases.pos, bias.bases.neg});
-    for (const auto& ota : otas_) reads.insert(reads.end(), {ota.bias.pos, ota.bias.neg});
-    for (const auto& rms : rmsDetectors_) reads.insert(reads.end(), {rms.input.pos, rms.input.neg});
-    for (const auto& bbd : bucketBrigades_) reads.insert(reads.end(), {bbd.input.pos, bbd.input.neg, bbd.clock.pos, bbd.clock.neg});
+    const auto reads = heldReads();
     for (int i = 0; i < nD_; ++i)
         for (int j = i + 1; j < nD_; ++j) {
             const auto &a = circuit_.diode[i], &b = circuit_.diode[j];
@@ -139,11 +157,47 @@ std::vector<Plan::OpposedPair> EngineStep::findOpposedPairs() const {
 }
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
-    opposedPairs_ = findOpposedPairs();
-    if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
-    if (opposedPairs_.empty()) return false;
-    opposedPairs_.clear();
-    return prepareJunctionPlan(inputSource, screenBenefit);
+    // A standing error of a nanoampere is nothing in a sample and a tenth of a millivolt on a detector's or an oscillator's
+    // integrator, so a plan that misses its replay is tried once more with a hundredth of it.
+    for (const double fineness : {1.0, 100.0}) {
+        junctionFineness_ = fineness;
+        opposedPairs_ = findOpposedPairs();
+        if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+        if (!opposedPairs_.empty()) {
+            opposedPairs_.clear();
+            if (prepareJunctionPlan(inputSource, screenBenefit)) return true;
+        }
+        if (declineReason_ != kReplayDiffers) break;
+    }
+    return false;
+}
+
+/// An input rated below the screen's level gets a plan screened at its own, which holds only the transistors' travel seen
+/// there. The plan screened at the usual level waits behind it; without one the generic solve plays what is louder.
+bool EngineStep::prepareRatedJunctions(size_t inputSource, double peak) {
+    const bool taken = prepareLoadedJunctionPreview(inputSource);
+    if (!(peak > 0.0 && peak < kScreenVolts) || (std::getenv("LIVEWDF_RATED") && *std::getenv("LIVEWDF_RATED") == '0')) return taken;
+    auto loud = std::exchange(loadedJunction_, {});
+    auto behind = std::exchange(railedJunctions_, {});
+    screenLevel_ = peak / kScreenVolts;
+    const bool rated = prepareLoadedJunctionPreview(inputSource);
+    screenLevel_ = 1.0;
+    if (!rated || (taken && loadedJunction_.laws.size() >= loud.laws.size())) {
+        loadedJunction_ = std::move(loud);
+        railedJunctions_ = std::move(behind);
+        return taken;
+    }
+    for (auto& plan : railedJunctions_) plan.buffers = loadedJunction_.buffers;
+    if (!taken) return true;
+    const auto& last = railedJunctions_.empty() ? loadedJunction_ : railedJunctions_.back();
+    loud.watched = last.buffers;
+    for (auto& law : loud.laws)
+        law.clamped = law.pole >= 0 && std::ranges::find(last.linearPoles, law.pole, &Plan::LinearPole::device) != last.linearPoles.end();
+    loadedJunction_.rated = true;
+    for (auto& plan : railedJunctions_) plan.rated = true;
+    railedJunctions_.push_back(std::move(loud));
+    std::ranges::move(behind, std::back_inserter(railedJunctions_));
+    return true;
 }
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
@@ -172,6 +226,8 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
                 std::fprintf(stderr, " %d", loadedJunction_.ends[from] - from);
             std::fputs("\n", stderr);
         }
+        // A finer plan has a tighter stop than the stages know.
+        loadedJunction_.staged = loadedJunction_.fineness == 1.0 && stagesSaveWork(inputSource);
         if (loadedJunction_.linearPoles.empty()) return true;
         const auto clamped = [&](const std::vector<bool>& linear) {
             auto primary = std::move(loadedJunction_);
@@ -184,6 +240,7 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
                 }
             if (sound) railedJunctions_.insert(railedJunctions_.begin(), std::move(loadedJunction_));
             loadedJunction_ = std::move(primary);
+            if (sound) railedJunctions_.front().staged = loadedJunction_.staged;
             return sound;
         };
         if (!clamped(std::vector<bool>(nOpAmp_, false)) || !note_.empty()) return true;
@@ -215,6 +272,17 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     if (screened({}, crossed))
         return finish({});
     // Linear buffers that leave the replay off the full solve get their junction laws instead.
+    if (std::getenv("LIVEWDF_LADDER") && std::ranges::any_of(bufferTransistors, [](bool b) { return b; }))
+        for (const double travel : {.0025, .0006}) {
+            std::vector<bool> amps(nOpAmp_), held(nBjt_);
+            bufferTravel_ = travel;
+            screenJunctionDevices(inputSource, amps, held);
+            bufferTravel_ = .010;
+            if (held == bufferTransistors || !bucketBrigades_.empty()) continue;
+            bufferTransistors = held;
+            if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) && screened({}, crossed))
+                return finish({});
+        }
     if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
         if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&
@@ -237,6 +305,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                                          bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
     Plan p;
     p.impedance = Z_;
+    p.fineness = junctionFineness_;
     const bool voice = !note_.empty();
     p.split = voice || splitsGroups();
     p.constant.assign(K_, 0.0);
@@ -304,10 +373,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
             const bool card = b.keepsFullCard(sign * vv_[r + 1]);
-            if (card && (!voice || b.Var > 0.0)) return decline("transistor off at rest plays its full card");
-            if (bufferTransistors[ci]) {
+            if (bufferTransistors[ci] && !card) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
-                p.buffers.push_back({ci, r, sign * vv_[r + 1]});
+                p.buffers.push_back({ci, r, sign * vv_[r + 1], vv_[r]});
                 const double gds[] = {a.diC_dVce, a.diB_dVce, -a.diC_dVce - a.diB_dVce};
                 const double gm[] = {a.diC_dVbe, a.diB_dVbe, -a.diC_dVbe - a.diB_dVbe};
                 const double currents[] = {a.iC, a.iB, a.iE};
@@ -340,6 +408,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 p.laws.back().sense = {r + 1, forward ? -1 : r, sign};
                 p.laws.back().bjt = ci;
                 p.laws.back().forward = forward;
+                p.laws.back().closed = sense(p.laws.back().sense, vv_.data()) < 0.0;
                 const double ic = sign * .001 * (forward ? transport : -transport - 1.0 / b.Br);
                 const double ib = sign * .001 * (forward ? 1.0 / b.Bf + leak : 1.0 / b.Br);
                 p.injection.push_back({r, j + junction, ic});
@@ -394,7 +463,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
     if (!k) return decline("no nonlinear part");
-    if (m > (voice ? LoadedJunctionPlan::maxSplitLaws : 32)) return decline("more junction laws than one solve takes");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -433,6 +501,16 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             for (int i = 0; i < m; ++i)
                 p.mutual[i * m + col - k] = sense(p.laws[i].sense, x.data());
     }
+    p.order.resize(m); p.ends.resize(m); p.rank.resize(m); p.reads.resize(size_t(m) * ((m + 63) / 64));
+    p.stages.resize(m); p.stageSizes.resize(m); p.before.resize(m); p.rise.resize(m); p.columns.resize(m * m); p.gateColumns.resize(m * m); p.gate.resize(m); p.gateSeen.resize(m); p.gateSlope.resize(m); p.seen.resize(m); p.value.resize(m); p.reach.resize(m);
+    p.orderLaws();
+    if (std::getenv("LIVEWDF_ROUTE_WHY")) {
+        std::fputs("junction groups:", stderr);
+        for (int from = 0; from < m; from = p.ends[from])
+            std::fprintf(stderr, " %d", p.ends[from] - from);
+        std::fputs("\n", stderr);
+    }
+    if (p.widest > LoadedJunctionPlan::maxGroup) return decline("more coupled junction laws than one solve takes");
     std::vector<int> affineIndex(k, -1);
     auto affineRow = [&](int port) {
         if (affineIndex[port] < 0) {
@@ -466,7 +544,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
-        if (!(law.resistance >= 0.0 || (law.pole >= 0 && std::isfinite(law.resistance)))) {
+        if (!law.takes(law.resistance)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
@@ -507,7 +585,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         leaveStoppedBuild();
         const double R = law.resistance;
-        double unused, vLast = 0.0, uLast = 0.0;
+        double unused, vLast = 0.0, uLast = 0.0, follows = 1.0;
         // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
         // A diode (an LED) may need more than 1.5 V for that; strings and transistor exponents stop at 1.5 V.
         const auto ampere = [&](double v) {
@@ -520,33 +598,29 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return inside;
         };
         const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(string || law.bjt >= 0 ? 1.5 : 0x1p20);
-        // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
+        // The loaded current at drive u: the root of v + R*i(v) = u by Newton from the last root's tangent, halving the bracket
+        // where that leaves it. |v| <= |u|, since the current has the voltage's sign.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
-            const auto h = [&](double v) { return v + R * current(v, g).first - u; };
-            const double from = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
-                         to = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
-            double fa, fb;
-            if (from < to && (fa = h(from)) <= 0.0 && (fb = h(to)) >= 0.0) a = from, b = to;
-            else fa = h(a), fb = h(b);
-            double v = fa == 0.0 ? a : b;
-            for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
-                v = (a * fb - b * fa) / (fb - fa);
-                const double fv = h(v);
-                if (std::abs(fv) <= 1e-15 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
-                if (fv < 0.0) { a = v; fa = fv; if (side < 0) fb *= .5; side = -1; }
-                else { b = v; fb = fv; if (side > 0) fa *= .5; side = 1; }
+            double a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
+            double v = std::clamp(vLast + follows * (u - uLast), a, b), i = 0.0, g = 0.0;
+            for (int n = 0; n < 200; ++n) {
+                std::tie(i, g) = current(v, g);
+                const double off = v + R * i - u, step = -off / (1.0 + R * g);
+                (off < 0.0 ? a : b) = v;
+                if (std::abs(off) <= 1e-15 * (1.0 + std::abs(u)) || std::abs(step) <= 1e-15 * (1.0 + std::abs(v)) ||
+                    b - a <= 1e-15 * (1.0 + std::abs(v))) break;
+                v = v + step > a && v + step < b ? v + step : .5 * (a + b);
             }
             vLast = v;
             uLast = u;
-            const auto [i, gv] = current(v, g);
-            slope = gv / (1.0 + R * gv);
+            follows = 1.0 / (1.0 + R * g);
+            slope = g * follows;
             return i;
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
-        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        const double tolerance = tableVolts / p.fineness / std::max(reach, 1e-9);
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
         law.window = reachable;
@@ -569,12 +643,15 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m); p.order.resize(m); p.ends.resize(m);
-    p.orderLaws();
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
+    for (int r = 0; r < k; ++r)
+        for (int j = 0; j < m; ++j) p.reach[j] = std::max(p.reach[j], std::abs(p.voltageMap[r * m + j]));
+    p.findStages();
     p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
+    if (usesBlockTables()) prepareBlockTables();
     return true;
 }
 
@@ -593,6 +670,7 @@ void EngineStep::countOffRails() noexcept {
     ++offRails_;
     for (size_t i = 0; i < p.laws.size(); ++i)
         if (p.laws[i].clamped && !(p.q[i] > p.low[i] && p.q[i] < p.high[i])) offRails_ = 0;
+    if (!buffersHold(p.watched, .8)) offRails_ = 0;
 }
 
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
@@ -642,7 +720,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const auto& f = p.fets[law.fet];
                 p.q[i] = 1000.0*(ii_[f.port]-f.offset-f.conductance*vv_[f.port]-f.transconductance*vv_[f.port+1]);
             } else if (law.card >= 0) {
-                p.q[i] = cardRemainder(bjts_[law.bjt], law.forward, p.q[law.card], p.q[law.card + 1], sense(p.laws[law.card + 1].sense, vv_.data())).y;
+                p.q[i] = cardRemainder(bjts_[law.bjt], law.forward, p.q[law.card], p.q[law.card + 1],
+                                       sense(p.laws[law.card].sense, vv_.data()), sense(p.laws[law.card + 1].sense, vv_.data())).y;
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
@@ -681,7 +760,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
-    if (!loadedJunctionsHold()) return false;
+    if (!loadedJunctionsHold()) return p.rated && !buffersHold(p.buffers) && swapRailedJunctions() && tryLoadedJunctionRoot();
     for (const auto& e : p.injection) iv_[e.row] += e.value * p.q[e.col];
     for (const auto& law : p.laws) {
         if (law.string >= 0) {
@@ -721,11 +800,11 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 return false;
         }
     }
+    countOffRails();
     commitCompiledRoot(.001);
     p.seed = false;
     p.accepted = p.q;
     p.misses = p.cooldown = 0;
-    countOffRails();
     ++loadedJunctionHits_;
     return true;
 }
@@ -749,16 +828,139 @@ bool EngineStep::solveLoadedJunctions() noexcept {
             p.high[i] = std::clamp(prev + maxDv, p.low[i], p.high[i]);
         }
     }
-    const int budget = cap_.remaining;
-    int most = 0;
-    for (int from = 0; from < m; from = p.ends[from]) {
-        cap_.remaining = budget;
-        if (!solveJunctionBlock(std::span(p.order).subspan(from, p.ends[from] - from))) return ++junctionRefusals_, false;
-        most = std::max(most, budget - cap_.remaining);
+    for (bool settled = false; !settled;) {
+        const int budget = cap_.remaining;
+        int most = 0;
+        for (int from = 0; from < m; from = p.ends[from]) {
+            cap_.remaining = budget;
+            const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
+            const bool staged = p.staged && p.stageSizes[from] != p.ends[from] - from;
+            // A resweep settles by the corrections it counts, and a table makes none.
+            if ((p.resweep || !solveTabledBlock(from)) && (!staged || !solveStages(from, p.ends[from]))) {
+                if (staged)
+                    for (const int i : block) p.q[i] = p.before[i];
+                if (!solveJunctionBlock(block)) return ++junctionRefusals_, false;
+            }
+            most = std::max(most, budget - cap_.remaining);
+        }
+        cap_.remaining = budget - most;
+        settled = !p.resweep || most == 0;
     }
-    cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
         if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
+    return true;
+}
+
+/// A controlled resistor's current at the open voltage `x`, its held resistance that of the last accepted sample.
+double EngineStep::resistorLaw(const LoadedJunctionPlan::Law& law, double x, double& slope) const noexcept {
+    const double ohms = .001 * ctrlResValues_[law.resistor], crossover = comp_.dbx200Crossover[law.resistor];
+    slope = 1.0 / (law.resistance + ohms);
+    if (crossover == 0.0) return slope * x;
+    // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
+    const double split = std::copysign(std::sqrt(x * x + crossover * crossover * (1.0 + law.resistance / ohms)), crossover);
+    const double y = .5 * slope * (x + split);
+    slope *= .5 * (1.0 + x / split);
+    return y;
+}
+
+/// The block's amplifier stages one after the other, each with a small Newton of its own, until what the currents of one move in the
+/// others is under the stop: block Gauss-Seidel, which ends where the joint solve does. False leaves the rest to that solve.
+bool EngineStep::solveStages(int from, int end) noexcept {
+    auto& p = loadedJunction_;
+    const int m = static_cast<int>(p.laws.size());
+    const auto block = std::span(p.stageOrder).subspan(from, end - from);
+    // A current starts on the line through its last two samples where that line would have served the last sample better than holding.
+    for (const int i : block) {
+        const double now = p.q[i], rise = now - p.before[i];
+        if (std::abs(rise - p.rise[i]) < .5 * std::abs(rise)) p.q[i] += rise;
+        p.before[i] = now;
+        p.rise[i] = rise;
+    }
+    for (const int i : block) {
+        p.raw[i] = p.drive[i] + dot(&p.mutual[i * m], p.q.data(), m);
+        p.seen[i] = NAN;
+        if (p.laws[i].fet < 0) continue;
+        const int gate = p.fets[p.laws[i].fet].port + 1;
+        p.gate[i] = p.open[gate] + dot(&p.voltageMap[gate * m], p.q.data(), m);
+    }
+    work_ += int(block.size()) * m;
+    // The law's current less `q`, along the tangent it was last read at while that is as good as reading it again.
+    const auto miss = [&](int i, double ohms) {
+        const auto& law = p.laws[i];
+        if (law.bjt >= 0 && p.raw[i] < 0.0 && std::abs(p.q[i]) < 1e-9) return p.slope[i] = 0.0;
+        const bool fet = law.fet >= 0;
+        const double x = p.raw[i] - (fet ? law.resistance * p.q[i] : 0.0);
+        const double moved = std::abs(p.slope[i] * (x - p.seen[i])) + (fet ? std::abs(p.gateSlope[i] * (p.gate[i] - p.gateSeen[i])) : 0.0);
+        if (!(moved * ohms <= .2 * stageVolts && std::abs(x - p.seen[i]) < 1e-3)) {
+            p.seen[i] = x;
+            if (fet) {
+                const auto& f = p.fets[law.fet];
+                const auto e = fetPoint(comp_, f.kind, f.device, p.gateSeen[i] = p.gate[i], x);
+                p.value[i] = e.valid ? 1000.0 * (e.id - f.offset - f.conductance * x - f.transconductance * p.gate[i]) : NAN;
+                p.slope[i] = 1000.0 * (e.did_ds - f.conductance);
+                p.gateSlope[i] = 1000.0 * (e.did_gs - f.transconductance);
+                work_ += lawWork;
+            } else if (law.resistor >= 0) {
+                p.value[i] = resistorLaw(law, x, p.slope[i]);
+            } else {
+                p.value[i] = law.at(x, p.slope[i]);
+                work_ += tableWork;
+            }
+        }
+        return p.value[i] + p.slope[i] * (x - p.seen[i]) + (fet ? p.gateSlope[i] * (p.gate[i] - p.gateSeen[i]) : 0.0) - p.q[i];
+    };
+    int left = capSolves_ ? std::min(stageSteps, cap_.remaining - kRouteSteps) : stageSteps;
+    for (bool settled = false; !settled;) {
+        int most = 0;
+        for (int at = from; at < end; at += p.stageSizes[at]) {
+            const auto stage = std::span(p.stageOrder).subspan(at, p.stageSizes[at]);
+            for (int step = 0;; ++step) {
+                double volts = 0.0;
+                work_ += missWork * int(stage.size());
+                for (const int i : stage) {
+                    p.correction[i] = miss(i, p.reach[i]);
+                    if (!std::isfinite(p.correction[i]) || (p.laws[i].resistor >= 0 && !(p.slope[i] > 0.0))) return false;
+                    volts = std::max(volts, std::abs(p.correction[i]) * p.reach[i]);
+                }
+                if (volts <= stageVolts) break;
+                if (step == left) return false;
+                most = std::max(most, step + 1);
+                int n = 0;
+                for (const int i : stage)
+                    if (p.laws[i].fet >= 0 || std::abs(p.slope[i]) >= 1e-9) p.active[n++] = i;
+                for (int a = 0; a < n; ++a) {
+                    const int i = p.active[a];
+                    const double drain = p.laws[i].fet >= 0 ? p.slope[i] * p.laws[i].resistance : 0.0, gate = p.laws[i].fet >= 0 ? p.gateSlope[i] : 0.0;
+                    for (int b = 0; b < n; ++b) {
+                        const int j = p.active[b];
+                        p.matrix[a * n + b] = (i == j ? 1.0 + drain : 0.0) - p.slope[i] * p.mutual[i * m + j] - gate * p.gateColumns[j * m + i];
+                    }
+                    p.step[a] = p.correction[i];
+                }
+                work_ += n * (n * n / 3 + 2 * n) + int(stage.size()) * m;
+                if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+                detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+                for (int a = 0; a < n; ++a) p.correction[p.active[a]] = p.step[a];
+                ++junctionCorrections_;
+                for (const int j : stage) {
+                    const double by = std::clamp(p.correction[j], -8.0, 8.0);
+                    if (by == 0.0) continue;
+                    if (!std::isfinite(by)) return false;
+                    p.q[j] += by;
+                    double* LIVEWDF_RESTRICT raw = p.raw.data();
+                    double* LIVEWDF_RESTRICT gate = p.gate.data();
+                    const double* LIVEWDF_RESTRICT column = &p.columns[j * m];
+                    const double* LIVEWDF_RESTRICT gateColumn = &p.gateColumns[j * m];
+                    for (int i = 0; i < m; ++i) raw[i] += column[i] * by;
+                    if (!p.fets.empty())
+                        for (int i = 0; i < m; ++i) gate[i] += gateColumn[i] * by;
+                }
+            }
+        }
+        settled = !most;
+        left -= most;
+        if (capSolves_) cap_.remaining -= most;
+    }
     return true;
 }
 
@@ -791,11 +993,12 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             work_ += law.card >= 0 || law.fet >= 0 || law.ota ? lawWork : 0;
             if (law.card >= 0) {
                 const int c = law.card + 1;
-                const double* rowBc = &p.mutual[c * m];
-                const double ohms = p.laws[c].resistance;
-                const auto e = cardRemainder(bjts_[law.bjt], law.forward, p.q[c - 1], p.q[c], p.raw[c] - ohms * p.q[c]);
-                for (int j = 0; j < m; ++j) p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - e.dvbc * rowBc[j];
-                p.matrix[i * m + c - 1] -= e.da;
+                const double *rowBe = &p.mutual[(c - 1) * m], *rowBc = &p.mutual[c * m];
+                const double ohmsBe = p.laws[c - 1].resistance, ohms = p.laws[c].resistance;
+                const auto e = cardRemainder(bjts_[law.bjt], law.forward, p.q[c - 1], p.q[c], p.raw[c - 1] - ohmsBe * p.q[c - 1],
+                                             p.raw[c] - ohms * p.q[c]);
+                for (int j = 0; j < m; ++j) p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - e.dvbe * rowBe[j] - e.dvbc * rowBc[j];
+                p.matrix[i * m + c - 1] -= e.da - e.dvbe * ohmsBe;
                 p.matrix[i * m + c] -= e.dc - e.dvbc * ohms;
                 p.correction[i] = e.y - p.q[i];
                 error = std::max(error, std::abs(p.correction[i]));
@@ -827,17 +1030,8 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 continue;
             }
             if (law.resistor >= 0) {
-                // The held resistance comes from the preceding accepted electrical frame.
-                // Solve its loaded branch exactly within the simultaneous junction system.
-                slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
-                y = slope * x;
-                if (const double crossover = comp_.dbx200Crossover[law.resistor]; crossover != 0.0) {
-                    // v + R*i(v) = x keeps the cell's square root, its crossover grown by sqrt(1 + R/r).
-                    const double ohms = .001 * ctrlResValues_[law.resistor];
-                    const double split = std::copysign(std::sqrt(x * x + crossover * crossover * (1.0 + law.resistance / ohms)), crossover);
-                    y = .5 * slope * (x + split);
-                    slope *= .5 * (1.0 + x / split);
-                }
+                y = resistorLaw(law, x, slope);
+                if (!(slope > 0.0)) return false;
             } else if (law.regenerative()) {
                 // Both rails can solve the sample: the feedback carries the output on from where it stood. One flip a sample.
                 const bool high = x > (1.0 + law.resistance) * opAmpVp_[law.pole];
@@ -856,7 +1050,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
             error = std::max(error, residual(i));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        if (error * p.fineness <= 1e-7) break;
         if (capSolves_) {
             // The bounded pass shares its steps with this route, which goes past its own only while its error halves. Every plan
             // tried in a sample draws on the same steps, and the last `kRouteSteps` stay with the bounded pass.
@@ -937,11 +1131,15 @@ bool EngineStep::loadedJunctionsHold() noexcept {
         const double vbc = (b.pnp ? -1.0 : 1.0) * (vt_[guard.port + 1] - vt_[guard.port]);
         if (!(vbc <= guard.maxVbc)) return false;
     }
-    for (const auto& buffer : p.buffers) {
-        const auto& b = bjts_[buffer.device];
-        const double sign = b.pnp ? -1.0 : 1.0;
-        const double vbe = sign * vt_[buffer.port + 1];
-        if (std::abs(vbe - buffer.vbe) > .012 || vbe - sign * vt_[buffer.port] > .15)
+    return buffersHold(p.buffers);
+}
+
+bool EngineStep::buffersHold(std::span<const Plan::Buffer> buffers, double share) const noexcept {
+    for (const auto& buffer : buffers) {
+        const double sign = bjts_[buffer.device].pnp ? -1.0 : 1.0;
+        const double vbe = sign * vt_[buffer.port + 1], vce = vt_[buffer.port];
+        if (std::abs(vbe - buffer.vbe) > share * buffer.vbeReach || std::abs(vce - buffer.vce) > share * buffer.vceReach ||
+            vbe - sign * vce > .15)
             return false;
     }
     return true;

@@ -777,6 +777,10 @@ struct LiveWDFDocument {
     /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
     /// rails and ground are on. The copy's `in` and `out` are the right channel's.
     LiveWDFDocument linkedStereo() const;
+    /// One lane of `linkedStereo()` as a circuit of its own: this sheet plus the other lane's parts that conduct into the
+    /// shared nets, each of those fed by a LINK_ rail that follows this lane's net of the same place in `drives`.
+    /// Nothing where the other lane may not be heard a sample late.
+    std::optional<LiveWDFDocument> linkedLane(std::vector<std::string>& drives) const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

@@ -203,6 +203,7 @@ bool checkStereoLink(const juce::File& file) {
         {"Full, 2x half-band", {{"lite_dynamics", 0.f}, {"oversampling", 4.f}}},
     };
     bool linked = true;
+    double accurateDuck = 0.;
     for (const auto& [name, settings] : modes) {
         auto all = settings;
         all.insert(all.end(), {{"accurate_export", 0.f}, {"export_4x", 0.f}});
@@ -218,7 +219,10 @@ bool checkStereoLink(const juce::File& file) {
         const double monoDucked = 30. - (rmsDb(mono[0], during) - rmsDb(mono[0], before));
         std::printf("%s: mono hit ducks %.2f dB; left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart\n",
                     name, monoDucked, ducked, quietDb, hitDb, 20. * std::log10(apart + 1e-15));
-        linked = linked && ducked > 1. && std::abs(quietDb) < 1. && std::abs(hitDb) < 1.;
+        if (&settings == &modes[0].second)
+            accurateDuck = ducked;
+        // Preview plays two lanes that hear each other a sample late, Accurate one circuit.
+        linked = linked && ducked > 1. && std::abs(quietDb) < 1. && std::abs(hitDb) < 1. && (&settings != &modes[1].second || std::abs(ducked - accurateDuck) < .1);
     }
     return linked;
 }

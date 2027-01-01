@@ -23,9 +23,6 @@ struct LiveWDFDocument;
 
 namespace livewdf {
 
-/// x = (zI - A)^-1 b, where A has `below` diagonals under the main one and `b` may have several columns.
-std::vector<std::complex<double>> resolvent(const std::vector<double>& a, const std::vector<double>& b, size_t n, std::complex<double> z,
-                                            size_t below = std::numeric_limits<int>::max());
 /// To one diagonal under the main one, `rows` the outputs' that go with the states.
 void toHessenberg(std::vector<double>& a, std::vector<double>& b, std::span<double* const> rows, size_t n);
 
