@@ -561,6 +561,7 @@ protected:
     void countOffRails() noexcept;
     bool railsReleased() const noexcept { return railedAt_ && offRails_ > .005 * fs_; }  // a 100 Hz half wave, so a clipped note does not swap twice a cycle
     std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
+    void driveInputs(std::vector<double>& source, size_t input, double volts) const noexcept;
     bool solveLoadedJunctions() noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
