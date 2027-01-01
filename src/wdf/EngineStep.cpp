@@ -369,14 +369,15 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         }
         if (!ok)
             break;
-        if (at > t)
+        const bool advanced = at > t;
+        if (advanced)
             commitSpan();
         t = at;
         for (auto& l : latches_) {
             if (&l == flipped) {
                 l.dir = -l.dir;
                 l.moving = true;
-            } else if (l.moving) {
+            } else if (l.moving && advanced) {  // two latches flipping at one instant would undo each other for ever
                 const OpAmpModel& oa = opAmps_[l.amp];
                 l.dir = spanVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
                 l.moving = !atRail(l, spanVp_[l.amp]);
