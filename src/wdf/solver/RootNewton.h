@@ -1264,7 +1264,7 @@ public:
             }
 
             // Close by, the largest residual is one row's rounding, and a line search on it keeps the other rows from closing in.
-            if (!nearby && it + 1 == maxIter + extra && !ctx.policy.skipIdenticalRetry && maxDelta < 1e-3) {
+            if (!nearby && it > 16 && it + 1 == maxIter + extra && !ctx.policy.skipIdenticalRetry && maxDelta < 1e-3) {
                 nearby = true;
                 extra += 2 * maxIter;
             }

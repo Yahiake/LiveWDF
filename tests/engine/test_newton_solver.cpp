@@ -356,12 +356,12 @@ TEST_CASE("The TR-909 snare takes a full-accent strike in Accurate", "[newton][r
     const auto trig = static_cast<size_t>(std::ranges::find(circuit.src, std::string("TRIG"), &wdf::Src::name) - circuit.src.begin());
     wdf::Engine engine(circuit, kFs);
     int missed = 0;
-    for (int sample = 0; sample < 384; ++sample) {
-        sources[trig] = sample >= 256 && sample < 352 ? 5.0 : 0.0;
+    for (int sample = 0; sample < 608; ++sample) {
+        sources[trig] = sample >= 480 && sample < 576 ? 5.0 : 0.0;
         if (sample % 128 == 0)
             engine.capBlockWork(4 * 128);
         engine.step(sources);
-        missed += sample >= 256 && !engine.lastConverged();
+        missed += sample >= 480 && !engine.lastConverged();
     }
     CHECK(missed < 8);
     CHECK(engine.recoveryCount() == 0);
