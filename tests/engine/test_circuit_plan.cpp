@@ -417,6 +417,33 @@ TEST_CASE("A chorus oscillator keeps its rate and depth on the loaded junction r
     CHECK(route.loadedJunctionHits() > samples * .999);
 }
 
+TEST_CASE("Positive feedback held by a second op-amp is no Schmitt trigger when it clips", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    auto amp = wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072).linearOutput();
+    amp.setVRailBounds(-12., 12.);
+    c.addSrc("in", "0", 0.);
+    c.addRes("in", "sum", 150.e3);
+    c.addOpAmp("one", "0", "sum", "", "", amp, "U1");
+    c.addRes("one", "sum", 82.e3);
+    c.addRes("one", "minus", 10.e3);
+    c.addRes("two", "minus", 20.e3);
+    c.addOpAmp("two", "minus", "0", "", "", amp, "U2");
+    c.addRes("two", "sum", 82.e3);
+    wdf::Engine generic(c, 48000.), route(c, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(0, false));
+    generic.useRoutes(wdf::route::Mode::preview);
+    route.useRoutes(wdf::route::Mode::preview);
+    const int out = route.nodeIndex("one");
+    double worst = 0.;
+    for (int i = 0; i < 4800; ++i) {
+        const double input = 11. * std::sin(.0131 * i);
+        const double expected = generic.step(&input, 1, 60, wdf::Engine::kFastLiveTolerance)[out];
+        worst = std::max(worst, std::abs(route.step(&input, 1, 60, wdf::Engine::kFastLiveTolerance)[out] - expected));
+    }
+    CHECK(route.loadedJunctionHits() > 0);
+    CHECK(worst < .005);
+}
+
 TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a depth sweep",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;

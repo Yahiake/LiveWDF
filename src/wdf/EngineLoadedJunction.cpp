@@ -170,7 +170,12 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
         if (loadedJunction_.linearPoles.empty()) return true;
         auto primary = std::move(loadedJunction_);
         bool unused = false;
-        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained))
+        // An op-amp that stayed linear is no trigger: its positive feedback is held by another op-amp, and the generic solve plays their clipping.
+        const auto held = [&](const Plan::LinearPole& pole) {
+            return std::ranges::any_of(loadedJunction_.laws, [&](const auto& law) { return law.pole == pole.device && law.regenerative(); });
+        };
+        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained) &&
+            std::ranges::none_of(primary.linearPoles, held))
             railedJunction_ = std::move(loadedJunction_);
         loadedJunction_ = std::move(primary);
         return true;
@@ -651,6 +656,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double previous = opAmpVp_[pole.device];
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
+        // Off the rails is a solution too while two op-amps hold each other on them: without a clamped plan the generic solve leads the way back.
+        if (!railedJunction_.built() && !(previous > a.railLow() + 1e-6 && previous < a.railHigh() - 1e-6)) return false;
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
             return swapRailedJunctions() && tryLoadedJunctionRoot();
         }
