@@ -86,8 +86,9 @@ void setParameter(livewdf::LiveWDFPluginProcessor& processor, const char* id, fl
         livewdf::sectionsApart::on = value > 0.5f;
         return;
     }
-    if (std::string_view(id).starts_with("slot_")) // slot_<index>_<parameter>
-        return setParameter(processor.slot(std::atoi(id + 5)), id + 7, value);
+    // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
+    if (std::string_view(id).substr(1).starts_with(':'))
+        return setParameter(processor.slot(std::atoi(id)), id + 2, value);
     if (std::string_view(id).starts_with("switch_"))
         return processor.setSwitchGroupPosition(std::atoi(id + 7), static_cast<int>(value));
     auto* p = processor.getAPVTS().getParameter(id);
