@@ -844,10 +844,11 @@ bool EngineStep::solveStages(int from, int end) noexcept {
                 work_ += missWork * int(stage.size());
                 for (const int i : stage) {
                     p.correction[i] = miss(i, p.reach[i]);
+                    if (!std::isfinite(p.correction[i])) return false;
                     volts = std::max(volts, std::abs(p.correction[i]) * p.reach[i]);
                 }
                 if (volts <= stageVolts) break;
-                if (step == left || !std::isfinite(volts)) return false;
+                if (step == left) return false;
                 most = std::max(most, step + 1);
                 int n = 0;
                 for (const int i : stage)
