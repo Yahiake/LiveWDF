@@ -2384,6 +2384,9 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc, sections);
+    temperatureLaw_.store(std::ranges::any_of(doc.components, [](const auto& part) {
+        return part.type == "diode" || part.type == "bjt" || part.type == "ca3080" || part.properties.contains("tempco");
+    }));
     // Of the Lites that take no unit, only the one with the Prophet-5's envelope chip knows a temperature.
     temperatureOnFull_.store(lightSection != nullptr && (lightSection->type == "dynamics" || lightSection->type == "modulation"
         || (lightSection->type == "voice" && lightJson.find("\"cem3310\"") == std::string::npos)));

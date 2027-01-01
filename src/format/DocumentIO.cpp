@@ -266,7 +266,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
         doc.oversampling = oversampling == 2 || oversampling == 4 ? oversampling : 1;
-        doc.temperature = root["temperature"].asDouble(kNominalCelsius);
+        doc.temperature = std::clamp(root["temperature"].asDouble(kNominalCelsius), 0., 60.);
         for (const auto& [key, spec] : root["tolerances"].objVal)
             doc.tolerances[key] = spec.asString();
 

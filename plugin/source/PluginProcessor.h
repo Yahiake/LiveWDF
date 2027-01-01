@@ -505,7 +505,7 @@ public:
     /// Whether the shown device builds with this unit the way it would play: at the playing rate, with its ports and supply.
     bool unitSolves(const wdf::Unit& unit) const;
     /// Whether what is heard follows the units' temperature.
-    bool temperatureHeard() const { return !temperatureOnFull_.load(std::memory_order_relaxed) || (heardPaths() & 1) != 0; }
+    bool temperatureHeard() const { return temperatureLaw_.load(std::memory_order_relaxed) && (!temperatureOnFull_.load(std::memory_order_relaxed) || (heardPaths() & 1) != 0); }
     /// Whether the device grades any part, so a unit can differ from Ideal.
     bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
@@ -1158,7 +1158,7 @@ private:
     mutable std::mutex unitsMutex_;
     std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
     std::atomic<bool> unitsChanged_{false};
-    std::atomic<bool> unitsOffered_{false}, temperatureOnFull_{false};
+    std::atomic<bool> unitsOffered_{false}, temperatureOnFull_{false}, temperatureLaw_{false};
     bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
     static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};

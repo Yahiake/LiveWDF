@@ -153,7 +153,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                            getPin("r3"), getPin("out"), getPin("vcc"), getPin("gnd"), comp.id);
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
-                           getPin("vee"), getPin("bias"), comp.id, getVal("outputOhms", 15e6), warmth(temperature));
+                           getPin("vee"), getPin("bias"), comp.id, getVal("outputOhms", 15e6),
+                           getProp("material", "") == "compensated" ? 1.0 : warmth(temperature));
             } else if (comp.type == "dbx209") {
                 const auto model = RmsDetectorModel::dbx209(getVal("referenceAmps", 23.34e-6),
                                                             getVal("timingFarads", 22e-6));

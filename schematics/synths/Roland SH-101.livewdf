@@ -16924,7 +16924,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 36,
     "y": 486,
@@ -17297,7 +17299,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 134,
     "y": 486,
@@ -17670,7 +17674,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 232,
     "y": 486,
@@ -18043,7 +18049,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 78,
     "y": 506,

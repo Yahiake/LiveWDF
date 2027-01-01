@@ -689,7 +689,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     temperature_.setTextBoxStyle(juce::Slider::TextBoxLeft, false, compactLayout ? 60 : 130, 24);
     temperature_.textFromValueFunction = [](double celsius) { return juce::String(compactLayout ? "" : "Temperature ") + juce::String(juce::roundToInt(celsius)) + juce::String::fromUTF8(" °C"); };
     temperature_.valueFromTextFunction = [](const juce::String& text) { return text.retainCharacters("0123456789.").getDoubleValue(); };
-    temperature_.setTooltip("Temperature inside this device: type it or drag the buttons. Greyed out while a Lite plays that only knows 27 degrees.");
+    temperature_.setTooltip("Temperature inside this device: type it or drag the buttons. Greyed out while nothing that plays responds to it.");
     temperature_.onValueChange = [this] {
         processor_.finishSwap();
         auto& circuit = processor_.slot(circuitSlot_);
