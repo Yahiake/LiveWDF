@@ -1563,7 +1563,7 @@ private:
             timerCallback();
     }
     std::atomic<bool> liteChosen_{false}; // a tick is due for it now
-    std::optional<KnobWatch> knobFollow_; // last, as its thread reads the rest
+    std::optional<KnobWatch> knobFollow_, liteFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
