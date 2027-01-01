@@ -1510,7 +1510,7 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
         using Engine::Engine;
         using EngineStep::foldJunctionStates;
         using EngineStep::loadedJunction_;
-        using EngineStep::railedJunction_;
+        using EngineStep::railedJunctions_;
     };
     const auto file = GENERATE("schematics/studio/dynamics/API-2500.livewdf", "schematics/studio/dynamics/Lindell-7X-500-VIN.livewdf");
     CAPTURE(file);
@@ -1528,7 +1528,7 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     const std::array read{preview.nodeIndex(circuit.opamp.front().out)};
     REQUIRE(read[0] >= 0);
     REQUIRE(preview.foldJunctionStates(preview.loadedJunction_, output, read));
-    preview.foldJunctionStates(preview.railedJunction_, output, read);
+    for (auto& plan : preview.railedJunctions_) preview.foldJunctionStates(plan, output, read);
     const unsigned routes = wdf::route::forMode(wdf::route::Mode::preview) & ~wdf::route::states;
     reference.useRoutes(wdf::route::Mode::preview, routes);
     const double position = circuit.pots[0].position;
@@ -1548,6 +1548,39 @@ TEST_CASE("Junction state steps mixed with all-node samples play what all-node s
     }
     CHECK(preview.affineNodePreviewHits() > 4000);
     CHECK(difference < 1e-6 * peak);
+}
+
+TEST_CASE("A gate that rails one op-amp clamps that one only and lets go when it closes", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::loadedJunction_;
+        using EngineStep::railedJunctions_;
+    };
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/dynamics/Drawmer-DS201.livewdf", error));
+    auto circuit = document.toCircuit();
+    circuit.useLinearOutputs();
+    const size_t input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin();
+    Candidate route(circuit, 48000.), generic(circuit, 48000.);
+    REQUIRE(route.prepareLoadedJunctionPreview(input, false));
+    REQUIRE(route.railedJunctions_.size() == 2);
+    const size_t resting = route.loadedJunction_.laws.size(), clamping = route.railedJunctions_[0].laws.size();
+    REQUIRE(clamping < route.railedJunctions_[1].laws.size());
+    route.useRoutes(wdf::route::Mode::preview);
+    generic.useRoutes(wdf::route::Mode::preview);
+    const int output = route.nodeIndex(document.outputNet());
+    auto sources = route.dcValues();
+    double worst = 0.;
+    for (int i = 0; i < 48000; ++i) {
+        sources[input] = route.dcValues()[input] + (i < 9600 ? std::sin(.13 * i) : 0.);
+        const double expected = generic.step(sources, 60, wdf::Engine::kFastLiveTolerance)[output];
+        worst = std::max(worst, std::abs(route.step(sources, 60, wdf::Engine::kFastLiveTolerance)[output] - expected));
+        if (i == 9599) CHECK(route.loadedJunction_.laws.size() == clamping);
+    }
+    CHECK(route.loadedJunction_.laws.size() == resting);
+    CHECK(route.loadedJunctionHits() > 47900);
+    CHECK(worst < 1e-4);
 }
 
 TEST_CASE("A note's junction route plays a switching transistor and a stage behind it as the regular solve does", "[engine][circuit-plan]") {

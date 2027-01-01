@@ -77,14 +77,17 @@ bool EngineStep::hasLoadedJunctionPreview() const noexcept {
 
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
-    std::swap(railedJunction_, prepared.railedJunction_);
+    std::swap(railedJunctions_, prepared.railedJunctions_);
+    std::swap(railedAt_, prepared.railedAt_);
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
     const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
-    for (auto* plan : {&loadedJunction_, &railedJunction_}) {
-        plan->revision = same ? linearRebuilds() : -1;
-        if (same) plan->controlRevision = liveControlRevision();
-    }
+    const auto stamp = [&](Plan& plan) {
+        plan.revision = same ? linearRebuilds() : -1;
+        if (same) plan.controlRevision = liveControlRevision();
+    };
+    stamp(loadedJunction_);
+    std::ranges::for_each(railedJunctions_, stamp);
 }
 
 void EngineStep::preparePlainBjts() {
@@ -144,7 +147,8 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 
 bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
-    railedJunction_ = {};
+    railedJunctions_.clear();
+    railedAt_ = 0;
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     for (const auto& d : rootLayout_.devices)
         if (d.kind == RootKind::Triode || d.kind == RootKind::Pentode) return decline("tube present");
@@ -159,7 +163,8 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     if (!note_.empty() || !bucketBrigades_.empty())  // a note moves every transistor, and a delayed signal arrives after the probe
         std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
     bool negativeReverse = false, omitReverse = false;
-    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
+    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread: first the
+    // plan that clamps the op-amps a loud input rails, behind it the one that clamps them all.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
         if (std::getenv("LIVEWDF_ROUTE_WHY")) {
             std::fputs("junction groups:", stderr);
@@ -168,16 +173,23 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
             std::fputs("\n", stderr);
         }
         if (loadedJunction_.linearPoles.empty()) return true;
-        auto primary = std::move(loadedJunction_);
-        bool unused = false;
-        // An op-amp that stayed linear is no trigger: its positive feedback is held by another op-amp, and the generic solve plays their clipping.
-        const auto held = [&](const Plan::LinearPole& pole) {
-            return std::ranges::any_of(loadedJunction_.laws, [&](const auto& law) { return law.pole == pole.device && law.regenerative(); });
+        const auto clamped = [&](const std::vector<bool>& linear) {
+            auto primary = std::move(loadedJunction_);
+            bool unused = false, sound = buildLoadedJunctionPlan(linear, bufferTransistors, omitReverse, unused, retained);
+            if (sound)
+                for (auto& law : loadedJunction_.laws) {
+                    law.clamped = std::ranges::find(primary.linearPoles, law.pole, &Plan::LinearPole::device) != primary.linearPoles.end();
+                    // An op-amp that stayed linear is no trigger: its positive feedback is held by another op-amp, and the generic solve plays their clipping.
+                    sound &= !(law.clamped && law.regenerative());
+                }
+            if (sound) railedJunctions_.insert(railedJunctions_.begin(), std::move(loadedJunction_));
+            loadedJunction_ = std::move(primary);
+            return sound;
         };
-        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained) &&
-            std::ranges::none_of(primary.linearPoles, held))
-            railedJunction_ = std::move(loadedJunction_);
-        loadedJunction_ = std::move(primary);
+        if (!clamped(std::vector<bool>(nOpAmp_, false)) || !note_.empty()) return true;
+        const auto steady = screenClippingAmps(inputSource, linearAmps);
+        if (steady != linearAmps && std::ranges::find(steady, true) != steady.end() && clamped(steady))
+            for (auto& law : railedJunctions_.back().laws) law.clamped = law.pole >= 0 && steady[law.pole];
         return true;
     };
     if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
@@ -568,13 +580,21 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     return true;
 }
 
-/// Play the plan whose op-amps are all junction laws; false when there is none.
-bool EngineStep::swapRailedJunctions() noexcept {
-    if (!railedJunction_.built()) return false;
-    std::swap(loadedJunction_, railedJunction_);
+/// Play the next plan that clamps more op-amps, or go `back` to the one before; false when there is none.
+bool EngineStep::swapRailedJunctions(bool back) noexcept {
+    if (railedAt_ == (back ? 0 : railedJunctions_.size())) return false;
+    std::swap(loadedJunction_, railedJunctions_[back ? --railedAt_ : railedAt_++]);
     loadedJunction_.seed = true;
-    loadedJunction_.cooldown = loadedJunction_.misses = 0;
+    loadedJunction_.cooldown = loadedJunction_.misses = offRails_ = 0;
     return true;
+}
+
+void EngineStep::countOffRails() noexcept {
+    if (!railedAt_) return;
+    const auto& p = loadedJunction_;
+    ++offRails_;
+    for (size_t i = 0; i < p.laws.size(); ++i)
+        if (p.laws[i].clamped && !(p.q[i] > p.low[i] && p.q[i] < p.high[i])) offRails_ = 0;
 }
 
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
@@ -657,7 +677,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
         // Off the rails is a solution too while two op-amps hold each other on them: without a clamped plan the generic solve leads the way back.
-        if (!railedJunction_.built() && !(previous > a.railLow() + 1e-6 && previous < a.railHigh() - 1e-6)) return false;
+        if (railedAt_ == railedJunctions_.size() && !(previous > a.railLow() + 1e-6 && previous < a.railHigh() - 1e-6)) return false;
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
             return swapRailedJunctions() && tryLoadedJunctionRoot();
         }
@@ -707,6 +727,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     p.seed = false;
     p.accepted = p.q;
     p.misses = p.cooldown = 0;
+    countOffRails();
     ++loadedJunctionHits_;
     return true;
 }
