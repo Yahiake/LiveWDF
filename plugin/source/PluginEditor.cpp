@@ -1777,6 +1777,7 @@ void LiveWDFPluginEditor::readPresets() {
 // The preset recalled last, with a "*" once a control it names has moved.
 void LiveWDFPluginEditor::showPreset() {
     const auto recalled = std::ranges::find(presets_, circuit().getAPVTS().state.getProperty("device_preset").toString(), &DevicePreset::key);
+    deviceView_.showPreset(recalled == presets_.end() ? -1 : static_cast<int>(recalled - presets_.begin()));
     juce::String text = "Presets";
     if (recalled != presets_.end()) {
         const auto now = circuit().devicePreset();
