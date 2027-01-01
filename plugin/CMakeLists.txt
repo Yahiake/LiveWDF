@@ -459,6 +459,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Mic Preamp EH10023.livewdf" --check-state-snapshot lite
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf")
+    add_test(NAME livewdf_stated_lite_error COMMAND LiveWDF_PluginBench --check-stated-lite-error)
     add_test(NAME livewdf_knob_curve_length COMMAND LiveWDF_PluginBench --check-knob-curve-length)
     add_test(NAME livewdf_lite_rectifier COMMAND LiveWDF_PluginBench --check-lite-rectifier)
     add_test(NAME livewdf_merged_version_session COMMAND LiveWDF_PluginBench
