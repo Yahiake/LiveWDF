@@ -883,10 +883,10 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
 void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept {
     auto& t = takeOver_;
     const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
-    const juce::AudioBuffer<float> full(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    const juce::AudioBuffer<float> next(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
     const double settle = .01 * sampleRate_;
     for (const size_t i : {0u, 1u})
-        t.power[i] += (meanSquare(i ? full : buffer, t.filter[i]) - t.power[i]) * std::min(1., numSamples / settle);
+        t.power[i] += (meanSquare(i ? next : buffer, t.filter[i]) - t.power[i]) * std::min(1., numSamples / settle);
     const bool alike = std::max(t.power[0], t.power[1]) < 1e-10 || std::abs(10. * std::log10((t.power[1] + 1e-12) / (t.power[0] + 1e-12))) < 1.;
     t.alike = alike ? t.alike + numSamples : 0;
     t.played += numSamples;
@@ -898,7 +898,7 @@ void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noex
         for (int i = 0; i < numSamples; ++i) {
             t.mix = std::min(t.mix + static_cast<float>(1. / settle), 1.f);
             float& out = buffer.getWritePointer(c)[i];
-            out += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * t.mix)) * (full.getSample(c, i) - out);
+            out += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * t.mix)) * (next.getSample(c, i) - out);
         }
     }
     t.done = t.done || !t.fades || t.mix >= 1.f;

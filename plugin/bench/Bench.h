@@ -81,6 +81,13 @@ struct LikeApp {
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
     }
+    // A Lite choice ticks its unit at once, as the message loop would.
+    static bool tickChosen(LiveWDFPluginProcessor& processor) {
+        for (int unit = 0; unit < chain::cabUnit; ++unit)
+            if (auto& chosen = processor.slot(unit); chosen.liteChosen_)
+                return tick(chosen), true;
+        return false;
+    }
     static bool corrected(const LiveWDFPluginProcessor& unit) { return unit.warps() && unit.eqDerivedKey_ && !unit.eqJob_.valid(); }
     static void unmark(LiveWDFPluginProcessor& processor) { processor.preampLeft_->fitWarped = false; }
     static void keepAutoOnLite(LiveWDFPluginProcessor& processor) { processor.autoSettled_ = std::numeric_limits<long>::max(); }
@@ -96,7 +103,8 @@ struct LikeApp {
             for (long long tick = 1; run; ++tick) {
                 while (run && (paced || rendered == 0 ? std::chrono::steady_clock::now() < began + tick * std::chrono::milliseconds(100)
                                                       : rendered < static_cast<long long>(rate * .1 * static_cast<double>(tick - early))))
-                    processor.liteChosen_ ? LikeApp::tick(processor) : std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    if (!tickChosen(processor))
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 if (!run)
                     break;
                 early += !paced && rendered == 0;
