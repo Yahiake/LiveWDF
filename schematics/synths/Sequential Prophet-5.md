@@ -26,7 +26,7 @@ a pot across the S/H's range, so the analog voice sees what the Prophet's voice 
 | Mixer | CA3280 (Id off) OSC A amount / OSC B amount, noise through R4367 100K into the 3320 input; its amount is (V - 0.6 V)/75K of bias (R327, U430), so it starts at about 0.6 of 10 | T 2-5, SD431, SD333, SD430 |
 | Filter | CEM3320, 4-pole LP, 150 pF poly per pole, 1 V/oct, resonance CV into Q CNTL through R4414 200K; FREQ SUM U433 = FILT S/H + FILT SUM CV + P-MOD | T 2-6, SD431 |
 | Filter env amount | CA3280 (Id active) between FILT ENV GEN and the FREQ SUM | T 2-6 |
-| Envelopes | two CEM3310; ATK/DEC/REL CVs 0..-5 V, SUS 0..+5 V (computer 0..+10 V inverted, halved by the R415/R407/R402 networks) | manual T 2-7, SD430 |
+| Envelopes | two CEM3310; the computer limits the knobs to 0..+10 V (not the DAC's 10.67 V) and inverts ATK/DEC/REL, +10 V the shortest; R415 24.3K, R407 13K to -5 V and R402 806 make +20..-283 mV at the chip. SUS halved to 0..+5 V. Decay and release time constant 0.44 ms at 0, 0.16 s at 5, 0.52 s at 6, 54 s at 10; attack 1.47 times that. T 4-5, 4-6 ask for about 1 s at 6 and over 20 s at 10 | manual T 2-7, 2-12, 4-14, SD430, CEM3310 datasheet |
 | Final VCA | CA3280 (Id active) driven by AMP ENV; voice out through VOICE SUMMER | T 2-5, SD431 |
 | Poly-mod | sources FILT ENV (CA3280 amount) + OSC B (CA3280 amount) mixed (PMOD buffer LM348) to FREQ A, PW A, FILTER (4016 switches) | T 2-4, SD431 |
 | Wheel-mod | LFO / noise mix (SOURCE MIX) through W-MOD VCA (CA3280) by the mod wheel to FREQ A, FREQ B, PW A, PW B, FILTER | SD334 |
