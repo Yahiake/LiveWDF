@@ -329,6 +329,18 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     }
 }
 
+void VoicePool::silence() noexcept {
+    for (auto& voice : voices_) {
+        if (voice->liteVoice)
+            voice->liteVoice->reset();
+        if (voice->engine)
+            voice->engine->silence();
+        voice->idle = true, voice->quiet = 0, voice->held = sets_[static_cast<size_t>(voice->set)].rest;
+    }
+    if (shared_)
+        shared_->reset(sets_[0].rest * sets_[0].spec.count);
+}
+
 void VoicePool::finish(int samples, wdf::MidiCv& sums, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept {
     turnUnison();
     const auto n = static_cast<size_t>(samples);
