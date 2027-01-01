@@ -346,7 +346,7 @@ TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][
 }
 
 TEST_CASE("The TR-909 snare and clap take a full-accent strike in Accurate", "[newton][robustness]") {
-    const auto [voice, limit] = GENERATE(table<std::string, int>({{"Snare Drum", 8}, {"Hand Clap", 1}}));
+    const std::string voice = GENERATE("Snare Drum", "Hand Clap");
     CAPTURE(voice);
     wdf::LiveWDFDocument document;
     std::string error;
@@ -358,14 +358,17 @@ TEST_CASE("The TR-909 snare and clap take a full-accent strike in Accurate", "[n
     const auto trig = static_cast<size_t>(std::ranges::find(circuit.src, std::string("TRIG"), &wdf::Src::name) - circuit.src.begin());
     wdf::Engine engine(circuit, kFs);
     int missed = 0;
+    long long worst = 0;
     for (int sample = 0; sample < 608; ++sample) {
         sources[trig] = sample >= 480 && sample < 576 ? 5.0 : 0.0;
         if (sample % 128 == 0)
             engine.capBlockWork(4 * 128);
         engine.step(sources);
         missed += sample >= 480 && !engine.lastConverged();
+        worst = std::max(worst, engine.deviceEvaluations());
     }
-    CHECK(missed < limit);
+    CHECK(missed == 0);
+    CHECK(worst < 150000);
     CHECK(engine.recoveryCount() == 0);
 }
 

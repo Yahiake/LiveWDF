@@ -480,6 +480,7 @@ protected:
     bool tryTriodePreview() noexcept;
     bool sweepTriodes(double stop) noexcept;
     bool seedOtherRails() noexcept;
+    void solveSwitched(const std::vector<double>& volts, const std::vector<double>& amps, int maxIter, double tol);
 
     // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
     // inside the sample, and the sample split there; between flip and rail it follows its own law (EngineStep.cpp).
@@ -494,6 +495,7 @@ protected:
     std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
     double spanTau_ = 0.0, transferTau_ = 0.0;
     bool split_ = false;
+    bool switched_ = false;  ///< this sample's first solve missed and `solveSwitched` took over
     void detectSwitchLatches();
     void resetSwitchLatches() noexcept;
     // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
