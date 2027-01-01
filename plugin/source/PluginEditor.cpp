@@ -1644,7 +1644,7 @@ void LiveWDFPluginEditor::showUnits() {
         text << ", " << mods << (mods == 1 ? " mod" : " mods");
     const auto [tuning, tuned] = unitLites_ = circuit().unitLites();
     const bool liteIdeal = !tuned && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0;
-    if ((!ideal || units[0].temperature != wdf::kNominalCelsius) && (tuning || liteIdeal))
+    if (tuning || (!ideal && liteIdeal))
         text << (tuning ? ", Lite tuning" : ", Lite Ideal");
     unitBox_.setText(text, juce::dontSendNotification);
     temperature_.setValue(units[0].temperature, juce::dontSendNotification);
