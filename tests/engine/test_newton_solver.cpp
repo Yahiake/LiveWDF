@@ -788,3 +788,14 @@ TEST_CASE("Past its block's work cap a sample takes one Newton iteration and kee
     CHECK(engine.cappedCount() > 300);
     CHECK(worst <= 4);
 }
+
+TEST_CASE("A sample that never solves leaves the rest of its block enough work to solve", "[newton][robustness]") {
+    wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
+    engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
+    engine.reset();
+    engine.capBlockWork(8, 8);
+    for (int n = 0; n < 8; ++n) {
+        engine.step({testSine(n + 1, 15.0)}, n ? 60 : 100000, n ? 1e-10 : 0.0);
+        CHECK(engine.lastConverged() == (n > 0));
+    }
+}
