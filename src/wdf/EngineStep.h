@@ -356,8 +356,7 @@ protected:
     }
 
     void resetPreviewState() {
-        if (loadedJunction_.linearPoles.empty())  // back to the plan the first sample plays
-            swapRailedJunctions();
+        while (swapRailedJunctions(true)) {}  // back to the plan the first sample plays
         affineNodes_.ahead = loadedJunction_.states.ahead = false;
         resetAffineMotion();
         loadedJunction_.seed = true;
@@ -547,7 +546,10 @@ protected:
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
-    LoadedJunctionPlan loadedJunction_, railedJunction_;
+    LoadedJunctionPlan loadedJunction_;
+    std::vector<LoadedJunctionPlan> railedJunctions_;  ///< each clamps more op-amps; the plans left behind wait in the slots before `railedAt_`
+    size_t railedAt_ = 0;
+    int offRails_ = 0;  ///< samples in a row with every op-amp the plan below holds linear off its rails and slew limit
     /// While an instrument's routes are prepared: a played note, every source's volts sample after sample.
     std::span<const double> note_;
     void loadNote(int sample, std::vector<double>& sources) const {
@@ -555,7 +557,10 @@ protected:
     }
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0, junctionCorrections_ = 0, junctionRefusals_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
-    bool swapRailedJunctions() noexcept;
+    bool swapRailedJunctions(bool back = false) noexcept;
+    void countOffRails() noexcept;
+    bool railsReleased() const noexcept { return railedAt_ && offRails_ > .005 * fs_; }  // a 100 Hz half wave, so a clipped note does not swap twice a cycle
+    std::vector<bool> screenClippingAmps(size_t inputSource, std::vector<bool> linear) const;
     bool solveLoadedJunctions() noexcept;
     bool solveJunctionBlock(std::span<const int> block) noexcept;
     bool loadedJunctionsHold() noexcept;
@@ -611,6 +616,16 @@ protected:
         }
         for (const auto& ota : otas_)
             ctrlResValues_[ota.index] = circuit_.ctrlRes[ota.index].initialOhms;
+    }
+
+    /// The devices the next solve holds still, moved on by the sample just accepted.
+    void stepHeldDevices(const double* sources, std::size_t count) {
+        updateVcas(node_, sources, count);
+        updateOtas(node_, sources, count);
+        for (auto& bbd : bucketBrigades_)
+            bbd.delay.step(bbd.input.voltage(node_, sources, count), bbd.clock.voltage(node_, sources, count), T_);
+        for (auto& rms : rmsDetectors_)
+            rms.detector.step(rms.input.voltage(node_, sources, count));
     }
 
     void updateOtas(const std::vector<double>& nodes, const double* sources,

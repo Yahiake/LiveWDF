@@ -31,6 +31,7 @@ struct LoadedJunctionPlan {
         /// adds to their collector current, or with `forward` to their base current.
         int card = -1;
         bool forward = false, ota = false, high = false;
+        bool clamped = false;  ///< an op-amp the plan below holds linear
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
         bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }

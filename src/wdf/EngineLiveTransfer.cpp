@@ -117,7 +117,8 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
         peer.prepared_->loadedJunction_ = prepared_->loadedJunction_;
-        peer.prepared_->railedJunction_ = prepared_->railedJunction_;
+        peer.prepared_->railedJunctions_ = prepared_->railedJunctions_;
+        peer.prepared_->railedAt_ = prepared_->railedAt_;
         if (routes & route::packed)
             peer.prepared_->preparePackedDrive();
         peer.routes_ = routes;
@@ -169,7 +170,7 @@ bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
     const bool taken = why("note junction", prepareLoadedJunctionPreview(), declineReason_);
     note_ = {};
     if (taken && why("note junction states", foldJunctionStates(loadedJunction_, outputNode), declineReason_))
-        foldJunctionStates(railedJunction_, outputNode);
+        for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode);
     return taken;
 }
 
@@ -185,9 +186,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states)))
         return;
     const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
-    if (routes & route::junction && junctionSource) {
+    if (routes & route::junction && junctionSource && junctionSource->loadedJunction_.built()) {
         loadedJunction_ = junctionSource->loadedJunction_;
-        railedJunction_ = junctionSource->railedJunction_;
+        railedJunctions_ = junctionSource->railedJunctions_;
+        railedAt_ = junctionSource->railedAt_;
     } else if (routes & route::junction) {
         junctionReads_.assign(readNodes.begin(), readNodes.end());
         junctionReads_.push_back(outputNode);
@@ -197,7 +199,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         }
         if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
             why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
-            foldJunctionStates(railedJunction_, outputNode, readNodes);
+            for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode, readNodes);
         }
     }
     loadedJunction_.behind = bipolar;

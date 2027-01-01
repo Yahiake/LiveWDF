@@ -4752,6 +4752,46 @@
       }
     },
     {
+      "id": "R495",
+      "type": "res",
+      "values": {
+        "value": 150000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 120,
+        "y": 114,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N189",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "q6b"
+      },
+      "visual": {
+        "x": 122,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G333",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 120,
+        "y": 118,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
       "id": "N178",
       "type": "net_label",
       "values": {},
