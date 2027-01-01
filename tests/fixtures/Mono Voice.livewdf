@@ -3867,5 +3867,14 @@
         "file": "mono-voice-lite.json"
       }
     }
-  ]
+  ],
+ "presets": [
+  {"name": "Round Bass", "knobs": {"Cutoff": 4.5, "Resonance": 1, "Vel to level": 5, "Vel to cutoff": 1, "Attack": 0, "Release": 1.5, "Level": 5.0}, "switches": {}},
+  {"name": "Sub Bass", "knobs": {"Cutoff": 2, "Resonance": 0, "Vel to level": 5, "Vel to cutoff": 0, "Attack": 0, "Release": 1.5, "Level": 5.0}, "switches": {}},
+  {"name": "Rubber Bass", "knobs": {"Cutoff": 4, "Resonance": 7, "Vel to level": 5, "Vel to cutoff": 4, "Attack": 0, "Release": 1, "Level": 5.0}, "switches": {}},
+  {"name": "Open Saw Lead", "knobs": {"Cutoff": 9.5, "Resonance": 0, "Vel to level": 5, "Vel to cutoff": 0, "Attack": 0, "Release": 2, "Level": 5.0}, "switches": {}},
+  {"name": "Singing Lead", "knobs": {"Cutoff": 7, "Resonance": 6, "Vel to level": 5, "Vel to cutoff": 2, "Attack": 1.5, "Release": 3, "Level": 5.0}, "switches": {}},
+  {"name": "Mellow Horn", "knobs": {"Cutoff": 5.8, "Resonance": 2, "Vel to level": 6, "Vel to cutoff": 5, "Attack": 3.5, "Release": 3, "Level": 5.0}, "switches": {}},
+  {"name": "Slow Bow", "knobs": {"Cutoff": 6.5, "Resonance": 1, "Vel to level": 4, "Vel to cutoff": 1, "Attack": 6, "Release": 6, "Level": 5.0}, "switches": {}}
+ ]
 }

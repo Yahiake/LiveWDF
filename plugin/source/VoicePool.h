@@ -193,11 +193,12 @@ public:
             voice->cv.setKnob(label, position);
     }
 
-    /// Audio thread, before `play`: the bend range in semitones and how far velocity moves the voices' level and cutoff, 0..1.
-    void followMidi(double bendRange, double level, double cutoff) noexcept {
+    /// Audio thread, before `play`: the bend range in semitones, how far velocity moves the voices' level and cutoff, 0..1, and the keys' choice.
+    void followMidi(double bendRange, double level, double cutoff, bool modernKeys) noexcept {
         velocityLevel_ = level, velocityCutoff_ = cutoff;
         for (auto& voice : voices_)
-            voice->cv.setBendRange(bendRange);
+            if (voice->cv.setBendRange(bendRange), voice->cv.setModern(modernKeys); voice->liteVoice)
+                voice->liteVoice->setKnob("Keys", modernKeys);
     }
     /// Audio thread, before `finish`: a cable on the Lites' panel. A patched voice can sound with no key, so it stays awake.
     void patch(size_t input, int source) noexcept {

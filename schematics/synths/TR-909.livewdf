@@ -44138,5 +44138,11 @@
         "file": "tr-909-hand-clap-lite.json"
       }
     }
-  ]
+  ],
+ "presets": [
+  {"name": "PSK Kit", "knobs": {"Total Accent": 10.0, "Master Volume": 5.0, "BD Tune": 4, "BD Attack": 4, "BD Decay": 7, "BD Level": 7, "SD Tune": 5, "SD Tone": 5, "SD Snappy": 6, "SD Level": 6, "LT Tune": 5.0, "LT Decay": 5.0, "LT Level": 5.0, "MT Tune": 5.0, "MT Decay": 5.0, "MT Level": 5.0, "HT Tune": 5.0, "HT Decay": 5.0, "HT Level": 5.0, "RS Level": 5, "CP Level": 5}, "switches": {"Mix Cap": 0}},
+  {"name": "Hunter March", "knobs": {"Total Accent": 10.0, "Master Volume": 5.0, "BD Tune": 5, "BD Attack": 4, "BD Decay": 4, "BD Level": 5, "SD Tune": 6, "SD Tone": 5, "SD Snappy": 8, "SD Level": 7, "LT Tune": 5.0, "LT Decay": 5.0, "LT Level": 5.0, "MT Tune": 5.0, "MT Decay": 5.0, "MT Level": 5.0, "HT Tune": 5.0, "HT Decay": 5.0, "HT Level": 5.0, "RS Level": 5, "CP Level": 5.0}, "switches": {"Mix Cap": 0}},
+  {"name": "Killer Kit", "knobs": {"Total Accent": 10.0, "Master Volume": 5.0, "BD Tune": 5, "BD Attack": 6, "BD Decay": 5, "BD Level": 7, "SD Tune": 5, "SD Tone": 5, "SD Snappy": 5, "SD Level": 5, "LT Tune": 5.0, "LT Decay": 5.0, "LT Level": 5.0, "MT Tune": 5.0, "MT Decay": 5.0, "MT Level": 5.0, "HT Tune": 5.0, "HT Decay": 5.0, "HT Level": 5.0, "RS Level": 5.0, "CP Level": 6}, "switches": {"Mix Cap": 0}},
+  {"name": "Videotape Drums", "knobs": {"Total Accent": 10.0, "Master Volume": 5.0, "BD Tune": 4, "BD Attack": 3, "BD Decay": 4, "BD Level": 6, "SD Tune": 5, "SD Tone": 4, "SD Snappy": 4, "SD Level": 4, "LT Tune": 5.0, "LT Decay": 5.0, "LT Level": 5.0, "MT Tune": 5.0, "MT Decay": 5.0, "MT Level": 5.0, "HT Tune": 5.0, "HT Decay": 5.0, "HT Level": 5.0, "RS Level": 5, "CP Level": 5.0}, "switches": {"Mix Cap": 0}}
+ ]
 }
