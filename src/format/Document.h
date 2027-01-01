@@ -404,17 +404,9 @@ struct LiveWDFDocument {
         return in ? in->id : std::string{};
     }
 
-    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit, where one
-    /// of them meets a part of a single lane: a shared switch wired to nothing links nothing, and its lanes play apart.
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
     bool linkable() const {
-        std::set<std::string> supply{"", groundNode}, lane;
-        for (const auto& part : components)
-            if (!onChannel(part, "both"))
-                for (const auto& [pin, net] : part.pins)
-                    (part.type == "rail" ? supply : lane).insert(net);
-        return std::ranges::any_of(components, [&](const auto& part) {
-            return onChannel(part, "both") && std::ranges::any_of(part.pins, [&](const auto& pin) { return lane.contains(pin.second) && !supply.contains(pin.second); });
-        });
+        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
     }
 
     /// The parts that are joined to nothing at all -- an island.

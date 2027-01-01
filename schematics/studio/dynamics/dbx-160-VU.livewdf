@@ -1255,8 +1255,7 @@
       "properties": {
         "label": "External Key",
         "select": "0",
-        "steps": "Off|On",
-        "channel": "both"
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
