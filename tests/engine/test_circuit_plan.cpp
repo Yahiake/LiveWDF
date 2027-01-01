@@ -310,6 +310,30 @@ TEST_CASE("Loaded diode solves high-current steps within the compact correction 
     }
 }
 
+TEST_CASE("The right lane of a linked stereo circuit keeps its plan when it plays", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("supply", "0", 9.);
+    for (const std::string lane : {"", "_R"}) {
+        c.addSrc("in" + lane, "0", 0., 0., {}, "in" + lane);
+        c.addCap("in" + lane, "base" + lane, 1e-6);
+        c.addRes("supply", "base" + lane, 470e3);
+        c.addRes("base" + lane, "0", 47e3);
+        c.addRes("supply", "collector" + lane, 10e3);
+        c.addRes("emitter" + lane, "0", 100.);
+        c.addBjt("collector" + lane, "base" + lane, "emitter" + lane, wdf::findBjtByName("2N3904")->model, "Q" + lane);
+        c.addDiode("collector" + lane, "0", wdf::DiodeModel(2.5e-9, 1.75, 0.));
+    }
+    wdf::Engine preview(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(1));
+    preview.useRoutes(wdf::route::Mode::preview);
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[2] = .5 * std::sin(.03 * i);
+        preview.step(sources);
+    }
+    CHECK(preview.loadedJunctionHits() > 1900);
+}
+
 TEST_CASE("Loaded junction preview declines a transistor with extra transport terms", "[engine][circuit-plan]") {
     wdf::Circuit c;
     c.addSrc("supply", "0", 5.0);
@@ -1671,28 +1695,4 @@ TEST_CASE("Preview with every route off plays a random catalogue pick like Previ
         // The line the 20 µV stop was accepted on: past settling, within 84 dB (about 14 bits) of the signal.
         CHECK(10. * std::log10(difference / signal + 1e-300) < -84.);
     }
-}
-
-TEST_CASE("The right lane of a linked stereo circuit keeps its plan when it plays", "[engine][circuit-plan]") {
-    wdf::Circuit c;
-    c.addSrc("supply", "0", 9.);
-    for (const std::string lane : {"", "_R"}) {
-        c.addSrc("in" + lane, "0", 0., 0., {}, "in" + lane);
-        c.addCap("in" + lane, "base" + lane, 1e-6);
-        c.addRes("supply", "base" + lane, 470e3);
-        c.addRes("base" + lane, "0", 47e3);
-        c.addRes("supply", "collector" + lane, 10e3);
-        c.addRes("emitter" + lane, "0", 100.);
-        c.addBjt("collector" + lane, "base" + lane, "emitter" + lane, wdf::findBjtByName("2N3904")->model, "Q" + lane);
-        c.addDiode("collector" + lane, "0", wdf::DiodeModel(2.5e-9, 1.75, 0.));
-    }
-    wdf::Engine preview(c, 48000.);
-    REQUIRE(preview.prepareLoadedJunctionPreview(1));
-    preview.useRoutes(wdf::route::Mode::preview);
-    auto sources = preview.dcValues();
-    for (int i = 0; i < 2048; ++i) {
-        sources[2] = .5 * std::sin(.03 * i);
-        preview.step(sources);
-    }
-    CHECK(preview.loadedJunctionHits() > 1900);
 }
