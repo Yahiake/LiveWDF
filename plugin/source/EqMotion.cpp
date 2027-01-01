@@ -2,6 +2,7 @@
 
 #include "EqLight.h"
 #include "wdf/DenseSolve.h"
+#include "wdf/Eigenvalues.h"
 #include "wdf/Engine.h"
 
 #include <algorithm>
@@ -55,7 +56,7 @@ std::shared_ptr<const EqMotion> EqMotion::of(const wdf::Circuit& circuit, double
         for (size_t i = 0; i < n; ++i)
             for (size_t k = 0; k < across; ++k) b[i * across + k] = turned[k * n + i];
         for (size_t bin = 0; bin <= bins; ++bin) {
-            const auto x = resolvent(a, b, n, std::polar(1., std::numbers::pi * std::max(.5, static_cast<double>(bin)) / bins * span), 1);
+            const auto x = wdf::resolvent(a, b, n, std::polar(1., std::numbers::pi * std::max(.5, static_cast<double>(bin)) / bins * span), 1);
             for (size_t r = 0; r < across; ++r)
                 for (size_t c = 0; c < across; ++c) {
                     std::complex<double> h = matrix[(n + r) * width + n + c];
