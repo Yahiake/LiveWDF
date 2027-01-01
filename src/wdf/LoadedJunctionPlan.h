@@ -20,7 +20,7 @@ namespace wdf {
 // is absorbed into this law before solving the remaining mutual coupling.
 struct LoadedJunctionPlan {
     static constexpr int maxPorts = 128;
-    static constexpr int maxGroup = 78;  ///< laws solved together: one sample's most steps at this size take a 64-sample block
+    static constexpr int maxGroup = 34;  ///< laws solved together: at the usual 2.5 steps a sample this size alone fills the block
     struct Term {
         int port = -1, negativePort = -1;
         double gain = 1.0;
