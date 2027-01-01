@@ -207,11 +207,31 @@ struct Linear : LinearStep {
     }
 };
 
+// `EqLight::engineStep` from the slopes of the solved step, as `EqMotion` takes it: no sample played per state.
+std::optional<LinearStep> solvedStep(const wdf::Circuit& circuit, double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes,
+                                     const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output, std::string& error) {
+    wdf::Engine engine(circuit, rate);
+    if (!engine.setParametersByIndex(pots, varRes, resistors))
+        return error = "the knob settings did not apply", std::nullopt;
+    engine.reset();
+    const double outputDc = engine.step(sources, 100, 1e-13)[static_cast<size_t>(output)];
+    std::vector<double> standing;
+    auto jacobian = engine.linearised(input, output, {}, sources, standing);
+    if (jacobian.empty() || !std::ranges::all_of(jacobian, [](double v) { return std::isfinite(v); }))
+        return error = "the circuit did not solve around its operating point", std::nullopt;
+    const auto n = static_cast<size_t>(std::lround(std::sqrt(jacobian.size()))) - 1;
+    return LinearStep{n, std::move(jacobian), outputDc, {}};
+}
+
+// Only a drawn curve can be cancelled, and has no Lite to match to the last bit.
 std::optional<Linear> linearise(const wdf::Circuit& circuit, double rate, const EqLight::Moves& pots, const EqLight::Moves& varRes,
                                 const EqLight::Moves& resistors, const std::vector<double>& sources, size_t input, int output,
                                 const EqNetwork* network, std::string& error, const std::atomic<bool>* cancelled = nullptr) {
+    if (cancelled && *cancelled)
+        return std::nullopt;
     auto step = network ? network->at(rate, pots, varRes, resistors, error)
-                        : EqLight::engineStep(circuit, rate, pots, varRes, resistors, sources, input, output, error, cancelled);
+        : cancelled ? solvedStep(circuit, rate, pots, varRes, resistors, sources, input, output, error)
+                    : EqLight::engineStep(circuit, rate, pots, varRes, resistors, sources, input, output, error);
     return step ? std::optional(Linear(std::move(*step))) : std::nullopt;
 }
 
@@ -391,8 +411,7 @@ std::vector<double> reduce(std::vector<Layer>& layers, std::span<const double> w
 
 // By central differences of the step.
 std::optional<LinearStep> EqLight::engineStep(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes, const Moves& resistors,
-                                              const std::vector<double>& sources, size_t input, int output, std::string& error,
-                                              const std::atomic<bool>* cancelled) {
+                                              const std::vector<double>& sources, size_t input, int output, std::string& error) {
     wdf::Engine base(circuit, rate);
     const auto outputIndex = static_cast<size_t>(output);
     if (!base.setParametersByIndex(pots, varRes, resistors)) {
@@ -416,8 +435,6 @@ std::optional<LinearStep> EqLight::engineStep(const wdf::Circuit& circuit, doubl
     std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
-            if (cancelled && *cancelled)
-                return std::nullopt;
             double out = 0.;
             // A near-shorted pot leg can put the tolerance under the solver's residual floor, and a rejected step
             // holds an earlier sample, so that probe solves again looser.
