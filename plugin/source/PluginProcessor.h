@@ -975,7 +975,6 @@ private:
         std::vector<double> knobs;
         std::unique_ptr<wdf::Engine> left, right;
         double bias = 0.;
-        bool refineLamp = false;
         std::atomic<bool> done{false}, cancelled{false};
     };
     std::shared_ptr<Standby> standby_;

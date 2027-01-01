@@ -3160,7 +3160,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return left.installLiveTransferSetup(ready.left) && right.installLiveTransferSetup(ready.right) && compile;
         };
     };
-    bool previewReady = stoodBy, refineLamp = stoodBy && standby->refineLamp;
+    // A standby is planned at idle priority, where a busy machine can time out a good route: the worker plans it once more.
+    bool previewReady = stoodBy, refineLamp = stoodBy;
     if (readyBeforeSwap && newLeft && !stoodBy && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f)
         previewReady = planner(playbackDoc, settledControlCircuit_, settledRightCircuit_, inSrcIdx, outIdx)(*newLeft, *newRight, outputOnly, readNodes, refineLamp);
     const bool beside = canPlayBeside && !(byHand && previewReady), takesOver = replacesLite && !beside;
@@ -3206,7 +3207,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             for (const auto& net : probes)
                 if (const int node = to.left->nodeIndex(net); ownLane && node >= 0 && node != out)
                     reads.push_back(node);
-            if (!plan(*to.left, *to.right, ownLane && reads.empty(), reads, to.refineLamp))
+            if (bool lamp; !plan(*to.left, *to.right, ownLane && reads.empty(), reads, lamp))
                 to.left.reset();
         };
     }
