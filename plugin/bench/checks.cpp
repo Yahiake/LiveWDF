@@ -745,7 +745,7 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
-// All Sound Off silences a ringing voice from its own sample on, without a step or an allocation, and the note struck with it plays as the first did.
+// All Sound Off cuts a ringing voice without a step, and a note struck with it plays.
 bool checkSoundOff(const juce::File& instrument) {
     bool right = true;
     for (const int lite : {0, 2}) {

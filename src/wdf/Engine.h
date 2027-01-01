@@ -57,7 +57,6 @@ public:
         if (bipolarPreview_) resetBipolarPreviewHistory();
         EngineStep::reset();
     }
-    /// Back to where the last `reset` settled, its delay lines too; copies only, so the audio thread may.
     void silence() noexcept {
         if (bipolarPreview_) resetBipolarPreviewHistory();
         returnToRest();

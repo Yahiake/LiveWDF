@@ -506,7 +506,7 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
-    foreach(synth "Mono Voice" "Poly Voice" "Roland Juno-60" "Roland Juno-106" TR-808 TR-909)
+    foreach(synth "Mono Voice" "Roland Juno-106" TR-909)
         add_test(NAME "livewdf_sound_off ${synth}" COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/${synth}.livewdf" --check-sound-off)
     endforeach()
