@@ -674,8 +674,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     temperature_.setRange(0., 60., 1.);
     temperature_.setIncDecButtonsMode(juce::Slider::incDecButtonsDraggable_AutoDirection);
     temperature_.setChangeNotificationOnlyOnRelease(true);
-    temperature_.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 130, 24);
-    temperature_.textFromValueFunction = [](double celsius) { return "Temperature " + juce::String(juce::roundToInt(celsius)) + juce::String::fromUTF8(" °C"); };
+    temperature_.setTextBoxStyle(juce::Slider::TextBoxLeft, false, compactLayout ? 60 : 130, 24);
+    temperature_.textFromValueFunction = [](double celsius) { return juce::String(compactLayout ? "" : "Temperature ") + juce::String(juce::roundToInt(celsius)) + juce::String::fromUTF8(" °C"); };
     temperature_.valueFromTextFunction = [](const juce::String& text) { return text.retainCharacters("0123456789.").getDoubleValue(); };
     temperature_.setTooltip("Temperature inside this device: type it or drag the buttons. Greyed out while a Lite plays that only knows 27 degrees.");
     temperature_.onValueChange = [this] {
@@ -1644,7 +1644,7 @@ void LiveWDFPluginEditor::showUnits() {
         text << ", " << mods << (mods == 1 ? " mod" : " mods");
     const auto [tuning, tuned] = unitLites_ = circuit().unitLites();
     const bool liteIdeal = !tuned && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0;
-    if (!ideal && (tuning || liteIdeal))
+    if ((!ideal || units[0].temperature != wdf::kNominalCelsius) && (tuning || liteIdeal))
         text << (tuning ? ", Lite tuning" : ", Lite Ideal");
     unitBox_.setText(text, juce::dontSendNotification);
     temperature_.setValue(units[0].temperature, juce::dontSendNotification);
@@ -2439,13 +2439,13 @@ void LiveWDFPluginEditor::resized() {
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
     previewPadBtn_.setBounds(routes.removeFromLeft(previewPadBtn_.isVisible() ? 112 : 0).reduced(5, 0));
     slotMakeupBtn_.setBounds(routes.removeFromLeft(slotMakeupAttach_ ? 112 : 0).reduced(5, 0));
-    routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
+    routingBtn_.setBounds(routes.removeFromLeft(routingBtn_.isVisible() ? 140 : 0).reduced(5, 0));
     if (cardOversampling_.isVisible())
         cardOversampling_.setBounds(routes.removeFromRight(110).reduced(5, 0));
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(choice.isVisible() ? 140 : 0).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
-    temperature_.setBounds(routes.removeFromRight(170).reduced(5, 0));
+    temperature_.setBounds(routes.removeFromRight(210).reduced(5, 0));
     unitBox_.setBounds(routes.removeFromRight(170).reduced(5, 0));
     circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
 
@@ -2626,7 +2626,7 @@ void LiveWDFPluginEditor::resizedMobile() {
         if (circuitBtn_.isVisible())
             circuitBtn_.setBounds(row.removeFromRight(fitted("Circuit")).withTrimmedLeft(Ui::gap));
         if (temperature_.isVisible())
-            temperature_.setBounds(row.removeFromRight(160).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
+            temperature_.setBounds(row.removeFromRight(140).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
         unitBox_.setBounds(row);
         bounds.removeFromTop(Ui::gap);
     }
