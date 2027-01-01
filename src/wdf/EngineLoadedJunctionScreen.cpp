@@ -54,6 +54,31 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
+
+/// The op-amps of `linear` that a tenth of a second of loud input leaves linear. The plans themselves play it, so a slow envelope gets there too.
+std::vector<bool> EngineStep::screenClippingAmps(size_t inputSource, std::vector<bool> linear) const {
+    Engine probe(circuit_, fs_);
+    if (probe.Z_ != Z_ || inputSource >= dcValues_.size()) return linear;
+    probe.prepareCircuitPlan();
+    probe.loadedJunction_ = loadedJunction_;
+    probe.railedJunctions_ = railedJunctions_;
+    for (auto* plan : {&probe.loadedJunction_, &probe.railedJunctions_[0]})
+        plan->revision = probe.linearRebuilds(), plan->controlRevision = probe.liveControlRevision();
+    probe.useRoutes(route::Mode::preview);
+    auto source = dcValues_, last = probe.opAmpVp_;
+    for (int n = 0; n < .1 * fs_; ++n) {
+        leaveStoppedBuild();
+        source[inputSource] = dcValues_[inputSource] + 4.8 * (.6 * std::sin(2300. * n / fs_) + .4 * std::sin(38700. * n / fs_));
+        probe.step(source, kDefaultMaxIterations, kFastLiveTolerance);
+        for (int i = 0; i < nOpAmp_; ++i) {
+            const double v = probe.opAmpVp_[i], slew = opAmpMaxDv_[i];
+            if (v <= opAmps_[i].railLow() || v >= opAmps_[i].railHigh() || (slew > 0.0 && std::abs(v - last[i]) >= slew)) linear[i] = false;
+        }
+        last = probe.opAmpVp_;
+    }
+    return linear;
+}
+
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs, LoadedJunctionPlan* unfolded) {
     if (note_.empty() && inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);

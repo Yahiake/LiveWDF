@@ -652,6 +652,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return node_;
     }
     settleNodes();
+    if (railsReleased()) swapRailedJunctions(true);  // the plan before checks its rails on this very sample
     work_ += xeVals_.size() + xrVals_.size() + nodeWork * (N_ + nCaps_ + K_);
     evalCap_ = blockCap_ - blockEvals_;
 
