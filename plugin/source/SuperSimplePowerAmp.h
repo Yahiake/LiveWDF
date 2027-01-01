@@ -28,6 +28,9 @@ private:
     float played_ = std::numeric_limits<float>::quiet_NaN(), fitted_ = 0.f;
 };
 
+/// The error against Full a Lite's file states (litefit::LiteError), -1 when it states none or nonsense.
+float statedLiteError(const std::string& json);
+
 /// Hundreds of KB: a load keeps its models on the heap, since loads run on worker threads with 1 MB of stack on Android.
 class SuperSimplePowerAmp : public LitePlayer<double, desktopLiteLimits> {
 public:

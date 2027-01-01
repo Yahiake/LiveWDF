@@ -3,8 +3,8 @@
 #include <pluginterfaces/base/funknown.h>
 
 /// The curves of the loaded device at its current knobs, for a VST3 host in the same process. Copy this header, then ask
-/// the plugin's IComponent or IEditController for IEqCurve_iid, ICompressorCurve_iid or ILiteFitted_iid with queryInterface and call it from
-/// any thread but the audio thread, as often as the display repaints: a curve follows only while it is asked for. A call
+/// the plugin's IComponent or IEditController for IEqCurve_iid, ICompressorCurve_iid, ILiteFitted_iid or IDeviceFacts_iid
+/// with queryInterface and call it from any thread but the audio thread, as often as the display repaints: a curve follows only while it is asked for. A call
 /// returns 0 and leaves `curve` alone while there is none (no such device loaded, or not computed yet), else a counter:
 /// skip the redraw while it is the one of the last call. The pointers live as long as the plugin instance.
 namespace livewdf {
@@ -46,5 +46,16 @@ struct ILiteFitted : Steinberg::FUnknown {
     virtual Steinberg::int32 PLUGIN_API liteFitted(Steinberg::int32 unit) = 0;
 };
 DECLARE_CLASS_IID(ILiteFitted, 0x965103FF, 0x6AA74BD7, 0xA7DD77E1, 0x2712FF95)
+
+/// How far a unit's Lite is from Full and what its Full costs, to choose between them. Units and queries as ILiteFitted.
+struct IDeviceFacts : Steinberg::FUnknown {
+    /// The error the Lite fitted at the switches as they sit states, 0 no difference and growing with it: mel bands, gain curve
+    /// and amount of clipping together, no waveform difference. Below zero: unknown. `preamp` 1 asks for an amp's preamp Lite.
+    virtual float PLUGIN_API liteError(Steinberg::int32 unit, Steinberg::int32 preamp) = 0;
+    /// Full's median and 99.9th percentile microseconds on this computer per 128 samples at 48 kHz, one channel at 1x, an amp's
+    /// power amp included. 0: unknown.
+    virtual void PLUGIN_API fullCost(Steinberg::int32 unit, float& medianUs, float& p999Us) = 0;
+};
+DECLARE_CLASS_IID(IDeviceFacts, 0xE6F500A0, 0x9B134F09, 0x8EAF8ACC, 0x95F00418)
 
 } // namespace livewdf

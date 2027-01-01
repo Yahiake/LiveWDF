@@ -175,6 +175,24 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
             && doc.sectionSwitchedAsFitted(*eq) ? &*eq : &sections.front();
 }
 
+// The Lite file a section plays, empty for none.
+std::string modelJson(const wdf::ProfileSection* found) {
+    if (found == nullptr || !FactorySchematics::ensureInstalled().wasOk())
+        return {};
+    // A player's own Lite without the mark was fitted when every Lite played behind the correction.
+    if (!found->modelInline.empty())
+        return found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
+                                                                              : found->modelInline;
+    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
+    const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
+    if (const auto next = folder && *folder ? juce::File(folder).getChildFile(found->modelFile) : juce::File(); next.existsAsFile())
+        return next.loadFileAsString().toStdString();
+    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
+    const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
+    return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(found->modelFile)
+        ? newer : newer.getSiblingFile("power-profiles")).getChildFile(found->modelFile).loadFileAsString().toStdString();
+}
+
 // A slot's block choice as the host sees it: that slot's own lite_block, read and written through.
 struct SlotQuality final : juce::AudioParameterChoice {
     SlotQuality(const juce::String& id, const juce::String& name)
@@ -834,6 +852,7 @@ void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool lit
     storeLitePlaying();
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
+    option_ = chain::option(name);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
@@ -1003,7 +1022,12 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc, st
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
     if (const double gain = doc.liteGain(); gain != 1.)
         pick += std::to_string(gain);
-    return std::exchange(litePick_, pick) != pick;
+    if (pick == litePick_)
+        return false;
+    liteError_ = lites & 1 ? statedLiteError(modelJson(playing)) : -1.f;
+    preampLiteError_ = lites & 4 ? statedLiteError(modelJson(&*preamp)) : -1.f;
+    litePick_ = pick;
+    return true;
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
@@ -2328,25 +2352,6 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
-    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
-    const auto next = [](const std::string& file) {
-        const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
-        return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
-    };
-    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
-    const auto factory = [](const std::string& file) {
-        const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
-        return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
-            ? newer : newer.getSiblingFile("power-profiles")).getChildFile(file);
-    };
-    const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
-        return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
-            // A player's own Lite without the mark was fitted when every Lite played behind the correction.
-            : !found->modelInline.empty() ? (found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
-                                                                                                           : found->modelInline)
-            : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
-            : factory(found->modelFile).loadFileAsString().toStdString();
-    };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
     throwLites_.clear();
