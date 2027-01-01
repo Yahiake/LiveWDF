@@ -965,7 +965,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         vvPrev_ = vv_;
         vvPrev2_ = vv_;
         ++stateRejections_;
-        consecutiveStateRejects_ += !capped;  // a spent block is no stall
+        consecutiveStateRejects_ += !capped && !settling_;  // a spent block is no stall, nor a settle that plays on
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.
