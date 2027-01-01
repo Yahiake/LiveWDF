@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <tuple>
+#include <utility>
 
 // Devices are drawn from schematics/device-looks.json as a set of flat icons: a form factor (the enclosure, in
 // millimetres) plus colours and controls placed in fractions of the face. One light, one bevel, one shadow and
@@ -30,6 +32,10 @@ constexpr float pi = juce::MathConstants<float>::pi;
 
 const var& looks() {
     static const var all = [] {
+        // A looks file under work is tried without building it in.
+        if (const char* path = std::getenv("LIVEWDF_DEVICE_LOOKS"))
+            if (auto own = juce::JSON::parse(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(path))); own.isObject())
+                return own;
         for (int i = 0; i < ArtworkData::namedResourceListSize; ++i) {
             const auto* resource = ArtworkData::namedResourceList[i];
             int size = 0;
@@ -68,6 +74,7 @@ struct Ctx {
     float bevel;  // millimetres, the same share of the card for every device
     float least;  // smallest control diameter, so a lone knob or a toggle still shows on a small card
     Colour body;
+    float readable = 6.0f;  // the smallest lettering drawn, in pixels
 
     Pt at(const var& a) const {
         return {face.getX() + face.getWidth() * static_cast<float>(a[0]), face.getY() + face.getHeight() * static_cast<float>(a[1])};
@@ -128,13 +135,18 @@ void stroke(Ctx& c, Pt from, Pt to, float width, Colour col) {
 
 // --- controls -----------------------------------------------------------------------------------------------
 
-/** One knob design: a disc in the knob's colour, an optional cap, a pointer. Sizes s/m/l come from the look. */
-void knob(Ctx& c, const var& k) {
+/** Sizes s/m/l come from the look. */
+float knobDiameter(const var& look, const var& k) {
     const auto& size = k["d"];
-    const auto& sizes = c.look["knobSizes"];
+    const auto& sizes = look["knobSizes"];
     const int index = size.toString() == "s" ? 0 : size.toString() == "l" ? 2 : 1;
-    const float d = size.isString() || size.isVoid() ? (sizes.isArray() ? static_cast<float>(sizes[index]) : std::array{11.0f, 16.0f, 23.0f}[static_cast<size_t>(index)])
-                                                     : static_cast<float>(size);
+    return size.isString() || size.isVoid() ? (sizes.isArray() ? static_cast<float>(sizes[index]) : std::array{11.0f, 16.0f, 23.0f}[static_cast<size_t>(index)])
+                                            : static_cast<float>(size);
+}
+
+/** One knob design: a disc in the knob's colour, an optional cap, a pointer. */
+void knob(Ctx& c, const var& k) {
+    const float d = knobDiameter(c.look, k);
     const float r = std::max(d, c.least) / 2, angle = juce::degreesToRadians(-135.0f + 27.0f * num(k, "v", 5.0f));
     const auto centre = c.at(k["at"]);
     const auto style = k.getProperty("style", c.look.getProperty("knobStyle", "black")).toString();
@@ -314,44 +326,61 @@ Colour buttonColour(const var& it, int i, int n) {
     return colour(groups.isArray() ? groups[i * groups.size() / n] : it["colour"], Colour(0xFF151515));
 }
 
+bool isBlackKey(int note) { return ((0b010101001010 >> (note % 12)) & 1) != 0; }
+
+int whiteKeys(int from, int to) {
+    int count = 0;
+    for (int note = from; note < to; ++note)
+        count += !isBlackKey(note);
+    return count;
+}
+
+/** One key of a keyboard drawn in `r`; a white one in its full width, under its black neighbours. */
+Rect keyBounds(Rect r, const var& it, int note) {
+    const int low = it["low"], high = it["high"];
+    const float w = r.getWidth() / static_cast<float>(whiteKeys(low, high + 1)), x = r.getX() + w * static_cast<float>(whiteKeys(low, note));
+    return isBlackKey(note) ? Rect(x - w * 0.3f, r.getY(), w * 0.6f, r.getHeight() * 0.62f) : Rect(x, r.getY(), w, r.getHeight());
+}
+
 /** A keyboard from MIDI note `low` to `high`, both white. */
 void keys(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
     const int low = it["low"], high = it["high"];
-    const auto black = [](int note) { return ((0b010101001010 >> (note % 12)) & 1) != 0; };
-    int whites = 0;
-    for (int note = low; note <= high; ++note)
-        whites += !black(note);
-    const float w = r.getWidth() / static_cast<float>(whites);
+    const float w = r.getWidth() / static_cast<float>(whiteKeys(low, high + 1));
     c.g.setGradientFill(lit(Colour(0xFFEFECE2), r));
     c.g.fillRect(r);
     float x = r.getX();
     for (int note = low; note <= high; ++note) {
-        if (black(note)) {
-            const Rect key(x - w * 0.3f, r.getY(), w * 0.6f, r.getHeight() * 0.62f);
+        if (isBlackKey(note)) {
+            const auto key = keyBounds(r, it, note);
             c.g.setGradientFill(lit(Colour(0xFF1C1C1C), key));
             c.g.fillRect(key);
             continue;
         }
-        const float top = note > low && black(note - 1) ? r.getHeight() * 0.62f : 0.0f;
+        const float top = note > low && isBlackKey(note - 1) ? r.getHeight() * 0.62f : 0.0f;
         if (note > low) {
             c.g.setColour(Colours::black.withAlpha(0.45f));
             c.g.fillRect(Rect(x - c.px * 0.4f, r.getY() + top, c.px * 0.8f, r.getHeight() - top));
         }
         x += w;
     }
+    if (const int held = static_cast<int>(num(it, "held", -1.0f)); held >= low) {
+        const auto key = keyBounds(r, it, held);
+        c.g.setColour(Colour(0xFFFFB800).withAlpha(0.6f));
+        c.g.fillRect(isBlackKey(held) ? key : key.withTrimmedTop(r.getHeight() * 0.62f));
+    }
 }
 
-/** A row of `n` step buttons, each with its lamp. */
+/** A row of `n` step buttons, each with its lamp, lit while "held". */
 void steps(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
-    const int n = it["n"];
+    const int n = static_cast<int>(num(it, "n", 1.0f));
     const float w = r.getWidth() / static_cast<float>(n);
     for (int i = 0; i < n; ++i) {
         const auto b = Rect(r.getX() + w * static_cast<float>(i), r.getY(), w, r.getHeight()).reduced(w * 0.1f, 0.0f);
         c.g.setGradientFill(lit(buttonColour(it, i, n), b));
         c.g.fillRoundedRectangle(b, w * 0.08f);
-        lamp(c, {b.getCentreX(), b.getY() + w * 0.25f}, w * 0.16f, Colour(0xFFFF2A1C), false);
+        lamp(c, {b.getCentreX(), b.getY() + w * 0.25f}, w * 0.16f, Colour(0xFFFF2A1C), num(it, "held", -1.0f) >= 0.0f);
     }
 }
 
@@ -372,7 +401,7 @@ void wheel(Ctx& c, const var& it) {
 /** Panel lettering, left out where it would be too small to read; `fill` breaks the frame it sits on. */
 void text(Ctx& c, const var& it) {
     const auto r = c.box(it["rect"]);
-    if (r.getHeight() < 6.0f * c.px)
+    if (r.getHeight() < c.readable * c.px)
         return;
     if (it.hasProperty("fill")) {
         c.g.setColour(colour(it["fill"], c.body));
@@ -381,6 +410,18 @@ void text(Ctx& c, const var& it) {
     c.g.setFont(Fonts::semiBold(r.getHeight()));
     c.g.setColour(colour(it["colour"], Colours::white));
     c.g.drawText(it["s"].toString(), r, juce::Justification::centred, false);
+}
+
+/** A patch socket: a nut round the hole, and the plug while one is in it. */
+void jack(Ctx& c, const var& it) {
+    const auto at = c.at(it["at"]);
+    const float d = num(it, "d", 12.0f);
+    disc(c, at, d * 0.5f, Colour(0xFFB4B8BB));
+    disc(c, at, d * 0.3f, Colour(0xFF0A0A0A));
+    if (it["plugged"]) {
+        disc(c, at, d * 0.42f, Colour(0xFF2C2D30));
+        disc(c, at, d * 0.2f, Colour(0xFFD4D8DB));
+    }
 }
 
 void item(Ctx& c, const var& it) {
@@ -399,7 +440,9 @@ void item(Ctx& c, const var& it) {
         wedge(c, it);
     else if (type == "keys")
         keys(c, it);
-    else if (type == "steps")
+    else if (type == "jack")
+        jack(c, it);
+    else if (type == "steps" || type == "pad")
         steps(c, it);
     else if (type == "wheel")
         wheel(c, it);
@@ -433,7 +476,8 @@ void item(Ctx& c, const var& it) {
         const float pitch = row.getWidth() / static_cast<float>(n);
         for (int i = 0; i < n; ++i) {
             const auto r = row.withWidth(n > 1 ? pitch * 0.94f : pitch).translated(pitch * static_cast<float>(i), 0.0f);
-            c.g.setGradientFill(lit(buttonColour(it, i, n), r));
+            const auto fill = buttonColour(it, i, n);
+            c.g.setGradientFill(lit(static_cast<int>(num(it, "pressed", -1.0f)) == i ? fill.brighter(0.8f) : fill, r));
             c.g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
         }
         if (it.hasProperty("on")) {
@@ -585,6 +629,35 @@ void render(Graphics& g, Rect area, const var& look) {
             item(c, it);
 }
 
+// --- a panel to play ----------------------------------------------------------------------------------------
+
+AffineTransform panelFit(Rect area, Pt size) {
+    const float k = std::min(area.getWidth() / size.x, area.getHeight() / size.y);
+    return AffineTransform::scale(k).translated(area.getCentreX() - k * size.x / 2, area.getCentreY() - k * size.y / 2);
+}
+
+/** What an item covers, in millimetres; the whole face where its type does not tell. */
+Rect coverage(const var& look, Pt size, const var& it) {
+    const auto type = it["t"].toString();
+    if (const auto& r = it["rect"]; r.isArray())
+        return {size.x * static_cast<float>(r[0]), size.y * static_cast<float>(r[1]), size.x * static_cast<float>(r[2]), size.y * static_cast<float>(r[3])};
+    float w = 0.0f, h = 0.0f;
+    if (type == "knob")
+        w = h = knobDiameter(look, it);
+    else if (type == "slider") {
+        w = num(it, "w", 5.0f) + 2.0f, h = num(it, "len", 25.0f);
+        if (it["horizontal"])
+            std::swap(w, h);
+    } else if (type == "led" || type == "jewel")
+        w = h = 2.4f * num(it, "d", 3.0f);
+    else if (type == "toggle" || type == "stomp" || type == "jack")
+        w = h = 1.4f * num(it, "d", type == "toggle" ? 7.0f : type == "jack" ? 12.0f : 11.0f);
+    else
+        return {size.x, size.y};
+    const auto& at = it["at"];
+    return Rect(w, h).withCentre({size.x * static_cast<float>(at[0]), size.y * static_cast<float>(at[1])});
+}
+
 // --- devices without a look yet ------------------------------------------------------------------------------
 
 juce::File factoryFile(const juce::String& name) {
@@ -637,6 +710,19 @@ var guessedLook(const juce::String& name, bool amp) {
     return var(look);
 }
 
+/** The device's own look; one named without its channel suffix borrows the first channel's. */
+var deviceLook(const juce::String& name) {
+    const auto* all = looks().getDynamicObject();
+    if (name.isEmpty() || all == nullptr)
+        return {};
+    if (const auto& own = all->getProperty(juce::Identifier(name)); own.isObject())
+        return own;
+    for (const auto& entry : all->getProperties())
+        if (entry.name.toString().startsWith(name + " - "))
+            return entry.value;
+    return {};
+}
+
 /** The cabinet or reverb look for a name like "Cabinet: Marshall Greenback": the entry of that kind whose
     match words say most about the name, else the kind's entry without match words. */
 var outputLook(const juce::String& name) {
@@ -679,18 +765,64 @@ void draw(Graphics& g, Rect area, const juce::String& deviceName, bool amp) {
             cache.clear();
         juce::Image image(juce::Image::ARGB, key.w, key.h, true);
         Graphics canvas(image);
-        auto look = deviceName.isEmpty() ? var() : looks()[juce::Identifier(deviceName)];
+        auto look = deviceLook(deviceName);
         if (!look.isObject())
             look = outputLook(deviceName);
-        // A device named without its channel suffix borrows the first channel's look.
-        if (const auto* all = looks().getDynamicObject(); all != nullptr && !look.isObject())
-            for (const auto& entry : all->getProperties())
-                if (entry.name.toString().startsWith(deviceName + " - "))
-                    look = entry.value;
         render(canvas, {static_cast<float>(key.w), static_cast<float>(key.h)}, look.isObject() ? look : guessedLook(deviceName, amp));
         found = cache.emplace(key, image).first;
     }
     g.drawImage(found->second, area);
+}
+
+var playableLook(const juce::String& deviceName) {
+    const auto look = deviceLook(deviceName);
+    const auto* items = look["items"].getArray();
+    const bool playable = items != nullptr && std::any_of(items->begin(), items->end(), [](const var& it) {
+        return it["control"].isString() || it["control"].isArray();
+    });
+    return playable ? look.clone() : var();
+}
+
+void drawPanel(Graphics& g, Rect area, const var& look) {
+    const auto* items = look["items"].getArray();
+    if (items == nullptr || area.isEmpty())
+        return;
+    const auto form = look["form"].toString();
+    const auto size = sizeOf(form, look);
+    const auto toPixels = panelFit(area, size);
+    const float k = toPixels.mat00;
+    const Graphics::ScopedSaveState state(g);
+    g.addTransform(toPixels);
+    Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, 0.0f, colour(look["body"], Colour(0xFF888888)), 3.0f};
+    enclosure(c, form, size, 0.0f, 0.0f);
+    const auto clip = g.getClipBounds().toFloat();
+    for (const auto& it : *items) {
+        const auto covered = coverage(look, size, it);
+        if (!covered.expanded(2.0f + 0.5f * std::min(covered.getWidth(), covered.getHeight())).intersects(clip))
+            continue;
+        if (!it["idle"]) {
+            item(c, it);
+            continue;
+        }
+        const Graphics::ScopedSaveState faint(g);
+        g.reduceClipRegion(covered.getSmallestIntegerContainer());
+        g.beginTransparencyLayer(0.35f);
+        item(c, it);
+        g.endTransparencyLayer();
+    }
+}
+
+Rect itemBounds(Rect area, const var& look, const var& item) {
+    const auto size = sizeOf(look["form"].toString(), look);
+    return coverage(look, size, item).transformedBy(panelFit(area, size));
+}
+
+int keyAt(Rect keys, const var& item, Pt at) {
+    for (const bool black : {true, false})
+        for (int note = item["low"]; note <= static_cast<int>(item["high"]); ++note)
+            if (isBlackKey(note) == black && keyBounds(keys, item, note).contains(at))
+                return note;
+    return -1;
 }
 
 bool isDsp(const juce::String& deviceName) { return deviceName.contains(" (DSP)"); }

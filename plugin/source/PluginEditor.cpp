@@ -603,13 +603,25 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     circuitView_.trial = [this](const wdf::Unit& unit) { return [&circuit = circuit(), unit] { return circuit.unitSolves(unit); }; };
     circuitView_.onUnplayable = [this] { presetStepper_.setName("No working point with that unit: the last one that works keeps playing"); };
     circuitBtn_.setClickingTogglesState(true);
-    circuitBtn_.setTooltip("Show the circuit in place of the picture: zoom in, and with a unit other than Ideal adjust its parts within their tolerance");
+    circuitBtn_.setTooltip(chain::synth ? "Show a card per knob and the circuit in place of the front panel"
+        : "Show the circuit in place of the picture: zoom in, and with a unit other than Ideal adjust its parts within their tolerance");
     circuitBtn_.onClick = [this] {
         showCircuit_ = circuitBtn_.getToggleState();
         refreshCircuitView();
         resized();
     };
     addChildComponent(circuitBtn_);
+    deviceView_.midi = &processor_.liveMidi.keys;
+    deviceView_.switchPosition = [this](int group) { return circuit().getSwitchGroupPosition(group); };
+    deviceView_.throwSwitch = [this](int group, int position) {
+        processor_.finishSwap();
+        circuit().setSwitchGroupPosition(group, position);
+    };
+    addChildComponent(deviceView_);
+    modViewport_.setViewedComponent(&modStrip_, false);
+    modViewport_.setScrollBarsShown(false, true);
+    addChildComponent(modViewport_);
+    addChildComponent(modsLabel_);
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -815,7 +827,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             if (static bool scaled = false; scale < 1.0f && !std::exchange(scaled, true))
                 juce::Desktop::getInstance().setGlobalScaleFactor(juce::Desktop::getInstance().getGlobalScaleFactor() * scale);
         }
-        setSize(1080, height);
+        setSize(chain::synth ? 1240 : 1080, height);
         setResizable(true, true);
         setResizeLimits(1000, minHeight, 1800, 1500);
     }
@@ -992,6 +1004,18 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     dynamicSwitchButtons_.clear();
     dynamicSwitchNames_.clear();
 
+    const bool panel = chain::synth && circuitBtn_.isVisible() && !showCircuit_
+        && deviceView_.show(blockName(circuitSlot_), circuit(), doc, processor_.getAPVTS());
+    if (!panel)
+        deviceView_.clear();
+    for (auto* shown : std::initializer_list<juce::Component*>{&deviceView_, &modViewport_, &modsLabel_})
+        shown->setVisible(panel);
+    auto& knobParent = compactLayout ? mobileControls_ : panel ? modStrip_ : static_cast<juce::Component&>(*this);
+    auto& switchParent = compactLayout ? mobileControls_ : panel ? modStrip_ : switchStrip_;
+    knobParent.addAndMakeVisible(mixKnob_);
+    if (panel)
+        circuitView_.setVisible(false);
+
     if (chain::rig) {
         const bool amp = circuitSlot_ == ChainView::amp;
         // Detach first: the new attachment sets the knob, and the old one would write that into the previous slot.
@@ -1031,7 +1055,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             dynamicToggleAttachments_.push_back(std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)), *button));
             button->onStateChange();
-            (compactLayout ? mobileControls_ : switchStrip_).addAndMakeVisible(*button);
+            switchParent.addAndMakeVisible(*button);
             dynamicSwitchButtons_.push_back(std::move(button));
             continue;
         }
@@ -1074,7 +1098,9 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         }
 
         knob->setViewportIgnoreDragFlag(compactLayout);
-        (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*knob);
+        knobParent.addAndMakeVisible(*knob);
+        knob->setVisible(!deviceView_.placesPot(static_cast<int>(i)));
+        deviceView_.readAs(static_cast<int>(i), knob->slider());
         dynamicPotKnobs_.push_back(std::move(knob));
         dynamicPotAttachments_.push_back(std::move(attach));
     }
@@ -1100,7 +1126,6 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             ? part->properties.at("display") : switchGroups[i].name).toUpperCase());
         const auto steps = juce::StringArray::fromTokens(
             part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", "");
-        auto& parent = compactLayout ? mobileControls_ : switchStrip_;
         // A rotary still drawn as one toggle per position ("Bass 330 Hz", "Bass 180 Hz") is one selector, so it is
         // never in two positions; the toggles and their labels stay, so sessions and fitted Lites read as before.
         size_t end = i + 1;
@@ -1124,7 +1149,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                         circuit().setSwitchGroupPosition(groupIndex + picked - 1, 1);
                     syncSchematicLiveState();
                 });
-            parent.addAndMakeVisible(*selector);
+            switchParent.addAndMakeVisible(*selector);
+            selector->setVisible(!deviceView_.placesSwitch(groupIndex));
             dynamicSwitchButtons_.push_back(std::move(selector));
             dynamicSwitchNames_.resize(end);
             i = end - 1;
@@ -1141,7 +1167,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                     circuit().setSwitchGroupPosition(groupIndex, position);
                     syncSchematicLiveState();
                 });
-            parent.addAndMakeVisible(*selector);
+            switchParent.addAndMakeVisible(*selector);
+            selector->setVisible(!deviceView_.placesSwitch(groupIndex));
             dynamicSwitchButtons_.push_back(std::move(selector));
             continue;
         }
@@ -1162,7 +1189,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             syncSchematicLiveState();
         };
 
-        parent.addAndMakeVisible(*button);
+        switchParent.addAndMakeVisible(*button);
+        button->setVisible(!deviceView_.placesSwitch(groupIndex));
         updateSwitchButton(groupIndex, *button);
         dynamicSwitchButtons_.push_back(std::move(button));
     }
@@ -1802,7 +1830,8 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     // unless the player asked for the circuit.
     const bool drawable = circuit().hasCircuit() && !circuit().playsNamCapture() && !dspUnit(doc.name, 0);
     const bool circuitShown = chain::rig && showCircuit_ && drawable;
-    circuitBtn_.setVisible(chain::rig && drawable);
+    const bool playable = chain::synth && !compactLayout && editor::DevicePicture::playableLook(blockName(circuitSlot_)).isObject();
+    circuitBtn_.setVisible((chain::rig || playable) && drawable);
     circuitBtn_.setToggleState(showCircuit_, juce::dontSendNotification);
     devicePicture_ = chain::rig && !circuitShown ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
     circuitView_.setVisible(compactLayout ? circuitShown : devicePicture_.isEmpty());
@@ -2336,6 +2365,8 @@ void LiveWDFPluginEditor::timerCallback() {
         //    document. Overlay them on the canvas so the drawing follows the sound.
         syncSchematicLiveState();
     }
+    if (deviceView_.isShowing())
+        deviceView_.refresh();
     if (!compactLayout && !grMeterBounds_.isEmpty())
         repaint(grMeterBounds_);
 
@@ -2384,7 +2415,7 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
 
     // Switch strip sits above the knobs, and only exists when the circuit has
     // an SPDT to throw.
-    if (!dynamicSwitchButtons_.empty()) {
+    if (switchStripViewport_.isVisible()) {
         const int switchStripHeight = 36 * switchStripRows_;
         const int switchStripY = knobStripY - switchStripHeight;
         g.setColour(juce::Colour(0xFF101318));
@@ -2505,7 +2536,8 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(chain::rig ? 0 : juce::jlimit(76, 150, (getHeight() - 600) / 2));
+    const bool panel = deviceView_.isVisible();
+    auto bottomScope = bounds.removeFromBottom(chain::rig || panel ? 0 : juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
@@ -2513,7 +2545,7 @@ void LiveWDFPluginEditor::resized() {
     const int count = static_cast<int>(dynamicPotKnobs_.size());
     const int centreWidth = bounds.getWidth() - 24 - ((chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible()) * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
-    const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
+    const int rows = panel ? 1 : std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
     auto knobStrip = controlStripBounds_.reduced(12, 4);
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
@@ -2530,12 +2562,29 @@ void LiveWDFPluginEditor::resized() {
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
-    mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    if (panel) {
+        modsLabel_.setBounds(knobStrip.removeFromLeft(56));
+        modViewport_.setBounds(knobStrip);
+        const int height = knobStrip.getHeight() - modViewport_.getScrollBarThickness();
+        int x = 0;
+        for (auto* card : modStrip_.getChildren())
+            if (card->isVisible()) {
+                const auto* selector = dynamic_cast<const SwitchSelector*>(card);
+                const auto* button = dynamic_cast<const juce::Button*>(card);
+                const int width = selector != nullptr ? selector->preferredWidth() + 4
+                    : button != nullptr ? switchTextWidth(button->getButtonText()) + 2 * Ui::gutter : fixedKnobWidth;
+                card->setBounds(juce::Rectangle<int>(x, 0, width, height).reduced(2, selector != nullptr || button != nullptr ? (height - 32) / 2 : 0));
+                x += width;
+            }
+        modStrip_.setSize(x, height);
+    } else {
+        mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    }
     if (ampMakeUpKnob_.isVisible())
         ampMakeUpKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
-    if (!dynamicPotKnobs_.empty()) {
+    if (!panel && !dynamicPotKnobs_.empty()) {
         const int available = knobStrip.getWidth();
         const int perRow = (count + rows - 1) / rows;
         const int rowHeight = knobStrip.getHeight() / rows;
@@ -2554,7 +2603,7 @@ void LiveWDFPluginEditor::resized() {
     }
 
     // 4. Dynamic Switch Strip, directly above the knobs.
-    if (!dynamicSwitchButtons_.empty()) {
+    if (!panel && !dynamicSwitchButtons_.empty()) {
         // Every position stays on show: the strip wraps into rows, scrolls past three of them, and only a selector
         // wider than a whole row becomes a dropdown.
         const int available = bounds.getWidth() - 24 - switchStripViewport_.getScrollBarThickness();
@@ -2584,10 +2633,11 @@ void LiveWDFPluginEditor::resized() {
             x[row] += widths[i];
         }
     }
-    switchStripViewport_.setVisible(!compactLayout && !dynamicSwitchButtons_.empty());
+    switchStripViewport_.setVisible(!compactLayout && !panel && !dynamicSwitchButtons_.empty());
 
     // 5. Central schematic (shared editor canvas, remaining space)
     circuitView_.setBounds(bounds.reduced(4));
+    deviceView_.setBounds(bounds.reduced(4));
     layoutChainPanel(getLocalBounds().withTop(chainBottom_));
     tuner_.toFront(false);
 }

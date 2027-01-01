@@ -146,6 +146,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RigPresets.h
         source/CircuitView.cpp
         source/CircuitView.h
+        source/DeviceView.cpp
+        source/DeviceView.h
         source/StandaloneInput.cpp
         source/StandaloneInput.h
         source/PluginEditor.cpp
