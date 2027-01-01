@@ -624,6 +624,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     dryDelay_.setMaximumDelayInSamples(static_cast<int>(slots_.size() + 1) * (32 + static_cast<int>(16. * sampleRate / 8000.)));
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
+    ++snapshotLoads_;
     engineLock.unlock();
 
     // Scratch for the dry/wet copy. Pre-size larger than the announced host
@@ -1478,6 +1479,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    if (snapshotsShort_.exchange(false))
+        makeSnapshots();
     // A pool render holds the lock through whole loads at idle priority, which the message thread must not wait for.
     std::unique_lock poolLock(loadMutex_, std::defer_lock);
     if (ownAffineWorker_ && !poolLock.try_lock())
@@ -2563,6 +2566,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             setCost(doc.name);
             processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
+            ++snapshotLoads_;
             setHasCircuit(true);
         }
         if (initializePotParameters)
