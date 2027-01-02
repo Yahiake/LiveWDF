@@ -1479,7 +1479,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     // Another device starts as its Ideal unit.
     processor_.changeRig([slot = circuitSlot_, file](LiveWDFPluginProcessor& rig) {
         auto& circuit = rig.slot(slot);
-        return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.addDevice(file);
+        return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
     },
                          [safe = juce::Component::SafePointer(this), &circuit, then, slot = circuitSlot_](bool loaded) {
         if (then)

@@ -59,7 +59,7 @@ struct IDeviceFacts : Steinberg::FUnknown {
 };
 DECLARE_CLASS_IID(IDeviceFacts, 0xE6F500A0, 0x9B134F09, 0x8EAF8ACC, 0x95F00418)
 
-/// What a unit's device starts on when it is added; the player's own choice goes before it. Units and queries as ILiteFitted.
+/// What a host should start a unit's device on when it is added; LiveWDF's own apps start on Auto. Units and queries as ILiteFitted.
 struct IDeviceStart : Steinberg::FUnknown {
     /// Bit 0: the device or power amp starts on its Lite; bit 1: an amp's preamp does. Below zero: a device without a default.
     virtual Steinberg::int32 PLUGIN_API startsOnLite(Steinberg::int32 unit) = 0;

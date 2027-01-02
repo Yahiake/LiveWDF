@@ -27,7 +27,7 @@ inline constexpr bool rig = LIVEWDF_RIG;
 /// LiveWDF Synth takes MIDI and plays instruments.
 inline constexpr bool synth = LIVEWDF_SYNTH;
 
-/// What a device starts on when it is added: bit 0 the device's or the power amp's Lite, bit 1 an amp's preamp's.
+/// What a host starts an added device on: bit 0 the device's or the power amp's Lite, bit 1 an amp's preamp's.
 enum class Start { full = 0, fullPreamp = 1, lite = 3 };
 
 /// A factory circuit a slot offers, with its median cost per 128-sample block at 48 kHz in Preview at recorded level and

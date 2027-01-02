@@ -375,8 +375,6 @@ public:
     // -------------------------------------------------------------------------
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc);
     bool loadCircuitFromFile(const juce::File& file);
-    /// A device added: loads it on what the cost table starts it on, or its kind's switch for one not in the table.
-    bool addDevice(const juce::File& file);
     std::uint64_t getRestoredDocumentRevision() const noexcept { return restoredDocumentRevision_.load(); }
 
     /// Why the last load failed, in the user's words. Empty when it did not.
@@ -687,7 +685,10 @@ private:
     // Set where a device comes from a file or a session, not on the reloads that only rebuild it, since a document's own
     // name is often not the factory file's that the tables know.
     std::atomic<int> kind_;
-    void setKind(std::string_view name) noexcept { kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed); }
+    void setKind(std::string_view name) noexcept {
+        kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed);
+        option_ = chain::option(name);
+    }
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};

@@ -2482,6 +2482,23 @@ static Interface* hostInterface(livewdf::LiveWDFPluginProcessor& device, const S
     return static_cast<Interface*>(found);
 }
 
+static bool checkHostStart(const juce::File& schematics) {
+    livewdf::LiveWDFPluginProcessor device;
+    auto* host = hostInterface<livewdf::IDeviceStart>(device, livewdf::IDeviceStart_iid);
+    bool ok = host != nullptr;
+    for (const auto& [file, bits] : {std::pair("studio/dynamics/Drawmer-DS201", 0), std::pair("amps/Marshall JCM800 2203", 1), std::pair("pedals_fx/Ibanez TS_808", 3),
+                                     std::pair("studio/dynamics/SSL 4000 E 82E13 VCA Fader", -1)}) {
+        ok = ok && device.loadCircuitFromFile(schematics.getChildFile(file + juce::String(".livewdf")));
+        juce::MemoryBlock state;
+        device.getStateInformation(state);
+        device.setStateInformation(state.getData(), static_cast<int>(state.getSize())); // a state names the sheet by its title, not its row
+        const int starts = ok ? host->startsOnLite(livewdf::chain::ampSlot) : -2;
+        std::printf("%s starts on %d\n", file, starts);
+        ok = starts == bits;
+    }
+    return ok;
+}
+
 static std::uint32_t askForCurve(livewdf::LiveWDFPluginProcessor& device, const std::function<std::uint32_t()>& ask, std::uint32_t after = 0, bool ticks = true) {
     std::uint32_t counter = 0;
     for (int i = 0; i < 600 && (counter = ask()) <= after; ++i) {
@@ -4893,12 +4910,12 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     bool changed = false;
     auto* knob = rig.knobParameters().getParameter(rig.potParameterId(0));
     rig.changeRig([](LiveWDFPluginProcessor& copy) {
-        return copy.slot(1).addDevice(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
+        return copy.slot(1).loadCircuitFromFile(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
     }, [&](bool loaded) { changed = loaded; }, &rig.slot(1));
     play(375, [&] { return rig.quickRigs_[LiveWDFPluginProcessor::kPickedRig].building.valid(); });
     knob->setValueNotifyingHost(.9f);
     play(60 * 375, [&] { return changed && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
-    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && rig.slot(1).blockLite(false) == 2 && std::abs(knob->getValue() - .9f) < 1e-3f;
+    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && std::abs(knob->getValue() - .9f) < 1e-3f;
     // A device removed while the next pick still fades in stays removed.
     rig.loadRig(preset, {});
     play(60 * 375, [&] { return &rig.shown() != &rig; });
@@ -4936,6 +4953,7 @@ const BenchCommand commands[] = {
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
     {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
+    {"--check-host-start", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkHostStart(juce::File(a[2]))); }},
     {"--check-stated-lite-error", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkStatedLiteError()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},
