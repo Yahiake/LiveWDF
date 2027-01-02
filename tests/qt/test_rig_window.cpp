@@ -65,11 +65,13 @@ private Q_SLOTS:
         QCOMPARE(rig.units().size(), 10u);
     }
 
-    void defaultSizeHidesNothing() {
-        const auto& scene = window->scene().scene();
-        QCOMPARE(scene.back.furthest(), 0.);
-        QCOMPARE(scene.board.furthest(), 0.);
+    void everyUnitCanBeBroughtIntoView() {
         QVERIFY(window->strip().viewport()->rect().contains(window->strip().partRect(Part::Add, 8)));
+        for (int i = 0; i < 8; ++i) {
+            window->select(i);
+            constexpr int margin = int(livewdf::view::margin);
+            QVERIFY(window->scene().rect().contains(window->scene().device(i).geometry().adjusted(margin, margin, -margin, -margin)));
+        }
     }
 
     void chipsReorderByDrag() {

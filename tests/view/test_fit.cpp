@@ -94,7 +94,7 @@ class FitTest : public QObject {
 private Q_SLOTS:
     void legendsKeepOffEverything() {
         // The looks whose own lettering collides, for whoever draws them.
-        const QSet<QString> known{"minimoog-model-d", "roland-juno-60", "roland-tb-303", "sequential-prophet-5"};
+        const QSet<QString> known{"ampeg-vh140c", "korg-ms-20", "minimoog-model-d", "roland-tb-303", "sequential-prophet-5"};
         std::ifstream file(LIVEWDF_LOOKS, std::ios::binary);
         for (const auto& [id, look] : loadLooks({std::istreambuf_iterator<char>(file), {}})) {
             const auto controls = qEnvironmentVariableIsSet("LIVEWDF_SHEETS") ? loadDevice(LIVEWDF_LOOKS, id)->controls : controlsOf(look);

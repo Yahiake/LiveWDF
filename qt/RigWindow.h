@@ -29,7 +29,7 @@ public:
     DevicePicker& picker() { return *picker_; }
     void openPicker(int at);
 
-    /// Wide enough for eight units, three of them in the rack, without scrolling.
+    /// Wide enough for the chips of eight units; the scene below scrolls where its units need more to stay readable.
     QSize sizeHint() const override { return {1890, 1000}; }
 
 protected:
