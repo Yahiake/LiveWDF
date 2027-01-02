@@ -14,7 +14,7 @@ target_include_directories(livewdf_view PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRI
 
 find_package(Qt6 REQUIRED COMPONENTS Gui Widgets)
 set(CMAKE_AUTOMOC ON)
-qt_add_library(livewdf_view_qt STATIC qt/DeviceWidget.cpp qt/DeviceWidget.h qt/QtPainter.cpp)
+qt_add_library(livewdf_view_qt STATIC qt/DeviceWidget.cpp qt/DeviceWidget.h qt/Fronts.cpp qt/QtPainter.cpp)
 target_compile_options(livewdf_view_qt PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(livewdf_view_qt PUBLIC livewdf_view Qt6::Gui Qt6::Widgets)
 qt_add_resources(livewdf_view_qt livewdf_view_fonts PREFIX /livewdf/view BASE "${LIVEWDF_ROOT}/editor/assets/fonts"

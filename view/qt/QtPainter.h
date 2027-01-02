@@ -25,7 +25,7 @@ public:
     void stroke(const Path& path, const Paint& paint, double width, Cap cap) override;
     void text(const std::string& text, const Font& font, Point centre, double narrowed, Colour colour) override;
     Size measure(const std::string& text, const Font& font) const override { return measureText(text, font); }
-    void image(const ImageId& id, const Rect& into) override;
+    void image(const ImageId& id, const Rect& into, Colour tint) override;
     void cached(const std::string& key, const Rect& area, const std::function<void(Painter&)>& draw) override;
 
 private:

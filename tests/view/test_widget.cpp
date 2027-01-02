@@ -1,8 +1,8 @@
 #include "qt/DeviceWidget.h"
+#include "qt/Fronts.h"
 
 #include <QApplication>
 #include <QScrollBar>
-#include <QSignalSpy>
 #include <QtTest>
 
 using namespace livewdf::view;
@@ -122,6 +122,33 @@ private Q_SLOTS:
         QCOMPARE(scroll.horizontalScrollBar()->value(), 0);
         notch(*device, {qRound(bare.x), qRound(bare.y)}, -1);
         QVERIFY(scroll.horizontalScrollBar()->value() > 0);
+    }
+
+    void frontTakesTheNearestPicture() {
+        const QTemporaryDir root;
+        QDir(root.path()).mkpath("plates"), QDir(root.path()).mkpath("parts");
+        const auto save = [&](const char* file) {
+            QImage picture(4, 2, QImage::Format_ARGB32);
+            picture.fill(Qt::black);
+            picture.setPixelColor(0, 0, Qt::white), picture.setPixelColor(0, 1, Qt::white);
+            picture.save(root.filePath(file));
+            return root.filePath(file).toStdString();
+        };
+        save("plates/unit.png");
+        const auto plain = save("parts/knob-black.png"), grey = save("parts/knob-black-c0c0c0.png"), cream = save("parts/knob-black-c9c9c4.png"), light = save("parts/knob-black-c9c9c4-light.png"),
+                   capped = save("parts/knob-boss-121212-ee7420.png");
+
+        const Front front = loadFront(root.path().toStdString(), "unit");
+        QVERIFY(front.pushed.empty());
+        QCOMPARE(front.part("knob-black", {}, ""), plain);
+        QCOMPARE(front.part("knob-black", {argb(0xFFC8C8C4)}, ""), cream);
+        QCOMPARE(front.part("knob-black", {argb(0xFFC8C8C4)}, "light"), light);
+        QCOMPARE(front.part("knob-black", {argb(0xFFB8B8B8)}, ""), grey);
+        QVERIFY(front.part("knob-black", {argb(0xFFB8B8B8)}, "light").empty());
+        QVERIFY(front.part("knob-black", {argb(0xFF2A9D4A)}, "").empty());
+        QCOMPARE(front.part("knob-boss", {argb(0xFF141414), argb(0xFFEE7420)}, ""), capped);
+        QVERIFY(front.ground({0, 0, 0.25, 1}).r > 0.95 && front.ground({0.5, 0, 0.5, 1}).r < 0.05);
+        QVERIFY(loadFront(root.path().toStdString(), "other").plate.empty());
     }
 };
 

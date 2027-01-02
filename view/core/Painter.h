@@ -59,6 +59,9 @@ constexpr Colour black(double a = 1) { return {0, 0, 0, a}; }
 constexpr Colour white(double a = 1) { return {1, 1, 1, a}; }
 /// WCAG's contrast ratio, 1 to 21.
 double contrast(Colour a, Colour b);
+/// The widest of the three channels' gaps; up to `alike` a picture in the one colour can stand for the other.
+double gap(Colour a, Colour b);
+inline constexpr double alike = 32 / 255.;
 
 struct Path {
     enum class Verb { Move, Line, Quad, Cubic, Close };
@@ -125,7 +128,8 @@ public:
     /// Text under 12 pixels stands on whole pixels; any is squeezed to `narrowed` of its width.
     virtual void text(const std::string& text, const Font& font, Point centre, double narrowed, Colour colour) = 0;
     virtual Size measure(const std::string& text, const Font& font) const = 0;
-    virtual void image(const ImageId& id, const Rect& into) = 0;
+    /// `tint` multiplies.
+    virtual void image(const ImageId& id, const Rect& into, Colour tint = white()) = 0;
     /// What `draw` paints within `area`, kept under `key`; just calling `draw` is a valid implementation.
     virtual void cached(const std::string& key, const Rect& area, const std::function<void(Painter&)>& draw) = 0;
 };

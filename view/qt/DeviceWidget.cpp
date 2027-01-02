@@ -1,7 +1,6 @@
 #include "DeviceWidget.h"
 
 #include "QtPainter.h"
-#include "core/Draw.h"
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -157,7 +156,7 @@ bool DeviceWidget::event(QEvent* event) {
 void DeviceWidget::paintEvent(QPaintEvent*) {
     QPainter g(this);
     QtPainter painter(g);
-    draw(painter, look_, layout_, {});
+    draw(painter, look_, layout_, {}, front_);
 }
 
 void DeviceWidget::resizeEvent(QResizeEvent*) {

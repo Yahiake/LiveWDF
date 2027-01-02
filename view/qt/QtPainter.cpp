@@ -8,6 +8,7 @@
 #include <QPixmapCache>
 
 #include <cmath>
+#include <span>
 
 namespace livewdf::view {
 namespace {
@@ -69,7 +70,24 @@ void QtPainter::restore() { g_.restore(); }
 void QtPainter::transform(const Affine& by) { g_.setTransform(QTransform(by.xx, by.yx, by.xy, by.yy, by.dx, by.dy), true); }
 void QtPainter::opacity(double a) { g_.setOpacity(a); }
 void QtPainter::fill(const Path& path, const Paint& paint) { g_.fillPath(at(path), at(paint)); }
-void QtPainter::image(const ImageId& id, const Rect& into) { g_.drawImage(at(into), QImage(QString::fromStdString(id))); }
+
+/// Kept at the size it shows at: a picture many times larger would shimmer, and be read from its file for every paint.
+void QtPainter::image(const ImageId& id, const Rect& into, Colour tint) {
+    const QTransform to = g_.transform();
+    const double ratio = g_.device()->devicePixelRatioF();
+    const QSize pixels = QSizeF(into.w * std::hypot(to.m11(), to.m12()) * ratio, into.h * std::hypot(to.m21(), to.m22()) * ratio).toSize().expandedTo({1, 1});
+    const QString name = QString("%1 %2 %3 %4").arg(QString::fromStdString(id)).arg(pixels.width()).arg(pixels.height()).arg(at(tint).name());
+    QPixmap scaled;
+    if (!QPixmapCache::find(name, &scaled)) {
+        QImage picture = QImage(QString::fromStdString(id)).scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; tint != white() && y < picture.height(); ++y)
+            for (QRgb& pixel : std::span(reinterpret_cast<QRgb*>(picture.scanLine(y)), std::size_t(picture.width())))
+                pixel = qRgba(int(qRed(pixel) * tint.r), int(qGreen(pixel) * tint.g), int(qBlue(pixel) * tint.b), qAlpha(pixel));
+        scaled = QPixmap::fromImage(picture);
+        QPixmapCache::insert(name, scaled);
+    }
+    g_.drawPixmap(at(into), scaled, scaled.rect());
+}
 
 void QtPainter::clip(const Path& path, FillRule rule) {
     QPainterPath area = at(path);

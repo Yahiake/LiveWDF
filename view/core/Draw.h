@@ -10,8 +10,17 @@ struct Layers {
     bool unit = true, print = true, parts = true;
 };
 
-/// `front`, a picture of the bare unit that fills Layout::extent, stands in for every shape of the unit layer.
-void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const ImageId& front = {});
+/// Pictures instead of shapes. Whatever there is none of is drawn.
+struct Front {
+    /// The bare unit, filling Layout::extent, with its holes, jacks, unlit lamps, buttons and keys; and the same with the buttons in.
+    ImageId plate{}, pushed{};
+    /// A part by name and, where it is not of its standard colour, colours; `layer` is what lies over or under it: light, shadow.
+    std::function<ImageId(const std::string& name, const std::vector<Colour>& colours, const std::string& layer)> part{};
+    /// The plate's mean colour in a part of it, as shares of its sides.
+    std::function<Colour(const Rect& share)> ground{};
+};
+
+void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const Front& front = {});
 
 /// A waveform a synth prints as a picture, over a box of 1 by 1; null for any other word.
 const std::vector<Point>* waveform(const std::string& name);

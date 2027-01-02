@@ -14,13 +14,23 @@ constexpr double radians(double degrees) { return degrees * std::numbers::pi / 1
 
 Paint shaded(Colour c, const Rect& b) { return Paint::linear({b.x, b.y}, {b.x, b.bottom()}, {{0, c.brighter(0.12)}, {1, c.darker(0.12)}}); }
 
+const Colour dark = argb(0xFF202020);
+
+/// `own` where it can be read, else whichever of dark and white can best.
+Colour inkOn(Colour ground, Colour own) { return contrast(own, ground) >= 2.5 ? own : contrast(dark, ground) > contrast(white(), ground) ? dark : white(); }
+
+const char* hueOf(Colour c) {
+    const auto [least, most] = std::minmax({c.r, c.g, c.b});
+    return most - least < 0.25 * most ? "white" : c.b == most ? "blue" : c.g == most ? "green" : c.g > 0.5 * c.r ? "amber" : "red";
+}
+
 /// One light from above, one bevel, one shadow and one knob design for every device.
 struct Artist {
     Painter& p;
     const Look& look;
     const Layout& layout;
     Layers on;
-    const ImageId& front;
+    const Front& front;
     double px = layout.px;
     double bevel = std::max(px, (layout.extent.h + 16 * px) * 0.012);
 
@@ -42,6 +52,32 @@ struct Artist {
         const Point at = b.centre() + Point{0, b.h * 0.12};
         const double r = std::max(b.w, b.h) * 0.62;
         p.fill(Path::circle(at, r), Paint::radial(at, r, {{0, black(0.4)}, {1, black(0)}}));
+    }
+
+    ImageId part(const std::string& name, const std::vector<Colour>& colours = {}, const std::string& layer = {}) const { return front.part ? front.part(name, colours, layer) : ImageId(); }
+
+    /// A part on its shadow, which has room around it; whether there is a picture of it.
+    bool picture(const std::string& name, const Rect& into, const std::vector<Colour>& colours = {}, Colour tint = white()) const {
+        const ImageId image = part(name, colours);
+        if (image.empty())
+            return false;
+        if (const ImageId shadow = part(name, colours, "shadow"); !shadow.empty())
+            p.image(shadow, into.grown(0.25 * into.w, 0.25 * into.h));
+        p.image(image, into, tint);
+        return true;
+    }
+
+    void turned(Point about, double degrees, const auto& paint) const {
+        const double c = std::cos(radians(degrees)), s = std::sin(radians(degrees));
+        p.save();
+        p.transform({c, s, -s, c, about.x, about.y});
+        paint();
+        p.restore();
+    }
+
+    Colour inkAt(const Rect& r, Colour own) const {
+        const Rect& all = layout.extent;
+        return front.ground ? inkOn(front.ground({(r.x - all.x) / all.w, (r.y - all.y) / all.h, r.w / all.w, r.h / all.h}), own) : own;
     }
 
     Path outline() const { return Path::roundedRect({0, 0, look.size.w, look.size.h}, std::min(look.size.w, look.size.h) * 0.02); }
@@ -69,12 +105,29 @@ struct Artist {
         }
     }
 
+    void plateFront() const {
+        p.save();
+        if (look.form == "boss") {
+            // The picture is one flat face: beside the narrower top half the housing below it shows, in the shade.
+            const double corner = look.size.w * 0.07, below = look.size.h + look.depth;
+            p.clip(Path::roundedRect({0, look.depth, look.size.w, look.size.h}, corner));
+            p.image(front.plate, layout.extent, argb(0xFF8C8C8C));
+            p.restore();
+            p.save();
+            Path face = Path::roundedRect({look.topInset, 0, look.size.w - 2 * look.topInset, look.split + corner}, corner);
+            std::ranges::copy(Path::roundedRect({0, look.split, look.size.w, below - look.split}, corner).steps, std::back_inserter(face.steps));
+            p.clip(face);
+        }
+        p.image(front.plate, layout.extent);
+        p.restore();
+    }
+
     void knob(const Placed& placed, const Item& item) const {
         const Point centre = placed.box.centre();
         const double r = placed.box.w / 2;
         if (on.print && item.ticks)
             for (int i = 0; i <= 10; ++i)
-                line(polar(centre, r * 1.15, radians(27 * i - 135)), polar(centre, r * 1.32, radians(27 * i - 135)), 0.4, *item.ticks);
+                line(polar(centre, r * 1.15, radians(27 * i - 135)), polar(centre, r * 1.32, radians(27 * i - 135)), 0.4, inkAt(Rect::around(polar(centre, r * 1.23, radians(27 * i - 135)), 1, 1), *item.ticks));
         if (!on.parts)
             return;
         struct Top {
@@ -85,14 +138,27 @@ struct Artist {
         static constexpr Top tops[]{{"boss", argb(0xFFC9CDD1), 0.6}, {"fender", argb(0xFFD5D9DC), 0.4}, {"marshall", argb(0xFFD9B65A), 0.7}};
         const auto top = std::ranges::find(tops, item.style, &Top::style);
         const bool capped = top != std::end(tops);
-        const Colour skirt = item.colour.value_or(item.style == "alu" ? argb(0xFFCDD1D4) : argb(0xFF1C1C1C)), cap = capped ? item.cap.value_or(top->colour) : skirt;
+        const Colour standard = item.style == "alu" ? argb(0xFFCDD1D4) : argb(0xFF1C1C1C), skirt = item.colour.value_or(standard), cap = capped ? item.cap.value_or(top->colour) : skirt;
         const double rim = capped ? top->rim : 0.25;
         // On the cap and beyond it the pointer has a colour of its own where the unit's would drown.
-        const auto pointer = [&](double from, double to, Colour ground) {
-            const Colour dark = argb(0xFF202020), own = item.pointer.value_or(ground.brightness() > 0.5 ? dark : white());
-            const Colour clear = contrast(own, ground) >= 2.5 ? own : contrast(dark, ground) > contrast(white(), ground) ? dark : white();
-            line(polar(centre, r * from, radians(placed.turn)), polar(centre, r * to, radians(placed.turn)), r * 0.16, clear);
+        const auto pointer = [&](double from, double to, Colour ground, double width = 0.16) {
+            const Colour clear = inkOn(ground, item.pointer.value_or(ground.brightness() > 0.5 ? dark : white()));
+            line(polar(centre, r * from, radians(placed.turn)), polar(centre, r * to, radians(placed.turn)), r * width, clear);
         };
+        std::vector<Colour> colours;
+        if (const bool capColour = capped && gap(cap, top->colour) > alike; capColour || gap(skirt, standard) > alike)
+            colours = capColour ? std::vector{skirt, cap} : std::vector{skirt};
+        const std::string name = "knob-" + (item.style.empty() ? "black" : item.style);
+        if (const ImageId turning = part(name, colours); !turning.empty()) {
+            // The cap turns; the light on it and its shadow do not.
+            const ImageId light = part(name, colours, "light"), shadow = part(name, colours, "shadow");
+            light.empty() ? dropShadow(placed.box) : p.image(shadow, placed.box.grown(r / 2, r / 2));
+            turned(centre, placed.turn, [&] { p.image(turning, Rect::around({}, 2 * r, 2 * r)); });
+            if (!light.empty())
+                p.image(light, placed.box);
+            // The photographed pointer is a hairline.
+            return capped ? pointer(0.2, rim * 0.95, cap, 0.09) : pointer(0.45, 0.9, skirt, 0.09);
+        }
         dropShadow(placed.box);
         disc(centre, r, skirt);
         if (capped)
@@ -108,6 +174,16 @@ struct Artist {
         if (!on.parts)
             return;
         const Rect cap = sliderCap(item, placed.turn);
+        // The cap's picture is a middle grey.
+        const Colour c = item.colour.value_or(white()), tint{std::min(1., 2 * c.r), std::min(1., 2 * c.g), std::min(1., 2 * c.b)};
+        p.save();
+        // Lying down it is mirrored about the diagonal, so that the light stays at the upper left.
+        if (item.horizontal)
+            p.transform({0, 1, 1, 0, 0, 0});
+        const bool pictured = picture("slider-cap", item.horizontal ? Rect{cap.y, cap.x, cap.h, cap.w} : cap, {}, tint);
+        p.restore();
+        if (pictured)
+            return;
         dropShadow(cap);
         block(cap, item.width * 0.3, item.colour.value_or(argb(0xFFE6E0CB)));
     }
@@ -115,6 +191,8 @@ struct Artist {
     void toggle(const Placed& placed) const {
         const Point at = placed.box.centre();
         const double d = placed.box.w;
+        if (picture(placed.turn > 0.5 ? "toggle-up" : "toggle-down", Rect::around(at, d, d * 512 / 223)))
+            return;
         disc(at, d * 0.4, argb(0xFF9A9EA2));
         line(at, at + Point{0, (1 - 2 * placed.turn) * d * 0.6}, d * 0.24, argb(0xFFDDE0E3));
     }
@@ -124,10 +202,25 @@ struct Artist {
         const double pitch = placed.box.w / n;
         for (int i = 0; i < n; ++i) {
             const Rect b{placed.box.x + pitch * i, placed.box.y, n > 1 ? pitch * 0.94 : pitch, placed.box.h};
+            const bool in = placed.lit && i == placed.step;
+            if (!front.plate.empty()) {
+                if (in || (placed.pressed && n == 1))
+                    pushed(b);
+                continue;
+            }
             // `colours` splits the row into equal groups.
             const Colour fill = item.colours.empty() ? item.colour.value_or(argb(0xFF151515)) : item.colours[std::size_t(i) * item.colours.size() / std::size_t(n)];
-            block(b, std::min(b.w, b.h) * 0.2, placed.lit && i == placed.step ? fill.brighter(0.8) : fill);
+            block(b, std::min(b.w, b.h) * 0.2, in ? fill.brighter(0.8) : fill);
         }
+    }
+
+    void pushed(const Rect& button) const {
+        if (front.pushed.empty())
+            return p.fill(Path::rect(button), black(0.35));
+        p.save();
+        p.clip(Path::rect(button));
+        p.image(front.pushed, layout.extent);
+        p.restore();
     }
 
     void rocker(const Placed& placed, const Item& item) const {
@@ -142,9 +235,10 @@ struct Artist {
 
     void lamp(Point at, double r, Colour c, bool lit) const {
         if (!lit)
-            return disc(at, r, c.darker(1));
+            return front.plate.empty() ? disc(at, r, c.darker(1)) : void();
         p.fill(Path::circle(at, r * 2.4), Paint::radial(at, r * 2.4, {{0, c.alpha(0.5)}, {1, c.alpha(0)}}));
-        disc(at, r, c.brighter(0.3));
+        if (!picture(std::string("lamp-") + hueOf(c) + "-on", Rect::around(at, 3 * r, 3 * r)))
+            disc(at, r, c.brighter(0.3));
     }
 
     void pad(const Placed& placed, const Item& item) const {
@@ -169,6 +263,8 @@ struct Artist {
             disc(at, d * 0.3, argb(0xFF0A0A0A));
         }
         if (!on.parts || !placed.lit)
+            return;
+        if (picture("cable-plug", Rect::around(at, 1.2 * d, 1.2 * d * 256 / 186)))
             return;
         dropShadow(placed.box);
         disc(at, d * 0.42, argb(0xFF2A2B2D));
@@ -234,7 +330,7 @@ struct Artist {
     void lines(const Item& item) const {
         const Colour c = item.colour.value_or(argb(0xFFD3D3D3));
         const Rect& r = item.box;
-        for (int i = 0; i < item.count && (c.a == 1 ? on.print : on.unit); ++i) {
+        for (int i = 0; i < item.count && (c.a == 1 ? on.print && front.plate.empty() : on.unit); ++i) {
             const double y = r.y + r.h * i / std::max(1, item.count - 1);
             line({r.x, y}, {r.right(), y}, item.lineWidth, c);
         }
@@ -269,7 +365,7 @@ struct Artist {
         // Too thin for anything but a tick or a divider: printed on the unit, not part of it. So is an outline as thin.
         const bool mark = !item.raised && std::min(r.w, r.h) < 1.2;
         const Colour fill = item.fill.value_or(look.body);
-        if (mark ? on.print : on.unit) {
+        if (mark ? on.print && front.plate.empty() : on.unit) {
             if (item.raised) {
                 dropShadow(r.grown(-0.1 * r.w, -0.1 * r.h));
                 raised(path, r, fill);
@@ -277,7 +373,7 @@ struct Artist {
                 p.fill(path, shaded(fill, r));
             }
         }
-        if (item.line && (item.lineWidth <= 0.6 ? on.print : on.unit))
+        if (item.line && (item.lineWidth <= 0.6 ? on.print && front.plate.empty() : on.unit))
             p.stroke(path, *item.line, std::max(item.lineWidth, 0.9 * px));
     }
 
@@ -285,7 +381,7 @@ struct Artist {
         // A fill breaks the frame the lettering sits on.
         if (on.unit && placed.item >= 0 && look.items[std::size_t(placed.item)].fill)
             p.fill(Path::rect(look.items[std::size_t(placed.item)].box), *look.items[std::size_t(placed.item)].fill);
-        p.text(placed.text, {placed.role, placed.height}, placed.box.centre(), placed.narrowed, placed.ink);
+        p.text(placed.text, {placed.role, placed.height}, placed.box.centre(), placed.narrowed, inkAt(placed.box, placed.ink));
     }
 
     void wave(const Placed& placed) const {
@@ -294,12 +390,13 @@ struct Artist {
             const Point to{placed.box.x + px + at.x * (placed.box.w - 2 * px), placed.box.y + at.y * placed.box.h};
             path.steps.empty() ? path.move(to) : path.line(to);
         }
-        p.stroke(path, placed.ink, px);
+        p.stroke(path, inkAt(placed.box, placed.ink), px);
     }
 
     void key(const Placed& placed) const {
         const Rect b = placed.ink.brightness() > 0.5 ? placed.box.grown(-0.02 * placed.box.w, 0) : placed.box;
-        p.fill(Path::rect(b), shaded(placed.ink, b));
+        if (front.plate.empty())
+            p.fill(Path::rect(b), shaded(placed.ink, b));
         if (placed.lit)
             p.fill(Path::rect(b), argb(0x99FFB800));
     }
@@ -367,6 +464,15 @@ struct Artist {
                 p.fill(pane, black(0.47));
             const double way = radians(placed.turn), width = std::max(1.2 * px, 0.014 * h), reach = (toArc(0) + meter::tick * 0.9) * h;
             const Point far = polar(centre, reach, way), aside = Point{std::cos(way), std::sin(way)} * width;
+            if (const ImageId needle = part("needle"); !needle.empty()) {
+                const auto at = [&](const ImageId& image, Point by, double wide) {
+                    turned(centre + by, placed.turn, [&] { p.image(image, {-wide * reach / 2, -reach, wide * reach, reach}); });
+                };
+                at(part("needle", {}, "shadow"), Point{2, 3} * px, 60. / 1024);
+                at(needle, {}, 20. / 1024);
+                p.image(part("vu-glass"), glass);
+                return p.restore();
+            }
             const auto needle = [&](Point by) { return Path::polygon({centre - aside * 0.5 + by, centre + aside * 0.5 + by, far + aside * 0.3 + by, far - aside * 0.3 + by}); };
             p.fill(needle({width * 0.9, width * 0.7}), black(0.31));
             p.fill(needle({}), argb(0xFF15130F));
@@ -383,8 +489,10 @@ struct Artist {
     void item(const Placed& placed) const {
         static const Item none;
         const Item& it = placed.item < 0 ? none : look.items[std::size_t(placed.item)];
-        // A knob is several discs over each other, so it needs less to look as faint.
-        p.opacity(!placed.dim ? 1 : placed.kind == Kind::Knob ? 0.2 : 0.35);
+        // A knob is several discs over each other, so it needs less to look as faint. On a picture only the lettering fades: through a part
+        // the hole it sits on would show.
+        const bool solid = !front.plate.empty() && placed.kind != Kind::Legend;
+        p.opacity(!placed.dim || solid ? 1 : placed.kind == Kind::Knob ? 0.2 : 0.35);
         switch (placed.kind) {
         case Kind::Knob: return knob(placed, it);
         case Kind::Slider: return slider(placed, it);
@@ -419,8 +527,9 @@ struct Artist {
         const Rect& shown = layout.extent;
         const double above = shown.y > 0 ? 0 : 8 * px;
         p.clip(Path::rect({shown.x - 8 * px, shown.y - above, shown.w + 16 * px, shown.h + above + 8 * px}));
-        if (on.unit && !front.empty()) {
-            p.image(front, shown);
+        if (!front.plate.empty()) {
+            if (on.unit)
+                plateFront();
             on.unit = false;
         }
         if (on.unit)
@@ -450,9 +559,9 @@ const std::vector<Point>* waveform(const std::string& name) {
     return found == waves.end() ? nullptr : &found->second;
 }
 
-void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const ImageId& front) {
+void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const Front& front) {
     if (layers.unit && layers.print) {
-        painter.cached(layout.key + front, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false}, front}.paint(); });
+        painter.cached(layout.key + front.plate, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false}, front}.paint(); });
         layers = {false, false, layers.parts};
     }
     if (layers.unit || layers.print || layers.parts)

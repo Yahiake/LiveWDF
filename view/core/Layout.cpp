@@ -419,7 +419,7 @@ Rect boxOf(const Item& item, double least) {
     const double d = std::max(item.d, least);
     switch (item.kind) {
     case Kind::Knob: return Rect::around(item.at, d, d);
-    case Kind::Toggle: return Rect::around(item.at, d, 1.4 * d);
+    case Kind::Toggle: return Rect::around(item.at, d, 2.2 * d);
     case Kind::Lamp: return Rect::around(item.at, 2 * item.d, 2 * item.d);
     case Kind::Stomp: return Rect::around(item.at, 1.24 * d, 1.24 * d);
     case Kind::Jack: return Rect::around(item.at, d, d);

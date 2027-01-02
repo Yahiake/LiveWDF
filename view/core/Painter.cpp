@@ -35,6 +35,8 @@ double contrast(Colour a, Colour b) {
     return (light + 0.05) / (dark + 0.05);
 }
 
+double gap(Colour a, Colour b) { return std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b)}); }
+
 Path& Path::arc(Point centre, double r, double from, double to) {
     const int pieces = std::max(1, int(std::ceil(std::abs(to - from) / (std::numbers::pi / 2) - 1e-9)));
     const double turn = (to - from) / pieces, reach = r * 4 / 3 * std::tan(turn / 4);

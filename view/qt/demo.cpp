@@ -2,6 +2,7 @@
 
 #include "DeviceWidget.h"
 #include "FileDevice.h"
+#include "Fronts.h"
 
 #include <QApplication>
 
@@ -12,13 +13,15 @@ using namespace livewdf::view;
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    if (argc != 3)
-        return std::fprintf(stderr, "usage: %s <device-looks.json> <look id>\n", argv[0]), 2;
+    if (argc != 3 && argc != 4)
+        return std::fprintf(stderr, "usage: %s <device-looks.json> <look id> [directory of fronts]\n", argv[0]), 2;
     const auto device = loadDevice(argv[1], argv[2]);
     if (!device)
         return std::fprintf(stderr, "no look %s\n", argv[2]), 1;
 
     auto* view = new DeviceWidget(device->look, device->controls);
+    if (argc == 4)
+        view->setFront(loadFront(argv[3], argv[2]));
     DeviceScroll window(view);
     const QString title = QString::fromStdString(device->look.name);
     window.setWindowTitle(title);

@@ -3,6 +3,7 @@
 // One device to be worked with the mouse. What the hand does comes out as signals; what the engine says goes in through setValue()
 // and change(). Undo, tips, menus and a field to type in are the app's.
 
+#include "core/Draw.h"
 #include "core/Gestures.h"
 
 #include <QElapsedTimer>
@@ -23,6 +24,8 @@ public:
     void setValue(int control, double position);
     /// Everything else that shows: meters, notes, cords, idle controls, the display.
     void change(const std::function<void(State&)>& to);
+
+    void setFront(Front front) { front_ = std::move(front), update(); }
 
     const std::vector<ControlInfo>& controls() const { return controls_; }
     const State& state() const { return state_; }
@@ -72,6 +75,7 @@ private:
     Layout layout_;
     State state_;
     Gestures gestures_;
+    Front front_;
     std::map<int, std::vector<double>> sent_;  // by the controls in the hand
     std::map<int, double> waiting_;
     std::pair<int, QString> told_{-1, {}};
