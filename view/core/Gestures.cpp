@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 #include <utility>
 
 namespace livewdf::view {
@@ -135,6 +136,55 @@ struct Gestures::Turn {
         hand.note_ = note;
     }
 
+    void cord(Action::Type type, Patch patch) { actions.push_back({.type = type, .cord = patch}); }
+
+    /// A plugged socket gives its last cord; a free one, and an output with Ctrl, a new one.
+    void pull(const Hit& hit) {
+        const int socket = placed(hit).item;
+        const bool output = !item(hit).output.empty();
+        hand.lead_ = Lead{socket, {}};
+        if (output && event.fine)
+            return;
+        for (const Patch& each : scene.state.cords)
+            if ((output ? each.out : each.in) == socket)
+                hand.lead_ = Lead{output ? each.in : each.out, each};
+    }
+
+    /// An input takes one cord, an output many; dropped anywhere else a cord is gone.
+    void plug() {
+        const Lead lead = *std::exchange(hand.lead_, std::nullopt);
+        const auto isOutput = [&](int socket) { return !scene.look.items[std::size_t(socket)].output.empty(); };
+        const Hit* hit = under();
+        std::optional<Patch> made;
+        if (const int other = hit ? placed(*hit).item : -1; hit && item(*hit).socket() && isOutput(other) != isOutput(lead.plugged))
+            made = isOutput(other) ? Patch{other, lead.plugged} : Patch{lead.plugged, other};
+        const bool there = made && std::ranges::find(scene.state.cords, *made) != scene.state.cords.end();
+        if (made == lead.pulled || (there && !lead.pulled))
+            return;
+        add(Action::Type::Started);
+        for (const Patch& each : scene.state.cords)
+            if (each == lead.pulled || (made && each.in == made->in && each != *made))
+                cord(Action::Type::Unplugged, each);
+        if (made && !there)
+            cord(Action::Type::Plugged, *made);
+        add(Action::Type::Finished);
+    }
+
+    /// The topmost cord under the pointer, as cordBetween hangs it.
+    std::optional<Patch> cordUnder() const {
+        const Point at = scene.layout.toView.inverse().map(event.at);
+        for (const Patch& each : std::views::reverse(scene.state.cords)) {
+            const Item &out = scene.look.items[std::size_t(each.out)], &in = scene.look.items[std::size_t(each.in)];
+            const Cord hung = cordBetween(out.at, in.at, out.d);
+            for (double t = 0; t <= 1; t += 1 / 64.) {
+                const double s = 1 - t;
+                if (distance(at, hung.from * (s * s * s) + hung.c1 * (3 * s * s * t) + hung.c2 * (3 * s * t * t) + hung.to * (t * t * t)) < 0.4 * out.d)
+                    return each;
+            }
+        }
+        return {};
+    }
+
     void hover(int hit) {
         if (hit != std::exchange(hand.hovered_, hit))
             add(Action::Type::Hover, hit);
@@ -143,11 +193,18 @@ struct Gestures::Turn {
     void press() {
         finish();
         const Hit* hit = under();
+        if (const auto over = event.secondary ? cordUnder() : std::nullopt) {
+            add(Action::Type::Started);
+            cord(Action::Type::Unplugged, *over);
+            return add(Action::Type::Finished);
+        }
         if (!hit)
             return;
         if (event.secondary) {
             if (hit->control >= 0)
                 add(Action::Type::Menu, hit->control);
+        } else if (item(*hit).socket()) {
+            pull(*hit);
         } else if (sounds(*hit)) {
             hand.playing_ = true;
             sound(hit->part);
@@ -205,10 +262,13 @@ std::vector<Action> Gestures::handle(const Event& event, const Scene& scene) {
     case Event::Type::Cancel:
         if (held_)
             held_->resets = false;
+        lead_.reset();
         [[fallthrough]];
     case Event::Type::Release:
         turn.sound(-1);
         playing_ = false;
+        if (lead_)
+            turn.plug();
         turn.finish();
         break;
     case Event::Type::Tick:

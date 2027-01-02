@@ -107,6 +107,7 @@ Item itemOf(const Value& look, Size size, const Value& it) {
     item.fill = colour(it["fill"]), item.line = colour(it["line"]);
     for (const Value& group : it["colours"].arrVal)
         item.colours.push_back(colour(group).value_or(Colour{}));
+    item.input = it["in"].asString(), item.output = it["out"].asString();
     item.controls = strings(it["control"]);
     for (const auto& [name, step] : it["sets"].objVal)
         item.sets[name] = step.asString();

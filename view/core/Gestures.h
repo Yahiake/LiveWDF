@@ -1,7 +1,7 @@
 #pragma once
 
 // What the hand does on a device, turned into edits and notes. The app feeds it every event and carries the actions out;
-// menus, text entry, tooltips and cursors are its own. Patching cords and the computer keys are not here yet.
+// menus, text entry, tooltips and cursors are its own, and so are the computer keys and how a cord swings in the hand.
 
 #include "Layout.h"
 
@@ -18,11 +18,12 @@ struct Event {
 };
 
 struct Action {
-    enum class Type { Started, Edited, Finished, NoteOn, NoteOff, Menu, Hover };
+    enum class Type { Started, Edited, Finished, NoteOn, NoteOff, Menu, Hover, Plugged, Unplugged };
     Type type;
     int target = -1;      // a control; the note of NoteOn and NoteOff, the index in Layout::hits of a Hover
     double position = 0;  // 0..1
     Point at{};           // where the menu opens, view pixels
+    Patch cord{-1, -1};   // of Plugged and Unplugged
 };
 
 /// The device as it stands at an event.
@@ -38,6 +39,13 @@ class Gestures {
 public:
     std::vector<Action> handle(const Event& event, const Scene& scene);
 
+    /// A cord in the hand: one end, an index in Look::items, is plugged, and the other follows the pointer.
+    struct Lead {
+        int plugged;
+        std::optional<Patch> pulled;  // the cord it was until now
+    };
+    const std::optional<Lead>& lead() const { return lead_; }
+
 private:
     struct Held {
         Hit hit;
@@ -49,6 +57,7 @@ private:
     struct Turn;
 
     std::optional<Held> held_;
+    std::optional<Lead> lead_;
     bool playing_ = false;  // gliding over the keys, perhaps between two
     int note_ = -1, hovered_ = -1;
 };

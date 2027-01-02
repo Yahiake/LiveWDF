@@ -39,10 +39,13 @@ QPainterPath at(const Path& path) {
     return out;
 }
 
+QString letteringFamily, numberFamily;
+
 QFont fontOf(const Font& font, double pixels) {
     static const bool embedded = QFontDatabase::addApplicationFont(":/livewdf/view/Inter-Bold.ttf") >= 0
                                  && QFontDatabase::addApplicationFont(":/livewdf/view/Inter-Regular.ttf") >= 0;
-    QFont set(embedded ? QStringLiteral("Inter") : QString());
+    const QString& family = font.role == FontRole::Number ? numberFamily : letteringFamily;
+    QFont set(!family.isEmpty() ? family : embedded ? QStringLiteral("Inter") : QString());
     set.setPixelSize(std::max(1, qRound(pixels)));
     set.setBold(font.role == FontRole::Name || font.role == FontRole::Brand);
     if (pixels < 12)
@@ -51,6 +54,8 @@ QFont fontOf(const Font& font, double pixels) {
 }
 
 }  // namespace
+
+void setFamilies(const QString& lettering, const QString& numbers) { letteringFamily = lettering, numberFamily = numbers; }
 
 Size measureText(const std::string& text, const Font& font) {
     const QSizeF size = QFontMetricsF(fontOf(font, font.height)).size(0, QString::fromStdString(text));

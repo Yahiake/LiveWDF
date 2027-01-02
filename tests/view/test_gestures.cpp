@@ -24,6 +24,7 @@ struct Bench {
     Layout layout;
     State state{.position = {0.5, 0, 0, 0, 0, 0, 0.5}};
     Gestures gestures;
+    int out, in, in2;
 
     Bench() {
         const auto part = [&](Kind kind, Point at, std::vector<std::string> names) -> Item& {
@@ -41,6 +42,12 @@ struct Bench {
         part(Kind::Wheel, {250, 250}, {"bend"}).box = Rect::around({250, 250}, 20, 100);
         part(Kind::Pad, {50, 350}, {}).key = 36;
         part(Kind::Pad, {100, 350}, {}).key = 38;
+        const auto socket = [&](Point at, std::string input, std::string output) {
+            Item& jack = part(Kind::Jack, at, {});
+            jack.d = 12, jack.input = std::move(input), jack.output = std::move(output);
+            return int(look.items.size()) - 1;
+        };
+        out = socket({300, 200}, "", "lfo"), in = socket({380, 200}, "pitch", ""), in2 = socket({380, 350}, "cutoff", "");
         layout = place(look, controls, {400, 400}, [](const std::string&, const Font&) { return Size{1, 1}; }, Crop::Whole);
     }
 
@@ -60,6 +67,14 @@ struct Bench {
                 case Action::Type::NoteOn: log << "on " << action.target << ' '; break;
                 case Action::Type::NoteOff: log << "off " << action.target << ' '; break;
                 case Action::Type::Menu: log << "menu " << controls[std::size_t(action.target)].name << ' '; break;
+                case Action::Type::Plugged:
+                    state.cords.push_back(action.cord);
+                    log << "plug " << look.items[std::size_t(action.cord.in)].input << ' ';
+                    break;
+                case Action::Type::Unplugged:
+                    std::erase(state.cords, action.cord);
+                    log << "unplug " << look.items[std::size_t(action.cord.in)].input << ' ';
+                    break;
                 case Action::Type::Hover: log << (action.target < 0 ? "left " : "over "); break;
                 }
         }
@@ -130,4 +145,25 @@ TEST_CASE("A sprung wheel follows the finger and returns") {
 TEST_CASE("The part under the pointer is told once") {
     Bench bench;
     CHECK(bench.play({{Type::Move, {50, 50}}, {Type::Move, {51, 50}}, {Type::Leave}}) == "over left ");
+}
+
+TEST_CASE("A cord is pulled, plugged elsewhere and dropped") {
+    Bench bench;
+    const Point out{300, 200}, in{380, 200}, in2{380, 350}, nowhere{300, 20};
+    CHECK(bench.play({{Type::Press, out}, {Type::Release, in}, {Type::Press, in}, {Type::Release, in}}) == "( plug pitch ) ");
+    CHECK(bench.play({{Type::Press, in}, {Type::Release, in2}}) == "( unplug pitch plug cutoff ) ");
+    CHECK(bench.play({{Type::Press, out, true, true}, {Type::Release, in}, {Type::Press, out}, {Type::Cancel}}) == "( plug pitch ) ");
+    const Item &from = bench.look.items[std::size_t(bench.out)], &to = bench.look.items[std::size_t(bench.in)];
+    CHECK(bench.play({{.type = Type::Press, .at = cordBetween(from.at, to.at, from.d).middle(), .secondary = true}, {Type::Press, in2}, {Type::Release, nowhere}})
+          == "( unplug pitch ) ( unplug cutoff ) ");
+}
+
+TEST_CASE("A typed value is a reading or the name of a step") {
+    const ControlInfo cutoff{.name = "cutoff", .law = {{0, 20}, {0.5, 1000}, {1, 20000}}, .unit = "Hz"}, range{.name = "range", .steps = {"Low", "4 kHz", "High"}};
+    CHECK(positionOf(cutoff, "1.5k") == positionOf(cutoff, "1500 Hz"));
+    CHECK(positionOf(cutoff, readingOf(cutoff, 0.5)) == 0.5);
+    CHECK(positionOf(cutoff, "99k") == 1);
+    CHECK(positionOf(range, "4K") == 0.5);
+    CHECK(positionOf(range, "high") == 1);
+    CHECK_FALSE(positionOf(cutoff, "loud"));
 }

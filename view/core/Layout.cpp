@@ -7,8 +7,10 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <locale>
 #include <numbers>
 #include <set>
+#include <sstream>
 
 namespace livewdf::view {
 namespace {
@@ -80,6 +82,12 @@ std::string unitless(const std::string& step) {
     return step;
 }
 
+/// A control without a law of its own reads 0 to 10.
+const std::vector<Point>& lawOf(const ControlInfo& control) {
+    static const std::vector<Point> tenths{{0, 0}, {1, 10}};
+    return control.law.size() > 1 ? control.law : tenths;
+}
+
 /// A switch's own steps, else round numbers, each where the pointer stands at that reading. An even scale counts in even
 /// steps; on any other the roundest numbers come first and take their room.
 std::vector<Mark> scaleOf(const Item& item, const ControlInfo& control) {
@@ -89,8 +97,7 @@ std::vector<Mark> scaleOf(const Item& item, const ControlInfo& control) {
         scale.push_back({double(i) / double(std::max<std::size_t>(words.size() - 1, 1)), unitless(words[i])});
     if (!scale.empty())
         return scale;
-    const std::vector<Point> tenths{{0, 0}, {1, 10}};
-    const std::vector<Point>& law = item.scale.size() > 1 ? item.scale : control.law.size() > 1 ? control.law : tenths;
+    const std::vector<Point>& law = item.scale.size() > 1 ? item.scale : lawOf(control);
     const std::string& unit = item.scale.empty() ? control.unit : item.unit;
     const auto reading = [&](double turn) { return across(law, turn, &Point::x, &Point::y); };
     const double first = reading(0), last = reading(1), low = std::min(first, last), high = std::max(first, last), span = high - low;
@@ -236,8 +243,8 @@ struct Printer {
         const auto numbered = [&](const Placed& placed) {
             return placed.control >= 0 && (placed.kind == Kind::Knob || (placed.kind == Kind::Slider && controls[std::size_t(placed.control)].steps.size() != 2));
         };
-        constexpr double real = 2.6, largest = 16;  // mm a front's names are high, pixels
-        double size = std::floor(std::clamp(enlarged * real / layout.px, readable, largest));
+        constexpr double real = 2.6, share = 1 / 80., largest = 16;  // mm a front's names are high, of a big unit's height, pixels
+        double size = std::floor(std::clamp(enlarged * std::max(real, share * layout.extent.h) / layout.px, readable, largest));
         if (std::ranges::none_of(layout.items, [](const Placed& placed) { return placed.kind == Kind::Legend; }))
             size = names(std::vector(layout.items), numbered, size);
         edges = true;
@@ -457,7 +464,7 @@ void addHits(Layout& layout, const Look& look) {
             continue;
         const Item& item = look.items[std::size_t(placed.item)];
         const int note = placed.kind == Kind::Key ? placed.step : item.key;
-        if (placed.control < 0 && note < 0)
+        if (placed.control < 0 && note < 0 && !item.socket())
             continue;
         const bool turns = placed.kind == Kind::Knob || placed.kind == Kind::Slider || placed.kind == Kind::Wheel;
         const Cursor cursor = !turns ? Cursor::Hand : item.horizontal ? Cursor::Horizontal : Cursor::Vertical;
@@ -494,6 +501,35 @@ void addHits(Layout& layout, const Look& look) {
 }
 
 }  // namespace
+
+std::string readingOf(const ControlInfo& control, double position) {
+    if (const std::size_t steps = control.steps.size())
+        return control.steps[std::size_t(std::lround(std::clamp(position, 0., 1.) * double(steps - 1)))];
+    const auto& law = lawOf(control);
+    const std::string text = printed(across(law, position, &Point::x, &Point::y), control.unit, std::abs(law.back().y - law.front().y));
+    return control.unit.empty() ? text : text.ends_with('k') ? text.substr(0, text.size() - 1) + " k" + control.unit : text + ' ' + control.unit;
+}
+
+std::optional<double> positionOf(const ControlInfo& control, std::string typed) {
+    const auto step = std::ranges::find_if(control.steps, [&](const std::string& each) { return same(each, typed) || same(unitless(each), typed); });
+    if (step != control.steps.end())
+        return double(step - control.steps.begin()) / double(std::max<std::size_t>(control.steps.size() - 1, 1));
+    std::ranges::replace(typed, ',', '.');
+    std::istringstream text(typed);
+    text.imbue(std::locale::classic());
+    std::string figures, unit;
+    for (text >> std::ws; std::isdigit(text.peek()) || text.peek() == '.' || text.peek() == '-' || text.peek() == '+';)
+        figures += char(text.get());
+    std::istringstream number(figures);
+    number.imbue(std::locale::classic());
+    double value = 0;
+    if (!control.steps.empty() || !(number >> value))
+        return {};
+    text >> unit;
+    if ((unit.starts_with('k') || unit.starts_with('K')) && !control.unit.starts_with('k'))
+        value *= 1000;
+    return std::clamp(across(lawOf(control), value, &Point::y, &Point::x), 0., 1.);
+}
 
 Rect sliderCap(const Item& s, double turn) {
     const double travel = (2 * turn - 1) * (s.length - s.height) / 2;

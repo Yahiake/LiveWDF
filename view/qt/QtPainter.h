@@ -3,8 +3,12 @@
 #include "core/Painter.h"
 
 class QPainter;
+class QString;
 
 namespace livewdf::view {
+
+/// The families to letter with, which the app has loaded; without them the built-in one.
+void setFamilies(const QString& lettering, const QString& numbers);
 
 Size measureText(const std::string& text, const Font& font);
 

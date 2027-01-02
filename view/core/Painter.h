@@ -102,6 +102,7 @@ struct Paint {
 
 enum class Cap { Flat, Round };
 enum class FillRule { NonZero, EvenOdd };
+/// `Number` is the figures of a scale, which may have a family of their own; `Name` and `Brand` are bold.
 enum class FontRole { Name, Value, Number, Brand };
 struct Font {
     FontRole role = FontRole::Value;

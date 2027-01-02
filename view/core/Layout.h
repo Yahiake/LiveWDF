@@ -17,11 +17,22 @@ struct ControlInfo {
     std::string unit{};
 };
 
+/// What a control reads at a position, with its unit; and where it stands for what was typed: a step's name, or a number, "1.5k" too.
+std::string readingOf(const ControlInfo& control, double position);
+std::optional<double> positionOf(const ControlInfo& control, std::string typed);
+
+/// A cord from an output to an input, both as indices in Look::items.
+struct Patch {
+    int out, in;
+    bool operator==(const Patch&) const = default;
+};
+
 struct State {
     std::vector<double> position;  // 0..1, as the ControlInfo list
     std::vector<bool> idle;        // does nothing in this setting; may be left empty
     std::map<std::string, double> meters;  // dB
     std::vector<int> notes;
+    std::vector<Patch> cords;  // the last one plugged lies on top
     std::string display;
     bool powered = true;
     int hovered = -1, pressed = -1;  // indices in Layout::hits

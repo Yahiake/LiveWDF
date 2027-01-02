@@ -34,6 +34,7 @@ struct Item {
     int low = 0, high = 0, key = -1;
     FontRole role = FontRole::Value;
     std::string style, pattern, label, text, unit, stop;
+    std::string input, output;  // of a patch bay's socket: the one it is
     std::optional<Colour> colour, cap, pointer, ticks, fill, line, piping;
     std::vector<Colour> colours;
     std::vector<std::string> controls, words;
@@ -44,6 +45,7 @@ struct Item {
     double secondsTo99 = 0;  // a meter's needle
     Point end;               // of a cable; for a plug the way it points, times its length
     double radius = 0, from = 0, to = 0;  // a wedge's rim, its angles in degrees from three o'clock
+    bool socket() const { return !input.empty() || !output.empty(); }
     Point notch;  // where along the top edge a half circle is bitten out, and its radius
 };
 
