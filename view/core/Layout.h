@@ -41,6 +41,7 @@ struct Placed {
     int step = 0;                 // the segment pressed in a row, the note of a key
     bool lit = false, dim = false, hovered = false, pressed = false;
     bool onPart = false;        // lettering on a button, so drawn with the parts
+    std::vector<int> linked{};    // controls that move along with `control`
     std::vector<Setting> sets{};  // what a button that picks a position stands for
     std::string text{};
     FontRole role = FontRole::Value;

@@ -315,8 +315,10 @@ Rect boxOf(const Item& item, double least) {
 Placed placedFrom(const Item& item, int index, std::span<const ControlInfo> controls, double least) {
     Placed placed{.kind = item.kind, .item = index, .box = boxOf(item, least), .text = item.text, .role = item.role};
     for (const std::string& name : item.controls)
-        if (placed.control < 0)
-            placed.control = indexOf(controls, name);
+        if (const int control = indexOf(controls, name); placed.control < 0)
+            placed.control = control;
+        else if (control >= 0)
+            placed.linked.push_back(control);
     for (const auto& [name, step] : item.sets)
         if (const int control = indexOf(controls, name); control >= 0) {
             const auto& steps = controls[std::size_t(control)].steps;
