@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "format/DecimalPoint.h"
 #include "format/Document.h"
 
 namespace wdf {
@@ -97,7 +98,7 @@ inline std::vector<double> potStops(const SchematicComponent& part) {
     const auto it = part.properties.find("stops");
     std::istringstream text(it != part.properties.end() ? it->second : std::string());
     for (std::string stop; std::getline(text, stop, '|');)
-        stops.push_back(std::stod(stop));
+        stops.push_back(std::stod(toLocalePoint(stop)));
     return stops;
 }
 
