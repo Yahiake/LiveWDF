@@ -2,7 +2,6 @@
 #include <QCommandLineParser>
 #include <QTimer>
 
-#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -43,7 +42,6 @@ int selfCheck(const io::StreamConfig& request) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    std::setlocale(LC_NUMERIC, "C");  // Qt took the user's, and our files write numbers with a point
     QStringList backends;
     for (const auto& name : io::backendNames())
         backends << QString::fromStdString(name);
