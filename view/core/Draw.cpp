@@ -493,15 +493,19 @@ struct Artist {
         case Kind::Knob:
             if (!has("cap"))
                 return false;
-            lay("still"), lay("shadow");
+            if (on.parts)
+                lay("still"), lay("shadow");
+            if (!on.caps)
+                return true;
             turned(photo.turns, placed.turn - photo.pointer, [&] { lay("cap", photo.turns * -1); });
             lay("light");
             return true;
         case Kind::Slider: {
             if (!has("cap"))
                 return false;
-            const Point by = sliderCap(item, placed.turn).centre() - photo.layers.at("cap").at.centre();
-            lay("shadow", by), lay("cap", by), lay("light", by);
+            const Point by = sliderCap(item, placed.turn).centre() - photo.cap.centre();
+            if (on.caps)
+                lay("shadow", by), lay("cap", by), lay("light", by);
             return true;
         }
         case Kind::Toggle: case Kind::Rocker: case Kind::Button: case Kind::Pad: {
@@ -511,12 +515,14 @@ struct Artist {
             if (placed.kind == Kind::Toggle)
                 return lay(placed.turn > 0.5 ? "up" : "down"), lay("light"), true;
             const bool rocker = placed.kind == Kind::Rocker, set = rocker ? (placed.control < 0 ? item.on.value_or(false) : placed.turn > 0.5) : placed.lit;
-            const double wide = placed.box.w / item.count;
+            const bool cut = photo.faces.size() == std::size_t(item.count);
+            if (cut)
+                lay("up");  // with what is between them
             for (int i = 0; i < item.count; ++i) {
                 const bool lit = set && (item.count == 1 || i == placed.step), in = (lit && !has("on")) || (placed.pressed && item.count == 1);
                 p.save();
-                if (item.count > 1)
-                    p.clip(Path::rect({placed.box.x + wide * i, placed.box.y, wide, placed.box.h}));
+                if (cut)
+                    p.clip(Path::rect(photo.faces[std::size_t(i)]));
                 !in ? lay("up") : has("down") ? lay("down") : lay("up", photo.pushed);
                 lay(lit ? "on" : "off", in ? photo.pushed : Point{});
                 p.restore();
@@ -541,7 +547,7 @@ struct Artist {
         // the hole it sits on would show.
         const bool solid = !front.plate.empty() && placed.kind != Kind::Legend;
         p.opacity(!placed.dim || solid ? 1 : placed.kind == Kind::Knob ? 0.2 : 0.35);
-        if (on.parts && it.photo && photographed(placed, it))
+        if (const bool turns = placed.kind == Kind::Knob || placed.kind == Kind::Slider; (on.parts || (on.caps && turns)) && it.photo && photographed(placed, it))
             return;
         switch (placed.kind) {
         case Kind::Knob: return knob(placed, it);
@@ -586,8 +592,12 @@ struct Artist {
             enclosure();
         if (!look.pedal() && !look.amp() && !look.photographed)
             p.clip(outline());
-        for (const Placed& placed : layout.items)
-            item(placed);
+        // The glow of a lamp is in a picture with the panel round it, which the knobs cover.
+        const auto knob = [&](const Placed& placed) { return look.photographed && placed.kind == Kind::Knob; };
+        for (const bool knobs : {false, true})
+            for (const Placed& placed : layout.items)
+                if (knob(placed) == knobs)
+                    item(placed);
         p.restore();
     }
 };
@@ -613,13 +623,14 @@ void draw(Painter& painter, const Look& look, const Layout& layout, Layers layer
     if (look.photographed && layers.unit && layers.print && layers.parts) {
         // Pictures cut from a photograph have some of the panel round them, and would cover the lettering.
         const Rect all = layout.toView.map(layout.extent).grown(8, 8);
-        painter.cached(layout.key + front.plate, all, [&](Painter& into) { Artist{into, look, layout, {true, false, false}, front}.paint(); });
-        Artist{painter, look, layout, {false, false, true}, front}.paint();
-        painter.cached(layout.key + front.plate + "lettering", all, [&](Painter& into) { Artist{into, look, layout, {false, true, false}, front}.paint(); });
+        painter.cached(layout.key + front.plate, all, [&](Painter& into) { Artist{into, look, layout, {true, false, false, false}, front}.paint(); });
+        Artist{painter, look, layout, {false, false, true, false}, front}.paint();
+        painter.cached(layout.key + front.plate + "lettering", all, [&](Painter& into) { Artist{into, look, layout, {false, true, false, false}, front}.paint(); });
+        Artist{painter, look, layout, {false, false, false, true}, front}.paint();
         return;
     }
     if (layers.unit && layers.print) {
-        painter.cached(layout.key + front.plate, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false}, front}.paint(); });
+        painter.cached(layout.key + front.plate, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false, false}, front}.paint(); });
         layers = {false, false, layers.parts};
     }
     if (layers.unit || layers.print || layers.parts)

@@ -9,6 +9,7 @@ namespace livewdf::view {
 /// Painter::cached, so that a change of a value costs only the parts.
 struct Layers {
     bool unit = true, print = true, parts = true;
+    bool caps = true;  // of knobs and sliders in a photograph, which lie over the print; the others' are among the parts
 };
 
 /// Pictures instead of shapes. Whatever there is none of is drawn.

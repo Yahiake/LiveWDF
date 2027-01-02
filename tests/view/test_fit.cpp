@@ -5,6 +5,7 @@
 #include "qt/QtPainter.h"
 
 #include <QApplication>
+#include <QPainter>
 #include <QtTest>
 
 #include <fstream>
@@ -67,9 +68,9 @@ class FitTest : public QObject {
         return wrong;
     }
 
-    static constexpr const char* record = R"({"source": "photo", "photo_fit": 1, "verdict": "ok", "aspect": 2, "missing": [], "min_centre_px": 48, "min_legend_px": 9, "measured_width": 400,
+    static constexpr const char* record = R"({"source": "photo", "photo_fit": 1, "verdict": "ok", "aspect": 2, "missing": [], "min_centre_px": 48, "min_legend_px": 9, "measured_width": 400, "size": [800, 400],
         "controls": [
-            {"item": 0, "kind": "knob", "at": [0.25, 0.5], "size": [0.1, 0.2], "skirt_r_w": 0.05, "numbers_r_w": 0.08, "pointer_deg": 90, "legend": {"at": [0.25, 0.9], "side": "below"},
+            {"item": 0, "kind": "knob", "at": [0.25, 0.5], "size": [0.1, 0.2], "skirt_r_w": 0.05, "numbers_r_w": 0.08, "pointer_deg": 90, "legend": {"at": [0.25, 0.63], "side": "below"},
              "layers": {"cap": {"file": "parts/unit/cap.png", "rect": [0.2, 0.4, 0.1, 0.2]}}},
             {"item": 1, "kind": "slider", "at": [0.75, 0.5], "size": [0.05, 0.7], "travel": [[0.75, 0.8], [0.75, 0.2]], "legend": {"at": [0.7, 0.5], "side": "left"},
              "layers": {"cap": {"file": "parts/unit/slide.png", "rect": [0.725, 0.45, 0.05, 0.1]}}}],
@@ -159,8 +160,53 @@ private Q_SLOTS:
         QCOMPARE(controlAt(0.75, 0.25), 1);
         QCOMPARE(controlAt(0.5, 0.5), 2);  // has no entry
         QCOMPARE(sliderCap(look.items[1], 1).centre().y, 40.);
+        const Layout small = place(look, controls, {216, 116}, measureText, Crop::Whole);
+        const auto gain = std::ranges::find(small.items, "GAIN", &Placed::text);
+        QVERIFY(gain != small.items.end() && gain->box.y >= 120);  // larger than it was measured, and still off its knob
         const auto name = std::ranges::find(layout.items, "LEVEL", &Placed::text);
         QVERIFY(name != layout.items.end() && std::abs(name->box.right() - 280) < 0.01);
+    }
+
+    void theLayersLieWhereTheRecordSays() {
+        const QTemporaryDir root;
+        pictures(root);
+        const auto paint = [&](const char* name, Size size, QColor colour, QRect mark) {
+            QImage picture(int(size.w), int(size.h), QImage::Format_ARGB32);
+            picture.fill(colour);
+            QPainter(&picture).fillRect(mark, Qt::white);
+            picture.save(root.filePath(name));
+        };
+        paint("plates/unit.png", {80, 40}, Qt::black, {});
+        paint("parts/unit/still.png", {20, 20}, Qt::red, {});
+        paint("parts/unit/cap.png", {10, 10}, Qt::green, {0, 0, 10, 3});
+        paint("parts/unit/up.png", {40, 10}, Qt::blue, {});
+        paint("parts/unit/down.png", {40, 10}, Qt::yellow, {});
+        const auto fit = readFit(R"({"source": "photo", "verdict": "ok", "aspect": 2, "size": [80, 40], "controls": [
+            {"item": 0, "kind": "knob", "at": [0.25, 0.5], "size": [0.25, 0.5], "skirt_r_w": 0.125, "cap_at": [0.1875, 0.5], "layers": {
+                "still": {"file": "parts/unit/still.png", "rect": [0.125, 0.25, 0.25, 0.5]}, "cap": {"file": "parts/unit/cap.png", "rect": [0.125, 0.375, 0.125, 0.25]}}},
+            {"item": 1, "kind": "button", "at": [0.75, 0.5], "size": [0.5, 0.25], "faces": [[0.5, 0.375, 0.25, 0.25], [0.75, 0.375, 0.25, 0.25]], "layers": {
+                "up": {"file": "parts/unit/up.png", "rect": [0.5, 0.375, 0.5, 0.25]}, "down": {"file": "parts/unit/down.png", "rect": [0.5, 0.375, 0.5, 0.25]}}}]})", root.path().toStdString());
+        Look look;
+        look.id = "unit", look.form = "rack", look.size = {400, 200}, look.unnumbered = true;
+        look.items = {part(Kind::Knob, {50, 30}, 20, "gain"), part(Kind::Button, {100, 50}, 0, "mode")};
+        look.items[1].type = "button", look.items[1].count = 2, look.items[1].box = {90, 40, 20, 20};
+        look = fit->apply(look);
+        auto controls = controlsOf(look);
+        controls[1].steps = {"a", "b"};
+        Layout layout = place(look, controls, {816, 416}, measureText, Crop::Whole);
+        pose(layout, look, {.position = {1., 1.}});
+        QImage shown(816, 416, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter g(&shown);
+            QtPainter painter(g);
+            draw(painter, look, layout, {}, {.plate = root.filePath("plates/unit.png").toStdString()});
+        }
+        const auto at = [&](double x, double y) { return shown.pixelColor(int(8 + 800 * x), int(8 + 400 * y)); };
+        QCOMPARE(at(0.35, 0.3), QColor(Qt::red));
+        QCOMPARE(at(0.19, 0.5), QColor(Qt::green));
+        QCOMPARE(at(0.222, 0.565), QColor(Qt::white));  // its line, at the end of the turn
+        QCOMPARE(at(0.6, 0.5), QColor(Qt::blue));
+        QCOMPARE(at(0.9, 0.5), QColor(Qt::yellow));
     }
 
     void aFailedRecordLeavesTheDrawing() {

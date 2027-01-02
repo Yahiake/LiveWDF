@@ -189,7 +189,15 @@ struct Printer {
         const auto above = [&] { return (numbered && (higher(room + 3) || (edged && below()))) || higher(1); };
         if (item.photo && item.photo->name) {
             const auto& [at, side] = *item.photo->name;
-            return put(layout.toView.map(at), side == Photo::Side::Left ? Before : side == Photo::Side::Right ? After : Middle, Middle);
+            const Point spot = layout.toView.map(at);
+            // On a small view the lettering is larger than it was measured: it grows away from its control.
+            const double half = sizeOf(legend, font).h / 2;
+            switch (side) {
+            case Photo::Side::Left: return put(spot, Before, Middle);
+            case Photo::Side::Right: return put(spot, After, Middle);
+            case Photo::Side::Above: return put({spot.x, std::min(spot.y + half, area.y - 1)}, Middle, Before);
+            case Photo::Side::Below: return put({spot.x, std::max(spot.y - half, area.bottom() + 1)}, Middle, After);
+            }
         }
         edged = false;
         return item.horizontal ? left() || above() || below() : above() || left() || right() || below();
@@ -210,7 +218,7 @@ struct Printer {
             const double turn = item.reversed ? 1 - at : at, angle = (1.5 * turn - 0.75) * pi, cap = item.height / layout.px / 2;
             const Size size = sizeOf(text, font);
             // Off the rim, or its ticks, by as much as the text reaches towards it.
-            const double rim = area.w / 2 * (item.ticks && !item.photo ? 1.32 : 1) + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
+            const double rim = area.w / 2 * (item.ticks ? 1.32 : 1) + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
             const double off = item.photo ? std::max(rim, item.photo->numbers / layout.px) : rim;
             const Point spot = item.kind == Kind::Knob ? polar(area.centre(), off, angle)
                                : item.horizontal       ? Point{std::lerp(area.x + cap, area.right() - cap, turn), area.bottom() + size.h / 2}

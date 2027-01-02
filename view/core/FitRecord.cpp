@@ -5,7 +5,6 @@
 #include <format/Json.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <memory>
@@ -31,6 +30,7 @@ Item* itemAt(Look& look, const Value& index) {
 
 struct Fitter {
     double w, h;  // mm
+    double px;    // mm, of the picture
     const std::string& pictures;
 
     Point point(const Value& at) const { return {at[0].asDouble() * w, at[1].asDouble() * h}; }
@@ -48,6 +48,8 @@ struct Fitter {
         photo.numbers = entry["numbers_r_w"].asDouble() * w;
         photo.pointer = entry["pointer_deg"].asDouble();
         photo.pushed = Point{entry["pressed_by_w"][0].asDouble(), entry["pressed_by_w"][1].asDouble()} * w;
+        for (const Value& face : entry["faces"].arrVal)
+            photo.faces.push_back(rect(face));
         if (entry["window"].isArray())
             photo.window = rect(entry["window"]), photo.pivot = point(entry["pivot"]);
 
@@ -57,13 +59,16 @@ struct Fitter {
         item.d = item.kind == Kind::Knob && entry["skirt_r_w"].isNumber() ? 2 * entry["skirt_r_w"].asDouble() * w : std::min(wide, high);
         if (const Value& travel = entry["travel"]; travel.isArray()) {
             const Point low = point(travel[0]), high = point(travel[1]);
-            const auto cap = photo.layers.find("cap");
-            const Size size = cap == photo.layers.end() ? Size{item.width, item.height} : Size{cap->second.at.w, cap->second.at.h};
             item.horizontal = std::abs(high.x - low.x) > std::abs(high.y - low.y);
             item.reversed = item.horizontal ? high.x < low.x : high.y > low.y;
             item.at = (low + high) * 0.5;
-            item.height = cap == photo.layers.end() ? item.height : item.horizontal ? size.w : size.h;
-            item.width = cap == photo.layers.end() ? item.width : item.horizontal ? size.h : size.w;
+            if (const auto cap = photo.layers.find("cap"); cap != photo.layers.end()) {
+                // Its picture has that much of the shadow round it.
+                const Rect& seen = cap->second.at;
+                photo.cap = {seen.x + 2 * px, seen.y + 2 * px, seen.w - 8 * px, seen.h - 9 * px};
+                item.height = item.horizontal ? photo.cap.w : photo.cap.h;
+                item.width = item.horizontal ? photo.cap.h : photo.cap.w;
+            }
             item.length = distance(low, high) + item.height;
         }
         item.photo = std::move(photo);
@@ -104,8 +109,9 @@ std::optional<FitRecord> readFit(const std::string& json, const std::string& pic
         look.size = {panel.w, panel.w / file["aspect"].asDouble()};
         look.left = look.right = look.above = look.below = look.depth = look.handle = 0;
         constexpr double apart = 24;  // pixels between two controls
+        // Where the unit itself has them closer, the width it was measured at is enough.
         if (const double centres = file["min_centre_px"].asDouble(); centres > 0)
-            look.leastWidth = file["measured_width"].asDouble() * apart / centres;
+            look.leastWidth = file["measured_width"].asDouble() * std::min(1., apart / centres);
 
         const double down = look.size.h / panel.h;
         for (Item& item : look.items) {
@@ -114,7 +120,11 @@ std::optional<FitRecord> readFit(const std::string& json, const std::string& pic
             if (item.kind == Kind::Cable)
                 item.end = {item.end.x - panel.x, (item.end.y - panel.y) * down};
         }
-        const Fitter fitter{look.size.w, look.size.h, pictures};
+        constexpr double legible = 60;  // pixels a meter's window is high
+        for (const Value& entry : file["controls"].arrVal)
+            if (entry["kind"].asString() == "vu")
+                look.leastWidth = std::max(look.leastWidth, legible / entry["window"][3].asDouble(1) * file["aspect"].asDouble());
+        const Fitter fitter{look.size.w, look.size.h, look.size.w / file["size"][0].asDouble(), pictures};
         for (const Value& entry : file["controls"].arrVal)
             if (Item* item = itemAt(look, entry["item"]); item && item->type == entry["kind"].asString())
                 fitter.control(*item, entry);
@@ -123,8 +133,10 @@ std::optional<FitRecord> readFit(const std::string& json, const std::string& pic
         for (const Value& entry : file["legends"].arrVal)
             if (Item* text = itemAt(look, entry["text_item"]); text && text->kind == Kind::Legend)
                 text->box = Rect::around(fitter.point(entry["at"]), text->box.w, entry["h_w"].asDouble() * look.size.w);
-            else if (Item* of = itemAt(look, entry["item"]); of && of->photo && !of->photo->name && !std::isdigit(static_cast<unsigned char>(entry["text"].asString()[0])))
-                of->photo->name = {fitter.point(entry["at"]), Photo::Side::Above};
+        for (const Value& word : file["doubled"].arrVal)
+            for (Item& item : look.items)
+                if (item.kind == Kind::Legend && item.text == word.asString())
+                    item.text.clear();
         return look;
     };
     return fit;

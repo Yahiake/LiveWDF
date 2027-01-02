@@ -29,10 +29,12 @@ struct Photo {
     };
     std::map<std::string, Layer> layers{};  // still, cap, light, shadow, up, down, on, off
     std::optional<Name> name{};
+    Rect cap{};          // a slider's, without the shadow in its picture
     Point turns{};       // what a knob's cap turns about
     double numbers = 0;  // the radius they stand at round a knob
     double pointer = 0;  // degrees from upright, in the picture of the cap
     Point pushed{};      // how far a button goes in
+    std::vector<Rect> faces{};  // each of several buttons in one item
     std::optional<Rect> window{};  // a meter's
     Point pivot{};       // its needle's
 };
