@@ -1,14 +1,12 @@
 #include "RigLibrary.h"
 
 #include "ChainSlots.h"
-#include "format/Json.h"
 #include "qt/FileDevice.h"
 #include "qt/Fronts.h"
 
 #include <algorithm>
 #include <fstream>
 #include <iterator>
-#include <sstream>
 
 namespace livewdf::app {
 namespace {
@@ -16,27 +14,6 @@ namespace {
 std::string read(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(file), {}};
-}
-
-/// Which control a part of the front is, for looks that don't say so themselves yet.
-void bind(view::FileDevice& device, const std::filesystem::path& file) {
-    wdf::json::Value bindings;
-    std::string error;
-    if (!wdf::json::Value::parse(read(file), bindings, error))
-        throw std::runtime_error(file.string() + ": " + error);
-    const wdf::json::Value& own = std::as_const(bindings)[device.look.id];
-    for (const auto& [index, to] : own.objVal) {
-        view::Item& item = device.look.items.at(std::stoul(index));
-        const std::string control = to["control"].asString();
-        item.label = to["label"].asString();
-        to["step"].isString() ? void(item.sets[control] = to["step"].asString()) : item.controls.push_back(control);
-        auto known = std::ranges::find(device.controls, control, &view::ControlInfo::name);
-        if (known == device.controls.end())
-            known = device.controls.insert(known, {.name = control, .rest = 0.5});
-        std::istringstream steps(to["steps"].asString());
-        for (std::string step; std::getline(steps, step, '|'); known->rest = 0)
-            known->steps.push_back(step);
-    }
 }
 
 }  // namespace
@@ -83,8 +60,7 @@ const view::RigDevice& RigLibrary::device(const std::string& look) {
     const auto known = devices_.find(look);
     if (known != devices_.end())
         return known->second;
-    auto file = view::loadDevice(root_ / "schematics/device-looks.json", look).value();
-    bind(file, root_ / "qt/control-bindings.json");
+    const auto file = view::loadDevice(root_ / "schematics/device-looks.json", look).value();
     const view::RigKind kind = view::rigKindOf(file.look);
     const auto jacks = jacks_.find(look);
     view::RigDevice device{file.look, file.controls, kind, jacks == jacks_.end() ? view::jacksOf(file.look, kind) : jacks->second, {}};
