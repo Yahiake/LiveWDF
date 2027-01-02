@@ -75,7 +75,8 @@ struct Gestures::Turn {
     void slide() {
         const Hit& hit = hand.held_->hit;
         const Point at = scene.layout.toView.inverse().map(event.at);
-        const double along = item(hit).horizontal ? (at.x - hit.box.x) / hit.box.w : 1 - (at.y - hit.box.y) / hit.box.h, steps = throws(hit);
+        const Rect& box = placed(hit).box;
+        const double along = item(hit).horizontal ? (at.x - box.x) / box.w : 1 - (at.y - box.y) / box.h, steps = throws(hit);
         editHeld(turned(hit, std::clamp(std::floor(along * steps) / (steps - 1), 0., 1.)));
     }
 
@@ -87,7 +88,7 @@ struct Gestures::Turn {
         if (slideSwitch(held.hit))
             return slide();
         const bool across = item(held.hit).horizontal;
-        const Rect box = scene.layout.toView.map(held.hit.box);
+        const Rect box = scene.layout.toView.map(placed(held.hit).box);
         // A wheel goes along with the finger on it.
         const double travel = placed(held.hit).kind != Kind::Wheel ? (event.fine ? fineTravel : fullTravel) : (across ? box.w : box.h) * (event.fine ? fineTravel / fullTravel : 1);
         turnHeld((across ? by.x : -by.y) / travel);

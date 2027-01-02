@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
     std::setlocale(LC_NUMERIC, "C");  // Qt took the user's, in which the engine's JSON reader may want decimal commas
     if (argc != 5)
-        return std::fprintf(stderr, "usage: %s <device-looks.json> <look id> <width px> <out.png>\n", argv[0]), 2;
+        return std::fprintf(stderr, "usage: %s <device-looks.json> <look id> <width px, 0 for the smallest readable> <out.png>\n", argv[0]), 2;
     const auto looks = loadLooks(read(argv[1]));
     const auto found = looks.find(argv[2]);
     if (found == looks.end())
@@ -77,11 +77,16 @@ int main(int argc, char** argv) {
 
     const Crop crop = look.amp() ? Crop::Panel : Crop::Whole;
     const Size natural = naturalSize(look, crop);
-    const double width = std::stod(argv[3]), ratio = width / natural.w;
-    QImage image(QSizeF(width, natural.h * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
-    image.setDevicePixelRatio(ratio);
+    const Size least = readableSize(look, controls, measureText, crop);
+    const double asked = std::stod(argv[3]), width = asked > 0 ? asked : std::clamp(least.w, 600., 1600.);
+    const Size view{width, std::round(width * natural.h / natural.w)};
+    QImage image(int(view.w), int(view.h), QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    Layout layout = place(look, controls, natural, measureText, crop);
+    Layout layout = place(look, controls, view, measureText, crop);
+    std::printf("%s %.0f %.0f", argv[2], least.w, width);
+    for (const std::string& name : layout.crowded)
+        std::printf(" [%s]", name.c_str());
+    std::puts("");
     pose(layout, look, state);
     tick(layout, look, 60);
     QPainter g(&image);

@@ -64,13 +64,20 @@ struct Layout {
     double px = 1;  // a view pixel in mm
     std::vector<Placed> items{};
     std::vector<Hit> hits{};
+    std::vector<std::string> crowded{};  // names that found no room to be `readable`
     std::string key{}; // names the cached still layers; new when they change
 };
+
+/// The least height, in view pixels, of a font that can be read.
+inline constexpr double readable = 9;
 
 enum class Crop { Whole, Panel };  // Panel: of an amplifier only the strip its controls are on
 
 /// The size a view of the look wants to have.
 Size naturalSize(const Look& look, Crop crop);
+/// The smallest view, of the natural shape, from which on every name is readable: below it an app scrolls or zooms. 3000 pixels wide
+/// when some name finds no room even there.
+Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop);
 Layout place(const Look& look, std::span<const ControlInfo> controls, Size view, const TextMeasure& measure, Crop crop);
 /// Moves everything to `state` and returns what to repaint, in view pixels. Needles only get their goal: tick() moves them.
 std::vector<Rect> pose(Layout& layout, const Look& look, const State& state);
