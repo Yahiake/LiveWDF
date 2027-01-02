@@ -24,6 +24,7 @@
 #include "VoiceLite.h"
 #include "VoicePool.h"
 #include "format/LiveWDFFile.h"
+#include "format/Keyboard.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -511,6 +512,8 @@ public:
     std::array<wdf::Unit, 2> units() const;
     /// Whether the shown device builds with this unit the way it would play: at the playing rate, with its ports and supply.
     bool unitSolves(const wdf::Unit& unit) const;
+    /// Whether what is heard follows the units' temperature.
+    bool temperatureHeard() const { return temperatureLaw_.load(std::memory_order_relaxed) && (!temperatureOnFull_.load(std::memory_order_relaxed) || (heardPaths() & 1) != 0); }
     /// Whether the device grades any part, so a unit can differ from Ideal.
     bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
@@ -651,6 +654,7 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1}, jackSourcesRight_{-1, -1, -1}; // the right ones in a linked unit's one engine
     wdf::MidiCv midiCv_;
+    wdf::Keyboard keyboard_; // what MIDI passes before midiCv_ and voices_
     std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
@@ -1194,7 +1198,7 @@ private:
     mutable std::mutex unitsMutex_;
     std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
     std::atomic<bool> unitsChanged_{false};
-    std::atomic<bool> unitsOffered_{false};
+    std::atomic<bool> unitsOffered_{false}, temperatureOnFull_{false}, temperatureLaw_{false};
     bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
     static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};

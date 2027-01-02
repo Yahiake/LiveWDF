@@ -125,7 +125,7 @@ struct CircuitView::PartPanel final : juce::Component {
 
     void refresh() {
         const auto ranges = wdf::pinnableParams(view.drawn_, part(), view.unit().serial);
-        const bool ideal = view.unit().ideal();
+        const bool ideal = view.unit().drawn();
         juce::String mod;
         for (auto& row : rows) {
             const auto& range = ranges.at(row.param);
@@ -364,7 +364,7 @@ void CircuitView::paintOverChildren(juce::Graphics& g) {
         if (const auto part = std::ranges::find(drawn_.components, id, &wdf::SchematicComponent::id); part != drawn_.components.end()) {
             g.fillEllipse(juce::Rectangle<float>(2 * radius, 2 * radius).withCentre(canvas_.partCentrePixel(*part) + juce::Point(grid, -grid) * .9f));
         }
-    if (litePlays_ && !unit().ideal()) {
+    if (litePlays_ && !unit().drawn()) {
         const juce::String text = "Lite plays the Ideal unit: part edits are heard on Full";
         const auto font = editor::Fonts::regular(Ui::smallFont);
         const auto box = getLocalBounds().removeFromTop(22 + Ui::gap).reduced(Ui::gap, 0).withTrimmedTop(Ui::gap)

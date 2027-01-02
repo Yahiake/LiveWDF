@@ -30,7 +30,7 @@ public:
     virtual std::vector<std::string> outputs() const = 0;
     /// Input jacks, two `in` entries each after the inputs: the cable's volts and the share of the plug, 1 lifting the normal.
     virtual std::vector<std::string> jacks() const { return {}; }
-    /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
+    /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP) and its `temperature`, if any; false on a missing or malformed
     /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
     /// Before the first reset: which of an instrument's voices this is, for what differs between them.

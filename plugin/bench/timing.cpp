@@ -132,6 +132,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         processor.getAPVTS().getParameter(id)->setValueNotifyingHost(options.powerProfile ? 1.f : 0.f);
     // Wall-clock limits only where callbacks come at the audio rate, so an unpaced render is repeatable.
     processor.paced_ = options.paced;
+    processor.setUnits(options.unit, options.unit);
     processor.prepareToPlay(fs, options.blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         std::printf("load failed: %s\n", processor.lastError().c_str());

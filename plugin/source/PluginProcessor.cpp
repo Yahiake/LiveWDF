@@ -2410,6 +2410,12 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    const auto modelJson = [celsius = playingUnits_[0].temperature](const wdf::ProfileSection* found) {
+        auto text = livewdf::modelJson(found);
+        if (!text.empty() && found->type == "voice" && celsius != wdf::kNominalCelsius)
+            text.insert(text.find('{') + 1, "\"temperature\": " + juce::String(celsius).toStdString() + ", ");
+        return text;
+    };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
     throwLites_.clear();
@@ -2436,6 +2442,12 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc, sections);
+    temperatureLaw_.store(std::ranges::any_of(doc.components, [](const auto& part) {
+        return part.type == "diode" || part.type == "bjt" || part.type == "ca3080" || part.properties.contains("tempco");
+    }));
+    // Of the Lites that take no unit, only the one with the Prophet-5's envelope chip knows a temperature.
+    temperatureOnFull_.store(lightSection != nullptr && (lightSection->type == "dynamics" || lightSection->type == "modulation"
+        || (lightSection->type == "voice" && lightJson.find("\"cem3310\"") == std::string::npos)));
     const bool lightLoaded = fitted && !device && attemptedPowerAmpProfile_ && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
         && (lightSection->type != "power-amp" || (section != AmpSection::preamp && doc.sectionSwitchedAsFitted(*lightSection)))
@@ -3050,6 +3062,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
     }
     wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
+    wdf::Keyboard keyboard(playbackDoc, sampleRate_);
     std::vector<RailFollow> railFollow;
     if (cutReady && profileActive) {
         const auto sources = sectionDoc.toCircuit().src;
@@ -3084,6 +3097,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         settings += "\npreview-pentode-pairs";
     if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
         settings += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
+    for (const auto& unit : playingUnits_)
+        if (unit.temperature != wdf::kNominalCelsius)
+            settings += "\ntemperature " + std::to_string(unit.temperature);
     cacheDocument_ = std::async(std::launch::deferred, [sheet = playbackDoc, fixtureNames, settings] {
         return wdf::playbackCacheKey(sheet, fixtureNames) + settings;
     }).share();
@@ -3447,6 +3463,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         jackSources_ = jackSources;
         jackSourcesRight_ = jackSourcesRight;
         std::swap(midiCv_, midiCv);
+        std::swap(keyboard_, keyboard);
         std::swap(voices_, newVoices);
         smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
@@ -4284,16 +4301,18 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },
                              [&](int group) { return switchGroupStates_[static_cast<size_t>(group)]; }, switches);
     }
-    // A sheet's computed parts (an envelope chip, an LFO) follow their knobs and switches by label.
-    for (int g = 0; g < potControlCount_; ++g) {
-        const auto& name = potGroupsInCircuit_[static_cast<size_t>(g)].name;
-        const double position = potControls_[static_cast<size_t>(g)].position.getCurrentValue();
+    // A sheet's computed parts (an envelope chip, an LFO) follow their knobs and switches by label. An impedance control has none.
+    for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g) {
+        const auto& name = potGroupsInCircuit_[g].name;
+        const double position = potControls_[g].position.getCurrentValue();
         midiCv_.setKnob(name, position);
+        keyboard_.setKnob(name, position);
         if (voices_)
             voices_->setKnob(name, position);
     }
     for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g) {
         midiCv_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
+        keyboard_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
         if (voices_)
             voices_->setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
     }

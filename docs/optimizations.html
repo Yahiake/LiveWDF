@@ -770,6 +770,7 @@
         <div><dt>2026-12-31</dt><dd>Every oscillator of the Minimoog, MS-20, TB-303 and SEM Lites plays exact octaves, on every range and with bend. The worst had been 40.3 cents off, on the Minimoog.</dd></div>
         <div><dt>2026-12-31</dt><dd>The filters of the Prophet-5, SH-101, Minimoog and both Juno Lites whistle at the pitch their circuit does, at any sample rate, from a table worked out from the circuit. The fitted correction curves are gone; the MS-20 is left as it was.</dd></div>
         <div><dt>2027-01-01</dt><dd>A stereo unit whose channels share a side chain is one circuit, and steps from state to state like any other. Two lanes that read each other a sample late were tried and dropped: the one circuit costs the same or less without their error, which turned an SSL G bus compressor down by up to 0.14 dB. The dbx 160 has no stereo strapping, so it plays as two units on two cores.</dd></div>
+        <div><dt>2027-01-01</dt><dd>A group of more than eight junctions, such as a row of capacitor-coupled transistor stages, is no longer solved in one matrix: each stage takes its own small Newton steps, and the row is swept until no stage moves another by more than 5 µV. Smaller groups stay joint, because an LFO solved to that stop drifts in phase. Both ways play a guitar-level test signal at load, and the one that counts less work stays.</dd></div>
       </dl>
     </section>
   </main>

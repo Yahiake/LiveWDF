@@ -287,7 +287,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
         return;
     }
     if (status == 0x90 && velocity > 0) {
-        if (std::ranges::all_of(voices_, [](const auto& v) { return v->note < 0; }))
+        if (!legato_ && std::ranges::all_of(voices_, [](const auto& v) { return v->note < 0; }))
             for (auto& voice : voices_)
                 voice->cv.delayLfo(offset);
         const auto strike = [&](size_t set) {

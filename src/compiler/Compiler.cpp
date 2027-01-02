@@ -136,6 +136,7 @@ std::string fingerprint(const wdf::Circuit& c) {
         if (e.ota) {
             mixString(hash, e.ota->bias);
             mixString(hash, e.ota->biasDiode);
+            mixDouble(hash, e.ota->pairVolts);
         }
     }
     for (const auto& pair : c.dbx200Biases) {

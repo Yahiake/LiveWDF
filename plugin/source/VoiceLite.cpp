@@ -135,6 +135,7 @@ bool Voice::load(const wdf::json::Value& root, double sampleRate, int voice) {
         slot.lagged = block["lag"].asInt(0) > 0;
         auto entry = block;
         entry["tables"] = root["tables"];
+        entry["temperature"] = root["temperature"];
         // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
         if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() <= slot.module->inputs().size()) {
             const auto inputs = slot.module->inputs();
