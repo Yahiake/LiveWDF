@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <span>
 #include <cstring>
 
@@ -236,6 +237,18 @@ bool EngineStep::prepareJunctionPlan(size_t inputSource, bool screenBenefit) {
     }
     loadedJunction_ = {};
     return false;
+}
+
+std::shared_ptr<const LoadedJunctionPlan::Curve> LoadedJunctionPlan::share(Curve made) {
+    static std::mutex mutex;
+    static std::vector<std::weak_ptr<const Curve>> curves;
+    const std::lock_guard lock(mutex);
+    std::erase_if(curves, [](const auto& curve) { return curve.expired(); });
+    for (const auto& curve : curves)
+        if (auto same = curve.lock(); same && *same == made) return same;
+    const auto kept = std::make_shared<const Curve>(std::move(made));
+    curves.push_back(kept);
+    return kept;
 }
 
 bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
@@ -514,7 +527,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         leaveStoppedBuild();
         const double R = law.resistance;
-        double unused, vLast = 0.0, uLast = 0.0;
+        double unused, vLast = 0.0, uLast = 0.0, follows = 1.0;
         // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
         // A diode (an LED) may need more than 1.5 V for that; strings and transistor exponents stop at 1.5 V.
         const auto ampere = [&](double v) {
@@ -527,43 +540,36 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return inside;
         };
         const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(string || law.bjt >= 0 ? 1.5 : 0x1p20);
-        // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
+        // The loaded current at drive u: the root of v + R*i(v) = u by Newton from the last root's tangent, halving the bracket
+        // where that leaves it. |v| <= |u|, since the current has the voltage's sign.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
-            const auto h = [&](double v) { return v + R * current(v, g).first - u; };
-            const double from = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
-                         to = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
-            double fa, fb;
-            if (from < to && (fa = h(from)) <= 0.0 && (fb = h(to)) >= 0.0) a = from, b = to;
-            else fa = h(a), fb = h(b);
-            double v = fa == 0.0 ? a : b;
-            for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
-                v = (a * fb - b * fa) / (fb - fa);
-                const double fv = h(v);
-                if (std::abs(fv) <= 1e-15 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
-                if (fv < 0.0) { a = v; fa = fv; if (side < 0) fb *= .5; side = -1; }
-                else { b = v; fb = fv; if (side > 0) fa *= .5; side = 1; }
+            double a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
+            double v = std::clamp(vLast + follows * (u - uLast), a, b), i = 0.0, g = 0.0;
+            for (int n = 0; n < 200; ++n) {
+                std::tie(i, g) = current(v, g);
+                const double off = v + R * i - u, step = -off / (1.0 + R * g);
+                (off < 0.0 ? a : b) = v;
+                if (std::abs(off) <= 1e-15 * (1.0 + std::abs(u)) || std::abs(step) <= 1e-15 * (1.0 + std::abs(v)) ||
+                    b - a <= 1e-15 * (1.0 + std::abs(v))) break;
+                v = v + step > a && v + step < b ? v + step : .5 * (a + b);
             }
             vLast = v;
             uLast = u;
-            const auto [i, gv] = current(v, g);
-            slope = gv / (1.0 + R * gv);
+            follows = 1.0 / (1.0 + R * g);
+            slope = g * follows;
             return i;
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
         const double tolerance = tableVolts / std::max(reach, 1e-9);
-        law.lowest = vLow + R * current(vLow, unused).first;
-        law.highest = vHigh + R * current(vHigh, unused).first;
-        law.window = reachable;
-        law.table.fill(loaded, std::max(-reachable, law.lowest), std::min(reachable, law.highest), tolerance, true);
-        law.below.clear();
-        law.above.clear();
-        for (double from = reachable; from < -law.lowest; from *= 2)
-            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance, true);
-        for (double from = reachable; from < law.highest; from *= 2)
-            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance, true);
+        LoadedJunctionPlan::Curve curve{vLow + R * current(vLow, unused).first, vHigh + R * current(vHigh, unused).first, reachable, {}, {}, {}};
+        curve.table.fill(loaded, std::max(-reachable, curve.lowest), std::min(reachable, curve.highest), tolerance, true);
+        for (double from = reachable; from < -curve.lowest; from *= 2)
+            curve.below.emplace_back().fill(loaded, std::max(-2 * from, curve.lowest), -from, tolerance, true);
+        for (double from = reachable; from < curve.highest; from *= 2)
+            curve.above.emplace_back().fill(loaded, from, std::min(2 * from, curve.highest), tolerance, true);
+        law.curve = LoadedJunctionPlan::share(std::move(curve));
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
@@ -773,7 +779,7 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         if (!solved) return ++junctionRefusals_, false;
     }
     for (int i = 0; i < m; ++i)
-        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
+        if (p.laws[i].curve && !(p.raw[i] >= p.laws[i].curve->lowest && p.raw[i] <= p.laws[i].curve->highest)) return false;
     return true;
 }
 
@@ -829,7 +835,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
             } else if (law.resistor >= 0) {
                 p.value[i] = resistorLaw(law, x, p.slope[i]);
             } else {
-                p.value[i] = law.at(x, p.slope[i]);
+                p.value[i] = law.curve->at(x, p.slope[i]);
                 work_ += readWork;
             }
         }
@@ -967,7 +973,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
                 slope = (y > p.low[i] && y < p.high[i]) ? gain : 0.0;
             } else {
-                y = law.at(x, slope);
+                y = law.curve->at(x, slope);
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, residual(i));

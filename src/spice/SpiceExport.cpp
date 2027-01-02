@@ -1,6 +1,7 @@
 #include "spice/SpiceExport.h"
 
 #include "devices/Devices.h"
+#include "format/DecimalPoint.h"
 
 #include <algorithm>
 #include <cctype>
@@ -77,7 +78,7 @@ std::string spiceNum(double v) {
     if (!std::isfinite(v)) return std::string("0");
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.17g", v);
-    return std::string(buf);
+    return fromLocalePoint(buf);
 }
 
 SpiceExportResult spiceElements(const Circuit& c) {

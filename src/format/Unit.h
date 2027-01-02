@@ -16,6 +16,7 @@
 #include "devices/Bjt.h"
 #include "devices/Diode.h"
 #include "devices/QuadricTriode.h"
+#include "format/DecimalPoint.h"
 #include "format/Document.h"
 #include "format/Json.h"
 
@@ -87,13 +88,13 @@ struct Spec {
         const std::string r = range, d = dist;
         if (const auto dots = r.find(".."); dots != std::string::npos) {
             spec.relative = false;
-            spec.lo = std::atof(r.substr(0, dots).c_str());
-            spec.hi = std::atof(r.substr(dots + 2).c_str());
+            spec.lo = std::atof(toLocalePoint(r.substr(0, dots)).c_str());
+            spec.hi = std::atof(toLocalePoint(r.substr(dots + 2)).c_str());
         } else if (const auto slash = r.find('/'); slash != std::string::npos) {
-            spec.lo = std::atof(r.substr(0, slash).c_str()) / 100.;
-            spec.hi = std::atof(r.substr(slash + 1).c_str()) / 100.;
+            spec.lo = std::atof(toLocalePoint(r.substr(0, slash)).c_str()) / 100.;
+            spec.hi = std::atof(toLocalePoint(r.substr(slash + 1)).c_str()) / 100.;
         } else {
-            spec.hi = std::abs(std::atof(r.c_str())) / 100.;
+            spec.hi = std::abs(std::atof(toLocalePoint(r).c_str())) / 100.;
             spec.lo = -spec.hi;
         }
         spec.sigmas = d == "unif" ? 0. : d == "gauss2" ? 2. : 3.;

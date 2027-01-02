@@ -1,5 +1,6 @@
 #include "format/Document.h"
 
+#include "format/DecimalPoint.h"
 #include "format/Json.h"
 
 #include <algorithm>
@@ -674,7 +675,7 @@ double LiveWDFDocument::liteGain() const {
             std::string at;
             for (int i = 0; i <= switchResPosition(part); ++i)
                 std::getline(throws, at, '|');
-            gain *= std::strtod(at.c_str(), nullptr);
+            gain *= std::strtod(toLocalePoint(at).c_str(), nullptr);
         }
     return gain;
 }
