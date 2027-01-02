@@ -574,5 +574,21 @@ inline void stepModes(const double* own, const double* other, const double* driv
     }
 }
 
+/// out[r][t] = rows[r] . x[t] over `width` numbers, a multiple of four, and a whole span of samples.
+inline void readModes(const double* rows, const double* x, double* out, int count, int width) {
+    constexpr int chains = 8;
+    static_assert(modeSpan % chains == 0);
+    for (int r = 0; r < count; ++r, rows += width)
+        for (int t = 0; t < modeSpan; t += chains, out += chains) {
+            double sums[chains][kLanes]{};
+            for (int c = 0; c < width; c += kLanes)
+                for (int k = 0; k < chains; ++k)
+                    for (int l = 0; l < kLanes; ++l)
+                        sums[k][l] += rows[c + l] * x[(t + k) * width + c + l];
+            for (int k = 0; k < chains; ++k)
+                out[k] = sums[k][0] + sums[k][1] + sums[k][2] + sums[k][3];
+        }
+}
+
 }  // namespace
 }  // namespace wdf::detail::dense

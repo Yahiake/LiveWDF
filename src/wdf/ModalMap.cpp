@@ -78,8 +78,8 @@ void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int
             drive.push_back(sum);
         }
     }
-    const int inputs = lanes + int(sources.size());
-    std::vector<double> seen(size_t(count - firstRead) * inputs);
+    const int inputs = (lanes + int(sources.size()) + 3) & ~3;
+    seen.resize(size_t(count - firstRead) * inputs);
     for (int r = firstRead; r < count; ++r) {
         double* out = &seen[size_t(r - firstRead) * inputs];
         const double* row = &rows[size_t(r) * width];
@@ -120,6 +120,7 @@ void ModalMap::build(const std::vector<double>& rows, int width, std::vector<int
     }
     states = std::move(stateColumns);
     for (auto* x : {&before, &now, &next}) x->resize(inputs);
+    span.resize(size_t(modeSpan + 1) * inputs), heard.resize(size_t(count - firstRead) * modeSpan);
     if (TransferMap whole(rows, width), part(seen, inputs); 2 * own.size() + drive.size() + part.values.size() < whole.values.size())
         read = std::move(part);
 }
@@ -142,6 +143,25 @@ void ModalMap::step(const std::vector<double>& inputs) noexcept {
     for (size_t s = 0; s < sources.size(); ++s) now[modes + s] = inputs[sources[s]];
     runtimeKernels().stepModes(own.data(), other.data(), drive.data(), now.data(), next.data(), int(modes), int(sources.size()));
     read.apply(now);
+}
+
+// A bank of parallel second-order sections, a vector of modes and a block of samples at a time (as chowdsp_utils' ModalFilterBank).
+void ModalMap::run(const std::vector<double>& inputs, int column, const double* moving) noexcept {
+    const auto& kernels = runtimeKernels();
+    const size_t modes = own.size(), width = now.size();
+    std::copy_n(now.begin(), modes, span.begin());
+    for (int t = 0; t < modeSpan; ++t) {
+        double* x = &span[size_t(t) * width];
+        for (size_t s = 0; s < sources.size(); ++s) x[modes + s] = sources[s] == column ? moving[t] : inputs[sources[s]];
+        kernels.stepModes(own.data(), other.data(), drive.data(), x, x + width, int(modes), int(sources.size()));
+    }
+    kernels.readModes(seen.data(), span.data(), heard.data(), int(seen.size() / width), int(width));
+}
+
+void ModalMap::commit(int samples) noexcept {
+    const double* last = &span[size_t(samples - 1) * now.size()];
+    std::copy_n(last, own.size(), before.begin());
+    std::copy_n(last + now.size(), own.size(), now.begin());
 }
 
 }  // namespace wdf::detail
