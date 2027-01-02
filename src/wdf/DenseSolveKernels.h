@@ -560,5 +560,19 @@ inline void solvePlainData(const double* a, double* b, int n) {
         n == N ? solvePlainFixed<N>(a, b, n) : solvePlainData<N - 1>(a, b, n);
 }
 
+/// next = own * x + other * (x, each pair swapped) + the sources' rows of `drive`, over `modes` numbers, a multiple of four.
+inline void stepModes(const double* own, const double* other, const double* drive, const double* x, double* next, int modes, int sources) {
+    for (int b = 0; b < modes; b += kLanes) {
+        double sum[kLanes];
+        for (int l = 0; l < kLanes; ++l)
+            sum[l] = own[b + l] * x[b + l] + other[b + l] * x[b + (l ^ 1)];
+        for (int s = 0; s < sources; ++s)
+            for (int l = 0; l < kLanes; ++l)
+                sum[l] += drive[s * modes + b + l] * x[modes + s];
+        for (int l = 0; l < kLanes; ++l)
+            next[b + l] = sum[l];
+    }
+}
+
 }  // namespace
 }  // namespace wdf::detail::dense

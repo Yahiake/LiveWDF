@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <numeric>
 #include <sstream>
@@ -173,6 +174,24 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
     return sections.empty() ? nullptr
         : eq != sections.end() && sections.front().type == "drive" && !doc.sectionSwitchedAsFitted(sections.front())
             && doc.sectionSwitchedAsFitted(*eq) ? &*eq : &sections.front();
+}
+
+// The Lite file a section plays, empty for none.
+std::string modelJson(const wdf::ProfileSection* found) {
+    if (found == nullptr || !FactorySchematics::ensureInstalled().wasOk())
+        return {};
+    // A player's own Lite without the mark was fitted when every Lite played behind the correction.
+    if (!found->modelInline.empty())
+        return found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
+                                                                              : found->modelInline;
+    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
+    const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
+    if (const auto next = folder && *folder ? juce::File(folder).getChildFile(found->modelFile) : juce::File(); next.existsAsFile())
+        return next.loadFileAsString().toStdString();
+    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
+    const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
+    return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(found->modelFile)
+        ? newer : newer.getSiblingFile("power-profiles")).getChildFile(found->modelFile).loadFileAsString().toStdString();
 }
 
 // A slot's block choice as the host sees it: that slot's own lite_block, read and written through.
@@ -839,6 +858,7 @@ void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool lit
     storeLitePlaying();
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
+    option_ = chain::option(name);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
@@ -1008,7 +1028,12 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc, st
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
     if (const double gain = doc.liteGain(); gain != 1.)
         pick += std::to_string(gain);
-    return std::exchange(litePick_, pick) != pick;
+    if (pick == litePick_)
+        return false;
+    liteError_ = statedLiteError(modelJson(playing));
+    preampLiteError_ = statedLiteError(modelJson(amp ? &*preamp : nullptr));
+    litePick_ = pick;
+    return true;
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
@@ -1064,16 +1089,16 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 
 // Auto blocks play Full in Preview while the chain plan, the other Auto blocks on their Lite, keeps every thread in its
 // share at 1.15 times the table's cost, and stay Full while it does at 1. Only the cost table and the machine's
-// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first: no
-// fit records its own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then
-// chain order; one block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
+// calibration count, never what a block measured, so what plays changes only with the rig. Full goes worst Lite first:
+// by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order, as not every Lite
+// states its error; those that do share out their places by it. One block per two seconds, as each warms up beside its Lite. Times in 10 Hz timer ticks. In a host it takes
 // the stored core speeds and no other instance.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
     const bool preview = compiledPreviewRequested();
     const auto order = chainOrder();
-    struct Block { int unit, bit, rank; long at; };
+    struct Block { int unit, bit, rank; long at; float error; };
     std::vector<Block> blocks;
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
@@ -1086,11 +1111,20 @@ void LiveWDFPluginProcessor::planAutoFull() {
             if (const bool preamp = bit == 2; onAuto(preamp) && !(together && preamp)) {
                 static constexpr std::array rank{0, 2, 5, 4, 1, 3};
                 const auto kind = preamp || together ? 0 : std::ranges::find(liteSwitches, circuit.liteSwitch_) - std::begin(liteSwitches);
-                blocks.push_back({unit, together ? 3 : bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin())});
+                const float error = circuit.liteError(preamp), other = together ? circuit.liteError(true) : error;
+                blocks.push_back({unit, together ? 3 : bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin()),
+                                  std::min(error, other) < 0.f ? -1.f : std::max(error, other)});
                 bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & blocks.back().bit;
             }
     }
     std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
+    // Comparing by error only where both state one would be no order at all: an unknown between two could close a circle.
+    std::vector<Block> stated;
+    std::ranges::copy_if(blocks, std::back_inserter(stated), [](const Block& b) { return b.error >= 0.f; });
+    std::ranges::stable_sort(stated, std::ranges::greater{}, &Block::error);
+    for (auto next = stated.begin(); auto& block : blocks)
+        if (block.error >= 0.f)
+            block = *next++;
     const auto fits = [&](double scale, unsigned twice) {
         unsigned lite = 0;
         bool power = true;
@@ -2335,25 +2369,8 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
-    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
-    const auto next = [](const std::string& file) {
-        const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
-        return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
-    };
-    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
-    const auto factory = [](const std::string& file) {
-        const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
-        return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
-            ? newer : newer.getSiblingFile("power-profiles")).getChildFile(file);
-    };
-    const double celsius = playingUnits_[0].temperature;
-    const auto modelJson = [&next, &factory, celsius](const wdf::ProfileSection* found) {
-        auto text = found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
-            // A player's own Lite without the mark was fitted when every Lite played behind the correction.
-            : !found->modelInline.empty() ? (found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
-                                                                                                           : found->modelInline)
-            : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
-            : factory(found->modelFile).loadFileAsString().toStdString();
+    const auto modelJson = [celsius = playingUnits_[0].temperature](const wdf::ProfileSection* found) {
+        auto text = ::modelJson(found);
         if (!text.empty() && found->type == "voice" && celsius != wdf::kNominalCelsius)
             text.insert(text.find('{') + 1, "\"temperature\": " + juce::String(celsius).toStdString() + ", ");
         return text;

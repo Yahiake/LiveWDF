@@ -1,5 +1,7 @@
 #include "Bench.h"
 
+#include "wdf/Eigenvalues.h"
+
 #include <array>
 #include <complex>
 #include <numeric>
@@ -1816,10 +1818,16 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
         processor.planAutoFull();
         return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
     };
-    std::vector<int> steps;
-    for (int t = 0, last = 0; t < 100; ++t)
-        if (const int now = tick(); now != std::exchange(last, now))
-            steps.push_back(now);
+    const auto climb = [&](float ampError, float driveError) {
+        processor.liteError_ = processor.preampLiteError_ = ampError, pedal.liteError_ = driveError;
+        processor.autoFull_ = 0, processor.sideState_ = 0, pedal.autoFull_ = 0, pedal.sideState_ = 0;
+        std::vector<int> steps;
+        for (int t = 0, last = 0; t < 100; ++t)
+            if (const int now = tick(); now != std::exchange(last, now))
+                steps.push_back(now);
+        return steps;
+    };
+    const auto byError = climb(1.f, 5.f), steps = climb(-1.f, -1.f);
     driveUs = 1'000'000;
     const int overloaded = tick();
     // The heaviest drive whose chain still fits with every block Full.
@@ -1856,9 +1864,11 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     const int late = tick();
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
+    for (const int step : byError)
+        std::printf("by stated error %d\n", step);
     std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d\n",
                 overloaded, changes, once, twice, takenTwice, late);
-    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
+    return byError == std::vector{4, 7} && steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
 // In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
@@ -3083,7 +3093,7 @@ bool checkEqSweep(const juce::File& eq) {
     double worst = 0.;
     for (double hz = 20.; hz < 20000.; hz *= 1.05) {
         const auto z = std::polar(1., juce::MathConstants<double>::twoPi * hz / (4. * kSampleRate));
-        const auto x = resolvent(a, b, n, z), y = resolvent(reducedA, reducedB, n, z, 1);
+        const auto x = wdf::resolvent(a, b, n, z), y = wdf::resolvent(reducedA, reducedB, n, z, 1);
         const std::complex<double> direct = step->jacobian.back();
         const auto exact = std::inner_product(x.begin(), x.end(), c.begin(), direct), reduced = std::inner_product(y.begin(), y.end(), reducedC.begin(), direct);
         worst = std::max(worst, std::abs(reduced - exact) / std::abs(exact));
@@ -3887,6 +3897,14 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     return kept && back && refused && db < -80. && without > -80.;
 }
 } // namespace livewdf
+
+// A profile's stated error is read back; anything else in its place is unknown.
+static bool checkStatedLiteError() {
+    bool ok = livewdf::statedLiteError(R"({"liteError": 2.5, "layers": []})") == 2.5f;
+    for (const char* json : {R"({"layers": []})", R"({"liteError": -3})", R"({"liteError": 1e30})", R"({"liteError": 1e999})", R"({"liteError": "2"})", "{"})
+        ok = ok && livewdf::statedLiteError(json) == -1.f;
+    return ok;
+}
 
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
@@ -4913,6 +4931,7 @@ const BenchCommand commands[] = {
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
     {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
+    {"--check-stated-lite-error", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkStatedLiteError()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},

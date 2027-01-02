@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "format/DecimalPoint.h"
+
 namespace wdf {
 // ==============================================================================
 // Lightweight, header-only, zero-dependency JSON Parser & Serializer for .livewdf
@@ -339,7 +341,7 @@ private:
         const std::string sub = s.substr(start, i - start);
         try {
             out.type = Type::Number;
-            out.numVal = std::stod(sub);
+            out.numVal = std::stod(toLocalePoint(sub));
             return true;
         } catch (...) {
             err = "Invalid number: " + sub;

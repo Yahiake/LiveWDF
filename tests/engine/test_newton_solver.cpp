@@ -295,7 +295,7 @@ TEST_CASE("The test VCO plays its top note within 2 cents of ngspice at 48 kHz",
 TEST_CASE("The Mono Voice plays note 72 in tune and keeps its 20 kHz harmonic within half a dB of ngspice at 48 kHz", "[newton][robustness]") {
     // ngspice (engine op-amp law and BJT thermal voltage), note 72, gate from 0.05 s: harmonic 38 (19.9 kHz) sits
     // 54.49 dB under the fundamental over 0.25..0.44 s.
-    const auto [tail, f0] = playSynth("schematics/synths/Mono Voice.livewdf", 3.0, 12000, 21120, 2400);
+    const auto [tail, f0] = playSynth("tests/fixtures/Mono Voice.livewdf", 3.0, 12000, 21120, 2400);
     const double mean = std::accumulate(tail.begin(), tail.end(), 0.0) / tail.size();
     const auto level = [&](int k) {
         std::complex<double> sum;
@@ -312,7 +312,7 @@ TEST_CASE("The Mono Voice plays note 72 in tune and keeps its 20 kHz harmonic wi
 TEST_CASE("Preview plays the Mono Voice's key-up without a wrong sample", "[newton][robustness]") {
     wdf::LiveWDFDocument document;
     std::string error;
-    REQUIRE(document.loadFromFile("schematics/synths/Mono Voice.livewdf", error));
+    REQUIRE(document.loadFromFile("tests/fixtures/Mono Voice.livewdf", error));
     const auto circuit = document.toCircuit();
     std::vector<double> sources;
     for (const auto& source : circuit.src)
