@@ -1,5 +1,7 @@
 #include "format/ValueFormat.h"
 
+#include "format/DecimalPoint.h"
+
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -30,7 +32,7 @@ std::string trimTrailingZeros(std::string text) {
 std::string fixed(double value, int places) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.*f", places, value);
-    return trimTrailingZeros(buffer);
+    return trimTrailingZeros(wdf::fromLocalePoint(buffer));
 }
 
 std::string lowered(const std::string& s) {
@@ -76,7 +78,8 @@ bool containsOnly(const std::string& s, const std::string& allowed) {
 double parseDouble(const std::string& text, bool& ok) {
     ok = false;
 
-    const char* begin = text.c_str();
+    const std::string local = wdf::toLocalePoint(text);
+    const char* begin = local.c_str();
     char* end = nullptr;
     const double value = std::strtod(begin, &end);
 
