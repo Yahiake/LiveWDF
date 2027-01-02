@@ -9,10 +9,12 @@ endif()
 set(LIVEWDF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_subdirectory("${LIVEWDF_ROOT}/io" io)
 
+add_subdirectory("${LIVEWDF_ROOT}/kit" kit)
+
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 add_executable(livewdf_qt main.cpp ShellWindow.cpp)
 target_compile_options(livewdf_qt PRIVATE -Wall -Wextra -Wpedantic)
-target_link_libraries(livewdf_qt PRIVATE livewdf_io Qt6::Widgets)
+target_link_libraries(livewdf_qt PRIVATE livewdf_io deskkit Qt6::Widgets)
 
 if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_io_tests "${LIVEWDF_ROOT}/tests/main.cpp" "${LIVEWDF_ROOT}/tests/io/test_null_device.cpp")

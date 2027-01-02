@@ -1,0 +1,96 @@
+{
+  "color": {
+    "accent": {
+      "default": "#f7ad30"
+    },
+    "active": {
+      "default": "#f7ad30"
+    },
+    "bg": {
+      "base": "#0d1013",
+      "inset": "#0d1013",
+      "panel": "#14171b",
+      "raised": "#1b1e22"
+    },
+    "border": {
+      "default": "#32363a",
+      "strong": "#45494e"
+    },
+    "clip": {
+      "09": "#423158"
+    },
+    "clipText": "#e7eaed",
+    "grid": {
+      "bar": "#222529",
+      "major": "#222529",
+      "minor": "#191c20"
+    },
+    "icon": {
+      "default": "#b1b6be",
+      "disabled": "#595e64",
+      "hover": "#e7eaed"
+    },
+    "pianoRoll": {
+      "keyBlack": "#1b1e22",
+      "keyRoot": "#e7eaed",
+      "keyWhite": "#c9cdd2",
+      "rowBlack": "#14171b",
+      "rowWhite": "#1b1e22"
+    },
+    "selection": {
+      "rubberBand": "#f7ad30",
+      "rubberBandFill": "#f7ad301f"
+    },
+    "surface": {
+      "default": "#23262a",
+      "hover": "#2a2e32"
+    },
+    "text": {
+      "disabled": "#595e64",
+      "muted": "#8b9199",
+      "onAccent": "#1e1406",
+      "onActive": "#1e1406",
+      "primary": "#e7eaed",
+      "secondary": "#b1b6be"
+    }
+  },
+  "control": {
+    "height": {
+      "sm": 20,
+      "toolbar": 28
+    }
+  },
+  "font": {
+    "family": {
+      "ui": "Geist, Inter, 'DejaVu Sans', system-ui, sans-serif"
+    },
+    "size": {
+      "md": 12
+    }
+  },
+  "icon": {
+    "size": {
+      "md": 20
+    }
+  },
+  "radius": {
+    "md": 4
+  },
+  "space": {
+    "2": 4
+  },
+  "layout": {
+    "browserWidth": 320,
+    "hintBarHeight": 24,
+    "playlistBeatWidth": 12,
+    "scrollBarExtent": 10,
+    "scrollBarSliderMin": 24,
+    "titleBarHeight": 30,
+    "windowFrame": 3,
+    "patternNameWidth": 136,
+    "placeholderIcon": 64,
+    "pianoKeyboardWidth": 72,
+    "pianoRulerHeight": 30,
+    "pianoLaneHeight": 120
+  }
+}

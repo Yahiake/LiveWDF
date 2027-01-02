@@ -1,0 +1,116 @@
+{
+  "icons": [
+    {
+      "name": "play",
+      "group": "transport",
+      "hint": "Play",
+      "shortcut": "Space"
+    },
+    {
+      "name": "stop",
+      "group": "transport",
+      "hint": "Stop"
+    },
+    {
+      "name": "record",
+      "group": "transport",
+      "hint": "Arrangement record",
+      "shortcut": "R"
+    },
+    {
+      "name": "bypass",
+      "group": "mixer",
+      "hint": "Bypass"
+    },
+    {
+      "name": "folder",
+      "group": "browser",
+      "hint": "Folder"
+    },
+    {
+      "name": "sample",
+      "group": "browser",
+      "hint": "Sample"
+    },
+    {
+      "name": "favorite",
+      "group": "browser",
+      "hint": "Favorite"
+    },
+    {
+      "name": "add",
+      "group": "misc",
+      "hint": "Add"
+    },
+    {
+      "name": "close",
+      "group": "misc",
+      "hint": "Close"
+    },
+    {
+      "name": "menu",
+      "group": "misc",
+      "hint": "Menu"
+    },
+    {
+      "name": "warning",
+      "group": "misc",
+      "hint": "Warning"
+    },
+    {
+      "name": "info",
+      "group": "misc",
+      "hint": "Info"
+    },
+    {
+      "name": "help",
+      "group": "misc",
+      "hint": "Help"
+    },
+    {
+      "name": "previous",
+      "group": "misc",
+      "hint": "Previous"
+    },
+    {
+      "name": "next",
+      "group": "misc",
+      "hint": "Next"
+    },
+    {
+      "name": "dock",
+      "group": "window",
+      "hint": "Dock"
+    },
+    {
+      "name": "detach",
+      "group": "window",
+      "hint": "Detach"
+    },
+    {
+      "name": "minimize",
+      "group": "window",
+      "hint": "Minimize"
+    },
+    {
+      "name": "maximize",
+      "group": "window",
+      "hint": "Maximize"
+    },
+    {
+      "name": "restore",
+      "group": "window",
+      "hint": "Restore size"
+    },
+    {
+      "name": "properties",
+      "group": "piano",
+      "hint": "Properties"
+    },
+    {
+      "name": "memory",
+      "group": "engine",
+      "hint": "Memory and sample cache"
+    }
+  ]
+}

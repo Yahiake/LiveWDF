@@ -7,6 +7,8 @@
 
 #include <stdexcept>
 
+#include "theme.h"
+
 using namespace livewdf;
 
 ShellWindow::ShellWindow(const std::string& backend, const io::StreamConfig& request) : request_(request) {
@@ -45,6 +47,9 @@ ShellWindow::ShellWindow(const std::string& backend, const io::StreamConfig& req
 
     const auto addReadout = [&](const QString& label) {
         auto* value = new QLabel;
+        QFont mono = value->font();
+        mono.setFamilies(theme().families("font.family.value"));
+        value->setFont(mono);
         form->addRow(label, value);
         return value;
     };

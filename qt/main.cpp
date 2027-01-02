@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QTimer>
 
 #include <clocale>
 #include <cmath>
@@ -8,6 +9,8 @@
 
 #include "ShellWindow.h"
 #include "NullDevice.h"
+#include "theme.h"
+#include "theme/skin.h"
 
 using namespace livewdf;
 
@@ -51,6 +54,7 @@ int main(int argc, char* argv[]) {
         {"backend", "Audio backend: " + backends.join(" or ") + ".", "name", backends.first()},
         {"rate", "Requested sample rate.", "hz", "48000"},
         {"block", "Requested block size.", "samples", "128"},
+        {"shot", "Save a picture of the window and end.", "file"},
         {"selfcheck", "Run the null backend for two seconds without a window."},
     });
     parser.process(app);
@@ -64,7 +68,11 @@ int main(int argc, char* argv[]) {
     if (parser.isSet("selfcheck"))
         return selfCheck(request);
 
+    Skin::choose("flat");
+    theme().apply(app);
     ShellWindow window(parser.value("backend").toStdString(), request);
     window.show();
+    if (parser.isSet("shot"))
+        QTimer::singleShot(1500, &app, [&] { app.exit(window.grab().save(parser.value("shot")) ? 0 : 1); });
     return app.exec();
 }
