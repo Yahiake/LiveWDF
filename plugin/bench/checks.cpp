@@ -2488,12 +2488,17 @@ static bool checkHostStart(const juce::File& schematics) {
     bool ok = host != nullptr;
     for (const auto& [file, bits] : {std::pair("studio/dynamics/Drawmer-DS201", 0), std::pair("amps/Marshall JCM800 2203", 1), std::pair("pedals_fx/Ibanez TS_808", 3),
                                      std::pair("studio/dynamics/SSL 4000 E 82E13 VCA Fader", -1)}) {
-        ok = ok && device.loadCircuitFromFile(schematics.getChildFile(file + juce::String(".livewdf")));
+        const auto planned = [&] { return device.option() == nullptr || device.costUs() == device.option()->worstUs; };
+        ok = ok && device.loadCircuitFromFile(schematics.getChildFile(file + juce::String(".livewdf"))) && planned();
         juce::MemoryBlock state;
         device.getStateInformation(state);
-        device.setStateInformation(state.getData(), static_cast<int>(state.getSize())); // a state names the sheet by its title, not its row
+        // A sheet's title is often not its row's name, and both a restore and a rebuild load the sheet alone.
+        device.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        ok = ok && planned();
+        device.prepareToPlay(kSampleRate, 128);
+        ok = ok && planned();
         const int starts = ok ? host->startsOnLite(livewdf::chain::ampSlot) : -2;
-        std::printf("%s starts on %d\n", file, starts);
+        std::printf("%s starts on %d, planned at %d us\n", file, starts, device.costUs());
         ok = starts == bits;
     }
     return ok;

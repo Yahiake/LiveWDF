@@ -865,13 +865,23 @@ LiveWDFPluginProcessor::Split LiveWDFPluginProcessor::requestedSplit(const chain
 }
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
-void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
+void LiveWDFPluginProcessor::setCost(int factor, int liteFactor) noexcept {
+    costFactor_ = factor, liteFactor_ = liteFactor;
+    const auto name = option() != nullptr ? option()->name : std::string_view();
     costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
-    liteUs_.store(chain::liteUs(slotIndex_, name) * (liteInEngine ? factor : 1), std::memory_order_relaxed);
+    liteUs_.store(chain::liteUs(slotIndex_, name) * liteFactor, std::memory_order_relaxed);
     storeLitePlaying();
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
+}
+
+void LiveWDFPluginProcessor::setKind(std::string_view name) noexcept {
+    kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed);
+    option_ = chain::option(name);
+    setCost(costFactor_, liteFactor_);
+    if (auto& power = slots_[chain::ampSlot])
+        power->setKind(name);
 }
 
 // An amp costs its Lite only with both sections on Lite.
@@ -2539,6 +2549,7 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->handoverCopy_ = true;
     copy->units_ = units();
+    copy->setKind(option() != nullptr ? option()->name : std::string_view());
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->lineIn_ = lineIn_, copy->lineOut_ = lineOut_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
@@ -2569,6 +2580,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     defaultStereo(doc);
     if (!loadCircuitDocument(doc, true))
         return false;
+    setKind(doc.name);
     // A host move not yet played was meant for the device this one replaces.
     for (auto* parameter : switchParams_)
         if (parameter)
@@ -2641,7 +2653,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             currentFile_ = juce::File();
             currentDoc_ = doc;
             inputVoltsPerFullScale_ = doc.inputVoltsPerFullScale();
-            setCost(doc.name);
+            setCost();
             processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
             ++snapshotLoads_;
@@ -3694,7 +3706,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             takeEq(std::move(eqReady));
         }
     }
-    setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
+    setCost(factor, eqLight_ || dynamicsControl_ >= 0 ? factor : 1);
     if ((eqLight_ || warpCorrected_ || showsEqCurve() || showsCompressorCurve()) && !knobFollow_)
         knobFollow_.emplace([this] {
             const bool eq = followEqKnobs();
@@ -3767,7 +3779,6 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // the reload button: the plugin is holding a copy from the moment
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
-            setCost(file.getFileNameWithoutExtension().toStdString());
             setKind(file.getFileNameWithoutExtension().toStdString());
             return true;
         }

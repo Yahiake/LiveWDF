@@ -689,10 +689,7 @@ private:
     // Set where a device comes from a file or a session, not on the reloads that only rebuild it, since a document's own
     // name is often not the factory file's that the tables know.
     std::atomic<int> kind_;
-    void setKind(std::string_view name) noexcept {
-        kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed);
-        option_ = chain::option(name);
-    }
+    void setKind(std::string_view name) noexcept;
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
@@ -704,7 +701,8 @@ private:
     void showPlayingLite();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
-    void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
+    int costFactor_ = 1, liteFactor_ = 1;
+    void setCost(int factor = 1, int liteFactor = 1) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     static constexpr int kStillTicks = 20;
