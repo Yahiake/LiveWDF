@@ -223,8 +223,11 @@ struct Printer {
                                : item.horizontal       ? Point{std::lerp(area.x + cap, area.right() - cap, turn), area.bottom() + size.h / 2}
                                                        : Point{area.x - 1 - size.w / 2, std::lerp(area.bottom() - cap, area.y + cap, turn)};
             const Rect print = Rect::around(spot, size.w, size.h);
-            if (!lettered(text) && std::ranges::none_of(plates, [&](const Rect& plate) { return plate.intersects(print) && !plate.contains(print); }))
-                place(area, spot, Middle, Middle, text, font, placed.control);
+            const bool put = !lettered(text) && std::ranges::none_of(plates, [&](const Rect& plate) { return plate.intersects(print) && !plate.contains(print); })
+                             && place(area, spot, Middle, Middle, text, font, placed.control);
+            // Without its first end, which goes first, the rest of a slider's scale would be stray figures.
+            if (!put && item.kind == Kind::Slider && at < 0.01)
+                return;
         }
     }
 

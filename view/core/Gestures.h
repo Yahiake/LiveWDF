@@ -20,7 +20,7 @@ struct Event {
 struct Action {
     enum class Type { Started, Edited, Finished, NoteOn, NoteOff, Menu, Hover, Plugged, Unplugged };
     Type type;
-    int target = -1;      // a control; the note of NoteOn and NoteOff, the index in Layout::hits of a Hover
+    int target = -1;      // a control, none when cords move; the note of NoteOn and NoteOff, the index in Layout::hits of a Hover
     double position = 0;  // 0..1
     Point at{};           // where the menu opens, view pixels
     Patch cord{-1, -1};   // of Plugged and Unplugged
@@ -45,6 +45,8 @@ public:
         std::optional<Patch> pulled;  // the cord it was until now
     };
     const std::optional<Lead>& lead() const { return lead_; }
+    /// Whether a run of the mouse wheel is open, which only a Tick closes.
+    bool scrolling() const { return held_ && held_->scrolled; }
 
 private:
     struct Held {

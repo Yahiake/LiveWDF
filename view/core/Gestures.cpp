@@ -63,7 +63,7 @@ struct Gestures::Turn {
 
     void hold(const Hit& hit) {
         hand.held_ = Held{.hit = hit, .turn = turned(hit, position(hit)), .sent = position(hit), .at = event.at};
-        add(Action::Type::Started);
+        add(Action::Type::Started, hit.control);
     }
 
     void turnHeld(double by) {
@@ -100,7 +100,7 @@ struct Gestures::Turn {
             return;
         if (hand.held_->resets || (control(hand.held_->hit).springs && !hand.held_->scrolled))
             editHeld(control(hand.held_->hit).rest);
-        add(Action::Type::Finished);
+        add(Action::Type::Finished, hand.held_->hit.control);
         hand.held_.reset();
     }
 
@@ -115,7 +115,7 @@ struct Gestures::Turn {
         const auto& sets = placed(hit).sets;
         if (row == 1 && sets.empty() && count > 2 && event.reset)
             return reset(hit);
-        add(Action::Type::Started);
+        add(Action::Type::Started, hit.control);
         if (sets.empty())
             edit(hit, double(row > 1 ? hit.part % count : (now + (event.fine ? count - 1 : 1)) % count) / (count - 1));
         else if (sets.size() == 1 && count == 2 && placed(hit).lit)
@@ -123,7 +123,7 @@ struct Gestures::Turn {
         else
             for (const auto& [control, position] : sets)
                 add(Action::Type::Edited, control, position);
-        add(Action::Type::Finished);
+        add(Action::Type::Finished, hit.control);
     }
 
     void sound(int note) {
