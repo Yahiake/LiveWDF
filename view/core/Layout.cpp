@@ -15,7 +15,6 @@
 namespace livewdf::view {
 namespace {
 
-constexpr double margin = 8;  // pixels round the unit
 constexpr double pi = std::numbers::pi;
 
 std::string upper(std::string text) {

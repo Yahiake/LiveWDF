@@ -53,7 +53,7 @@ Q_SIGNALS:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
+    void resizeEvent(QResizeEvent*) override { fit(); }
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -65,6 +65,7 @@ private:
     void mouse(Event::Type type, const QMouseEvent& event);
     void act(const Action& action);
     void release();
+    void fit();
     void refresh();
     void tell();
 

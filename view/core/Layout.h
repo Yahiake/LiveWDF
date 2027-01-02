@@ -81,6 +81,8 @@ struct Layout {
 
 /// The least height, in view pixels, of a font that can be read.
 inline constexpr double readable = 9;
+/// Pixels round the unit in its view.
+inline constexpr double margin = 8;
 
 enum class Crop { Whole, Panel };  // Panel: of an amplifier only the strip its controls are on
 

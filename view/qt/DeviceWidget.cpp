@@ -38,8 +38,9 @@ DeviceWidget::DeviceWidget(Look look, std::vector<ControlInfo> controls, QWidget
     // The still layers of one big synth on a fine screen are more than Qt's whole default.
     QPixmapCache::setCacheLimit(std::max(QPixmapCache::cacheLimit(), 128 * 1024));
     setMouseTracking(true);
-    resize(sizeHint());
     connect(&timer_, &QTimer::timeout, this, [this] { advance(double(clock_.restart()) / 1000); });
+    resize(sizeHint());
+    fit();  // Qt tells a hidden widget of its size only once it shows
 }
 
 QSize DeviceWidget::sizeHint() const {
@@ -159,7 +160,7 @@ void DeviceWidget::paintEvent(QPaintEvent*) {
     draw(painter, look_, layout_, {}, front_);
 }
 
-void DeviceWidget::resizeEvent(QResizeEvent*) {
+void DeviceWidget::fit() {
     layout_ = place(look_, controls_, {double(width()), double(height())}, measureText, crop_);
     refresh();
     tick(layout_, look_, 60);
