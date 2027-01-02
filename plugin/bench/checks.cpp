@@ -2186,7 +2186,7 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
 }
 
 // An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
-// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence.
+// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence. That is the Full kept ready.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2208,11 +2208,14 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
             return false;
     }
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (trying.timerCallback(), trying.standby_ && !trying.standby_->done && std::chrono::steady_clock::now() < limit) {}
+    const auto* ready = trying.standby_ && trying.standby_->done ? trying.standby_->left.get() : nullptr;
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
-    int warming = 0, lost = 0, full = 0;
+    int lost = 0, full = 0;
     double error = 0., signal = 0.;
     const auto began = std::chrono::steady_clock::now();
-    for (int b = 0; b < 2000 && (warming == 0 ? full < 375 : trying.sideState_.load() == 1); ++b) {
+    for (int b = 0; b < 2000 && (signal == 0. ? full < 375 : trying.sideState_.load() == 1); ++b) {
         std::this_thread::sleep_until(began + std::chrono::duration<double>(b * 128 / kSampleRate));
         for (auto* processor : {&trying, &lite})
             if (b == 130)
@@ -2223,7 +2226,6 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
         const bool side = trying.sideState_.load() == 1;
-        warming += side && !trying.previewPrepared_;
         trying.processBlock(block, midi);
         full += !trying.litePlaying() && trying.previewPrepared_;
         const float *dry = clip.getReadPointer(0, b * 128), *out = block.getReadPointer(0);
@@ -2234,8 +2236,8 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
             error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
-    std::printf("%d blocks played the Lite while Full's Preview loaded; the try %.1f dB off the Lite alone; %d dry or silent, Full played %d\n", warming, db, lost, full);
-    return lost == 0 && (warming > 0 ? db < -60. : full == 375);
+    std::printf("the try %.1f dB off the Lite alone; %d dry or silent, Full played %d blocks\n", db, lost, full);
+    return lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready);
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
