@@ -4947,7 +4947,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     const auto sheet = factorySheet(currentFile_);
     const bool factory = sheet != juce::File();
     xml->setAttribute("livewdf_json", juce::String((factory ? wdf::LiveWDFDocument() : currentDoc_).toJson()));
-    for (const auto* name : {"livewdf_chosen", "livewdf_factory", "livewdf_file", "livewdf_eq_lite"})
+    for (const auto* name : {"livewdf_chosen", "livewdf_factory", "livewdf_file", "livewdf_eq_lite", "unit", "unit_right"})
         xml->removeAttribute(name); // a restored session's stay in the state
     if (const auto lite = savedEq(); lite.isNotEmpty())
         xml->setAttribute("livewdf_eq_lite", lite);
@@ -4976,9 +4976,10 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         saved->setAttribute("jack", cable.jack);
     }
     for (const auto& slot : slots_)
-        if (slot && slot->hasCircuit() && slot->slotIndex_ != chain::ampSlot) {
+        if (slot && slot->slotIndex_ != chain::ampSlot) {
             juce::MemoryBlock slotState;
-            slot->getStateInformation(slotState);
+            if (slot->hasCircuit())
+                slot->getStateInformation(slotState);
             xml->setAttribute(slot->slotPrefix_ + "state", slotState.toBase64Encoding());
         }
 

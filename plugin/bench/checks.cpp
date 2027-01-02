@@ -4770,9 +4770,21 @@ bool checkTwoDrives(const juce::File& pedals) {
         juce::Thread::sleep(10);
     adds.getAPVTS().getParameter("compressor_bypass")->setValueNotifyingHost(1.f);
     adds.clearSlot(0);
+    const bool landed = adds.slot(5).hasCircuit() && adds.slot(6).hasCircuit();
+    // A device and a unit taken away after one rebuild stay away in the next.
+    const auto rebuild = [&adds] {
+        juce::MemoryBlock state;
+        adds.getStateInformation(state);
+        adds.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    };
+    adds.slot(6).setUnits({4711}, {4711});
+    rebuild();
+    adds.clearSlot(5);
+    adds.slot(6).setUnits({}, {});
+    rebuild();
     return rig.slot(1).kind() == 1 && rig.slot(wah).kind() == 1
         && rig.slot(wah).getCurrentCircuitFile().getFileName() == "Ibanez TS_808.livewdf" && changed.contains(1) && changed.contains(wah)
-        && adds.slot(5).hasCircuit() && adds.slot(6).hasCircuit() && adds.getAPVTS().getParameter("compressor_bypass")->getValue() == 0.f;
+        && landed && !adds.slot(5).hasCircuit() && adds.slot(6).hasCircuit() && adds.slot(6).units()[0].ideal() && adds.getAPVTS().getParameter("compressor_bypass")->getValue() == 0.f;
 }
 } // namespace livewdf
 
