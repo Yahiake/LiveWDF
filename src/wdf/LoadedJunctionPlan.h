@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <numeric>
 #include <tuple>
 #include <vector>
@@ -25,6 +26,23 @@ struct LoadedJunctionPlan {
         int port = -1, negativePort = -1;
         double gain = 1.0;
     };
+    /// A junction's loaded current over its drive.
+    struct Curve {
+        double lowest = 0.0, highest = 0.0, window = 0.0;
+        UniformTable<double> table;
+        std::vector<UniformTable<double>> below, above;
+        bool operator==(const Curve&) const = default;
+        /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.
+        double at(double x, double& slope) const noexcept {
+            const auto& side = x < 0.0 ? below : above;
+            if (std::abs(x) <= window || side.empty()) return table.at(x, slope);
+            int octave;
+            std::frexp(std::abs(x) / window, &octave);
+            return side[std::min<size_t>(octave - 1, side.size() - 1)].at(x, slope);
+        }
+    };
+    /// Every engine that plays this curve, in any lane or instance, reads one copy.
+    static std::shared_ptr<const Curve> share(Curve made);
     struct Law {
         Term sense;
         int pole = -1, bjt = -1, fet = -1, resistor = -1;
@@ -36,17 +54,8 @@ struct LoadedJunctionPlan {
         int diode = -1, opposite = -1, oppositePort = -1, string = -1, pair = -1;
         /// An op-amp whose own output drives it past its gain, a Schmitt trigger, rests on a rail only.
         bool regenerative() const noexcept { return pole >= 0 && resistance <= -1.0; }
-        double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
-        UniformTable<double> table;
-        std::vector<UniformTable<double>> below, above;
-        /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.
-        double at(double x, double& slope) const noexcept {
-            const auto& side = x < 0.0 ? below : above;
-            if (std::abs(x) <= window || side.empty()) return table.at(x, slope);
-            int octave;
-            std::frexp(std::abs(x) / window, &octave);
-            return side[std::min<size_t>(octave - 1, side.size() - 1)].at(x, slope);
-        }
+        double resistance = 0.0, inversePole = 0.0;
+        std::shared_ptr<const Curve> curve;
     };
     /// Two opposed zeners played as one law of the voltage across both, without the current of the leak at their midpoint.
     struct OpposedPair {

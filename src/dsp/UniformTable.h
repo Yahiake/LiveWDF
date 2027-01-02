@@ -9,7 +9,10 @@
 namespace wdf {
 
 /// One cubic segment in a cache line: the value and change per knot spacing at its start, and the Hermite terms.
-template <class T> struct alignas(4 * sizeof(T)) Hermite { T p, m, c, d; };
+template <class T> struct alignas(4 * sizeof(T)) Hermite {
+    T p, m, c, d;
+    bool operator==(const Hermite&) const = default;
+};
 
 /// A function sampled at lo + k / scale: straight lines between the knots, or a cubic Hermite (`fill`'s cubic, or
 /// `monotone`'s through the knots) continued on the end tangents. `Values` owns the knots (std::vector) or reads them
@@ -20,6 +23,7 @@ struct UniformTable {
     T lo = 0, scale = 1;
     Values value;
     Segments hermite;
+    bool operator==(const UniformTable&) const = default;
 
     /// Straight lines through `value` spread evenly over [from, to].
     static UniformTable over(Values value, T from, T to) { return {from, static_cast<T>(value.size() - 1) / (to - from), std::move(value), {}}; }
@@ -40,6 +44,7 @@ struct UniformTable {
             T worst = 0, peak = 0;
             for (const T y : value) peak = std::max(peak, std::abs(y));
             hermite.clear();
+            hermite.reserve(cubic ? segments + 1 : 0);
             for (int k = 0; cubic && k <= segments; ++k) {
                 const int next = std::min(k + 1, segments);
                 const T p0 = value[k], m0 = steep[k] / scale, p1 = value[next], m1 = steep[next] / scale;
