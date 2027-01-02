@@ -79,6 +79,13 @@ std::string LiveWDFDocument::toJson() const {
         if (instrument) {
             root["instrument"]["priority"] = instrument->priority;
             root["instrument"]["retrigger"] = instrument->retrigger;
+            const auto& keys = instrument->keys;
+            for (const auto& [name, label] : {std::pair("hold", keys.hold), std::pair("arpeggio", keys.arpeggio), std::pair("mode", keys.mode),
+                                              std::pair("range", keys.range), std::pair("rate", keys.rate)})
+                if (!label.empty())
+                    root["instrument"]["keys"][name] = label;
+            if (!keys.arpeggio.empty())
+                root["instrument"]["keys"]["fastMs"] = keys.fastMs, root["instrument"]["keys"]["slowMs"] = keys.slowMs, root["instrument"]["keys"]["topNote"] = keys.topNote;
             if (!instrument->fullReady)
                 root["instrument"]["fullReady"] = false;
             std::vector<json::Value> sets;
@@ -246,7 +253,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.instrument.reset();
         if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
         {
-            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}, instrument["fullReady"].asBool(true)};
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}, {}, instrument["fullReady"].asBool(true)};
+            if (const auto& keys = instrument["keys"]; keys.isObject())
+                doc.instrument->keys = {keys["hold"].asString(), keys["arpeggio"].asString(), keys["mode"].asString(), keys["range"].asString(), keys["rate"].asString(),
+                                        keys["fastMs"].asDouble(20.), keys["slowMs"].asDouble(600.), keys["topNote"].asInt(127)};
             for (const auto& entry : instrument["voices"].arrVal) {
                 auto& set = doc.instrument->voices.emplace_back();
                 set.count = std::max(1, entry["count"].asInt(1));

@@ -143,7 +143,17 @@
      "AR90"
     ]
    }
-  ]
+  ],
+  "keys": {
+   "hold": "Hold",
+   "arpeggio": "Arpeggio",
+   "mode": "Arp Mode",
+   "range": "Arp Range",
+   "rate": "Arp Rate",
+   "fastMs": 20.56,
+   "slowMs": 643.5,
+   "topNote": 96
+  }
  },
  "io": {
   "inputNode": "in",
@@ -166,7 +176,8 @@
     "bend": "DCO Bend",
     "lfo": "DCO LFO",
     "range": "Octave",
-    "ranges": "0.5 1 2"
+    "ranges": "0.5 1 2",
+    "transpose": "Key Transpose"
    },
    "visual": {
     "x": 0,
@@ -217,7 +228,8 @@
     "bend": "DCO Bend",
     "lfo": "DCO LFO",
     "range": "Octave",
-    "ranges": "0.5 1 2"
+    "ranges": "0.5 1 2",
+    "transpose": "Key Transpose"
    },
    "visual": {
     "x": 14,
@@ -265,7 +277,8 @@
     "cv": "pitch",
     "label": "Key CV",
     "range": "Octave",
-    "ranges": "0.5 1 2"
+    "ranges": "0.5 1 2",
+    "transpose": "Key Transpose"
    },
    "visual": {
     "x": 28,
@@ -9229,6 +9242,756 @@
     "rotation": 0,
     "flipped": false
    }
+  },
+  {
+   "id": "SW2",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Hold",
+    "select": "0",
+    "steps": "Off|On",
+    "throws": "2",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 96,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G450",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 95,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G451",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 97,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L452",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW2C"
+   },
+   "visual": {
+    "x": 98,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW2_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 108,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L453",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW2C"
+   },
+   "visual": {
+    "x": 110,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G454",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 108,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW3",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Arpeggio",
+    "select": "0",
+    "steps": "Off|On",
+    "throws": "2",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 120,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G455",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 119,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G456",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 121,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L457",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW3C"
+   },
+   "visual": {
+    "x": 122,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW3_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 132,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L458",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW3C"
+   },
+   "visual": {
+    "x": 134,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G459",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 132,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW4",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Arp Mode",
+    "select": "0",
+    "steps": "Up|Up & Down|Down",
+    "throws": "3",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 144,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G460",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 142,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G461",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 144,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G462",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 146,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L463",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW4C"
+   },
+   "visual": {
+    "x": 146,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW4_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 156,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L464",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW4C"
+   },
+   "visual": {
+    "x": 158,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G465",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 156,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW5",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Arp Range",
+    "select": "0",
+    "steps": "1|2|3",
+    "throws": "3",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 168,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G466",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 166,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G467",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 168,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G468",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 170,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L469",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW5C"
+   },
+   "visual": {
+    "x": 170,
+    "y": 170,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW5_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 180,
+    "y": 168,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L470",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW5C"
+   },
+   "visual": {
+    "x": 182,
+    "y": 166,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G471",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 180,
+    "y": 172,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW1",
+   "type": "switch_res",
+   "values": {},
+   "properties": {
+    "label": "Key Transpose",
+    "select": "0",
+    "steps": "0|1|2|3|4|5|6|7|8|9|10|11|12",
+    "throws": "13",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 14,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G472",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 2,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G473",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 4,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G474",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 6,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G475",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 8,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G476",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 10,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G477",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 12,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G478",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 14,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G479",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 16,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G480",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 18,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G481",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 20,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G482",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 22,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G483",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 24,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G484",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 26,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L485",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW1C"
+   },
+   "visual": {
+    "x": 16,
+    "y": 184,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "SW1_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 40,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L486",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "SW1C"
+   },
+   "visual": {
+    "x": 42,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G487",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 40,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR15",
+   "type": "pot",
+   "values": {
+    "totalR": 1000000.0,
+    "pos": 0.5
+   },
+   "properties": {
+    "label": "Arp Rate",
+    "taper": "Log",
+    "added": "true",
+    "section": "shared"
+   },
+   "visual": {
+    "x": 54,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V488",
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "properties": {
+    "label": "5"
+   },
+   "visual": {
+    "x": 54,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L489",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR15W"
+   },
+   "visual": {
+    "x": 59,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G490",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 54,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "VR15_MPX",
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "properties": {
+    "section": "shared"
+   },
+   "visual": {
+    "x": 68,
+    "y": 182,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "L491",
+   "type": "net_label",
+   "values": {},
+   "properties": {
+    "name": "VR15W"
+   },
+   "visual": {
+    "x": 70,
+    "y": 180,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G492",
+   "type": "gnd",
+   "values": {},
+   "properties": {},
+   "visual": {
+    "x": 68,
+    "y": 186,
+    "rotation": 0,
+    "flipped": false
+   }
   }
  ],
  "wires": [],
@@ -9246,7 +10009,7 @@
    "model": {
     "file": "roland-juno-60-shared-lite.json"
    },
-   "fingerprint": "41868930a0550db7"
+   "fingerprint": "aac0c683c0229c1d"
   }
  ],
  "presets": [
