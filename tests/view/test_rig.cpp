@@ -89,17 +89,26 @@ private Q_SLOTS:
         QVERIFY(high.height > 400 && high.back.furthest() == 0);
     }
 
-    void aBoardFromTheRightNeedsNoLoops() {
+    void noCableLoopsRoundAPedal() {
+        auto units = stage();
+        for (RigDevice& unit : units)
+            if (unit.kind == RigKind::Pedal)
+                unit.jacks = {{true, 0.3}, {false, 0.3}};  // as on real ones
         RigView view;
         view.resize(1674, 868);
-        view.setFirstPedalAt(PedalEnd::Right);
-        view.setChain(stage());
-        const RigScene& scene = view.scene();
-        clearOfFaces(scene);
-        QVERIFY(scene.units[0].face.x > scene.units[1].face.right() && scene.units[1].face.x > scene.units[2].face.right());
-        for (std::size_t i : {1, 2})
-            for (const Point at : scene.cables[i].run)
-                QVERIFY(at.x >= scene.units[i].face.right() - 0.01 && at.x <= scene.units[i - 1].face.x + 0.01);
+        view.setChain(units);
+        for (const PedalEnd first : {PedalEnd::Left, PedalEnd::Right}) {
+            view.setFirstPedalAt(first);
+            const RigScene& scene = view.scene();
+            clearOfFaces(scene);
+            for (std::size_t i : {1, 2}) {
+                const bool leftwards = first == PedalEnd::Right;
+                const Rect &left = scene.units[leftwards ? i : i - 1].face, &right = scene.units[leftwards ? i - 1 : i].face;
+                QVERIFY(left.right() < right.x);
+                for (const Point at : scene.cables[i].run)
+                    QVERIFY(at.x >= left.right() - 0.01 && at.x <= right.x + 0.01);
+            }
+        }
     }
 
     void lanesKeepTheOrderOfTheChain() {

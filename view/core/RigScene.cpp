@@ -205,11 +205,11 @@ struct Placer {
         return run;
     }
 
-    /// Real pedals have their input on the right, so a board that starts there needs no loops.
+    /// A pedal's cables go in and out the way the board runs, whichever side its own jacks are on: else they would loop round it.
     Jacks jacks(std::size_t i) const {
         Jacks own = chain[i].jacks;
-        if (chain[i].kind == RigKind::Pedal && first == PedalEnd::Right)
-            own.in.right = true, own.out.right = false;
+        if (chain[i].kind == RigKind::Pedal)
+            own.in.right = first == PedalEnd::Right, own.out.right = !own.in.right;
         return own;
     }
 

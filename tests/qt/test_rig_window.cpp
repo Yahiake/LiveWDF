@@ -98,6 +98,20 @@ private Q_SLOTS:
         QVERIFY(browser.isVisible());
     }
 
+    void theBoardTurnsRoundFromTheMenu() {
+        const auto choose = [&](const QString& way) {
+            for (QAction* action : window->findChildren<QAction*>())
+                if (action->text() == way)
+                    action->trigger();
+        };
+        const auto firstIsLeft = [&] { return window->scene().device(0).x() < window->scene().device(1).x(); };
+        QVERIFY(firstIsLeft());
+        choose("Right to left");
+        QVERIFY(!firstIsLeft() && at(Part::Chip, 0).x() < at(Part::Chip, 1).x());
+        choose("Left to right");
+        QVERIFY(firstIsLeft());
+    }
+
     void chipsReorderByDrag() {
         const auto before = looks();
         QWidget* strip = window->strip().viewport();
