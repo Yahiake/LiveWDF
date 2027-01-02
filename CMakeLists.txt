@@ -225,6 +225,11 @@ if(LIVEWDF_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/JUCE/CMa
     add_subdirectory(plugin)
 endif()
 
+option(LIVEWDF_BUILD_QT_APPS "Build the Qt apps and their audio device layer (Linux)" OFF)
+if(LIVEWDF_BUILD_QT_APPS)
+    add_subdirectory(view)
+endif()
+
 # --- Visual verification harness ----------------------------------------------
 # Renders Celine's editor and ours to PNG, so the appearance of the drawing can
 # be checked by looking at it rather than by trusting a green build. Off by
