@@ -2370,7 +2370,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const auto modelJson = [celsius = playingUnits_[0].temperature](const wdf::ProfileSection* found) {
-        auto text = ::modelJson(found);
+        auto text = livewdf::modelJson(found);
         if (!text.empty() && found->type == "voice" && celsius != wdf::kNominalCelsius)
             text.insert(text.find('{') + 1, "\"temperature\": " + juce::String(celsius).toStdString() + ", ");
         return text;
