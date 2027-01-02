@@ -79,6 +79,37 @@ std::vector<bool> EngineStep::screenClippingAmps(size_t inputSource, std::vector
     return linear;
 }
 
+/// Whether solving the plan's stages one by one costs a tenth less than solving their blocks whole, counted at a guitar's level and pitch.
+bool EngineStep::stagesSaveWork(size_t inputSource) const {
+    const auto& plan = loadedJunction_;
+    bool several = false;
+    for (int from = 0; from < int(plan.laws.size()); from = plan.ends[from]) several |= plan.stageSizes[from] != plan.ends[from] - from;
+    if (!several) return false;
+    if (note_.empty() && inputSource >= dcValues_.size())
+        inputSource = std::ranges::find(dcValues_, 0.0) - dcValues_.begin();
+    if (note_.empty() && inputSource >= dcValues_.size()) return false;
+    long long work[2]{};
+    for (const bool staged : {false, true}) {
+        Engine probe(circuit_, fs_);
+        probe.prepareCircuitPlan();
+        probe.loadedJunction_ = plan;
+        probe.loadedJunction_.staged = staged;
+        probe.loadedJunction_.revision = probe.linearRebuilds();
+        probe.loadedJunction_.controlRevision = probe.liveControlRevision();
+        probe.useRoutes(route::Mode::preview);
+        probe.work_ = 0;
+        auto source = dcValues_;
+        for (int n = 0; n < 1024; ++n) {
+            leaveStoppedBuild();
+            if (note_.empty()) source[inputSource] = dcValues_[inputSource] + (n < 512 ? .1 : .5) * (.7 * std::sin(2100. * n / fs_) + .3 * std::sin(8300. * n / fs_));
+            else loadNote(n, source);
+            probe.step(source, kDefaultMaxIterations, kFastLiveTolerance);
+        }
+        work[staged] = probe.work_;
+    }
+    return work[1] < .91 * work[0];
+}
+
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs, LoadedJunctionPlan* unfolded) {
     if (note_.empty() && inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
