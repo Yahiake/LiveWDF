@@ -46,10 +46,12 @@ private:
         juce::var item;
         juce::String type, caption;
         int pot = -1, throws = 2;
-        bool bend = false;
+        bool bend = false, flip = false;  // flip: the first option lies at the top or right
         std::vector<int> switches;
         std::vector<std::pair<int, int>> sets;  // switch groups and the positions a press puts them in
         juce::StringArray steps;
+        /// Where an option lies on the drawn switch, and back.
+        int place(int position) const { return flip ? throws - 1 - position : position; }
         std::unique_ptr<juce::Slider> knob;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };

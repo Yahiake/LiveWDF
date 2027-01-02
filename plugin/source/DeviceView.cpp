@@ -54,6 +54,7 @@ bool DeviceView::show(const juce::String& name, const LiveWDFPluginProcessor& ci
         if (!control.switches.empty()) {
             control.throws = circuit.getSwitchGroupThrowCount(control.switches.front());
             control.steps = stepsOf(doc, switches[static_cast<size_t>(control.switches.front())]);
+            control.flip = Picture::runsBack(look_, item, control.steps);
         }
         if (const auto* sets = item["sets"].getDynamicObject())
             for (const auto& set : sets->getProperties())
@@ -102,12 +103,15 @@ void DeviceView::addKnob(Control& control, const LiveWDFPluginProcessor& circuit
         slider.onDragEnd = [&slider] { slider.setValue(0.0, juce::sendNotificationSync); };
     } else {
         slider.setRange(0.0, control.throws - 1, 1.0);
-        slider.textFromValueFunction = [caption = control.caption, steps = control.steps](double value) {
-            return caption + "  " + steps[juce::roundToInt(value)];
+        const auto position = [last = control.throws - 1, flip = control.flip](double value) {
+            return flip ? last - juce::roundToInt(value) : juce::roundToInt(value);
         };
-        slider.onValueChange = [this, &slider, groups = control.switches] {
+        slider.textFromValueFunction = [caption = control.caption, steps = control.steps, position](double value) {
+            return caption + "  " + steps[position(value)];
+        };
+        slider.onValueChange = [this, &slider, groups = control.switches, position] {
             for (const int group : groups)
-                throwSwitch(group, juce::roundToInt(slider.getValue()));
+                throwSwitch(group, position(slider.getValue()));
         };
     }
     addAndMakeVisible(slider);
@@ -164,7 +168,7 @@ void DeviceView::set(Control& control, const char* property, const juce::var& va
 
 void DeviceView::refresh() {
     for (auto& control : controls_) {
-        const int position = control.switches.empty() ? 0 : switchPosition(control.switches.front());
+        const int position = control.switches.empty() ? 0 : control.place(switchPosition(control.switches.front()));
         if (control.knob && !control.switches.empty() && !control.knob->isMouseButtonDown())
             control.knob->setValue(position, juce::dontSendNotification);
         const double turn = control.knob ? control.knob->valueToProportionOfLength(control.knob->getValue())
@@ -175,7 +179,7 @@ void DeviceView::refresh() {
         else if (control.type == "slider" || control.type == "wheel")
             set(control, "v", 2.0 * turn - 1.0);
         else if (control.type == "led")
-            set(control, "lit", turn > 0.5);
+            set(control, "lit", turn > 0.0);
         else if (control.type == "rocker")
             set(control, "on", turn > 0.5);
         else if (control.type == "toggle")
@@ -202,8 +206,15 @@ void DeviceView::paint(juce::Graphics& g) { Picture::drawPanel(g, getLocalBounds
 
 void DeviceView::resized() {
     for (auto& control : controls_)
-        if (control.knob)
-            control.knob->setBounds(boundsOf(control).getSmallestIntegerContainer());
+        if (control.knob) {
+            const auto bounds = boundsOf(control).getSmallestIntegerContainer();
+            control.knob->setBounds(bounds);
+            // A switch's handle stays under the finger.
+            if (control.type == "slider" && !control.switches.empty())
+                control.knob->setMouseDragSensitivity(std::max(1, juce::roundToInt(
+                    std::max(bounds.getWidth(), bounds.getHeight())
+                    * (1.0 - static_cast<double>(control.item.getProperty("h", 7.0)) / static_cast<double>(control.item.getProperty("len", 25.0))))));
+        }
 }
 
 void DeviceView::mouseDown(const juce::MouseEvent& event) {

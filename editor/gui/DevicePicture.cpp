@@ -475,7 +475,7 @@ void item(Ctx& c, const var& it) {
         disc(c, at, d * 0.5f, Colour(0xFFDDE0E3));
     } else if (type == "toggle") {
         const auto at = c.at(it["at"]);
-        const float d = std::max(num(it, "d", 7.0f), c.least);
+        const float d = std::max(num(it, "d", 7.0f), 0.8f * c.least);
         disc(c, at, d * 0.4f, Colour(0xFF9A9EA2));
         stroke(c, at, at.translated(0.0f, it["down"] ? d * 0.6f : -d * 0.6f), d * 0.24f, Colour(0xFFDDE0E3));
     } else if (type == "button" || type == "rocker") {
@@ -861,6 +861,26 @@ var playableLook(const juce::String& deviceName) {
         return it["control"].isString() || it["control"].isArray();
     });
     return playable ? look.clone() : var();
+}
+
+bool runsBack(const var& look, const var& it, const juce::StringArray& options) {
+    const auto type = it["t"].toString();
+    if (type != "slider" && type != "rocker" && type != "toggle")
+        return false;
+    const auto size = sizeOf(look["form"].toString(), look);
+    const auto own = coverage(look, size, it);
+    float sense = 0.0f;
+    for (int i = 0; i < options.size(); ++i) {
+        float nearest = 20.0f, along = 0.0f;
+        for (const auto& other : *look["items"].getArray())
+            if (const auto label = other["s"].toString(); label.isNotEmpty() && options[i].startsWithIgnoreCase(label)) {
+                const auto offset = coverage(look, size, other).getCentre() - own.getCentre();
+                if (const float distance = offset.getDistanceFromOrigin(); distance < nearest)
+                    nearest = distance, along = own.getWidth() > own.getHeight() ? offset.x : -offset.y;
+            }
+        sense += along * (static_cast<float>(i) - 0.5f * static_cast<float>(options.size() - 1));
+    }
+    return it["flip"] || sense < 0.0f;
 }
 
 void drawPanel(Graphics& g, Rect area, const var& look) {
