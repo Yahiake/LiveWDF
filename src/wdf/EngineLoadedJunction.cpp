@@ -764,19 +764,20 @@ bool EngineStep::solveLoadedJunctions() noexcept {
         }
     }
     const int budget = cap_.remaining;
-    int most = 0;
+    int left = budget;
     for (int from = 0; from < m; from = p.ends[from]) {
         cap_.remaining = budget;
         const auto block = std::span(p.order).subspan(from, p.ends[from] - from);
         const bool staged = p.staged && p.stageSizes[from] != p.ends[from] - from;
-        if (!staged || !solveStages(from, p.ends[from])) {
+        bool solved = staged && solveStages(from, p.ends[from]);
+        if (!solved) {
             if (staged)
                 for (const int i : block) p.q[i] = p.before[i];
-            if (!solveJunctionBlock(block)) return ++junctionRefusals_, false;
+            solved = solveJunctionBlock(block);
         }
-        most = std::max(most, budget - cap_.remaining);
+        cap_.remaining = left = std::min(left, cap_.remaining);
+        if (!solved) return ++junctionRefusals_, false;
     }
-    cap_.remaining = budget - most;
     for (int i = 0; i < m; ++i)
         if (p.laws[i].curve && !(p.raw[i] >= p.laws[i].curve->lowest && p.raw[i] <= p.laws[i].curve->highest)) return false;
     return true;
