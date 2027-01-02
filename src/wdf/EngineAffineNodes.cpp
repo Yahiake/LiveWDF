@@ -286,6 +286,38 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
     return true;
 }
 
+int EngineStep::stepStates(const double* sources, size_t count, size_t input, double* volts) noexcept {
+    auto& plan = affineNodes_;
+    auto& modes = plan.modes;
+    if (!affineNodesReady(count)) return 0;
+    const size_t first = 1 + nCaps_ + nInds_;
+    plan.inputs[0] = 1.0;
+    std::copy_n(sources, nsrc_, plan.inputs.begin() + first);
+    modes.run(plan.inputs, int(first + input), volts);
+    int played = detail::modeSpan;
+    for (int i = 0; i < nOpAmp_; ++i) {
+        const auto& amp = opAmps_[i];
+        const double *pole = &modes.heard[size_t(i) * detail::modeSpan], low = amp.railLow(), high = amp.railHigh(), slew = opAmpMaxDv_[i];
+        const auto holds = [&](int t) {
+            return (pole[t] >= low) & (pole[t] <= high) & (std::abs(pole[t] - (t ? pole[t - 1] : opAmpVp_[i])) <= slew);
+        };
+        int held = !amp.softRails;
+        for (int t = 0; t < detail::modeSpan; ++t) held &= holds(t);
+        for (int t = 0; !held && t < played; ++t)
+            if (amp.softRails || !holds(t)) played = t;
+    }
+    if (!played) return 0;
+    modes.commit(played);
+    for (int i = 0; i < nOpAmp_; ++i) opAmpVp_[i] = modes.heard[size_t(i) * detail::modeSpan + played - 1];
+    plan.inputs[first + input] = volts[played - 1];
+    plan.inputs.swap(plan.played);
+    std::copy_n(&modes.heard[size_t(nOpAmp_) * detail::modeSpan], played, volts);
+    node_[plan.output] = volts[played - 1];
+    plan.retry = 1;
+    affineNodeHits_ += played;
+    return played;
+}
+
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
 bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes) {
     if (outputNode < 0 || !plan.built() || plan.fullJunctions || !photoresistors_.empty() || !latches_.empty() || exact_ ||

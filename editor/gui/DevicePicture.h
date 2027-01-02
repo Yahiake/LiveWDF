@@ -12,6 +12,20 @@ namespace livewdf::editor::DevicePicture {
 /// plain look. Message thread only; cached per name and size.
 void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& deviceName, bool amp = false);
 
+/// The look of a device whose panel can be played, for a live view to keep and change: an own copy whose items name their
+/// `control`, void for any other device. Live views set an item's position in place ("v", "on", "down", "lit", "pressed",
+/// "plugged", "held"), and "idle" for a control the circuit lacks, drawn faint.
+juce::var playableLook(const juce::String& deviceName);
+/// Draws such a look across `area`, and only what the clip region touches.
+void drawPanel(juce::Graphics& g, juce::Rectangle<float> area, const juce::var& look);
+/// Where `item` of `look` lies when the look is drawn across `area`.
+juce::Rectangle<float> itemBounds(juce::Rectangle<float> area, const juce::var& look, const juce::var& item);
+/// Whether a switch's first option lies at its top or right, as the option names printed beside it tell; an item whose
+/// lettering names none says so with `flip`.
+bool runsBack(const juce::var& look, const juce::var& item, const juce::StringArray& options);
+/// The MIDI note under `at` on a `keys` item drawn in `keys`, -1 beside them.
+int keyAt(juce::Rectangle<float> keys, const juce::var& item, juce::Point<float> at);
+
 /// The rig's own DSP devices carry " (DSP)" in their file names; shown names drop it for a small DSP tag.
 bool isDsp(const juce::String& deviceName);
 juce::String shownName(const juce::String& deviceName);

@@ -26,6 +26,9 @@ struct DrivePanel {
 void assignDrivePanels(const DrivePanel*, std::size_t, const int*,
                        const double*, const int*, const double*, double*) noexcept;
 
+/// Samples a modal map plays in one go.
+constexpr int modeSpan = 16;
+
 struct RuntimeKernels {
     bool (*solve)(double*, double*, int);
     bool (*factorLU)(double*, int*, int);
@@ -35,6 +38,7 @@ struct RuntimeKernels {
     void (*subtractTransferPanels)(const TransferPanel*, std::size_t, const double*, const int*,
                             const double*, double*);
     void (*stepModes)(const double* own, const double* other, const double* drive, const double* x, double* next, int modes, int sources);
+    void (*readModes)(const double* rows, const double* x, double* out, int count, int width);
     /// y[t] = gain * sum taps[k] x[t - k] over n outputs; none where the caller's own loop is the fastest.
     void (*fir)(const float* taps, int size, float gain, const float* x, float* y, int n);
 };
