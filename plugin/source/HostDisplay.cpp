@@ -6,7 +6,7 @@ namespace livewdf {
 namespace {
 
 JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE("-Wnon-virtual-dtor")
-struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurve, ILiteFitted, IDeviceFacts, IStateSnapshot {
+struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurve, ILiteFitted, IDeviceFacts, IDeviceStart, IStateSnapshot {
     explicit HostDisplay(LiveWDFPluginProcessor& p) : processor(p) {}
     int32_t queryIEditController(const Steinberg::TUID iid, void** obj) override { return queryInterface(iid, obj); }
     int32_t queryIAudioProcessor(const Steinberg::TUID iid, void** obj) override { return queryInterface(iid, obj); }
@@ -16,6 +16,7 @@ struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurv
             : Steinberg::FUnknownPrivate::iidEqual(iid, ICompressorCurve_iid) ? static_cast<ICompressorCurve*>(this)
             : Steinberg::FUnknownPrivate::iidEqual(iid, ILiteFitted_iid) ? static_cast<ILiteFitted*>(this)
             : Steinberg::FUnknownPrivate::iidEqual(iid, IDeviceFacts_iid) ? static_cast<IDeviceFacts*>(this)
+            : Steinberg::FUnknownPrivate::iidEqual(iid, IDeviceStart_iid) ? static_cast<IDeviceStart*>(this)
             : Steinberg::FUnknownPrivate::iidEqual(iid, IStateSnapshot_iid) ? static_cast<void*>(static_cast<IStateSnapshot*>(this)) : nullptr;
         return *obj ? Steinberg::kResultOk : Steinberg::kNoInterface;
     }
@@ -58,6 +59,11 @@ struct HostDisplay final : juce::VST3ClientExtensions, IEqCurve, ICompressorCurv
         const auto* option = slot != nullptr ? slot->option() : nullptr;
         medianUs = option != nullptr ? static_cast<float>((option->worstUs + option->powerUs) * Calibration::factor()) : 0.f;
         p999Us = option != nullptr ? static_cast<float>(option->fullP999Us * Calibration::factor()) : 0.f;
+    }
+    Steinberg::int32 PLUGIN_API startsOnLite(Steinberg::int32 unit) override {
+        const auto* slot = loaded(unit);
+        const auto* option = slot != nullptr ? slot->option() : nullptr;
+        return option != nullptr ? static_cast<Steinberg::int32>(option->start) : -1;
     }
     void PLUGIN_API setSlots(Steinberg::int32 count) override { processor.setSnapshotSlots(count); }
     SnapshotResult PLUGIN_API canSnapshot() override { return processor.canSnapshot(); }

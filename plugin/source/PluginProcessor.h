@@ -375,6 +375,8 @@ public:
     // -------------------------------------------------------------------------
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc);
     bool loadCircuitFromFile(const juce::File& file);
+    /// A device added: loads it on what the cost table starts it on, or its kind's switch for one not in the table.
+    bool addDevice(const juce::File& file);
     std::uint64_t getRestoredDocumentRevision() const noexcept { return restoredDocumentRevision_.load(); }
 
     /// Why the last load failed, in the user's words. Empty when it did not.

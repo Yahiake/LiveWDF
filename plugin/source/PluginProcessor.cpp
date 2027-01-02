@@ -3766,6 +3766,20 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
     return false;
 }
 
+bool LiveWDFPluginProcessor::addDevice(const juce::File& file) {
+    const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    const auto* option = chain::option(file.getFileNameWithoutExtension().toStdString());
+    const std::array params{apvts_.getParameter("lite_block"), apvts_.getParameter("lite_block_preamp")};
+    const std::array was{params[0]->getValue(), params[1]->getValue()};
+    for (const bool preamp : {false, true})
+        setBlockLite(preamp, option == nullptr ? -1 : static_cast<int>(option->start) >> int(preamp) & 1 ? 2 : 0);
+    if (loadCircuitFromFile(file))
+        return true;
+    for (size_t i = 0; i < params.size(); ++i)
+        params[i]->setValueNotifyingHost(was[i]);
+    return false;
+}
+
 bool LiveWDFPluginProcessor::reloadCircuit() {
     finishSwap();
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
@@ -5313,7 +5327,8 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
         const auto file = preset.getStringAttribute(id + "_file"), unit = preset.getStringAttribute(id + "_unit");
         if (file.isNotEmpty())
             slot(i).setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(preset.getStringAttribute(id + "_unit_right", unit).toStdString()));
-        if (file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
+        const bool chosen = i == chain::ampSlot && preset.getChildByAttribute("id", "lite_block") != nullptr;
+        if (const auto sheet = FactorySchematics::folder().getChildFile(file); file.isNotEmpty() && !(chosen ? slot(i).loadCircuitFromFile(sheet) : slot(i).addDevice(sheet)))
             return false;
     }
     for (const auto* knob : preset.getChildIterator()) {

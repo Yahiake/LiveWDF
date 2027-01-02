@@ -4893,12 +4893,12 @@ bool checkPresetLoadHeld(const juce::File& preset) {
     bool changed = false;
     auto* knob = rig.knobParameters().getParameter(rig.potParameterId(0));
     rig.changeRig([](LiveWDFPluginProcessor& copy) {
-        return copy.slot(1).loadCircuitFromFile(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
+        return copy.slot(1).addDevice(FactorySchematics::folder().getChildFile("pedals_fx/Boss HM-2 Heavy Metal.livewdf"));
     }, [&](bool loaded) { changed = loaded; }, &rig.slot(1));
     play(375, [&] { return rig.quickRigs_[LiveWDFPluginProcessor::kPickedRig].building.valid(); });
     knob->setValueNotifyingHost(.9f);
     play(60 * 375, [&] { return changed && rig.swap_ == LiveWDFPluginProcessor::Swap::idle; });
-    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && std::abs(knob->getValue() - .9f) < 1e-3f;
+    changed = changed && rig.slot(1).getCurrentDocument().name == "Boss HM-2 Heavy Metal" && rig.slot(1).blockLite(false) == 2 && std::abs(knob->getValue() - .9f) < 1e-3f;
     // A device removed while the next pick still fades in stays removed.
     rig.loadRig(preset, {});
     play(60 * 375, [&] { return &rig.shown() != &rig; });
