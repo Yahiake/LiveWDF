@@ -507,7 +507,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         leaveStoppedBuild();
         const double R = law.resistance;
-        double unused, vLast = 0.0, uLast = 0.0;
+        double unused, vLast = 0.0, uLast = 0.0, follows = 1.0;
         // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
         // A diode (an LED) may need more than 1.5 V for that; strings and transistor exponents stop at 1.5 V.
         const auto ampere = [&](double v) {
@@ -520,27 +520,23 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return inside;
         };
         const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(string || law.bjt >= 0 ? 1.5 : 0x1p20);
-        // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
+        // The loaded current at drive u: the root of v + R*i(v) = u by Newton from the last root's tangent, halving the bracket
+        // where that leaves it. |v| <= |u|, since the current has the voltage's sign.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
-            const auto h = [&](double v) { return v + R * current(v, g).first - u; };
-            const double from = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
-                         to = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
-            double fa, fb;
-            if (from < to && (fa = h(from)) <= 0.0 && (fb = h(to)) >= 0.0) a = from, b = to;
-            else fa = h(a), fb = h(b);
-            double v = fa == 0.0 ? a : b;
-            for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
-                v = (a * fb - b * fa) / (fb - fa);
-                const double fv = h(v);
-                if (std::abs(fv) <= 1e-15 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
-                if (fv < 0.0) { a = v; fa = fv; if (side < 0) fb *= .5; side = -1; }
-                else { b = v; fb = fv; if (side > 0) fa *= .5; side = 1; }
+            double a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
+            double v = std::clamp(vLast + follows * (u - uLast), a, b), i = 0.0, g = 0.0;
+            for (int n = 0; n < 200; ++n) {
+                std::tie(i, g) = current(v, g);
+                const double off = v + R * i - u, step = -off / (1.0 + R * g);
+                (off < 0.0 ? a : b) = v;
+                if (std::abs(off) <= 1e-15 * (1.0 + std::abs(u)) || std::abs(step) <= 1e-15 * (1.0 + std::abs(v)) ||
+                    b - a <= 1e-15 * (1.0 + std::abs(v))) break;
+                v = v + step > a && v + step < b ? v + step : .5 * (a + b);
             }
             vLast = v;
             uLast = u;
-            const auto [i, gv] = current(v, g);
-            slope = gv / (1.0 + R * gv);
+            follows = 1.0 / (1.0 + R * g);
+            slope = g * follows;
             return i;
         };
         double reach = 0.0;
