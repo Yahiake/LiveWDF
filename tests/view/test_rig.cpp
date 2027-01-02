@@ -40,7 +40,22 @@ private Q_SLOTS:
         QVERIFY(units[2].face.right() < units[4].face.x && units[4].face.bottom() < units[5].face.y);
         QVERIFY(units[7].face.right() < units[9].face.x);
         for (std::size_t i = 0; i < units.size(); ++i)
-            QVERIFY(board[i] || units[i].face.w + 2 * margin + 1 >= view.device(int(i)).minimumSizeHint().width());
+            QVERIFY(units[i].face.w + 2 * margin + 1 >= view.device(int(i)).minimumSizeHint().width());
+    }
+
+    void aLowWindowScrollsInsteadOfCutting() {
+        RigView view;
+        view.resize(900, 300);
+        view.setChain(chain());
+        const RigScene& scene = view.scene();
+        QVERIFY(scene.height > 300);
+        for (std::size_t i = 0; i < scene.units.size(); ++i) {
+            const Rect &face = scene.units[i].face, &lane = scene.units[i].onBoard ? scene.board.area : scene.back.area;
+            QVERIFY(face.w + 2 * margin + 1 >= view.device(int(i)).minimumSizeHint().width());
+            QVERIFY(face.y >= lane.y && face.bottom() <= lane.bottom());
+        }
+        view.select(8);
+        QVERIFY(view.device(8).geometry().bottom() <= 300 + margin);
     }
 
     void cablesPassOverNothing() {
@@ -58,7 +73,7 @@ private Q_SLOTS:
                         for (int k = 0; k <= 8; ++k) {
                             const Point at = cable.run[i - 1] + (cable.run[i] - cable.run[i - 1]) * (k / 8.);
                             for (const auto& unit : scene.units)
-                                QVERIFY(!unit.shown.grown(-1, -1).contains(at));
+                                QVERIFY(!unit.face.grown(-1, -1).contains(at));
                         }
             }
         }
@@ -83,7 +98,7 @@ private Q_SLOTS:
 
     void wheelScrollsItsLaneOnly() {
         RigView view;
-        view.resize(700, 900);
+        view.resize(500, 900);
         view.setChain(chain());
         view.show();
         QTest::wheelEvent(view.windowHandle(), {4, 120}, {0, -120});

@@ -49,7 +49,7 @@ private:
     std::vector<RigUnit> chain_;
     std::vector<DeviceWidget*> devices_;
     RigScene scene_;
-    QScrollBar back_{Qt::Horizontal, this}, board_{Qt::Horizontal, this};
+    QScrollBar back_{Qt::Horizontal, this}, board_{Qt::Horizontal, this}, down_{Qt::Vertical, this};
     QPixmap room_;  // behind the devices, which repaint at every turn of a knob
     int selected_ = -1;
 };

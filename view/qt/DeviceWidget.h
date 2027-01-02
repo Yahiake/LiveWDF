@@ -25,7 +25,7 @@ public:
     /// Everything else that shows: meters, notes, cords, idle controls, the display.
     void change(const std::function<void(State&)>& to);
 
-    void setFront(Front front) { front_ = std::move(front), update(); }
+    void setFront(Front front);
 
     const std::vector<ControlInfo>& controls() const { return controls_; }
     const State& state() const { return state_; }
@@ -69,7 +69,9 @@ private:
     void refresh();
     void tell();
 
-    Look look_;
+    void adopt(const Look& look);
+
+    Look drawn_, look_;  // as its file has it, and as its front does
     std::vector<ControlInfo> controls_;
     Crop crop_;
     QSize least_;

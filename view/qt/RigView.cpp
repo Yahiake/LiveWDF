@@ -7,13 +7,14 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 namespace livewdf::view {
 
 RigView::RigView(QWidget* parent) : QWidget(parent) {
-    for (QScrollBar* bar : {&back_, &board_}) {
-        bar->setStyleSheet("QScrollBar { background: transparent; } QScrollBar::handle { background: #6a6d73; border-radius: 3px; margin: 2px; min-width: 40px; }"
-                           "QScrollBar::add-line, QScrollBar::sub-line { width: 0; }");
+    for (QScrollBar* bar : {&back_, &board_, &down_}) {
+        bar->setStyleSheet("QScrollBar { background: transparent; } QScrollBar::handle { background: #6a6d73; border-radius: 3px; margin: 2px; min-width: 40px; min-height: 40px; }"
+                           "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }");
         connect(bar, &QScrollBar::valueChanged, this, &RigView::arrange);
     }
 }
@@ -23,6 +24,8 @@ void RigView::setChain(std::vector<RigDevice> chain) {
     devices_.clear(), chain_.clear();
     selected_ = -1;
     for (RigDevice& unit : chain) {
+        if (unit.front.record && unit.front.record->jacks)
+            unit.jacks = *unit.front.record->jacks;
         auto* device = new DeviceWidget(std::move(unit.look), std::move(unit.controls), this);
         device->setFront(std::move(unit.front));
         device->installEventFilter(this);
@@ -32,7 +35,7 @@ void RigView::setChain(std::vector<RigDevice> chain) {
         chain_.push_back({unit.kind, {face.w, face.h}, {least.width(), least.height()}, unit.jacks});
         devices_.push_back(device);
     }
-    back_.raise(), board_.raise();
+    back_.raise(), board_.raise(), down_.raise();
     arrange();
 }
 
@@ -40,25 +43,27 @@ void RigView::arrange() {
     if (chain_.empty())
         return update();
     scene_ = placeRig(chain_, {double(width()), double(height())}, back_.value(), board_.value());
+    {
+        const QSignalBlocker quiet(down_);
+        down_.setRange(0, int(std::ceil(scene_.height)) - height());
+        down_.setPageStep(height());
+        down_.setGeometry(width() - 10, 0, 10, height());
+        down_.setVisible(down_.maximum() > 0);
+    }
     for (std::size_t i = 0; i < devices_.size(); ++i) {
-        const auto& [face, shown, onBoard] = scene_.units[i];
-        const QRect whole = QRectF(face.x, face.y, face.w, face.h).adjusted(-margin, -margin, margin, margin).toRect();
-        devices_[i]->setGeometry(whole);
-        if (shown.h < face.h)
-            devices_[i]->setMask(QRegion(0, 0, whole.width(), int(shown.h + margin)));
-        else
-            devices_[i]->clearMask();
+        const Rect& face = scene_.units[i].face;
+        devices_[i]->setGeometry(QRectF(face.x, face.y - down_.value(), face.w, face.h).adjusted(-margin, -margin, margin, margin).toRect());
     }
     for (const auto& [bar, lane, y] : {std::tuple(&back_, &scene_.back, 0.), std::tuple(&board_, &scene_.board, scene_.board.area.bottom() - 10)}) {
         const QSignalBlocker quiet(bar);
         bar->setRange(0, int(lane->furthest()));
         bar->setPageStep(int(lane->area.w));
         bar->setValue(int(lane->scroll));
-        bar->setGeometry(0, int(y), width(), 10);
+        bar->setGeometry(0, int(y) - down_.value(), width(), 10);
         bar->setVisible(lane->furthest() > 0);
     }
     const double ratio = devicePixelRatioF();
-    room_ = QPixmap((QSizeF(size()) * ratio).toSize());
+    room_ = QPixmap((QSizeF(width(), scene_.height) * ratio).toSize());
     room_.setDevicePixelRatio(ratio);
     QPainter g(&room_);
     QtPainter painter(g);
@@ -81,6 +86,8 @@ void RigView::reveal() {
         const double left = unit.face.x - room, right = unit.face.right() + room - width();
         const QSignalBlocker quiet(&bar);
         bar.setValue(bar.value() + int(left < 0 ? left : std::clamp(right, 0., std::max(0., left))));
+        const QSignalBlocker still(down_);
+        down_.setValue(std::min(std::max(down_.value(), int(unit.face.bottom() + room) - height()), int(unit.face.y)));
     }
     arrange();
 }
@@ -92,12 +99,13 @@ bool RigView::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-void RigView::paintEvent(QPaintEvent*) { QPainter(this).drawPixmap(0, 0, room_); }
+void RigView::paintEvent(QPaintEvent*) { QPainter(this).drawPixmap(0, -down_.value(), room_); }
 
 void RigView::resizeEvent(QResizeEvent*) { arrange(); }
 
 void RigView::wheelEvent(QWheelEvent* event) {
-    QScrollBar& bar = event->position().y() < scene_.board.area.y ? back_ : board_;
+    QScrollBar& lane = event->position().y() + down_.value() < scene_.board.area.y ? back_ : board_;
+    QScrollBar& bar = lane.maximum() > 0 ? lane : down_;
     const QPoint turned = event->angleDelta();
     bar.setValue(bar.value() - (turned.y() != 0 ? turned.y() : turned.x()));
 }

@@ -28,7 +28,8 @@ int main(int argc, char** argv) {
     const auto device = loadDevice(argv[1], argv[2]);
     if (!device)
         return std::fprintf(stderr, "no look %s\n", argv[2]), 1;
-    const auto& [look, controls] = *device;
+    const auto& controls = device->controls;
+    const Look look = front.record ? front.record->apply(device->look) : device->look;
     State state;
     for (const ControlInfo& control : controls)
         state.position.push_back(control.rest);

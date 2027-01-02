@@ -5,7 +5,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
+#include <set>
+#include <stdexcept>
 
 namespace livewdf::view {
 namespace {
@@ -37,6 +40,15 @@ Front loadFront(const std::filesystem::path& directory, const std::string& look)
     if (picture.isNull())
         return {};
     Front front{.plate = plate.toStdString()};
+    if (QFile record(plate.chopped(4) + ".json"); record.open(QIODevice::ReadOnly))
+        try {
+            front.record = readFit(record.readAll().toStdString(), root.path().toStdString());
+        } catch (const std::exception& error) {
+            static std::set<std::string> told;
+            if (told.insert(look).second)
+                std::fprintf(stderr, "device view: %s is drawn, not photographed: %s\n", look.c_str(), error.what());
+            return {};
+        }
     if (QFile::exists(pushed))
         front.pushed = pushed.toStdString();
     front.part = [parts, files = parts.entryList({"*.png"})](const std::string& name, const std::vector<Colour>& colours, const std::string& layer) {

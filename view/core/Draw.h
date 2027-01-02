@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FitRecord.h"
 #include "Layout.h"
 
 namespace livewdf::view {
@@ -18,6 +19,8 @@ struct Front {
     std::function<ImageId(const std::string& name, const std::vector<Colour>& colours, const std::string& layer)> part{};
     /// The plate's mean colour in a part of it, as shares of its sides.
     std::function<Colour(const Rect& share)> ground{};
+    /// Of a plate that is a photograph: the look is to be drawn as this has it.
+    std::optional<FitRecord> record{};
 };
 
 void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const Front& front = {});
