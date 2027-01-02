@@ -42,7 +42,7 @@ void RigView::setChain(std::vector<RigDevice> chain) {
 void RigView::arrange() {
     if (chain_.empty())
         return update();
-    scene_ = placeRig(chain_, {double(width()), double(height())}, back_.value(), board_.value());
+    scene_ = placeRig(chain_, {double(width()), double(height())}, back_.value(), board_.value(), firstPedalAt_);
     {
         const QSignalBlocker quiet(down_);
         down_.setRange(0, int(std::ceil(scene_.height)) - height());

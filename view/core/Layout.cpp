@@ -132,7 +132,8 @@ struct Printer {
     Layout& layout;
     std::vector<Placed> taken{};  // in view pixels
     std::vector<Rect> plates{};
-    bool edged = false;  // whether a name was refused for its panel's edge
+    bool edged = false;     // whether a name was refused for its panel's edge
+    bool overEdge = false;  // whether the name of a control across an upright edge may lie across it too
 
     static constexpr double Before = -1, Middle = 0, After = 1;  // of the spot the text goes
 
@@ -156,9 +157,10 @@ struct Printer {
         const auto runsInto = [&](const Placed& other) { return other.box != own && meets(other.kind == Kind::Legend ? at.grown(apart, 0) : at, other); };
         if (!layout.toView.map(Rect{0, 0, look.size.w, look.size.h}).contains(at) || std::ranges::any_of(taken, runsInto))
             return false;
-        // A control across an edge has its name there too, but no figures.
-        const auto straddled = [&](const Rect& plate) { return plate.intersects(own) && !plate.contains(own) && font.role != FontRole::Number; };
-        if (std::ranges::any_of(plates, [&](const Rect& plate) { return panel(plate, own) ? !plate.contains(at) : plate.intersects(at) && !plate.contains(own) && !straddled(plate); })) {
+        const auto crossed = [&](const Rect& plate) {
+            return panel(plate, own) ? !plate.contains(at) : plate.intersects(at) && !plate.contains(own) && !(plate.intersects(own) && (plate.contains(at) || (overEdge && at.y >= plate.y && at.bottom() <= plate.bottom())));
+        };
+        if (std::ranges::any_of(plates, crossed)) {
             edged = true;
             return false;
         }
@@ -181,7 +183,26 @@ struct Printer {
         const double room = measure("0", bold).h;
         const Rect area = layout.toView.map(placed.box);
         const Point centre = area.centre();
-        const auto put = [&](Point spot, double across, double down) { return place(area, spot, across, down, legend, font, placed.control, narrowed); };
+        const auto put = [&](Point spot, double across, double down) {
+            if (place(area, spot, across, down, legend, font, placed.control, narrowed))
+                return true;
+            if (across != Middle || item.photo)
+                return false;
+            // Moved off the edge it lies across, but not beyond its control.
+            const double half = sizeOf(legend, font).w * narrowed / 2;
+            std::vector<double> aside;
+            for (const Rect& plate : plates)
+                for (const double edge : {plate.x, plate.right()})
+                    for (const double by : {edge - half - 1 - spot.x, edge + half + 1 - spot.x})
+                        if (std::abs(edge - spot.x) < half && std::abs(by) <= half + area.w / 2)
+                            aside.push_back(by);
+            std::ranges::sort(aside, {}, [](double by) { return std::abs(by); });
+            const auto nearest = [&](Point text) {
+                const auto far = [&](const Rect& box) { return distance(text, {std::clamp(text.x, box.x, box.right()), std::clamp(text.y, box.y, box.bottom())}); };
+                return std::ranges::none_of(taken, [&](const Placed& other) { return other.kind != Kind::Legend && far(other.box) < far(area); });
+            };
+            return std::ranges::any_of(aside, [&](double by) { return nearest({spot.x + by, spot.y}) && place(area, {spot.x + by, spot.y}, across, down, legend, font, placed.control, narrowed); });
+        };
         const auto higher = [&](double by) { return put({centre.x, area.y - by}, Middle, Before); };
         const auto left = [&] { return put({area.x - 3, centre.y}, Before, Middle); };
         const auto right = [&] { return put({area.right() + 3, centre.y}, After, Middle); };
@@ -199,8 +220,16 @@ struct Printer {
             case Photo::Side::Below: return put({spot.x, std::max(spot.y - half, area.bottom() + 1)}, Middle, After);
             }
         }
-        edged = false;
-        return item.horizontal ? left() || above() || below() : above() || left() || right() || below();
+        const auto anywhere = [&] {
+            edged = false;
+            return item.horizontal ? left() || above() || below() : above() || left() || right() || below();
+        };
+        if (anywhere())
+            return true;
+        overEdge = std::ranges::any_of(plates, [&](const Rect& plate) { return plate.intersects(area) && !plate.contains(area); });
+        const bool found = overEdge && anywhere();
+        overEdge = false;
+        return found;
     }
 
     void number(const Placed& placed, const Item& item, const Font& font) {
@@ -232,6 +261,8 @@ struct Printer {
 
     void print() {
         const std::size_t count = layout.items.size();
+        if (look.form == "boss" && !look.photographed)
+            plates.push_back(layout.toView.map(Rect{look.topInset, 0, look.size.w - 2 * look.topInset, look.split}));
         for (const Placed& placed : layout.items)
             switch (placed.kind) {
             case Kind::Plate:
