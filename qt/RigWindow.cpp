@@ -4,7 +4,9 @@
 #include "style.h"
 #include "theme.h"
 
+#include <QActionGroup>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QPainter>
 #include <QPushButton>
 #include <QTimer>
@@ -151,12 +153,22 @@ QWidget* RigWindow::makeBar() {
     row->addStretch(1);
     text("CPU");
     cpu_ = text("", 44, Qt::AlignRight);
-    button("properties", "Audio settings", [this] {
+    auto* menu = new QMenu(this);
+    menu->addAction("Audio settings", this, [this] {
         if (!settings_)
             settings_.reset(makeSettings_());
         settings_->show();
         settings_->raise();
     });
+    QMenu* board = menu->addMenu("Pedal board");
+    auto* ways = new QActionGroup(board);
+    for (const auto& [name, end] : {std::pair("Left to right", view::PedalEnd::Left), std::pair("Right to left", view::PedalEnd::Right)}) {
+        QAction* way = board->addAction(name, this, [this, end] { scene_->setFirstPedalAt(end); });
+        way->setCheckable(true), way->setChecked(end == view::PedalEnd::Left);
+        ways->addAction(way);
+    }
+    IconButton* settings = button("properties", "Settings", [] {});
+    connect(settings, &IconButton::clicked, menu, [=] { menu->popup(settings->mapToGlobal(QPoint(settings->width() - menu->sizeHint().width(), settings->height()))); });
     return bar;
 }
 
