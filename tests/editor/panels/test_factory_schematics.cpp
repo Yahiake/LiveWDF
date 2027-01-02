@@ -5,6 +5,7 @@
 #include <BinaryData.h>
 #include <catch2.hpp>
 
+#include "gui/DevicePicture.h"
 #include "FactorySchematics.h"
 #include "PresetLibraryPanel.h"
 #include "format/ControlGroups.h"
@@ -372,6 +373,19 @@ TEST_CASE("Every preset in a factory sheet sets only controls the sheet has", "[
         }
     }
     CHECK(named > 0);
+}
+
+TEST_CASE("A panel switch lies on the option its printed name says", "[factory]") {
+    const auto back = [](const char* device, const char* control, const juce::StringArray& options) {
+        const auto look = livewdf::editor::DevicePicture::playableLook(device);
+        for (const auto& item : *look["items"].getArray())
+            if (item["control"].toString() == control)
+                return livewdf::editor::DevicePicture::runsBack(look, item, options);
+        throw std::runtime_error(control);
+    };
+    CHECK(back("Roland Juno-60", "VCA mode", {"ENV", "GATE"}));
+    CHECK_FALSE(back("Roland Juno-60", "PWM mode", {"ENV", "MAN", "LFO"}));
+    CHECK_FALSE(back("Oberheim SEM", "VCA", {"Env", "On"}));
 }
 
 TEST_CASE("Every control a device picture names is a part of the device's circuit", "[factory]") {

@@ -20,6 +20,9 @@ juce::var playableLook(const juce::String& deviceName);
 void drawPanel(juce::Graphics& g, juce::Rectangle<float> area, const juce::var& look);
 /// Where `item` of `look` lies when the look is drawn across `area`.
 juce::Rectangle<float> itemBounds(juce::Rectangle<float> area, const juce::var& look, const juce::var& item);
+/// Whether a switch's first option lies at its top or right, as the option names printed beside it tell; an item whose
+/// lettering names none says so with `flip`.
+bool runsBack(const juce::var& look, const juce::var& item, const juce::StringArray& options);
 /// The MIDI note under `at` on a `keys` item drawn in `keys`, -1 beside them.
 int keyAt(juce::Rectangle<float> keys, const juce::var& item, juce::Point<float> at);
 
