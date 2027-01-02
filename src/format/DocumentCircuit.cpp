@@ -92,12 +92,15 @@ Circuit LiveWDFDocument::toCircuit() const {
                             throw std::runtime_error("part '" + comp.id + "' has its " + std::string(name) +
                                                      " pin off its " + std::string(D::pins[to]) +
                                                      ", which this model cannot simulate");
-                D::add(c, pin, partModel<D>(comp), comp.id);
+                D::add(c, pin, modelAt<D>(comp, temperature), comp.id);
             });
             if (defined)
                 continue;
             if (comp.type == "res") {
-                c.addRes(getPin("a"), getPin("b"), getVal("value", 1000.0), comp.id);
+                double ohms = getVal("value", 1000.0);
+                if (temperature != kNominalCelsius)
+                    ohms *= 1.0 + std::stod(getProp("tempco", "0")) * 1e-6 * (temperature - kNominalCelsius);
+                c.addRes(getPin("a"), getPin("b"), ohms, comp.id);
             } else if (comp.type == "cap") {
                 const auto initial = comp.values.find("initialVolts");
                 c.addCap(getPin("a"), getPin("b"), getVal("value", 1e-6), comp.id,
@@ -150,7 +153,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                            getPin("r3"), getPin("out"), getPin("vcc"), getPin("gnd"), comp.id);
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
-                           getPin("vee"), getPin("bias"), comp.id, getVal("outputOhms", 15e6));
+                           getPin("vee"), getPin("bias"), comp.id, getVal("outputOhms", 15e6),
+                           getProp("material", "") == "compensated" ? 1.0 : warmth(temperature));
             } else if (comp.type == "dbx209") {
                 const auto model = RmsDetectorModel::dbx209(getVal("referenceAmps", 23.34e-6),
                                                             getVal("timingFarads", 22e-6));

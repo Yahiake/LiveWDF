@@ -183,6 +183,7 @@ struct WavOptions {
     std::vector<std::tuple<int, juce::String, float>> moves; // from the block that holds the sample
     juce::String seriesPath, expectPath;
     juce::MidiBuffer notes;
+    wdf::Unit unit;
 };
 
 int runWav(const juce::File& file, const WavOptions& options);

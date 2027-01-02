@@ -663,7 +663,7 @@ protected:
         // differential and its tanh current law are solved together.
         for (const auto& ota : otas_)
             ctrlResValues_[ota.index] =
-                OtaControl::slopeResistance(ota.bias.voltage(nodes, sources, sourceCount));
+                OtaControl::slopeResistance(ota.bias.voltage(nodes, sources, sourceCount), comp_.otaPairVolts[ota.index]);
     }
 
     void updateVcas(const std::vector<double>& nodes, const double* sources,

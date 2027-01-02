@@ -109,6 +109,8 @@ std::string LiveWDFDocument::toJson() const {
             root["previewPadDb"] = previewPadDb;
         if (oversampling > 1)
             root["oversampling"] = oversampling;
+        if (temperature != kNominalCelsius)
+            root["temperature"] = temperature;
         for (const auto& [key, spec] : tolerances)
             root["tolerances"][key] = spec;
 
@@ -235,7 +237,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             return false;
 
         static const std::set<std::string> known{"version", "name", "category", "author", "description", "powerAmpProfile", "profileSections",
-            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "tolerances", "io", "inputNode", "outputNode", "groundNode",
+            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "temperature", "tolerances", "io", "inputNode", "outputNode", "groundNode",
             "probes", "components", "wires", "layout"};
         doc.extra.clear();
         for (const auto& [key, block] : root.objVal)
@@ -274,6 +276,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
         doc.oversampling = oversampling == 2 || oversampling == 4 ? oversampling : 1;
+        doc.temperature = std::clamp(root["temperature"].asDouble(kNominalCelsius), 0., 60.);
         for (const auto& [key, spec] : root["tolerances"].objVal)
             doc.tolerances[key] = spec.asString();
 

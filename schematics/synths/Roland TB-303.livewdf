@@ -1092,7 +1092,9 @@
       "values": {
         "value": 560.0
       },
-      "properties": {},
+      "properties": {
+        "tempco": "3300"
+      },
       "visual": {
         "x": 36,
         "y": 26,

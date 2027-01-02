@@ -122,7 +122,7 @@ public:
             return false;
         const auto& device = devices[static_cast<size_t>(block.devices.front())];
         if (device.kind == DeviceKind::ControlledRes)
-            return !comp.otaCurrentLaw[device.compIndex];
+            return comp.otaPairVolts[device.compIndex] == 0.0;
         if (device.kind != DeviceKind::OpAmp)
             return false;
 

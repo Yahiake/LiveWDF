@@ -1167,6 +1167,7 @@
       "id": "LED",
       "type": "diode",
       "properties": {
+        "material": "led",
         "model": "Custom",
         "label": "P873 LED",
         "tol": "10% gauss3"

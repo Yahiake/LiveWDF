@@ -2411,6 +2411,29 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
+    const auto next = [](const std::string& file) {
+        const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
+        return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
+    };
+    // The Lites power-profiles-next/playing.txt lists play from there; the GP-50, which has no smooth clip table, keeps power-profiles.
+    const auto factory = [](const std::string& file) {
+        const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
+        return (juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
+            ? newer : newer.getSiblingFile("power-profiles")).getChildFile(file);
+    };
+    const double celsius = playingUnits_[0].temperature;
+    const auto modelJson = [&next, &factory, celsius](const wdf::ProfileSection* found) {
+        auto text = found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
+            // A player's own Lite without the mark was fitted when every Lite played behind the correction.
+            : !found->modelInline.empty() ? (found->modelInline.find("\"fit_warped\"") == std::string::npos ? "{\"fit_warped\": true, " + found->modelInline.substr(found->modelInline.find('{') + 1)
+                                                                                                           : found->modelInline)
+            : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
+            : factory(found->modelFile).loadFileAsString().toStdString();
+        if (!text.empty() && found->type == "voice" && celsius != wdf::kNominalCelsius)
+            text.insert(text.find('{') + 1, "\"temperature\": " + juce::String(celsius).toStdString() + ", ");
+        return text;
+    };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
     throwLites_.clear();
@@ -2437,6 +2460,12 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc, sections);
+    temperatureLaw_.store(std::ranges::any_of(doc.components, [](const auto& part) {
+        return part.type == "diode" || part.type == "bjt" || part.type == "ca3080" || part.properties.contains("tempco");
+    }));
+    // Of the Lites that take no unit, only the one with the Prophet-5's envelope chip knows a temperature.
+    temperatureOnFull_.store(lightSection != nullptr && (lightSection->type == "dynamics" || lightSection->type == "modulation"
+        || (lightSection->type == "voice" && lightJson.find("\"cem3310\"") == std::string::npos)));
     const bool lightLoaded = fitted && !device && attemptedPowerAmpProfile_ && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
         && (lightSection->type != "power-amp" || (section != AmpSection::preamp && doc.sectionSwitchedAsFitted(*lightSection)))
@@ -3085,6 +3114,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         settings += "\npreview-pentode-pairs";
     if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
         settings += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
+    for (const auto& unit : playingUnits_)
+        if (unit.temperature != wdf::kNominalCelsius)
+            settings += "\ntemperature " + std::to_string(unit.temperature);
     cacheDocument_ = std::async(std::launch::deferred, [sheet = playbackDoc, fixtureNames, settings] {
         return wdf::playbackCacheKey(sheet, fixtureNames) + settings;
     }).share();
