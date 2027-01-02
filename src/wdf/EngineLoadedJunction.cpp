@@ -834,7 +834,7 @@ bool EngineStep::solveStages(int from, int end) noexcept {
             } else if (law.resistor >= 0) {
                 p.value[i] = resistorLaw(law, x, p.slope[i]);
             } else {
-                p.value[i] = law.at(x, p.slope[i]);
+                p.value[i] = law.curve->at(x, p.slope[i]);
                 work_ += readWork;
             }
         }
