@@ -1,11 +1,15 @@
 #pragma once
 
 // A whole chain as it stands in a room: the pedals flat on a board in front, amplifiers and racks behind, and the cables from one to the
-// next. All of it is in view where it can be read that way; where not, each of the two lanes scrolls sideways on its own.
+// next. All of it is in view where it can be read that way; where not, the racks go up higher and the scene scrolls, and only what is wider
+// than the view scrolls sideways.
 
 #include "Look.h"
 
 namespace livewdf::view {
+
+/// Times its readable size that a unit shrinks to where a small view would else scroll.
+inline constexpr double tightest = 0.8;
 
 enum class RigKind { Pedal, Head, Cab, Rack, Other };
 
@@ -15,8 +19,9 @@ enum class PedalEnd { Left, Right };
 struct RigUnit {
     RigKind kind = RigKind::Other;
     Size face;   // mm
-    Size least;  // pixels, the smallest it can be read at
+    Size least;  // pixels, the smallest it can be read at with ease
     Jacks jacks;
+    double tightest = 1;  // of that, the smallest its names still have room at
 };
 
 RigKind rigKindOf(const Look& look);
@@ -42,6 +47,7 @@ struct RigScene {
         bool from = true, to = true;  // whether there is a plug at either end
     };
     Lane back, board;
+    double air = 0;     // below what stands behind
     double height = 0;  // the view's, or more where that is too low for the units
     std::vector<Unit> units;   // as the chain
     std::vector<Cable> cables;  // the first comes from the guitar

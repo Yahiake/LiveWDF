@@ -34,6 +34,8 @@ public:
     QSize sizeHint() const override;
     /// The smallest readable size.
     QSize minimumSizeHint() const override { return least_; }
+    /// Of the face at that size, the smallest share its names still have room at, down to what is asked.
+    double tightest(double share) const;
 
     /// Moves the needles and ends a run of the wheel: what the widget's own timer calls, and a test with a clock of its own.
     void advance(double seconds);

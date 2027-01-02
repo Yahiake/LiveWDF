@@ -69,12 +69,24 @@ private Q_SLOTS:
     void aHeadStandsOnItsCabinet() {
         RigUnit head{RigKind::Head, {740, 180}, {555, 135}, {}}, cab{RigKind::Cab, {760, 760}, {144, 144}, {{true, 0.25}, {true, 0.6}}};
         const auto onIt = [&](double high) {
-            const RigScene scene = placeRig({head, cab}, {700, high});
-            return std::abs(scene.units[1].face.y - scene.units[0].face.bottom()) < 0.01 && scene.units[1].face.bottom() <= high;
+            const RigScene scene = placeRig({head, cab}, {760, high});
+            return std::abs(scene.units[1].face.y - scene.units[0].face.bottom()) < 0.01 && scene.height <= high;
         };
-        // 135 pixels of head, 342 of a cabinet at 60 % of its size, and the room round them.
-        QVERIFY(onIt(135 + 342 + 64) && onIt(1000));
-        QVERIFY(!onIt(135 + 342 + 60));
+        // 135 pixels of head, 342 of a cabinet at 60 % of its size, and the room round them at its snuggest.
+        QVERIFY(onIt(135 + 342 + 48) && onIt(1000));
+        QVERIFY(!onIt(135 + 342 + 44));
+    }
+
+    void aSmallViewIsTighterBeforeItScrolls() {
+        const RigUnit rack{RigKind::Rack, {483, 133}, {480, 132}, {}, 0.5};
+        const auto placed = [&](double high) { return placeRig({rack, rack, rack}, {700, high}); };
+        const RigScene tight = placed(34 + 3 * 132 * tightest + 2 * 6 + 2 * 6 + 1);
+        QCOMPARE(tight.back.extent, tight.units[0].face.w + 2 * 76);
+        QVERIFY(tight.units[0].face.w >= 480 * tightest - 0.01 && tight.height < 400);
+        // Lower still they go up beyond the view, at the size that is read with ease.
+        const RigScene high = placed(300);
+        QCOMPARE(high.units[2].face.w, 480.);
+        QVERIFY(high.height > 400 && high.back.furthest() == 0);
     }
 
     void aBoardFromTheRightNeedsNoLoops() {
@@ -158,10 +170,14 @@ private Q_SLOTS:
         view.resize(500, 900);
         view.setChain(chain());
         view.show();
-        QTest::wheelEvent(view.windowHandle(), {4, 120}, {0, -120});
+        QTest::wheelEvent(view.windowHandle(), {4, 120}, {-120, 0});
         QCOMPARE(view.scene().back.scroll, 120.);
         QCOMPARE(view.scene().board.scroll, 0.);
-        QTest::wheelEvent(view.windowHandle(), {4, 880}, {0, -120});
+        const int before = view.device(0).y();
+        for (int i = 0; i < 20; ++i)
+            QTest::wheelEvent(view.windowHandle(), {4, 120}, {0, -120});
+        QCOMPARE(view.device(0).y(), before - int(std::ceil(view.scene().height)) + 900);
+        QTest::wheelEvent(view.windowHandle(), {4, 880}, {-120, 0});
         QCOMPARE(view.scene().back.scroll, 120.);
         QCOMPARE(view.scene().board.scroll, 120.);
     }

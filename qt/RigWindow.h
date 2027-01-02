@@ -34,7 +34,7 @@ public:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
-    void resizeEvent(QResizeEvent*) override { picker_->hide(); }
+    void resizeEvent(QResizeEvent*) override;
 
 private:
     QWidget* makeBar();
@@ -52,6 +52,7 @@ private:
     ModeSwitch* modes_;
     LevelMeter *in_, *out_;
     PresetBrowser* browser_;
+    bool browserChosen_ = false;  // shown or hidden by hand, which a resize leaves
     ChainStrip* strip_;
     view::RigView* scene_;
     QLabel* empty_;

@@ -13,10 +13,10 @@ namespace {
 
 constexpr double gutter = 76;  // between columns: room for the cables that go up and down there
 constexpr double aisle = 34;   // between the lanes, for those that go across
-constexpr double air = 14;     // above and below what stands in a lane
-constexpr double shelf = 8;    // between the units of a rack, and its frame
+constexpr double roomy = 14, snug = 6;  // above and below what stands in a lane
 constexpr double plugged = 15;    // that a plug stands out
 constexpr double largest = 1.6;   // times its readable size that a unit grows to
+constexpr double highest = 1000;  // that the lane behind goes up beyond the view
 constexpr double smallest = 0.6;  // of its size beside its head that a cabinet shrinks to
 
 /// Units that stand on each other, the topmost first.
@@ -33,17 +33,19 @@ struct Placer {
     std::vector<Column> back{}, board{};
     std::vector<Rect> columnOf = std::vector<Rect>(chain.size());
     double backHeight = 0, boardHeight = 0;
+    double air = roomy, shelf = 8;  // shelf: between the units of a rack, and its frame
 
     bool amp(std::size_t i) const { return chain[i].kind == RigKind::Head || chain[i].kind == RigKind::Cab; }
-    double least(std::size_t i) const { return chain[i].least.w / chain[i].face.w; }
+    /// At so many times the size it can be read at.
+    double sized(std::size_t i, double times) const { return std::max(times, chain[i].tightest) * chain[i].least.w / chain[i].face.w; }
     double height(std::size_t i) const { return chain[i].face.h * scale[i]; }
 
     /// The pedals share a scale, and so do the units of a rack; the others each have the one they can be read at.
-    double readable(std::size_t i) const {
-        double most = least(i);
+    double readable(std::size_t i, double times) const {
+        double most = sized(i, times);
         for (std::size_t k = 0; k < chain.size(); ++k)
             if (chain[k].kind == chain[i].kind && (chain[i].kind == RigKind::Pedal || chain[i].kind == RigKind::Rack))
-                most = std::max(most, least(k));
+                most = std::max(most, sized(k, times));
         return most;
     }
 
@@ -71,7 +73,7 @@ struct Placer {
             const RigUnit& unit = chain[i];
             if (unit.kind == RigKind::Pedal)
                 continue;
-            scale[i] = unit.kind == RigKind::Cab ? smallest * natural(i, h) : larger * readable(i);
+            scale[i] = unit.kind == RigKind::Cab ? smallest * natural(i, h) : readable(i, larger);
             Column* last = back.empty() ? nullptr : &back.back();
             bool onHead = unit.kind == RigKind::Cab && i > 0 && chain[i - 1].kind == RigKind::Head;
             if (onHead) {
@@ -89,23 +91,36 @@ struct Placer {
     }
 
     /// Everything at so many times the size it can be read at; whether the view holds it all.
-    bool arrange(Size view, double behind, double onBoard) {
+    bool arrange(Size view, double behind, double onBoard, double higher = 0) {
         for (Column& c : board)
-            scale[c.units[0]] = onBoard * readable(c.units[0]), measure(c);
+            scale[c.units[0]] = readable(c.units[0], onBoard), measure(c);
         boardHeight = board.empty() ? 0 : tallest(board) + 2 * air;
         double needs = 0;
         for (std::size_t i = 0; i < chain.size(); ++i)
-            needs = chain[i].kind == RigKind::Pedal ? needs : std::max(needs, chain[i].kind == RigKind::Cab ? chain[i].least.h : readable(i) * chain[i].face.h * behind);
-        backHeight = std::max(needs > 0 ? needs + 2 * air : 0, view.h - aisle - boardHeight);
+            needs = chain[i].kind == RigKind::Pedal ? needs : std::max(needs, chain[i].kind == RigKind::Cab ? chain[i].least.h : readable(i, behind) * chain[i].face.h);
+        backHeight = std::max(needs > 0 ? needs + 2 * air : 0, view.h - aisle - boardHeight) + higher;
         stack(behind, backHeight - 2 * air);
         return boardHeight + aisle + backHeight <= view.h + 0.5 && std::max(width(back), width(board)) <= view.w;
     }
 
-    /// As large as all of it fits, within reason. What doesn't even fit at its readable size stays at that, and the lane scrolls.
+    /// As large as all of it fits, within reason. What doesn't even fit at its tightest stays at its readable size: the lane behind goes up
+    /// as high as makes it narrow enough, and the scene scrolls.
     void settle(Size view) {
         constexpr double step = 0.02;
         double behind = 1, onBoard = 1;
-        const bool fits = arrange(view, behind, onBoard);
+        bool fits = arrange(view, behind, onBoard);
+        if (!fits)
+            air = shelf = snug, fits = arrange(view, behind, onBoard);
+        while (!fits && behind > tightest)
+            behind = onBoard -= step, fits = arrange(view, behind, onBoard);
+        double higher = 0;
+        if (!fits) {
+            air = roomy, shelf = 8, behind = onBoard = 1;
+            double narrowest = std::numeric_limits<double>::max();
+            for (double up = 0; up <= highest && narrowest > view.w; up += air)
+                if (arrange(view, behind, onBoard, up); width(back) < narrowest - 1)
+                    narrowest = width(back), higher = up;
+        }
         const std::size_t columns = back.size();  // what stands on each other isn't taken apart to grow
         for (bool more = fits; more;) {
             more = false;
@@ -117,7 +132,7 @@ struct Placer {
                     *lane -= step;
             }
         }
-        arrange(view, behind, onBoard);
+        arrange(view, behind, onBoard, higher);
         fill(fits ? view.w : std::numeric_limits<double>::max(), backHeight - 2 * air);
         if (!board.empty()) {
             const double spare = back.empty() ? backHeight : std::max(0., backHeight - 2 * air - tallest(back)) / 2;
@@ -134,7 +149,7 @@ struct Placer {
             const double room = h - c.h;
             for (const std::size_t i : c.units)
                 if (chain[i].kind == RigKind::Other)
-                    scale[i] = std::max(scale[i], std::min({scale[i] * (1 + room / others), c.w / chain[i].face.w, largest * least(i)}));
+                    scale[i] = std::max(scale[i], std::min({scale[i] * (1 + room / others), c.w / chain[i].face.w, sized(i, largest)}));
             measure(c);
         }
         for (Column& c : back)
@@ -335,6 +350,7 @@ RigScene placeRig(const std::vector<RigUnit>& chain, Size view, double scrollBac
     RigScene scene;
     scene.units.resize(chain.size());
     scene.height = std::max(view.h, placer.backHeight + aisle + placer.boardHeight);
+    scene.air = placer.air;
     scene.back = {.area = {0, 0, view.w, placer.backHeight}, .scroll = scrollBack};
     scene.board = {.area = {0, scene.height - placer.boardHeight, view.w, placer.boardHeight}, .scroll = scrollBoard};
     placer.stand(scene, scene.back, placer.back, false);
@@ -346,7 +362,7 @@ RigScene placeRig(const std::vector<RigUnit>& chain, Size view, double scrollBac
 
 void draw(Painter& p, const RigScene& scene, int selected) {
     const Rect &back = scene.back.area, &board = scene.board.area;
-    const double floor = back.bottom() - air;
+    const double floor = back.bottom() - scene.air;
     p.fill(Path::rect({0, 0, back.w, floor}), Paint::linear({0, 0}, {0, floor}, {{0, argb(0xFF1B1C1F)}, {1, argb(0xFF2A2B2F)}}));
     p.fill(Path::rect({0, floor, back.w, board.bottom() - floor}), Paint::linear({0, floor}, {0, board.bottom()}, {{0, argb(0xFF232427)}, {1, argb(0xFF191A1C)}}));
     for (const Rect& rack : scene.back.stands)
