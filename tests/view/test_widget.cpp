@@ -117,7 +117,7 @@ private Q_SLOTS:
         DeviceScroll scroll(device);
         scroll.resize(device->minimumSizeHint().width() / 2, device->minimumSizeHint().height() + 40);
         scroll.show();
-        const Point bare = device->layout().toView.map(Point{200, 50}), knob = device->layout().toView.map(Point{100, 200});
+        const Point bare = device->layout().toView.map(Point{500, 50}), knob = device->layout().toView.map(Point{100, 200});
         notch(*device, {qRound(knob.x), qRound(knob.y)}, -1);
         QCOMPARE(scroll.horizontalScrollBar()->value(), 0);
         notch(*device, {qRound(bare.x), qRound(bare.y)}, -1);

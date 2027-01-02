@@ -92,7 +92,7 @@ Rect extentOf(const Look& look, Crop crop);
 Size naturalSize(const Look& look, Crop crop);
 /// The smallest view, of the natural shape, from which on every name is readable: below it an app scrolls or zooms. Names that find no
 /// room even 3000 pixels wide don't count.
-Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop);
+Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop, double tightest = 1);
 Layout place(const Look& look, std::span<const ControlInfo> controls, Size view, const TextMeasure& measure, Crop crop);
 /// Moves everything to `state` and returns what to repaint, in view pixels. Needles only get their goal: tick() moves them.
 std::vector<Rect> pose(Layout& layout, const Look& look, const State& state);
