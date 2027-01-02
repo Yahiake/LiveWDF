@@ -143,7 +143,7 @@ static int uiSnapshot(int argc, char** argv) {
             return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
         });
     if (circuit)
-        click([](juce::Button& button) { return button.isVisible() && button.getButtonText() == "Circuit"; });
+        click([](juce::Button& button) { return button.isVisible() && (button.getButtonText() == "Circuit" || button.getButtonText() == "Knobs"); });
     // A steady A2 seven cents flat, so the open tuner shows a real reading.
     juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
     juce::MidiBuffer midi;

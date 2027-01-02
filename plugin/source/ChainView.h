@@ -77,7 +77,7 @@ public:
     /// Landscape phones: the knobs at the strip's right, in cells this wide, the editor's header on its left.
     void setSlimStrip(bool slim);
     static constexpr int slimKnobCell = 60;
-    static constexpr int knobCells = chain::rig ? 4 : chain::synth ? 3 : 2;
+    static constexpr int knobCells = chain::rig ? 4 : chain::synth ? 5 : 2;
     int slimKnobsWidth() const { return knobCells * slimKnobCell; }
     int topStrip() const { return narrow(getWidth()) ? phoneStripHeight : stripHeight; }
     static int heightFor(int width);
@@ -124,6 +124,10 @@ private:
     VintageKnob inputKnob_{"INPUT", " dB"}, outputKnob_{"OUTPUT", " dB"};
     VintageKnob delayKnob_{"DELAY", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
+    /// The synth draws no blocks, so its strip switches the cab, and the cab's and reverb's names open their pages.
+    juce::Label cabName_{{}, "CAB " + juce::String::charToString(0x25BE)};
+    juce::ToggleButton cabOn_{"Off"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabAttachment_;
     juce::Label keysName_{{}, "KEYS"};
     juce::TextButton keys_{"Real"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> keysAttachment_;
