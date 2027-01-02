@@ -102,7 +102,7 @@ struct Paint {
 
 enum class Cap { Flat, Round };
 enum class FillRule { NonZero, EvenOdd };
-enum class FontRole { Name, Value, Number };  // a control's name is bold
+enum class FontRole { Name, Value, Number, Brand };
 struct Font {
     FontRole role = FontRole::Value;
     double height = 0;

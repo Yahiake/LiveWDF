@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
             return;
         const auto steps = switches.find(name);
         controls.push_back({.name = name, .steps = steps == switches.end() ? std::vector<std::string>{} : steps->second});
-        state.position.push_back(controls.back().steps.empty() ? 0.5 : 0);
+        state.position.push_back(name == "@bypass" ? 1 : controls.back().steps.empty() ? 0.5 : 0);
     };
     for (const Item& item : look.items) {
         std::ranges::for_each(item.controls, add);
@@ -77,13 +77,13 @@ int main(int argc, char** argv) {
 
     const Crop crop = look.amp() ? Crop::Panel : Crop::Whole;
     const Size natural = naturalSize(look, crop);
-    const double width = std::stod(argv[3]), ratio = std::max(1., width / natural.w);
-    const Size view{width / ratio, natural.h / natural.w * width / ratio};
-    QImage image(QSizeF(view.w * ratio, view.h * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
+    const double width = std::stod(argv[3]), ratio = width / natural.w;
+    QImage image(QSizeF(width, natural.h * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
     image.setDevicePixelRatio(ratio);
     image.fill(Qt::transparent);
-    Layout layout = place(look, controls, view, measureText, crop);
+    Layout layout = place(look, controls, natural, measureText, crop);
     pose(layout, look, state);
+    tick(layout, look, 60);
     QPainter g(&image);
     QtPainter painter(g);
     draw(painter, look, layout, {});

@@ -4,7 +4,6 @@
 #include "Meter.h"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -36,8 +35,8 @@ Rect extentOf(const Look& look, Crop crop) {
     constexpr double cabinet = 85;  // a hand's width of it stays around the controls
     const bool cut = crop == Crop::Panel && look.amp() && top <= bottom;
     const double from = cut ? std::max(0., top - cabinet) : 0, to = cut ? std::min(look.size.h, bottom + cabinet) : look.size.h;
-    const double above = from > 0 ? 0 : look.handle;
-    return {0, from - above, look.size.w, to - from + above + look.depth};
+    const double above = from > 0 ? 0 : look.above;
+    return {-look.left, from - above, look.left + look.size.w + look.right, to - from + above + look.below};
 }
 
 std::string newKey(const Look& look) {
@@ -64,13 +63,21 @@ std::string printed(double value, const std::string& unit, double span) {
     return text;
 }
 
+/// The same of a switch's step.
+std::string unitless(const std::string& step) {
+    for (const auto& [unit, left] : {std::pair(" kHz", "k"), std::pair(" Hz", ""), std::pair(" dB", ""), std::pair(" dBu", "")})
+        if (step.ends_with(unit))
+            return step.substr(0, step.rfind(' ')) + left;
+    return step;
+}
+
 /// A switch's own steps, else round numbers, each where the pointer stands at that reading. An even scale counts in even
 /// steps; on any other the roundest numbers come first and take their room.
 std::vector<Mark> scaleOf(const Item& item, const ControlInfo& control) {
     std::vector<Mark> scale;
     const auto& words = item.words.empty() ? control.steps : item.words;
     for (std::size_t i = 0; i < words.size(); ++i)
-        scale.push_back({double(i) / double(std::max<std::size_t>(words.size() - 1, 1)), words[i]});
+        scale.push_back({double(i) / double(std::max<std::size_t>(words.size() - 1, 1)), unitless(words[i])});
     if (!scale.empty())
         return scale;
     const std::vector<Point> tenths{{0, 0}, {1, 10}};
@@ -118,7 +125,7 @@ struct Printer {
     Size sizeOf(const std::string& text, const Font& font) const { return waveform(text) ? Size{11, 7} : measure(text, font); }
 
     Colour behind(Point spot) const {
-        Colour ground = spot.y < look.split ? look.top : look.body;
+        Colour ground = look.amp() ? look.tolex : spot.y < look.split ? look.top : look.body;
         for (const Item& item : look.items)
             if (item.kind == Kind::Plate && item.fill && item.box.contains(spot))
                 ground = *item.fill;
@@ -180,8 +187,8 @@ struct Printer {
         for (const auto& [at, text] : scale) {
             const double turn = item.reversed ? 1 - at : at, angle = (1.5 * turn - 0.75) * pi, cap = item.height / layout.px / 2;
             const Size size = sizeOf(text, font);
-            // Off the rim by as much as the text reaches towards it.
-            const double off = area.w / 2 + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
+            // Off the rim, or its ticks, by as much as the text reaches towards it.
+            const double off = area.w / 2 * (item.ticks ? 1.32 : 1) + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
             const Point spot = item.kind == Kind::Knob ? polar(area.centre(), off, angle)
                                : item.horizontal       ? Point{std::lerp(area.x + cap, area.right() - cap, turn), area.bottom() + size.h / 2}
                                                        : Point{area.x - 1 - size.w / 2, std::lerp(area.bottom() - cap, area.y + cap, turn)};
@@ -193,11 +200,13 @@ struct Printer {
     void print() {
         const std::size_t count = layout.items.size();
         for (const Placed& placed : layout.items)
-            if (placed.kind == Kind::Plate) {
+            switch (placed.kind) {
+            case Kind::Plate:
                 if (look.items[std::size_t(placed.item)].fill)
                     plates.push_back(layout.toView.map(placed.box));
-            } else {
-                taken.push_back(layout.toView.map(placed.box));
+                break;
+            case Kind::Grille: case Kind::Cone: case Kind::Lines: case Kind::Wedge: case Kind::Cable: break;
+            default: taken.push_back(layout.toView.map(placed.box));
             }
         const bool lettered = std::ranges::any_of(layout.items, [](const Placed& placed) { return placed.kind == Kind::Legend; });
         const Font bold{FontRole::Name, std::floor(std::clamp((layout.extent.h / layout.px + 2 * margin) / 56, 8., 11.))};
@@ -242,8 +251,12 @@ void typeset(Layout& layout, const Look& look, const TextMeasure& measure) {
         placed.ink = look.items[std::size_t(placed.item)].colour.value_or(white());
     }
     // As wide as their words, so that the numbering beside them keeps its room.
-    for (const Type& type : types)
+    for (const Type& type : types) {
+        type.placed->onPart = std::ranges::any_of(layout.items, [&](const Placed& other) {
+            return (other.kind == Kind::Button || other.kind == Kind::Rocker || other.kind == Kind::Pad) && other.box.contains(type.placed->box.centre());
+        });
         type.placed->box = Rect::around(type.placed->box.centre(), type.width * type.placed->narrowed * type.placed->height / type.height, type.drawn);
+    }
 }
 
 bool blackKey(int note) { return 0x54A >> note % 12 & 1; }
@@ -283,6 +296,16 @@ Rect boxOf(const Item& item, double least) {
     case Kind::Knob: return Rect::around(item.at, d, d);
     case Kind::Toggle: return Rect::around(item.at, d, 1.4 * d);
     case Kind::Lamp: return Rect::around(item.at, 2 * item.d, 2 * item.d);
+    case Kind::Stomp: return Rect::around(item.at, 1.24 * d, 1.24 * d);
+    case Kind::Jack: return Rect::around(item.at, d, d);
+    case Kind::Cable: {
+        const Cord cord = cordBetween(item.at, item.end, 1.5 * item.d);
+        const auto [left, right] = std::minmax({cord.out.x, cord.c1.x, cord.c2.x, cord.in.x});
+        const auto [top, bottom] = std::minmax({cord.out.y, cord.c1.y, cord.c2.y, cord.in.y});
+        return {left, top, right - left, bottom - top};
+    }
+    case Kind::Wedge: return Rect::around(item.at, 2 * item.radius, 2 * item.radius);
+    case Kind::Plug: return Rect::around(item.at + item.end * 0.5, std::abs(item.end.x) + 11, std::abs(item.end.y) + 11);
     case Kind::Slider: return Rect::around(item.at, item.horizontal ? item.length : item.width, item.horizontal ? item.width : item.length).grown(2, 2);
     default: return item.box;
     }
@@ -290,7 +313,7 @@ Rect boxOf(const Item& item, double least) {
 
 /// Binds an item to the device's controls.
 Placed placedFrom(const Item& item, int index, std::span<const ControlInfo> controls, double least) {
-    Placed placed{.kind = item.kind, .item = index, .box = boxOf(item, least), .text = item.text};
+    Placed placed{.kind = item.kind, .item = index, .box = boxOf(item, least), .text = item.text, .role = item.role};
     for (const std::string& name : item.controls)
         if (placed.control < 0)
             placed.control = indexOf(controls, name);
@@ -302,26 +325,31 @@ Placed placedFrom(const Item& item, int index, std::span<const ControlInfo> cont
         }
     if (!placed.sets.empty())
         placed.control = placed.sets.front().control;
-    const bool turning = item.kind == Kind::Knob || item.kind == Kind::Slider || item.kind == Kind::Toggle || item.kind == Kind::Button;
-    placed.dim = placed.control < 0 && turning;
+    const bool turning = item.kind == Kind::Knob || item.kind == Kind::Slider || item.kind == Kind::Toggle || item.kind == Kind::Button || item.kind == Kind::Rocker
+                         || item.kind == Kind::Pad;
+    placed.dim = placed.control < 0 && item.key < 0 && turning;
     const double rest = item.rest.value_or(0.5);
-    placed.turn = item.kind == Kind::Knob ? 270 * rest - 135 : item.kind == Kind::Toggle ? !item.down : rest;
+    placed.turn = item.kind == Kind::Knob ? 270 * rest - 135 : item.kind == Kind::Toggle ? !item.down : item.kind == Kind::Meter ? meter::angleOf(-100) : rest;
     return placed;
 }
 
 void addHits(Layout& layout, const Look& look) {
     for (std::size_t i = 0; i < layout.items.size(); ++i) {
         const Placed& placed = layout.items[i];
-        const bool played = placed.kind == Kind::Key;
-        if (placed.item < 0 || placed.kind == Kind::Legend || (placed.control < 0 && !played))
+        if (placed.item < 0 || placed.kind == Kind::Legend)
             continue;
         const Item& item = look.items[std::size_t(placed.item)];
+        const int note = placed.kind == Kind::Key ? placed.step : item.key;
+        if (placed.control < 0 && note < 0)
+            continue;
         const bool turns = placed.kind == Kind::Knob || placed.kind == Kind::Slider || placed.kind == Kind::Wheel;
         const Cursor cursor = !turns ? Cursor::Hand : item.horizontal ? Cursor::Horizontal : Cursor::Vertical;
-        const int parts = placed.kind == Kind::Button ? item.buttons : 1;
+        const int parts = placed.kind == Kind::Button ? item.count : 1;
+        const bool round = placed.kind == Kind::Knob || placed.kind == Kind::Lamp || placed.kind == Kind::Stomp || placed.kind == Kind::Jack;
+        // A cable is taken by its middle: its ends are the sockets'.
+        const Rect box = placed.kind == Kind::Cable ? Rect::around(cordBetween(item.at, item.end, 1.5 * item.d).middle(), 2 * item.d, 2 * item.d) : placed.box;
         for (int part = 0; part < parts; ++part)
-            layout.hits.push_back({int(i), played ? placed.step : part, placed.control, placed.kind == Kind::Knob || placed.kind == Kind::Lamp,
-                                   {placed.box.x + placed.box.w * part / parts, placed.box.y, placed.box.w / parts, placed.box.h}, cursor});
+            layout.hits.push_back({int(i), note >= 0 ? note : part, placed.control, round, {box.x + box.w * part / parts, box.y, box.w / parts, box.h}, cursor});
     }
 }
 
@@ -332,9 +360,25 @@ Rect sliderCap(const Item& s, double turn) {
     return s.horizontal ? Rect::around(s.at + Point{travel, 0}, s.height, s.width) : Rect::around(s.at - Point{0, travel}, s.width, s.height);
 }
 
+Cord cordBetween(Point out, Point in, double socket) {
+    constexpr double slack = 1 / 3., plug = 0.9;  // of a socket, from its centre to where the cable leaves
+    const double length = std::max(distance(in, out), 1e-9);
+    const Point way = in - out, side = Point{-way.y, way.x} * ((way.x < 0 ? -1 : 1) / length);
+    const double sag = slack * (1.2 * socket + 0.5 * length) + 0.6 * std::max(0., 2.8 * socket - length);
+    const Point hang = (out + in) * 0.5 + Point{side.x, (1 + 2 * side.y) / 3} * sag;
+    const auto leave = [&](Point from, Point towards) {
+        const double reach = std::max(distance(from, towards), 1e-9);
+        const Point along = (towards - from) * (1 / reach);
+        return std::pair(from + along * (plug * socket), from + along * std::max(reach, (plug + 0.4) * socket));
+    };
+    const auto [from, c1] = leave(out, hang - way * 0.1);
+    const auto [to, c2] = leave(in, hang + way * 0.1);
+    return {out, from, c1, c2, to, in};
+}
+
 Size naturalSize(const Look& look, Crop crop) {
-    const auto [w, h] = look.size;
-    const double shown = extentOf(look, crop).h - look.depth;
+    const Rect extent = extentOf(look, crop);
+    const double w = extent.w, h = look.size.h, shown = extent.h - look.depth;
     const double k = look.form == "synth" ? std::min(1440 / w, 760 / h) : h > w ? std::min(560 / std::min(h, 133.), 760 / h) : std::min({1100 / w, 440 / shown, 8.});
     return {std::round(w * k) + 2 * margin, std::round(shown * k) + 2 * margin};
 }
@@ -347,14 +391,16 @@ Layout place(const Look& look, std::span<const ControlInfo> controls, Size view,
     layout.px = 1 / k;
     const double least = leastSize(look, layout);
     std::set<std::string> undrawn;
+    std::vector<Placed> cables;  // hang over everything
     for (std::size_t i = 0; i < look.items.size(); ++i) {
         const Item& item = look.items[i];
-        layout.items.push_back(placedFrom(item, int(i), controls, least));
+        (item.kind == Kind::Cable ? cables : layout.items).push_back(placedFrom(item, int(i), controls, least));
         if (item.kind == Kind::Keyboard)
             placeKeys(layout, item, int(i));
         if (item.kind == Kind::Unsupported)
             undrawn.insert(item.type);
     }
+    layout.items.insert(layout.items.end(), cables.begin(), cables.end());
     if (!undrawn.empty()) {
         std::string types;
         for (const std::string& type : undrawn)
@@ -395,11 +441,13 @@ std::vector<Rect> pose(Layout& layout, const Look& look, const State& state) {
         const double turned = item.reversed ? 1 - position : position;
         switch (placed.kind) {
         case Kind::Knob: if (bound) placed.turn = 270 * turned - 135; break;
-        case Kind::Slider: case Kind::Wheel: case Kind::Toggle: if (bound) placed.turn = turned; break;
+        case Kind::Slider: case Kind::Wheel: case Kind::Toggle: case Kind::Rocker: if (bound) placed.turn = turned; break;
         case Kind::Button:
-            placed.step = int(std::lround(position * (item.buttons - 1)));
-            placed.lit = bound && (item.buttons > 1 || position > 0.5);
+            placed.step = int(std::lround(position * (item.count - 1)));
+            placed.lit = bound && (item.count > 1 || position > 0.5);
             break;
+        case Kind::Jack: case Kind::Cable: placed.lit = bound && position > 0.5; break;
+        case Kind::Pad: placed.lit = item.key >= 0 && std::ranges::find(state.notes, item.key) != state.notes.end(); break;
         case Kind::Lamp:
             if (item.meter) {
                 const auto db = level(item.meter->of);
@@ -411,7 +459,7 @@ std::vector<Rect> pose(Layout& layout, const Look& look, const State& state) {
             break;
         case Kind::Meter:
             // 0 VU is +4 dBu, taken as -18 dBFS, and a VU meter is marked for a sine by its peak.
-            placed.turn = meter::angleOf(level("gain-reduction").value_or(level("output").value_or(-100) + 3.01 + 18));
+            placed.goal = meter::angleOf(level("gain-reduction").value_or(level("output").value_or(-100) + 3.01 + 18));
             placed.lit = state.powered;
             break;
         case Kind::Key: placed.lit = std::ranges::find(state.notes, placed.step) != state.notes.end(); break;
@@ -424,6 +472,18 @@ std::vector<Rect> pose(Layout& layout, const Look& look, const State& state) {
     }
     if (redim)
         layout.key = newKey(look);
+    return stale;
+}
+
+std::vector<Rect> tick(Layout& layout, const Look& look, double seconds) {
+    std::vector<Rect> stale;
+    for (Placed& placed : layout.items)
+        if (placed.kind == Kind::Meter && placed.turn != placed.goal) {
+            placed.turn += (placed.goal - placed.turn) * (1 - std::pow(0.01, seconds / look.items[std::size_t(placed.item)].secondsTo99));
+            if (std::abs(placed.goal - placed.turn) < 0.1)
+                placed.turn = placed.goal;
+            stale.push_back(layout.toView.map(placed.box));
+        }
     return stale;
 }
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 
 namespace livewdf::view {
@@ -119,7 +120,7 @@ struct Artist {
     }
 
     void buttons(const Placed& placed, const Item& item) const {
-        const int n = item.buttons;
+        const int n = item.count;
         const double pitch = placed.box.w / n;
         for (int i = 0; i < n; ++i) {
             const Rect b{placed.box.x + pitch * i, placed.box.y, n > 1 ? pitch * 0.94 : pitch, placed.box.h};
@@ -129,13 +130,133 @@ struct Artist {
         }
     }
 
-    void lamp(const Placed& placed, const Item& item) const {
-        const Colour c = item.colour.value_or(argb(0xFFFF2A1C));
-        const double r = item.d / 2;
-        if (!placed.lit)
-            return disc(item.at, r, c.darker(1));
-        p.fill(Path::circle(item.at, r * 2.4), Paint::radial(item.at, r * 2.4, {{0, c.alpha(0.5)}, {1, c.alpha(0)}}));
-        disc(item.at, r, c.brighter(0.3));
+    void rocker(const Placed& placed, const Item& item) const {
+        buttons(placed, item);
+        if (placed.control < 0 && !item.on)
+            return;
+        // The half pressed in lies in the shade: the right or upper one when on.
+        const Rect& r = placed.box;
+        const bool on = placed.control < 0 ? *item.on : placed.turn > 0.5;
+        p.fill(Path::rect(r.w > r.h ? Rect{on ? r.centre().x : r.x, r.y, r.w / 2, r.h} : Rect{r.x, on ? r.y : r.centre().y, r.w, r.h / 2}), black(0.35));
+    }
+
+    void lamp(Point at, double r, Colour c, bool lit) const {
+        if (!lit)
+            return disc(at, r, c.darker(1));
+        p.fill(Path::circle(at, r * 2.4), Paint::radial(at, r * 2.4, {{0, c.alpha(0.5)}, {1, c.alpha(0)}}));
+        disc(at, r, c.brighter(0.3));
+    }
+
+    void pad(const Placed& placed, const Item& item) const {
+        const Rect b = placed.box.grown(-0.1 * placed.box.w, 0);
+        block(b, placed.box.w * 0.08, item.colour.value_or(argb(0xFF151515)));
+        lamp({b.centre().x, b.y + placed.box.w * 0.25}, placed.box.w * 0.08, argb(0xFFFF2A1C), placed.lit);
+    }
+
+    void stomp(const Placed& placed) const {
+        const Point at = placed.box.centre();
+        const double d = placed.box.w / 1.24;
+        dropShadow(Rect::around(at, d, d));
+        disc(at, d * 0.62, argb(0xFF9A9EA2));
+        disc(at, d * 0.5, argb(0xFFDDE0E3));
+    }
+
+    void jack(const Placed& placed) const {
+        const Point at = placed.box.centre();
+        const double d = placed.box.w;
+        if (on.unit) {
+            disc(at, d * 0.5, argb(0xFFB4B8BB));
+            disc(at, d * 0.3, argb(0xFF0A0A0A));
+        }
+        if (!on.parts || !placed.lit)
+            return;
+        dropShadow(placed.box);
+        disc(at, d * 0.42, argb(0xFF2A2B2D));
+        disc(at, d * 0.2, argb(0xFFD4D8DB));
+    }
+
+    /// One that is not plugged in is only hinted at.
+    void cable(const Placed& placed, const Item& item) const {
+        const double socket = 1.5 * item.d;
+        const Cord cord = cordBetween(item.at, item.end, socket);
+        const Colour c = item.colour.value_or(argb(0xFFC8322B));
+        const auto run = [&](Point by, double width, const Paint& paint) {
+            p.stroke(Path().move(cord.out + by).line(cord.from + by).cubic(cord.c1 + by, cord.c2 + by, cord.to + by).line(cord.in + by), paint, socket * width, Cap::Round);
+        };
+        p.opacity(placed.lit ? 1 : 0.25);
+        run(Point{0.1, 0.3} * socket, 0.45, black(0.35));
+        run({}, 0.3, c.darker(1));
+        run(Point{-0.03, -0.05} * socket, 0.17, c);
+        for (const auto& [end, leaves] : {std::pair(cord.out, cord.from), std::pair(cord.in, cord.to)}) {
+            line(end, end + (leaves - end) * 0.7, socket * 0.55, c.darker(1));
+            line(end, end + (leaves - end) * 0.7, socket * 0.35, c);
+        }
+    }
+
+    void grille(const Item& item) const {
+        struct Cloth {
+            const char* pattern;
+            Colour colour;
+        };
+        static constexpr Cloth cloths[]{{"silver", argb(0xFFA4AAAD)}, {"basket", argb(0xFF262626)}, {"oxblood", argb(0xFF5A2622)}, {"wheat", argb(0xFFB9A574)},
+                                        {"diamond", argb(0xFF4A3528)}, {"salt", argb(0xFF6A6A66)}, {"mesh", argb(0xFF1A1A1A)}};
+        const Rect& r = item.box;
+        const auto cloth = std::ranges::find(cloths, item.pattern, &Cloth::pattern);
+        const Colour base = item.colour.value_or(cloth == std::end(cloths) ? argb(0xFF1E1E1E) : cloth->colour);
+        if (const double w = item.pipingWidth; item.piping)
+            p.stroke(Path::roundedRect(r.grown(w / 2, w / 2), item.corner + w / 2), *item.piping, std::max(w, 0.9 * px));
+        block(r, item.corner, base);
+        if (item.pattern == "plain")
+            return;
+        p.save();
+        p.clip(Path::roundedRect(r, item.corner));
+        Path weave;
+        for (double y = r.y + 1.5 * px; y < r.bottom(); y += 2 * px)
+            weave.move({r.x, y}).line({r.right(), y});
+        p.stroke(weave, base.brightness() > 0.4 ? black(0.06) : white(0.06), px);
+        p.restore();
+    }
+
+    /// A speaker seen through the cloth: just a shade darker.
+    void cone(const Item& item) const {
+        Path cloths;
+        for (const Item& other : look.items)
+            if (other.kind == Kind::Grille)
+                std::ranges::copy(Path::rect(other.box).steps, std::back_inserter(cloths.steps));
+        p.save();
+        p.clip(cloths);
+        for (const double share : {0.5, 0.15})
+            p.fill(Path::circle(item.at, item.d * share), black(0.18));
+        p.restore();
+    }
+
+    /// Opaque lines are printed; translucent ones are the grain of a wood.
+    void lines(const Item& item) const {
+        const Colour c = item.colour.value_or(argb(0xFFD3D3D3));
+        const Rect& r = item.box;
+        for (int i = 0; i < item.count && (c.a == 1 ? on.print : on.unit); ++i) {
+            const double y = r.y + r.h * i / std::max(1, item.count - 1);
+            line({r.x, y}, {r.right(), y}, item.lineWidth, c);
+        }
+    }
+
+    /// The Fuzz Face's rubber wedge, from its apex out to the rim.
+    void wedge(const Item& item) const {
+        const Point centre{look.size.w / 2, look.size.h / 2};
+        p.fill(Path().move(item.at).arc(centre, item.radius, radians(item.from + 90), radians(item.to + 90)).close(), item.fill.value_or(argb(0xFF1A1A1A)));
+    }
+
+    /// A jack plug built on to the unit: its sleeve, shaft, ring and tip.
+    void plug(const Item& item) const {
+        const Point side = Point{-item.end.y, item.end.x} * (1 / distance(item.end, {}));
+        const auto bar = [&](double from, double to, double width, Colour c) {
+            const Point a = item.at + item.end * from, b = item.at + item.end * to, half = side * (width / 2);
+            p.fill(Path::polygon({a + half, b + half, b - half, a - half}), Paint::linear(a - half, a + half, {{0, c.brighter(0.12)}, {1, c.darker(0.12)}}));
+        };
+        bar(0, 0.3, 11, argb(0xFFA9ADB1));
+        bar(0.3, 0.82, 6.5, argb(0xFFD4D8DB));
+        bar(0.82, 0.88, 5, argb(0xFF1A1A1A));
+        disc(item.at + item.end * 0.93, 3.2, argb(0xFFD4D8DB));
     }
 
     void plate(const Item& item) const {
@@ -227,9 +348,9 @@ struct Artist {
             p.stroke(arc(zero, 1), red, band * h);
             for (const Mark& mark : marks) {
                 const Colour c = mark.value > 0 ? red : ink;
-                line(foot(mark.at, 0), foot(mark.at, tick * mark.length), meter::line * h, c, Cap::Flat);
+                line(foot(mark.at, 0), foot(mark.at, meter::tick * mark.length), meter::line * h, c, Cap::Flat);
                 const std::string text = mark.text;
-                p.text(text, {FontRole::Value, numbers * h * 1.35}, foot(mark.at, tick + numbers * (text.size() > 1 ? 1.05 : 0.85)), 1, c);
+                p.text(text, {FontRole::Value, numbers * h * 1.35}, foot(mark.at, meter::tick + numbers * (text.size() > 1 ? 1.05 : 0.85)), 1, c);
             }
             p.text("VU", {FontRole::Value, 0.12 * h * 1.35}, {glass.centre().x, glass.y + 0.78 * h}, 1, ink);
         }
@@ -244,7 +365,7 @@ struct Artist {
         if (on.parts) {
             if (!placed.lit)
                 p.fill(pane, black(0.47));
-            const double way = radians(placed.turn), width = std::max(1.2 * px, 0.014 * h), reach = (toArc(0) + tick * 0.9) * h;
+            const double way = radians(placed.turn), width = std::max(1.2 * px, 0.014 * h), reach = (toArc(0) + meter::tick * 0.9) * h;
             const Point far = polar(centre, reach, way), aside = Point{std::cos(way), std::sin(way)} * width;
             const auto needle = [&](Point by) { return Path::polygon({centre - aside * 0.5 + by, centre + aside * 0.5 + by, far + aside * 0.3 + by, far - aside * 0.3 + by}); };
             p.fill(needle({width * 0.9, width * 0.7}), black(0.31));
@@ -269,11 +390,21 @@ struct Artist {
         case Kind::Slider: return slider(placed, it);
         case Kind::Toggle: return on.parts ? toggle(placed) : void();
         case Kind::Button: return on.parts ? buttons(placed, it) : void();
-        case Kind::Lamp: return on.parts ? lamp(placed, it) : void();
+        case Kind::Lamp: return on.parts ? lamp(it.at, it.d / 2, it.colour.value_or(argb(0xFFFF2A1C)), placed.lit) : void();
+        case Kind::Rocker: return on.parts ? rocker(placed, it) : void();
+        case Kind::Pad: return on.parts ? pad(placed, it) : void();
+        case Kind::Stomp: return on.parts ? stomp(placed) : void();
+        case Kind::Jack: return jack(placed);
+        case Kind::Cable: return on.parts ? cable(placed, it) : void();
+        case Kind::Grille: return on.unit ? grille(it) : void();
+        case Kind::Cone: return on.unit ? cone(it) : void();
+        case Kind::Lines: return lines(it);
+        case Kind::Wedge: return on.unit ? wedge(it) : void();
+        case Kind::Plug: return on.unit ? plug(it) : void();
         case Kind::Meter: return meterFace(placed, it);
         case Kind::Wheel: return on.parts ? wheel(placed) : void();
         case Kind::Keyboard: return on.unit ? p.fill(Path::rect(it.box), argb(0xFF1A1A1A)) : void();
-        case Kind::Legend: return on.print ? legend(placed) : void();
+        case Kind::Legend: return (placed.onPart ? on.parts : on.print) ? legend(placed) : void();
         case Kind::Plate: return plate(it);
         case Kind::Wave: return on.print ? wave(placed) : void();
         case Kind::Key: return on.parts ? key(placed) : void();
@@ -294,7 +425,7 @@ struct Artist {
         }
         if (on.unit)
             enclosure();
-        if (look.form == "synth")
+        if (!look.pedal() && !look.amp())
             p.clip(outline());
         for (const Placed& placed : layout.items)
             item(placed);

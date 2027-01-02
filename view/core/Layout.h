@@ -37,8 +37,10 @@ struct Placed {
     int item = -1, control = -1;  // -1: a generated legend, nothing to control
     Rect box;                     // mm
     double turn = 0;              // degrees clockwise from upright; 0..1 for a slider, wheel or lever
+    double goal = 0;              // where a meter's needle is on its way to
     int step = 0;                 // the segment pressed in a row, the note of a key
     bool lit = false, dim = false, hovered = false, pressed = false;
+    bool onPart = false;        // lettering on a button, so drawn with the parts
     std::vector<Setting> sets{};  // what a button that picks a position stands for
     std::string text{};
     FontRole role = FontRole::Value;
@@ -69,11 +71,20 @@ enum class Crop { Whole, Panel };  // Panel: of an amplifier only the strip its 
 /// The size a view of the look wants to have.
 Size naturalSize(const Look& look, Crop crop);
 Layout place(const Look& look, std::span<const ControlInfo> controls, Size view, const TextMeasure& measure, Crop crop);
-/// Moves everything to `state` and returns what to repaint, in view pixels.
+/// Moves everything to `state` and returns what to repaint, in view pixels. Needles only get their goal: tick() moves them.
 std::vector<Rect> pose(Layout& layout, const Look& look, const State& state);
+/// Moves the needles on and returns what to repaint; nothing once they all rest. The app owns the timer.
+std::vector<Rect> tick(Layout& layout, const Look& look, double seconds);
 /// The topmost hit under a point of the view, or -1.
 int hitAt(const Layout& layout, Point point);
 /// A slider's cap at `turn`, in mm.
 Rect sliderCap(const Item& slider, double turn);
+
+/// A lead hanging between two sockets, its middle sagging by its length: straight out of each plug, a curve between.
+struct Cord {
+    Point out, from, c1, c2, to, in;
+    Point middle() const { return (from + c1 * 3 + c2 * 3 + to) * 0.125; }
+};
+Cord cordBetween(Point out, Point in, double socket);
 
 }  // namespace livewdf::view
