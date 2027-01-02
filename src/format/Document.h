@@ -323,6 +323,12 @@ struct LiveWDFDocument {
             std::vector<std::string> parts;  // the voice's parts; rails, grounds and labels go to both sides
         };
         std::vector<Voices> voices;
+        // What its CPU does with the keys (format/Keyboard.h): the switches and the knob by label, none where it has none.
+        struct Keys {
+            std::string hold, arpeggio, mode, range, rate; // `mode`'s throws: up, up and down, down; `range`'s: 1, 2, 3 octaves
+            double fastMs = 20., slowMs = 600.;            // a step at the rate knob's ends
+            int topNote = 127;
+        } keys;
         bool fullReady = true;         // false: the drawn circuit does not play yet, so only its Lite may load
         /// Its keys do not simply play the last one and strike every one.
         bool ownKeys() const {

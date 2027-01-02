@@ -34,7 +34,7 @@ public:
     // is, over `manualMs` at the longest, shut for the first `manualShut`. A CPU's lfo has the steps its counters take every `loopMs` instead:
     // `rateSteps` of a quarter turn in 8192, `delaySteps` of the silence in 16384 and then `delayRamps` of 65536.
     // Filled by the voice pool, not by MIDI: voices, the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part; ext, `plug`.
-    // A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
+    // A `transpose` switch raises pitch, dco and sub by a semitone per throw. A pitch follows a `range` switch too, and with a `glide` knob and `glideOn` switch slides from the last note, an octave
     // in `glideMs` to `glideMaxMs`, or by a CPU's `glideSteps` of 1/256 semitone every `loopMs`.
     enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent, noise, dco, sub, adsr, white, lfo, voices, shared, ext };
     enum class Wave { triangle, saw, square };
@@ -81,7 +81,7 @@ public:
         double loops = 0.;                       // of a CPU: per sample
         int level = 0;
         std::vector<double> steps{}, depths{};   // lfo: Hz and share of its volts per switch throw; pitch, dco and sub: pitch ratios
-        double range = 1.;                       // pitch, dco and sub: the ratio now
+        double range = 1., raised = 1.;          // pitch, dco and sub: the ratios its range and transpose switches set
         bool linearBend = false;
         double depth = 1., opening = 1., opens = 1.; // lfo: how far its delay has let it in, and more per sample
         double shut = 0.;                            // lfo: the share of its delay it is silent for
@@ -190,6 +190,8 @@ public:
                 for (std::istringstream in(ranges->second); in >> port.range;)
                     port.steps.push_back(port.range);
             }
+            if (const auto transpose = part.properties.find("transpose"); transpose != part.properties.end())
+                port.knobs[3] = transpose->second;
             if (port.kind == Kind::pitch && part.properties.contains("glide")) {
                 port.knobs[0] = part.properties.at("glide"), port.knobs[1] = part.properties.at("glideOn");
                 port.times = {value("glideMs", 1.) * 1e-3, value("glideMaxMs", 3000.) * 1e-3, 0., 0.};
@@ -244,6 +246,8 @@ public:
         for (auto& port : ports_) {
             if (!port.steps.empty() && port.knobs[2] == label)
                 port.range = at(port.steps), tune();
+            if ((port.kind == Kind::pitch || port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[3] == label)
+                port.raised = std::exp2(std::floor(position) / 12.), tune();
             if (port.kind != Kind::pitch || port.times[0] <= 0.)
                 continue;
             if (port.knobs[0] == label && port.loops > 0.)
@@ -471,7 +475,7 @@ private:
         }
         const double vibrato = port.vibratoCents > 0. ? std::exp2(port.vibratoCents / 1200. * ports_[0].buffer[static_cast<size_t>(s)] / ports_[0].volts) : 1.;
         const double slide = behind_ != 0. ? std::exp2(behind(s) / 12.) : 1.;
-        if ((port.phase += port.hz * port.range * port.bendRatio * vibrato * slide / fs_) >= 1.) {
+        if ((port.phase += port.hz * port.range * port.raised * port.bendRatio * vibrato * slide / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
             port.high = !port.high;
         }
@@ -497,8 +501,8 @@ private:
         const double note = sounding_ + (ownBend_ ? 0. : bend_ * bendRange_);
         for (auto& port : ports_)
             if (port.kind == Kind::pitch && sounding_ >= 0)
-                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * port.range / port.hzPerVolt
-                                                 : port.low + ((note - port.refNote) / 12. + std::log2(port.range)) * port.perOctave;
+                port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note - 69) / 12.) * port.range * port.raised / port.hzPerVolt
+                                                 : port.low + ((note - port.refNote) / 12. + std::log2(port.range * port.raised)) * port.perOctave;
     }
 
     void sound(const Held& note, bool strike, bool gateOpen = false) noexcept {
@@ -537,9 +541,9 @@ private:
     bool strikesAgain() const noexcept { return modern_ || (retrigger_ && !unison_); }
 
     void noteOn(int note, int velocity) noexcept {
-        std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         const auto* before = active();
         const int was = before ? before->note : -1;
+        std::erase_if(held_, [&](const Held& h) { return h.note == note; });
         if (held_.size() < 128)
             held_.push_back({note, velocity});
         const bool again = strikesAgain();
