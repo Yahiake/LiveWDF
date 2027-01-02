@@ -51,6 +51,10 @@ void DeviceWidget::adopt(const Look& look) {
     updateGeometry();
 }
 
+double DeviceWidget::tightest(double share) const {
+    return (readableSize(look_, controls_, measureText, crop_, share).w - 2 * margin) / (least_.width() - 2 * margin);
+}
+
 void DeviceWidget::setFront(Front front) {
     feed({.type = Event::Type::Cancel});
     std::optional<Look> fitted;

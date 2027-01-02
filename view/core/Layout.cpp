@@ -10,6 +10,7 @@
 #include <locale>
 #include <numbers>
 #include <set>
+#include <tuple>
 #include <sstream>
 
 namespace livewdf::view {
@@ -39,6 +40,7 @@ constexpr double readableNumber = 8;  // pixels, as `readable`
 constexpr double narrowest = 0.8;     // lettering is squeezed to
 constexpr double fingertip = 24;      // pixels: the least a part is taken by
 
+constexpr double capitals = 0.85;     // of a font's height: nothing else is printed on a panel
 constexpr double apart = 3;           // pixels between two texts side by side
 
 /// Lies under the lettering.
@@ -132,11 +134,13 @@ struct Printer {
     Layout& layout;
     std::vector<Placed> taken{};  // in view pixels
     std::vector<Rect> plates{};
-    bool edged = false;  // whether a name was refused for its panel's edge
+    bool edged = false;     // whether a name was refused for its panel's edge
+    bool close = false;     // whether names take the room of the figures at once
+    bool overEdge = false;  // whether the name of a control across an upright edge may lie across it too
 
     static constexpr double Before = -1, Middle = 0, After = 1;  // of the spot the text goes
 
-    Size sizeOf(const std::string& text, const Font& font) const { return waveform(text) ? Size{11, 7} : measure(text, font); }
+    Size sizeOf(const std::string& text, const Font& font) const { return waveform(text) ? Size{11, 7} : Size{measure(text, font).w, capitals * font.height}; }
 
     Colour behind(Point spot) const {
         Colour ground = look.amp() ? look.tolex : spot.y < look.split ? look.top : look.body;
@@ -153,12 +157,13 @@ struct Printer {
         Size size = sizeOf(text, font);
         size.w *= narrowed;
         const Rect at = Rect::around(spot + Point{across * size.w / 2, down * size.h / 2}, size.w, size.h);
-        const auto runsInto = [&](const Placed& other) { return other.box != own && meets(other.kind == Kind::Legend ? at.grown(apart, 0) : at, other); };
+        const auto runsInto = [&](const Placed& other) { return other.box != own && meets(other.kind == Kind::Legend ? at.grown(apart, font.role == FontRole::Number ? 1.5 : 0) : at, other); };
         if (!layout.toView.map(Rect{0, 0, look.size.w, look.size.h}).contains(at) || std::ranges::any_of(taken, runsInto))
             return false;
-        // A control across an edge has its name there too, but no figures.
-        const auto straddled = [&](const Rect& plate) { return plate.intersects(own) && !plate.contains(own) && font.role != FontRole::Number; };
-        if (std::ranges::any_of(plates, [&](const Rect& plate) { return panel(plate, own) ? !plate.contains(at) : plate.intersects(at) && !plate.contains(own) && !straddled(plate); })) {
+        const auto crossed = [&](const Rect& plate) {
+            return panel(plate, own) ? !plate.contains(at) : plate.intersects(at) && !plate.contains(own) && !(plate.intersects(own) && (plate.contains(at) || (overEdge && at.y >= plate.y && at.bottom() <= plate.bottom())));
+        };
+        if (std::ranges::any_of(plates, crossed)) {
             edged = true;
             return false;
         }
@@ -181,26 +186,57 @@ struct Printer {
         const double room = measure("0", bold).h;
         const Rect area = layout.toView.map(placed.box);
         const Point centre = area.centre();
-        const auto put = [&](Point spot, double across, double down) { return place(area, spot, across, down, legend, font, placed.control, narrowed); };
+        const auto put = [&](Point spot, double across, double down) {
+            if (place(area, spot, across, down, legend, font, placed.control, narrowed))
+                return true;
+            if (across != Middle)
+                return false;
+            // Moved off the edge it lies across, but not beyond its control.
+            const double half = sizeOf(legend, font).w * narrowed / 2;
+            std::vector<double> aside;
+            auto grounds = plates;
+            grounds.push_back(layout.toView.map(Rect{0, 0, look.size.w, look.size.h}));
+            for (const Rect& ground : grounds)
+                for (const double edge : {ground.x, ground.right()})
+                    for (const double by : {edge - half - 1 - spot.x, edge + half + 1 - spot.x})
+                        if (std::abs(edge - spot.x) < half && std::abs(by) <= half + area.w / 2)
+                            aside.push_back(by);
+            std::ranges::sort(aside, {}, [](double by) { return std::abs(by); });
+            const auto nearest = [&](Point text) {
+                const auto far = [&](const Rect& box) { return distance(text, {std::clamp(text.x, box.x, box.right()), std::clamp(text.y, box.y, box.bottom())}); };
+                return std::ranges::none_of(taken, [&](const Placed& other) { return other.kind != Kind::Legend && far(other.box) < far(area); });
+            };
+            return std::ranges::any_of(aside, [&](double by) { return nearest({spot.x + by, spot.y}) && place(area, {spot.x + by, spot.y}, across, down, legend, font, placed.control, narrowed); });
+        };
         const auto higher = [&](double by) { return put({centre.x, area.y - by}, Middle, Before); };
         const auto left = [&] { return put({area.x - 3, centre.y}, Before, Middle); };
         const auto right = [&] { return put({area.right() + 3, centre.y}, After, Middle); };
         const auto below = [&] { return put({centre.x, area.bottom() + 1}, Middle, After); };
-        const auto above = [&] { return (numbered && (higher(room + 3) || (edged && below()))) || higher(1); };
+        // A line further down, past a neighbour's name.
+        const auto lower = [&] { return put({centre.x, area.bottom() + sizeOf(legend, font).h + 4}, Middle, After); };
+        const auto above = [&] { return (numbered && !close && (higher(room + 3) || (edged && below()))) || higher(1); };
         if (item.photo && item.photo->name) {
             const auto& [at, side] = *item.photo->name;
             const Point spot = layout.toView.map(at);
             // On a small view the lettering is larger than it was measured: it grows away from its control.
             const double half = sizeOf(legend, font).h / 2;
             switch (side) {
-            case Photo::Side::Left: return put(spot, Before, Middle);
-            case Photo::Side::Right: return put(spot, After, Middle);
-            case Photo::Side::Above: return put({spot.x, std::min(spot.y + half, area.y - 1)}, Middle, Before);
-            case Photo::Side::Below: return put({spot.x, std::max(spot.y - half, area.bottom() + 1)}, Middle, After);
+            case Photo::Side::Left: if (put(spot, Before, Middle)) return true; break;
+            case Photo::Side::Right: if (put(spot, After, Middle)) return true; break;
+            case Photo::Side::Above: if (put({spot.x, std::min(spot.y + half, area.y - 1)}, Middle, Before)) return true; break;
+            case Photo::Side::Below: if (put({spot.x, std::max(spot.y - half, area.bottom() + 1)}, Middle, After)) return true; break;
             }
         }
-        edged = false;
-        return item.horizontal ? left() || above() || below() : above() || left() || right() || below();
+        const auto anywhere = [&] {
+            edged = false;
+            return (item.horizontal ? left() || above() || below() : above() || left() || right() || below()) || (!overEdge && lower());
+        };
+        if (anywhere())
+            return true;
+        overEdge = std::ranges::any_of(plates, [&](const Rect& plate) { return plate.intersects(area) && (area.x < plate.x || area.right() > plate.right()); });
+        const bool found = overEdge && anywhere();
+        overEdge = false;
+        return found;
     }
 
     void number(const Placed& placed, const Item& item, const Font& font) {
@@ -232,6 +268,8 @@ struct Printer {
 
     void print() {
         const std::size_t count = layout.items.size();
+        if (look.form == "boss" && !look.photographed)
+            plates.push_back(layout.toView.map(Rect{look.topInset, 0, look.size.w - 2 * look.topInset, look.split}));
         for (const Placed& placed : layout.items)
             switch (placed.kind) {
             case Kind::Plate:
@@ -257,12 +295,36 @@ struct Printer {
     /// Names every control in one size, the largest in which the most of them find room; the rest get what is left. Returns the size.
     double names(const std::vector<Placed>& parts, const auto& numbered, double largest) {
         const std::size_t items = layout.items.size(), free = taken.size();
-        const auto attempt = [&](double size) {
+        std::vector<const Placed*> order;
+        for (const Placed& placed : parts)
+            if (placed.kind != Kind::Key)
+                order.push_back(&placed);
+        const auto lay = [&](double size) {
             std::vector<const Placed*> unnamed;
             layout.items.resize(items), taken.resize(free);
-            for (const Placed& placed : parts)
-                if (placed.kind != Kind::Key && !name(placed, look.items[std::size_t(placed.item)], numbered(placed), {FontRole::Name, size}))
-                    unnamed.push_back(&placed);
+            for (const Placed* placed : order) {
+                const auto fits = [&](double narrowed) { return name(*placed, look.items[std::size_t(placed->item)], numbered(*placed), {FontRole::Name, size}, narrowed); };
+                if (!fits(1) && !(size <= readable && fits(narrowest)))
+                    unnamed.push_back(placed);
+            }
+            return unnamed;
+        };
+        // Those that find no room choose first the next time.
+        const auto attempt = [&](double size) {
+            auto unnamed = lay(size);
+            auto fewest = std::tuple(unnamed.size(), order, close);
+            for (int again = 0; again < 12 && !unnamed.empty(); ++again) {
+                close = again % 2 == 0;
+                if (again % 4 > 1)
+                    std::ranges::reverse(order);
+                std::ranges::stable_partition(order, [&](const Placed* placed) { return std::ranges::find(unnamed, placed) != unnamed.end(); });
+                unnamed = lay(size);
+                if (unnamed.size() < std::get<0>(fewest))
+                    fewest = {unnamed.size(), order, close};
+            }
+            std::tie(std::ignore, order, close) = fewest;
+            unnamed = lay(size);
+            close = false;
             return unnamed;
         };
         double best = largest;
@@ -283,7 +345,7 @@ struct Printer {
 /// The look's own lettering grows towards `enlarged` and the readable floor as far as its neighbours leave it room. Where two texts
 /// meet, a scale's number gives way first, then a switch's step; a name only shrinks, in the end back to its true size.
 void typeset(Layout& layout, const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure) {
-    constexpr double gap = 2, capitals = 0.85;  // pixels; of the font's height
+    constexpr double gap = 2;  // pixels
     enum Rank { Number, Step, Name };
     struct Type {
         Placed* placed;
@@ -396,7 +458,7 @@ void placeKeys(Layout& layout, const Item& item, int index) {
     }
 }
 
-/// The smallest a control is drawn: a share of the unit's height, but not into its neighbours unless a fingertip needs the room.
+/// The smallest a control is drawn: a share of the unit's height, but not into its neighbours.
 double leastSize(const Look& look, const Layout& layout) {
     if (look.form == "synth" || look.photographed)
         return 0;
@@ -405,7 +467,7 @@ double leastSize(const Look& look, const Layout& layout) {
         for (const Item& b : look.items)
             if (&a != &b && a.pointed && b.pointed && a.type != "led" && b.type != "led")
                 least = std::min(least, 0.9 * distance(a.at, b.at));
-    return std::max(least, 22 * layout.px);
+    return std::max(least, 18 * layout.px);  // what it is taken by is larger
 }
 
 Rect boxOf(const Item& item, double least) {
@@ -603,9 +665,9 @@ Layout place(const Look& look, std::span<const ControlInfo> controls, Size view,
     return layout;
 }
 
-Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop) {
+Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop, double tightest) {
     constexpr double widestView = 3000;
-    const double narrowestView = std::max(160., look.leastWidth + 2 * margin);
+    const double narrowestView = tightest * std::max(160., look.leastWidth + 2 * margin);
     const Size natural = naturalSize(look, crop);
     const auto shaped = [&](double width) { return Size{std::round(width), std::round(width * natural.h / natural.w)}; };
     const auto crowded = [&](double width) { return place(look, controls, shaped(width), measure, crop).crowded.size(); };

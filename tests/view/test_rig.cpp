@@ -26,7 +26,82 @@ class RigTest : public QObject {
                 unit("leveller", "rack", {483, 133}), unit("limiter", "rack", {483, 89}), unit("preamp", "rack", {483, 133}),   unit("gate", "small", {60, 112}),  unit("combo", "combo", {622, 445})};
     }
 
+    /// Three pedals, a head on its cabinet and a rack, with names as long as the real ones, so that they can be read at much the same sizes.
+    static std::vector<RigDevice> stage() {
+        std::vector<RigDevice> units{unit("drive", "medium", {144, 131}), unit("gate", "boss", {73, 129}), unit("grit", "boss", {73, 129}), unit("head", "head", {740, 300}),
+                                     unit("cabinet", "combo", {760, 760}), unit("echo", "medium", {280, 170}), unit("leveller", "rack", {483, 133}), unit("limiter", "rack", {483, 89})};
+        for (RigDevice& device : units)
+            if (const int knobs = device.kind == RigKind::Head ? 13 : device.kind == RigKind::Rack ? 12 : device.kind == RigKind::Other ? 5 : 0; knobs > 0) {
+                const Item knob = device.look.items[0];
+                device.look.items.clear();
+                for (int i = 0; i < knobs; ++i) {
+                    device.look.items.push_back(knob);
+                    device.look.items.back().at.x = device.look.size.w * (i + 0.7) / (knobs + 0.4), device.look.items.back().label = "Gains";
+                }
+            }
+        return units;
+    }
+    static void clearOfFaces(const RigScene& scene) {
+        for (const auto& cable : scene.cables)
+            for (std::size_t i = 1; i < cable.run.size(); ++i)
+                for (int k = 0; k <= 8; ++k) {
+                    const Point at = cable.run[i - 1] + (cable.run[i] - cable.run[i - 1]) * (k / 8.);
+                    for (const auto& unit : scene.units)
+                        QVERIFY(!unit.face.grown(-1, -1).contains(at));
+                }
+    }
+
 private Q_SLOTS:
+    void allOfItShowsWhereItCanBeRead() {
+        RigView view;
+        view.resize(1674, 868);
+        view.setChain(stage());
+        const RigScene& scene = view.scene();
+        QCOMPARE(scene.height, 868.);
+        for (std::size_t i = 0; i < scene.units.size(); ++i) {
+            const double width = scene.units[i].face.w + 2 * margin, least = view.device(int(i)).minimumSizeHint().width();
+            QVERIFY(QRect(0, 0, 1674, 868).contains(view.device(int(i)).geometry().adjusted(8, 8, -8, -8)));
+            QVERIFY(width + 1 >= least);
+        }
+        QCOMPARE(scene.back.furthest() + scene.board.furthest(), 0.);
+    }
+
+    void aHeadStandsOnItsCabinet() {
+        RigUnit head{RigKind::Head, {740, 180}, {555, 135}, {}}, cab{RigKind::Cab, {760, 760}, {144, 144}, {{true, 0.25}, {true, 0.6}}};
+        const auto onIt = [&](double high) {
+            const RigScene scene = placeRig({head, cab}, {760, high});
+            return std::abs(scene.units[1].face.y - scene.units[0].face.bottom()) < 0.01 && scene.height <= high;
+        };
+        // 135 pixels of head, 342 of a cabinet at 60 % of its size, and the room round them at its snuggest.
+        QVERIFY(onIt(135 + 342 + 48) && onIt(1000));
+        QVERIFY(!onIt(135 + 342 + 44));
+    }
+
+    void aSmallViewIsTighterBeforeItScrolls() {
+        const RigUnit rack{RigKind::Rack, {483, 133}, {480, 132}, {}, 0.5};
+        const auto placed = [&](double high) { return placeRig({rack, rack, rack}, {700, high}); };
+        const RigScene tight = placed(34 + 3 * 132 * tightest + 2 * 6 + 2 * 6 + 1);
+        QCOMPARE(tight.back.extent, tight.units[0].face.w + 2 * 76);
+        QVERIFY(tight.units[0].face.w >= 480 * tightest - 0.01 && tight.height < 400);
+        // Lower still they go up beyond the view, at the size that is read with ease.
+        const RigScene high = placed(300);
+        QCOMPARE(high.units[2].face.w, 480.);
+        QVERIFY(high.height > 400 && high.back.furthest() == 0);
+    }
+
+    void aBoardFromTheRightNeedsNoLoops() {
+        RigView view;
+        view.resize(1674, 868);
+        view.setFirstPedalAt(PedalEnd::Right);
+        view.setChain(stage());
+        const RigScene& scene = view.scene();
+        clearOfFaces(scene);
+        QVERIFY(scene.units[0].face.x > scene.units[1].face.right() && scene.units[1].face.x > scene.units[2].face.right());
+        for (std::size_t i : {1, 2})
+            for (const Point at : scene.cables[i].run)
+                QVERIFY(at.x >= scene.units[i].face.right() - 0.01 && at.x <= scene.units[i - 1].face.x + 0.01);
+    }
+
     void lanesKeepTheOrderOfTheChain() {
         RigView view;
         view.resize(1600, 1000);
@@ -68,13 +143,7 @@ private Q_SLOTS:
                 view.select(chosen);
                 const RigScene& scene = view.scene();
                 QCOMPARE(scene.cables.size(), scene.units.size());
-                for (const auto& cable : scene.cables)
-                    for (std::size_t i = 1; i < cable.run.size(); ++i)
-                        for (int k = 0; k <= 8; ++k) {
-                            const Point at = cable.run[i - 1] + (cable.run[i] - cable.run[i - 1]) * (k / 8.);
-                            for (const auto& unit : scene.units)
-                                QVERIFY(!unit.face.grown(-1, -1).contains(at));
-                        }
+                clearOfFaces(scene);
             }
         }
     }
@@ -101,10 +170,14 @@ private Q_SLOTS:
         view.resize(500, 900);
         view.setChain(chain());
         view.show();
-        QTest::wheelEvent(view.windowHandle(), {4, 120}, {0, -120});
+        QTest::wheelEvent(view.windowHandle(), {4, 120}, {-120, 0});
         QCOMPARE(view.scene().back.scroll, 120.);
         QCOMPARE(view.scene().board.scroll, 0.);
-        QTest::wheelEvent(view.windowHandle(), {4, 880}, {0, -120});
+        const int before = view.device(0).y();
+        for (int i = 0; i < 20; ++i)
+            QTest::wheelEvent(view.windowHandle(), {4, 120}, {0, -120});
+        QCOMPARE(view.device(0).y(), before - int(std::ceil(view.scene().height)) + 900);
+        QTest::wheelEvent(view.windowHandle(), {4, 880}, {-120, 0});
         QCOMPARE(view.scene().back.scroll, 120.);
         QCOMPARE(view.scene().board.scroll, 120.);
     }

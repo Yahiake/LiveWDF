@@ -24,6 +24,7 @@ public:
     explicit RigView(QWidget* parent = nullptr);
 
     void setChain(std::vector<RigDevice> chain);
+    void setFirstPedalAt(PedalEnd end) { firstPedalAt_ = end, arrange(); }
     /// Scrolls it into view; -1 for none.
     void select(int index);
     int current() const { return selected_; }
@@ -51,6 +52,7 @@ private:
     RigScene scene_;
     QScrollBar back_{Qt::Horizontal, this}, board_{Qt::Horizontal, this}, down_{Qt::Vertical, this};
     QPixmap room_;  // behind the devices, which repaint at every turn of a knob
+    PedalEnd firstPedalAt_ = PedalEnd::Left;
     int selected_ = -1;
 };
 

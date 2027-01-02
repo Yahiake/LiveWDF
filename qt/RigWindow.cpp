@@ -99,6 +99,13 @@ RigWindow::RigWindow(RigModel& rig, PresetModel& presets, RigLibrary& library, s
     rebuild();
 }
 
+void RigWindow::resizeEvent(QResizeEvent*) {
+    constexpr int roomy = 1500;  // below which the units need the presets' column
+    picker_->hide();
+    if (!browserChosen_)
+        browser_->setVisible(width() >= roomy);
+}
+
 QWidget* RigWindow::makeBar() {
     auto* bar = new QWidget;
     bar->setFixedHeight(44);
@@ -120,7 +127,7 @@ QWidget* RigWindow::makeBar() {
         row->addWidget(label);
         return label;
     };
-    button("menu", "Show or hide the presets", [this] { browser_->setVisible(browser_->isHidden()); });
+    button("menu", "Show or hide the presets", [this] { browserChosen_ = true, browser_->setVisible(browser_->isHidden()); });
     button("previous", "Previous preset", [this] { browser_->go(-1); });
     preset_ = text("", 180, Qt::AlignHCenter);
     button("next", "Next preset", [this] { browser_->go(1); });

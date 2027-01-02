@@ -17,7 +17,8 @@ namespace livewdf::app {
 namespace {
 
 constexpr int chipHeight = 62, top = 9, addSide = 22, gap = 3, step = addSide + 2 * gap;
-constexpr int narrowest = 138, widest = 190;
+constexpr int target = 24;  // pixels, the least that is easily hit
+constexpr int narrowest = 3 * target + 40, widest = 190;
 
 /// Without the maker where it does not fit, then cut off.
 QString shortened(QString name, const QFontMetrics& metrics, int width) {
@@ -55,11 +56,11 @@ QRect ChainStrip::partRect(Part part, int at, int mode) const {
         return {left + gap, top + (chipHeight - addSide) / 2, addSide, addSide};
     const QRect chip(left + step, top, chipWidth(), chipHeight);
     switch (part) {
-    case Part::Remove: return {chip.right() - 21, chip.top() + 6, 18, 18};
-    case Part::Bypass: return {chip.right() - 39, chip.top() + 6, 18, 18};
+    case Part::Remove: return {chip.right() - 26, chip.top() + 3, target, target};
+    case Part::Bypass: return {chip.right() - 50, chip.top() + 3, target, target};
     case Part::Mode: {
-        const int each = (chip.width() - 46) / 3;
-        return {chip.left() + 6 + mode * each, chip.bottom() - 28, each, 22};
+        const int each = (chip.width() - 40) / 3;
+        return {chip.left() + 6 + mode * each, chip.bottom() - 30, each, target};
     }
     default: return chip;
     }
@@ -117,19 +118,19 @@ void ChainStrip::drawChip(QPainter& g, const QRect& chip, int at) const {
     g.setPen(theme().color(unit.bypassed ? "color.text.disabled" : "color.text.primary"));
     g.drawText(name, Qt::AlignVCenter, shortened(unit.name, QFontMetrics(font), name.width()));
 
-    const QRectF lamp = QRectF(partRect(Part::Bypass, at)).adjusted(4, 4, -4, -4);
+    const QRectF lamp = QRectF(partRect(Part::Bypass, at)).adjusted(7, 7, -7, -7);
     g.setPen(QPen(theme().color(unit.bypassed ? "color.text.muted" : "color.accent.default"), 1.5));
     g.setBrush(unit.bypassed ? QBrush(Qt::NoBrush) : theme().color("color.accent.default"));
     g.drawEllipse(lamp);
     const bool remove = hovered_ == Target{Part::Remove, at};
-    g.drawPixmap(partRect(Part::Remove, at).adjusted(2, 2, -2, -2), tintedIcon("close", 14, theme().color(remove ? "color.text.primary" : "color.text.muted"), devicePixelRatioF()));
+    g.drawPixmap(partRect(Part::Remove, at).adjusted(5, 5, -5, -5), tintedIcon("close", 14, theme().color(remove ? "color.text.primary" : "color.text.muted"), devicePixelRatioF()));
 
     drawSegmented(g, partRect(Part::Mode, at, 0).united(partRect(Part::Mode, at, 2)), {"Lite", "Auto", "Full"}, int(unit.mode));
     font.setFamilies(theme().families("font.family.value"));
     font.setPixelSize(theme().metric("font.size.sm"));
     g.setFont(font);
     g.setPen(theme().color(unit.cost > 0.3 ? "color.status.warning" : "color.text.secondary"));
-    g.drawText(QRect(chip.right() - 40, partRect(Part::Mode, at).top(), 34, 22), Qt::AlignVCenter | Qt::AlignRight, QString("%1%").arg(std::max(1., unit.cost * 100), 0, 'f', 0));
+    g.drawText(QRect(chip.right() - 36, partRect(Part::Mode, at).top(), 31, target), Qt::AlignVCenter | Qt::AlignRight, QString("%1%").arg(std::max(1., unit.cost * 100), 0, 'f', 0));
 }
 
 void ChainStrip::paintEvent(QPaintEvent*) {

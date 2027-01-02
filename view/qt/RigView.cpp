@@ -32,7 +32,7 @@ void RigView::setChain(std::vector<RigDevice> chain) {
         device->show();
         const QSizeF least = device->minimumSizeHint() - QSizeF(2 * margin, 2 * margin).toSize();
         const Rect& face = device->layout().extent;
-        chain_.push_back({unit.kind, {face.w, face.h}, {least.width(), least.height()}, unit.jacks});
+        chain_.push_back({unit.kind, {face.w, face.h}, {least.width(), least.height()}, unit.jacks, device->tightest(tightest)});
         devices_.push_back(device);
     }
     back_.raise(), board_.raise(), down_.raise();
@@ -42,7 +42,7 @@ void RigView::setChain(std::vector<RigDevice> chain) {
 void RigView::arrange() {
     if (chain_.empty())
         return update();
-    scene_ = placeRig(chain_, {double(width()), double(height())}, back_.value(), board_.value());
+    scene_ = placeRig(chain_, {double(width()), double(height())}, back_.value(), board_.value(), firstPedalAt_);
     {
         const QSignalBlocker quiet(down_);
         down_.setRange(0, int(std::ceil(scene_.height)) - height());
@@ -105,8 +105,8 @@ void RigView::resizeEvent(QResizeEvent*) { arrange(); }
 
 void RigView::wheelEvent(QWheelEvent* event) {
     QScrollBar& lane = event->position().y() + down_.value() < scene_.board.area.y ? back_ : board_;
-    QScrollBar& bar = lane.maximum() > 0 ? lane : down_;
     const QPoint turned = event->angleDelta();
+    QScrollBar& bar = down_.maximum() > 0 && turned.y() != 0 ? down_ : lane;
     bar.setValue(bar.value() - (turned.y() != 0 ? turned.y() : turned.x()));
 }
 

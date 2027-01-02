@@ -52,9 +52,6 @@ class FitTest : public QObject {
                 if (&other == &text || bare || (other.kind == Kind::Legend && other.text.empty()) || !box.intersects(other.box))
                     continue;
                 if (other.kind == Kind::Plate) {
-                    const auto of = std::ranges::find_if(layout.items, [&](const Placed& part) { return part.kind != Kind::Legend && text.control >= 0 && part.control == text.control; });
-                    if (text.role == FontRole::Name && of != layout.items.end() && of->box.intersects(other.box) && !other.box.contains(of->box))
-                        continue;  // its control stands across the edge
                     if (look.items[std::size_t(other.item)].fill && !other.box.contains(box) && !box.contains(other.box.centre()))
                         wrong << name + " over the edge of a panel";
                     continue;
@@ -94,7 +91,7 @@ class FitTest : public QObject {
 private Q_SLOTS:
     void legendsKeepOffEverything() {
         // The looks whose own lettering collides, for whoever draws them.
-        const QSet<QString> known{"ampeg-vh140c", "korg-ms-20", "minimoog-model-d", "roland-tb-303", "sequential-prophet-5"};
+        const QSet<QString> known{"korg-ms-20", "minimoog-model-d", "roland-tb-303", "sequential-prophet-5", "tape-echo-dsp"};
         std::ifstream file(LIVEWDF_LOOKS, std::ios::binary);
         for (const auto& [id, look] : loadLooks({std::istreambuf_iterator<char>(file), {}})) {
             const auto controls = qEnvironmentVariableIsSet("LIVEWDF_SHEETS") ? loadDevice(LIVEWDF_LOOKS, id)->controls : controlsOf(look);

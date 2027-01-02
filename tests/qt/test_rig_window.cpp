@@ -1,4 +1,6 @@
+#include "PresetBrowser.h"
 #include "RigWindow.h"
+#include "iconbutton.h"
 #include "theme.h"
 #include "theme/skin.h"
 
@@ -72,6 +74,28 @@ private Q_SLOTS:
             constexpr int margin = int(livewdf::view::margin);
             QVERIFY(window->scene().rect().contains(window->scene().device(i).geometry().adjusted(margin, margin, -margin, -margin)));
         }
+    }
+
+    void aSmallLaptopNeedsNoSidewaysScroll() {
+        const auto& browser = *window->findChild<PresetBrowser*>();
+        QVERIFY(browser.isVisible());
+        window->resize(1366, 768);
+        QVERIFY(browser.isHidden());
+        QTRY_COMPARE(window->scene().width(), 1366);
+        QCOMPARE(window->scene().scene().back.furthest() + window->scene().scene().board.furthest(), 0.);
+        const QRect strip = window->strip().viewport()->rect();
+        for (int i = 0; i < 8; ++i) {
+            constexpr int margin = int(livewdf::view::margin);
+            QVERIFY(strip.contains(window->strip().partRect(Part::Chip, i)));
+            window->select(i);
+            QVERIFY(window->scene().rect().contains(window->scene().device(i).geometry().adjusted(margin, margin, -margin, -margin)));
+            QVERIFY(window->scene().device(i).layout().crowded.empty());
+            for (const Part part : {Part::Bypass, Part::Remove, Part::Mode})
+                QVERIFY(window->strip().partRect(part, i).width() >= 24 && window->strip().partRect(part, i).height() >= 24);
+        }
+        QTest::mouseClick(window->findChild<IconButton*>(), Qt::LeftButton);
+        window->resize(1300, 768);
+        QVERIFY(browser.isVisible());
     }
 
     void chipsReorderByDrag() {
