@@ -3,7 +3,6 @@
 #include <format/Json.h>
 
 #include <algorithm>
-#include <clocale>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -38,7 +37,6 @@ std::map<std::string, std::vector<std::string>> switchesOf(const std::string& de
 }  // namespace
 
 std::optional<FileDevice> loadDevice(const std::filesystem::path& path, const std::string& id) {
-    std::setlocale(LC_NUMERIC, "C");  // Qt took the user's, in which the engine's JSON reader may want decimal commas
     const auto looks = loadLooks(read(path));
     const auto found = looks.find(id);
     if (found == looks.end())
