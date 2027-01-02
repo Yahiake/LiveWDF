@@ -1,0 +1,32 @@
+# Writes ui/theme/tokens.json as plain C++ constants for code without Qt. Runs at every configure, and alone with
+# cmake -DUI=<ui folder> -DOUT=<header> -P tokens.cmake
+cmake_minimum_required(VERSION 3.21)
+
+function(walk node name)
+    string(JSON count LENGTH "${node}")
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE ${last})
+        string(JSON key MEMBER "${node}" ${i})
+        string(JSON type TYPE "${node}" ${key})
+        string(JSON value GET "${node}" ${key})
+        if(type STREQUAL "OBJECT")
+            walk("${value}" "${name}${key}_")
+        else()
+            if(value MATCHES "^#(......)$")
+                set(value "0x${CMAKE_MATCH_1}FFu")
+            elseif(value MATCHES "^#(........)$")
+                set(value "0x${CMAKE_MATCH_1}u")
+            elseif(type STREQUAL "STRING")
+                set(value "\"${value}\"")
+            endif()
+            string(APPEND lines "inline constexpr auto ${name}${key} = ${value};\n")
+        endif()
+    endforeach()
+    set(lines "${lines}" PARENT_SCOPE)
+endfunction()
+
+file(READ "${UI}/theme/tokens.json" tokens)
+string(JSON tokens REMOVE "${tokens}" meta)
+walk("${tokens}" "")
+file(CONFIGURE OUTPUT "${OUT}" @ONLY CONTENT
+"// Made from tokens.json, do not edit. Colours are 0xRRGGBBAA, sizes pixels.\n#pragma once\n\nnamespace deskkit {\n@lines@}\n")
