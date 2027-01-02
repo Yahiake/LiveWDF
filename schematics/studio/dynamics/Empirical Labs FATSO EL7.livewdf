@@ -326,6 +326,7 @@
     {
       "id": "D1",
       "properties": {
+        "junctions": "3",
         "model": "Custom",
         "tol": "10% gauss3"
       },
@@ -371,6 +372,7 @@
     {
       "id": "D2",
       "properties": {
+        "junctions": "4",
         "model": "Custom",
         "tol": "10% gauss3"
       },

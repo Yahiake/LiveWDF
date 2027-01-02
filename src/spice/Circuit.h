@@ -219,16 +219,16 @@ struct VcaControl {
 struct OtaControl {
     std::string bias, biasDiode;
     static constexpr double senseOhms = 100.0;
-    static constexpr double pairVolts = 2.0 * 0.02585;
+    double pairVolts = 2.0 * 0.02585;
     static constexpr double transportGain = 125.0 / 126.0;
     static constexpr double minimumCurrent = 1e-12;
 
-    static double slopeResistance(double senseVolts) noexcept {
+    static double slopeResistance(double senseVolts, double pairVolts) noexcept {
         const double biasAmps = std::max(senseVolts / senseOhms, minimumCurrent);
         return pairVolts / (transportGain * biasAmps);
     }
     /// Output current at input difference v for the held slope conductance g.
-    static double current(double v, double g, double& slope) noexcept {
+    static double current(double v, double g, double pairVolts, double& slope) noexcept {
         const double t = std::tanh(v / pairVolts);
         slope = g * (1.0 - t * t);
         return g * pairVolts * t;
@@ -907,12 +907,12 @@ struct Circuit {
 
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,
                    const std::string& vcc, const std::string& vee, const std::string& bias,
-                   const std::string& name, double outputOhms = 15e6) {
+                   const std::string& name, double outputOhms = 15e6, double warmth = 1.0) {
         constexpr double mirrorRo = 1.0;
         const auto local = [&](const char* suffix) { return name + "$" + suffix; };
         const auto biasDiode = local("bias_diode");
         addRes(bias, biasDiode, OtaControl::senseOhms, local("bias_sense"));
-        addDiode(biasDiode, vee, DiodeModel(5.95e-16, 1.0, 0.0, 1e12), local("bias"));
+        addDiode(biasDiode, vee, DiodeEntry{nullptr, 5.95e-16, 1.0, 0.0, 1e12}.warmed(warmth).model(), local("bias"));
         addRes(biasDiode, vee, 10e6, local("bias_leak"));
         addRes(pos, neg, 26e3, local("input_res"));
         // Use a buffered copy of the output as the offset for the root
@@ -921,8 +921,10 @@ struct Circuit {
         const auto drive = local("drive");
         addVCVS(outCopy, vee, out, vee, 1.0, mirrorRo, local("copy_out"));
         addVCVS(drive, outCopy, pos, neg, 1.0, mirrorRo, local("drive_signal"));
-        addControlledRes(drive, out, OtaControl::slopeResistance(0.0), name);
-        ctrlRes.back().ota = OtaControl{bias, biasDiode};
+        OtaControl ota{bias, biasDiode};
+        ota.pairVolts *= warmth;
+        addControlledRes(drive, out, OtaControl::slopeResistance(0.0, ota.pairVolts), name);
+        ctrlRes.back().ota = ota;
         addRes(out, kGroundName, outputOhms, local("out_res"));
         // Clamp references sit a fixed drop inside each rail, fitted with the
         // clamp diodes to Intersil's +13.8/-14.5 V on +-15 V at IABC 5 uA.

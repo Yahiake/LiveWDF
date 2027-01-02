@@ -455,6 +455,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_bbd_lite_handover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-bbd-handover)
+    add_test(NAME livewdf_host_start COMMAND LiveWDF_PluginBench --check-host-start "${CMAKE_CURRENT_SOURCE_DIR}/../schematics")
     add_test(NAME livewdf_stated_lite_error COMMAND LiveWDF_PluginBench --check-stated-lite-error)
     add_test(NAME livewdf_state_snapshot_full COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-state-snapshot full)

@@ -208,7 +208,7 @@ SpiceExportResult spiceElements(const Circuit& c) {
               << " I=" << spiceNum(OtaControl::transportGain) << "*max(V("
               << nodeOrGround(e.ota->bias) << "," << nodeOrGround(e.ota->biasDiode) << ")/"
               << spiceNum(OtaControl::senseOhms) << "," << spiceNum(OtaControl::minimumCurrent)
-              << ")*tanh(V(" << a << "," << b << ")/" << spiceNum(OtaControl::pairVolts)
+              << ")*tanh(V(" << a << "," << b << ")/" << spiceNum(e.ota->pairVolts)
               << ")\n";
             continue;
         }

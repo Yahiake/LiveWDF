@@ -63,7 +63,7 @@ struct Compiled {
     std::vector<std::pair<size_t, Port>> photoSensePorts;
     std::vector<std::pair<size_t, Port>> vcaSensePorts;
     std::vector<std::pair<size_t, Port>> otaSensePorts;
-    std::vector<bool> otaCurrentLaw;
+    std::vector<double> otaPairVolts;  // 0: not an OTA
     std::vector<double> dbx200Crossover;
     struct Dbx200BiasPort { size_t pnp, npn; Port port; };
     std::vector<Dbx200BiasPort> dbx200BiasPorts;
@@ -201,7 +201,7 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
         if (cr.ota)
             out.otaSensePorts.emplace_back(i,
                                             port(cr.ota->bias, cr.ota->biasDiode));
-        out.otaCurrentLaw.push_back(cr.ota.has_value());
+        out.otaPairVolts.push_back(cr.ota ? cr.ota->pairVolts : 0.0);
         out.dbx200Crossover.push_back(cr.dbx200Crossover);
     }
     for (const auto& bias : c.dbx200Biases)

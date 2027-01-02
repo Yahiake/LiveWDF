@@ -25,8 +25,10 @@ namespace wdf {
 struct Unit {
     std::uint64_t serial = 0;              // 0: every part as drawn
     std::map<std::string, double> set;     // "part.param" -> pinned value
+    double temperature = kNominalCelsius;
 
-    bool ideal() const { return serial == 0 && set.empty(); }
+    bool drawn() const { return serial == 0 && set.empty(); }
+    bool ideal() const { return drawn() && temperature == kNominalCelsius; }
 
     static Unit parse(const std::string& text) {
         json::Value root;
@@ -39,6 +41,7 @@ struct Unit {
         for (const auto& [key, value] : root["set"].objVal)
             if (value.isNumber())
                 unit.set[key] = value.numVal;
+        unit.temperature = std::clamp(root["temperature"].asDouble(kNominalCelsius), 0., 60.);
         return unit;
     }
 
@@ -49,6 +52,8 @@ struct Unit {
             pins[key] = value;
         if (!set.empty())
             root["set"] = std::move(pins);
+        if (temperature != kNominalCelsius)
+            root["temperature"] = temperature;
         auto text = root.serialize(0);
         std::erase(text, '\n');
         return text;
@@ -229,6 +234,7 @@ inline LiveWDFDocument withUnit(const LiveWDFDocument& drawn, const Unit& unit) 
             }
         }
     }
+    doc.temperature = unit.temperature;
     doc.unit = unit_draw::fnv1a(unit.toJson());
     return doc;
 }

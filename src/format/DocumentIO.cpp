@@ -79,6 +79,13 @@ std::string LiveWDFDocument::toJson() const {
         if (instrument) {
             root["instrument"]["priority"] = instrument->priority;
             root["instrument"]["retrigger"] = instrument->retrigger;
+            const auto& keys = instrument->keys;
+            for (const auto& [name, label] : {std::pair("hold", keys.hold), std::pair("arpeggio", keys.arpeggio), std::pair("mode", keys.mode),
+                                              std::pair("range", keys.range), std::pair("rate", keys.rate)})
+                if (!label.empty())
+                    root["instrument"]["keys"][name] = label;
+            if (!keys.arpeggio.empty())
+                root["instrument"]["keys"]["fastMs"] = keys.fastMs, root["instrument"]["keys"]["slowMs"] = keys.slowMs, root["instrument"]["keys"]["topNote"] = keys.topNote;
             if (!instrument->fullReady)
                 root["instrument"]["fullReady"] = false;
             std::vector<json::Value> sets;
@@ -103,6 +110,8 @@ std::string LiveWDFDocument::toJson() const {
             root["previewPadDb"] = previewPadDb;
         if (oversampling > 1)
             root["oversampling"] = oversampling;
+        if (temperature != kNominalCelsius)
+            root["temperature"] = temperature;
         for (const auto& [key, spec] : tolerances)
             root["tolerances"][key] = spec;
 
@@ -229,7 +238,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             return false;
 
         static const std::set<std::string> known{"version", "name", "category", "author", "description", "powerAmpProfile", "profileSections",
-            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "tolerances", "io", "inputNode", "outputNode", "groundNode",
+            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "temperature", "tolerances", "io", "inputNode", "outputNode", "groundNode",
             "probes", "components", "wires", "layout"};
         doc.extra.clear();
         for (const auto& [key, block] : root.objVal)
@@ -246,7 +255,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.instrument.reset();
         if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
         {
-            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}, instrument["fullReady"].asBool(true)};
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}, {}, instrument["fullReady"].asBool(true)};
+            if (const auto& keys = instrument["keys"]; keys.isObject())
+                doc.instrument->keys = {keys["hold"].asString(), keys["arpeggio"].asString(), keys["mode"].asString(), keys["range"].asString(), keys["rate"].asString(),
+                                        keys["fastMs"].asDouble(20.), keys["slowMs"].asDouble(600.), keys["topNote"].asInt(127)};
             for (const auto& entry : instrument["voices"].arrVal) {
                 auto& set = doc.instrument->voices.emplace_back();
                 set.count = std::max(1, entry["count"].asInt(1));
@@ -265,6 +277,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
         doc.oversampling = oversampling == 2 || oversampling == 4 ? oversampling : 1;
+        doc.temperature = std::clamp(root["temperature"].asDouble(kNominalCelsius), 0., 60.);
         for (const auto& [key, spec] : root["tolerances"].objVal)
             doc.tolerances[key] = spec.asString();
 

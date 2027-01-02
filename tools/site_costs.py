@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "docs/presets.json"
 COLLECTIONS = {"amps": "Amps", "pedals_fx": "Pedals", "studio": "Studio"}
-ROW = re.compile(r'^    \{(?:"([^"]+)"|(\w+)), (\d+)(?:, (\d+))?(?:, (\d+))?(?:, \d+)?\},', re.M)
+ROW = re.compile(r'^    \{(?:"([^"]+)"|(\w+)), (\d+)(?:, (\d+))?(?:, (\d+))?(?:, \d+)?(?:, Start::\w+)?\},', re.M)
 
 header = (ROOT / "plugin/source/ChainSlots.h").read_text()
 constants = dict(re.findall(r'(\w+) = "([^"]+)"', header))
@@ -33,7 +33,7 @@ devices = {}
 for slot, name in slots:
     rows = ROW.findall(lists[name])
     if len(rows) != len(re.findall(r"^\s*\{", lists[name], re.M)):
-        raise SystemExit(f"ChainSlots.h: a row in {name} does not read as {{name, full, power, lite, full p99.9}}")
+        raise SystemExit(f"ChainSlots.h: a row in {name} does not read as {{name, full, power, lite, full p99.9, start}}")
     for literal, constant, full, power, lite in rows:
         device = literal or constants[constant]
         file = files[device]

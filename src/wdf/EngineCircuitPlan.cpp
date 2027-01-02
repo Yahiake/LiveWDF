@@ -199,7 +199,7 @@ bool EngineStep::buildAffineRoot(AffineRootPlan& result) const {
     AffineRootPlan plan;
     for (const auto& dev : rootLayout_.devices) {
         const size_t ci = dev.compIndex;
-        if (dev.kind == RootKind::ControlledRes && !comp_.otaCurrentLaw[ci] &&
+        if (dev.kind == RootKind::ControlledRes && comp_.otaPairVolts[ci] == 0.0 &&
             comp_.dbx200Crossover[ci] == 0.0) {
             const double r = ctrlResValues_[ci];
             plan.rows.push_back({dev.portBase, -1, r > 1e-12 ? 1.0 / r : 1e12, 0.0, 0.0});

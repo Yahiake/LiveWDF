@@ -1,5 +1,6 @@
 #include <catch2.hpp>
 
+#include "format/Keyboard.h"
 #include "format/MidiCv.h"
 
 #include <algorithm>
@@ -178,6 +179,74 @@ TEST_CASE("The Juno-106's portamento and LFO take the loops its CPU's tables tak
         CHECK(std::abs(at - octave * loop) <= 2.);
     }
 }
+
+TEST_CASE("A keyboard steps its arpeggio by the clock whatever the blocks, and lifts the pedal off a mono synth without a new note") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    doc.instrument->keys = {"", "Arpeggio", "Mode", "Range", "Rate", 20., 600., 75};
+    const auto steps = [&](int mode, int block) {
+        wdf::Keyboard keyboard(doc, 48000.);
+        keyboard.setKnob("Arpeggio", 1.);
+        keyboard.setKnob("Mode", mode);
+        keyboard.setKnob("Range", 1.);
+        keyboard.setKnob("Rate", 1.); // 960 samples
+        std::vector<std::pair<int, int>> on;
+        for (int from = 0; from < 7680; from += block) {
+            const auto send = [&](int offset, const std::uint8_t* bytes, int) {
+                if (bytes[0] == 0x90)
+                    on.emplace_back(from + offset, bytes[1]);
+            };
+            keyboard.start(-1, send);
+            for (const int note : {67, 60, 64})
+                if (const std::uint8_t key[] = {0x90, static_cast<std::uint8_t>(note), 100}; from == 0)
+                    keyboard.play(0, key, 3, -1, send);
+            keyboard.finish(block, send);
+        }
+        return on;
+    };
+    const auto expect = [](std::initializer_list<int> notes) {
+        std::vector<std::pair<int, int>> on;
+        for (const int note : notes)
+            on.emplace_back(960 * static_cast<int>(on.size()), note);
+        return on;
+    };
+    CHECK(steps(0, 64) == expect({60, 64, 67, 72, 64, 67, 60, 64})); // the keyboard ends at 75, so 76 and 79 repeat the octave below
+    CHECK(steps(1, 7680) == expect({60, 64, 67, 72, 64, 67, 64, 72}));
+    CHECK(steps(2, 480) == expect({67, 64, 72, 67, 64, 60, 67, 64}));
+
+    doc.instrument->priority = "low";
+    std::vector<wdf::Src> sources(2);
+    for (const auto* cv : {"pitch", "gate"}) {
+        auto& part = doc.components.emplace_back();
+        part.id = sources[doc.components.size() - 1].name = cv;
+        part.type = "src";
+        part.properties["cv"] = cv;
+    }
+    for (const std::uint8_t lift : {64, 121}) {
+        doc.instrument->retrigger = lift == 64;
+        wdf::Keyboard keyboard(doc, 48000.);
+        wdf::MidiCv cv(doc, sources, 48000.);
+        const auto play = [&](int offset, std::uint8_t status, std::uint8_t data, std::uint8_t value) {
+            const std::uint8_t bytes[] = {status, data, value};
+            keyboard.play(offset, bytes, 3, cv.held(), [&](int at, const std::uint8_t* out, int size) { cv.play(at, out, size); });
+        };
+        play(0, 0xb0, 64, 127);
+        for (const std::uint8_t note : {67, 60, 64})
+            play(0, 0x90, note, 100), play(1, 0x80, note, 0);
+        play(100, 0x90, 60, 100); // again under the pedal: a single-trigger synth stays legato
+        cv.finish(200);
+        CHECK(cv.ports()[1].buffer[100] == (doc.instrument->retrigger ? 0.f : 5.f));
+        CHECK(cv.ports()[1].buffer[199] == 5.f);
+        play(0, 0x80, 60, 0);
+        play(10, 0xb0, lift, 0);
+        cv.finish(200);
+        const auto &pitch = cv.ports()[0].buffer, &gate = cv.ports()[1].buffer;
+        CHECK(std::all_of(pitch.begin(), pitch.begin() + 200, [](float volts) { return volts == 0.f; }));
+        CHECK(std::all_of(gate.begin(), gate.begin() + 10, [](float volts) { return volts == 5.f; }));
+        CHECK(std::all_of(gate.begin() + 10, gate.begin() + 200, [](float volts) { return volts == 0.f; }));
+    }
+}
+
 TEST_CASE("A second key strikes, its release strikes the key still held, and the last release ends the note") {
     wdf::LiveWDFDocument doc;
     doc.instrument = decltype(doc.instrument)::value_type{};

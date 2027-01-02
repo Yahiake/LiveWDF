@@ -3,7 +3,7 @@
 #include <pluginterfaces/base/funknown.h>
 
 /// The curves of the loaded device at its current knobs, for a VST3 host in the same process. Copy this header, then ask
-/// the plugin's IComponent or IEditController for IEqCurve_iid, ICompressorCurve_iid, ILiteFitted_iid or IDeviceFacts_iid
+/// the plugin's IComponent or IEditController for IEqCurve_iid, ICompressorCurve_iid, ILiteFitted_iid, IDeviceFacts_iid or IDeviceStart_iid
 /// with queryInterface and call it from any thread but the audio thread, as often as the display repaints: a curve follows
 /// only while it is asked for, then as fast as it computes, up to 60 times a second. A call
 /// returns 0 and leaves `curve` alone while there is none (no such device loaded, or not computed yet), else a counter:
@@ -58,5 +58,12 @@ struct IDeviceFacts : Steinberg::FUnknown {
     virtual void PLUGIN_API fullCost(Steinberg::int32 unit, float& medianUs, float& p999Us) = 0;
 };
 DECLARE_CLASS_IID(IDeviceFacts, 0xE6F500A0, 0x9B134F09, 0x8EAF8ACC, 0x95F00418)
+
+/// What a host should start a unit's device on when it is added; LiveWDF's own apps start on Auto. Units and queries as ILiteFitted.
+struct IDeviceStart : Steinberg::FUnknown {
+    /// Bit 0: the device or power amp starts on its Lite; bit 1: an amp's preamp does. Below zero: a device without a default.
+    virtual Steinberg::int32 PLUGIN_API startsOnLite(Steinberg::int32 unit) = 0;
+};
+DECLARE_CLASS_IID(IDeviceStart, 0xBF1235AC, 0xECDC4991, 0x9981ADB1, 0xA633CE11)
 
 } // namespace livewdf

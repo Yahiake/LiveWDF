@@ -27,6 +27,9 @@ inline constexpr bool rig = LIVEWDF_RIG;
 /// LiveWDF Synth takes MIDI and plays instruments.
 inline constexpr bool synth = LIVEWDF_SYNTH;
 
+/// What a host starts an added device on: bit 0 the device's or the power amp's Lite, bit 1 an amp's preamp's.
+enum class Start { full = 0, fullPreamp = 1, lite = 3 };
+
 /// A factory circuit a slot offers, with its median cost per 128-sample block at 48 kHz in Preview at recorded level and
 /// factory knobs, one channel; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds.
 /// liteUs is what another device with a Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
@@ -37,6 +40,7 @@ struct Option {
     int powerUs = 0;
     int liteUs = 0;
     int fullP999Us = 0;
+    Start start = Start::lite;
 };
 
 /// Each slot holds one kind of circuit; with every circuit on its own core, one that fits a stage's share fits the chain.
@@ -70,7 +74,7 @@ inline constexpr Option compressors[] = {
     {"ADR-Compex-F760X-RS", 240, 0, 29, 330},
     {"UREI-1176LN-Rev-D", 480, 0, 15, 670},
     {"Lindell-7X-500-VIN", 89, 0, 29, 260},
-    {"Drawmer-OC1", 310, 0, 14, 360},
+    {"Drawmer-OC1", 310, 0, 14, 360, Start::full},
     {"FMR-RNLA7239", 2300, 0, 21},
     {"Boss CS-3 Compression Sustainer (August 1986)", 200, 0, 71},
     {"UREI-LA-3A", 790, 0, 15, 1000},
@@ -82,40 +86,40 @@ inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 9, 0, 12},
     {"Ibanez TS_808", 32, 0, 12},
     {"DOD 250 Overdrive Preamp Gray", 37, 0, 9, 42},
-    {"Klon Centaur", 86, 0, 12, 100},
+    {"Klon Centaur", 86, 0, 12, 100, Start::full},
     {"Boss SD-1 Super OverDrive", 97, 0, 12},
     {"API 312 Preamp VP312 Rev A", 14, 0, 20},
     {"Colorsound Power Boost 18V", 74, 0, 12, 91},
     {"Dallas Rangemaster Treble Booster", 26, 0, 9, 32},
-    {"Marshall Bluesbreaker Mk I", 51, 0, 12, 65},
-    {"Nobels ODR-1 Natural Overdrive", 110, 0, 9, 120},
+    {"Marshall Bluesbreaker Mk I", 51, 0, 12, 65, Start::full},
+    {"Nobels ODR-1 Natural Overdrive", 110, 0, 9, 120, Start::full},
     {"Neve 1073 Line Preamp EH10023", 49, 0, 8, 90},
     {"MCI JH-400B Mic Preamp 43E241", 59, 0, 7, 76},
     {"Boss BD-2 Blues Driver", 430, 0, 12},
     {"K-AD1 Azusa Driver", 74, 0, 12},
-    {"K-MD1 Mio Driver", 39, 0, 12, 44},
-    {"K-YD1 Yui Driver", 56, 0, 12, 57},
+    {"K-MD1 Mio Driver", 39, 0, 12, 44, Start::full},
+    {"K-YD1 Yui Driver", 56, 0, 12, 57, Start::full},
 #if LIVEWDF_NAM
     {namCapture, 312},
 #endif
 };
 inline constexpr Option distortions[] = {
-    {"Mosrite Fuzzrite Silicon", 54, 0, 10, 67},
-    {"Pro Co RAT LM308", 56, 0, 12, 78},
-    {"MXR Distortion+", 28, 0, 9},
-    {"Marshall Guv'nor", 35, 0, 12},
-    {"Boss DS-1A Distortion", 140, 0, 9, 210},
+    {"Mosrite Fuzzrite Silicon", 54, 0, 10, 67, Start::full},
+    {"Pro Co RAT LM308", 56, 0, 12, 78, Start::full},
+    {"MXR Distortion+", 28, 0, 9, 0, Start::full},
+    {"Marshall Guv'nor", 35, 0, 12, 0, Start::full},
+    {"Boss DS-1A Distortion", 140, 0, 9, 210, Start::full},
     {"Fuzz Face", 45, 0, 10},
     {"Thermionic-Culture-Vulture", 430, 0, 10},
-    {"Roger Mayer Octavia Transistor", 210, 0, 12, 360},
-    {"ZVEX Fuzz Factory", 85, 0, 12, 150},
+    {"Roger Mayer Octavia Transistor", 210, 0, 12, 360, Start::full},
+    {"ZVEX Fuzz Factory", 85, 0, 12, 150, Start::full},
     {"Boss HM-2 Heavy Metal", 270, 0, 12, 360},
-    {"Boss MT-2 Metal Zone", 230, 0, 12, 290},
+    {"Boss MT-2 Metal Zone", 230, 0, 12, 290, Start::full},
     {"Boss DS-2 Turbo Distortion", 600, 0, 13, 1100},
-    {"EHX Big Muff Pi Ram's Head Violet", 140, 0, 12, 170},
+    {"EHX Big Muff Pi Ram's Head Violet", 140, 0, 12, 170, Start::full},
     {"Sola Sound Tone Bender Professional Mk II", 100, 0, 10, 140},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 170, 0, 10, 260},
-    {"Jordan Boss Tone", 310, 0, 12},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 170, 0, 10, 260, Start::full},
+    {"Jordan Boss Tone", 310, 0, 12, 0, Start::full},
     {"MSA Pedal Steel Fuzz", 490, 0, 12},
     {"UMI Buzz Tone & Volume Expander", 230, 0, 12},
 #if LIVEWDF_NAM
@@ -127,49 +131,49 @@ inline constexpr std::string_view noiseGate = "NS-2 (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 4}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 170, 0, 330, 250},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 180, 0, 91, 240},
-    {"Drawmer-DS201", 240, 0, 200},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 180, 0, 91, 240, Start::full},
+    {"Drawmer-DS201", 240, 0, 200, 0, Start::full},
 };
 inline constexpr Option amps[] = {
-    {"Ampeg B-15N Portaflex", 32, 250, 11},
+    {"Ampeg B-15N Portaflex", 32, 250, 11, 0, Start::full},
     {"Ampeg VT-40", 330, 190, 15},
     {"Fender Tweed Champ 5F1", 57, 75, 14},
-    {"Fender Princeton Reverb AA1164", 46, 240, 15},
-    {"Orange OR120 Graphic MkII", 32, 300, 12},
-    {"Orange OR100", 34, 330, 15},
-    {"Vox AC30", 66, 280, 19},
+    {"Fender Princeton Reverb AA1164", 46, 240, 15, 0, Start::full},
+    {"Orange OR120 Graphic MkII", 32, 300, 12, 0, Start::full},
+    {"Orange OR100", 34, 330, 15, 0, Start::fullPreamp},
+    {"Vox AC30", 66, 280, 19, 0, Start::fullPreamp},
     {"Marshall 1959 Super Lead", 59, 290, 19},
     {"Marshall Major 1967", 93, 470, 18},
-    {"Fender Bassman 5F6-A", 56, 210, 19},
+    {"Fender Bassman 5F6-A", 56, 210, 19, 0, Start::fullPreamp},
     {"Hiwatt DR103", 110, 530, 15},
-    {"Fender Twin Reverb AB763", 89, 300, 15},
+    {"Fender Twin Reverb AB763", 89, 300, 15, 0, Start::fullPreamp},
     {"Fender Dual Showman AB763", 77, 260, 11},
-    {"Vox AC15 No. 3 - EF86 Normal", 33, 290, 19},
-    {"ENGL E530", 48, 15, 15},
-    {"Diezel VH4", 110, 210, 16},
-    {"Marshall JCM800 2203", 94, 340, 15},
+    {"Vox AC15 No. 3 - EF86 Normal", 33, 290, 19, 0, Start::full},
+    {"ENGL E530", 48, 15, 15, 0, Start::full},
+    {"Diezel VH4", 110, 210, 16, 0, Start::fullPreamp},
+    {"Marshall JCM800 2203", 94, 340, 15, 0, Start::fullPreamp},
     {"Roland JC-120", 44, 9, 11},
     {"Fender Deluxe Reverb AB763", 70, 280, 11},
-    {"Peavey 5150", 92, 470, 15},
+    {"Peavey 5150", 92, 470, 15, 0, Start::fullPreamp},
     {"EVH 5150 III 100S Stealth", 88, 280, 15},
-    {"Marshall JTM45", 56, 250, 12},
-    {"Orange Rockerverb 50w", 91, 240, 16},
+    {"Marshall JTM45", 56, 250, 12, 0, Start::fullPreamp},
+    {"Orange Rockerverb 50w", 91, 240, 16, 0, Start::fullPreamp},
     {"Laney GH100L", 130, 220, 16},
-    {"Mesa Boogie Dual Rectifier", 110, 270, 14},
-    {"Mesa Boogie Triple Rectifier", 120, 430, 13},
+    {"Mesa Boogie Dual Rectifier", 110, 270, 14, 0, Start::fullPreamp},
+    {"Mesa Boogie Triple Rectifier", 120, 430, 13, 0, Start::fullPreamp},
     {"Fender Super Reverb AB763", 110, 270, 19},
-    {"Fender Tweed Deluxe 5E3", 130, 85, 19},
-    {"Marshall 2555 Silver Jubilee", 260, 160, 15},
+    {"Fender Tweed Deluxe 5E3", 130, 85, 19, 0, Start::full},
+    {"Marshall 2555 Silver Jubilee", 260, 160, 15, 0, Start::fullPreamp},
     {"Soldano SLO-100", 97, 250, 16},
     {"Marshall Valvestate 8100 - Boost Channel", 670, 49, 12},
     {"Peavey Decade", 100, 0, 12}, // its Lite is the whole amp
-    {"Mesa Boogie Mark IIC+", 170, 200, 16},
+    {"Mesa Boogie Mark IIC+", 170, 200, 16, 0, Start::fullPreamp},
     {"Matchless DC30", 110, 240, 19},
-    {"Sunn Model T", 98, 480, 15},
-    {"Orange Thunderverb 50w", 56, 0, 9}, // no power stage in the drawing
+    {"Sunn Model T", 98, 480, 15, 0, Start::fullPreamp},
+    {"Orange Thunderverb 50w", 56, 0, 9, 0, Start::full}, // no power stage in the drawing
     {"Mike Morin Preamp", 140, 0, 12},
-    {"Ampeg VH140C", 170, 0, 8, 220},
-    {"Fender MH-500 Metalhead", 11, 0, 8},
+    {"Ampeg VH140C", 170, 0, 8, 220, Start::full},
+    {"Fender MH-500 Metalhead", 11, 0, 8, 0, Start::full},
     {"Ceriatone Molecular 100", 420, 240, 12},
 #if LIVEWDF_NAM
     {namCapture, 312},
