@@ -213,6 +213,11 @@ public:
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
     const char* declineReason_ = "";
     bool decline(const char* reason) noexcept { declineReason_ = reason; return false; }
+    /// The next samples have only modes to step, which `stepStates` plays a span at a time.
+    bool stepsModes() const noexcept { return playsStateStep() && affineNodes_.ahead && affineNodes_.modes.built() && !affineNodes_.cooldown; }
+    /// Where `stepsModes`: `modeSpan` samples of the source `input`, in `volts`, become what `step` would read at the output
+    /// one by one. Returns how many: fewer where an op-amp leaves its linear range, and `step` takes the next one.
+    int stepStates(const double* sources, size_t count, size_t input, double* volts) noexcept;
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
@@ -230,6 +235,7 @@ public:
     /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
     void prepareSlowLag();
+    void copySlowLagFrom(const EngineStep& twin);
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
@@ -237,6 +243,14 @@ public:
                               const std::vector<std::pair<int, double>>& resistors) {
         settleNodes();
         return EngineCompile::setParametersByIndex(pots, varRes, resistors);
+    }
+    using EngineCore::capacitorStates, EngineCore::inductorStates;
+    const std::vector<double>& capacitorStates() { return leaveModes(), capState_; }
+    const std::vector<double>& inductorStates() { return leaveModes(), indState_; }
+    /// Writes out the states the modes stand for, which go on playing.
+    void readStates() noexcept {
+        if (affineNodes_.ahead && affineNodes_.modes.built()) readModes(affineNodes_.modes, affineNodes_.inputs);
+        if (auto& map = loadedJunction_.states; map.ahead && map.modes.built()) readModes(map.modes, map.inputs);
     }
     void copyStateFrom(EngineStep& other) {
         other.settleNodes();
@@ -483,6 +497,7 @@ protected:
         // The same map from one sample's states to the next, for a caller that reads `output` alone (EngineAffineNodes.cpp).
         int output = -1;
         detail::TransferMap states;
+        detail::ModalMap modes;  // plays for `states` where it is built; capState_ and indState_ wait for `settleNodes`
         std::vector<double> played;
         bool ahead = false;  // the states have moved past node_, vv_ and ii_
         int cooldown = 0, retry = 1;
@@ -555,6 +570,9 @@ protected:
     bool foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, std::span<const int> readNodes = {});
     bool tryJunctionStep(const double* sources, size_t count) noexcept;
     void settleNodes() noexcept;
+    void leaveModes(const detail::ModalMap& modes, std::vector<double>& played, std::vector<double>& inputs) noexcept;
+    void readModes(const detail::ModalMap& modes, std::vector<double>& inputs) noexcept;
+    void leaveModes() noexcept { if (affineNodes_.modes.built() || loadedJunction_.states.modes.built()) settleNodes(); }
     void loadSources(const double* sources, size_t count) noexcept;
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);

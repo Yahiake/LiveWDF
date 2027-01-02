@@ -9,7 +9,10 @@
 namespace wdf {
 
 /// One cubic segment in a cache line: the value and change per knot spacing at its start, and the Hermite terms.
-template <class T> struct alignas(4 * sizeof(T)) Hermite { T p, m, c, d; };
+template <class T> struct alignas(4 * sizeof(T)) Hermite {
+    T p, m, c, d;
+    bool operator==(const Hermite&) const = default;
+};
 
 /// A function sampled at lo + k / scale: straight lines between the knots, or a cubic Hermite (`fill`'s cubic, or
 /// `monotone`'s through the knots) continued on the end tangents. `Values` owns the knots (std::vector) or reads them
@@ -20,6 +23,7 @@ struct UniformTable {
     T lo = 0, scale = 1;
     Values value;
     Segments hermite;
+    bool operator==(const UniformTable&) const = default;
 
     /// Straight lines through `value` spread evenly over [from, to].
     static UniformTable over(Values value, T from, T to) { return {from, static_cast<T>(value.size() - 1) / (to - from), std::move(value), {}}; }
@@ -31,27 +35,34 @@ struct UniformTable {
     /// (1e-12 of its largest value), or `maxKnots` is reached, and returns that worst error.
     template <class F>
     T fill(F&& f, T from, T to, T tolerance, bool cubic, int maxKnots = 1 << 20) {
+        std::vector<T> steep(17), middle, middleSteep;
+        value.resize(17);
+        lo = from;
+        scale = T(16) / (to - from);
+        for (int k = 0; k <= 16; ++k) value[k] = f(from + static_cast<T>(k) / scale, steep[k]);
         for (int segments = 16;; segments *= 2) {
-            lo = from;
-            scale = static_cast<T>(segments) / (to - from);
-            value.resize(segments + 1);
-            std::vector<T> slope(cubic ? segments + 1 : 0);
-            T derivative, worst = 0, peak = 0;
-            for (int k = 0; k <= segments; ++k) {
-                value[k] = f(from + static_cast<T>(k) / scale, derivative);
-                peak = std::max(peak, std::abs(value[k]));
-                if (cubic) slope[k] = derivative / scale;
-            }
+            T worst = 0, peak = 0;
+            for (const T y : value) peak = std::max(peak, std::abs(y));
             hermite.clear();
-            for (int k = 0; k < static_cast<int>(slope.size()); ++k) {
-                const T p0 = value[k], m0 = slope[k], p1 = k < segments ? value[k + 1] : p0, m1 = k < segments ? slope[k + 1] : m0;
+            hermite.reserve(cubic ? segments + 1 : 0);
+            for (int k = 0; cubic && k <= segments; ++k) {
+                const int next = std::min(k + 1, segments);
+                const T p0 = value[k], m0 = steep[k] / scale, p1 = value[next], m1 = steep[next] / scale;
                 hermite.push_back({p0, m0, 3 * (p1 - p0) - 2 * m0 - m1, m0 + m1 - 2 * (p1 - p0)});
             }
+            middle.resize(segments), middleSteep.resize(segments);
             for (int k = 0; k < segments; ++k) {
                 const T x = from + (static_cast<T>(k) + T(.5)) / scale;
-                worst = std::max(worst, std::abs(at(x) - f(x, derivative)));
+                worst = std::max(worst, std::abs(at(x) - (middle[k] = f(x, middleSteep[k]))));
             }
             if (!(worst > std::max(tolerance, T(1e-12) * peak)) || 2 * segments + 1 > maxKnots) return worst;
+            // The midpoints are the next knots.
+            value.resize(2 * segments + 1), steep.resize(2 * segments + 1);
+            for (int k = segments; k > 0; --k) {
+                value[2 * k] = value[k], value[2 * k - 1] = middle[k - 1];
+                steep[2 * k] = steep[k], steep[2 * k - 1] = middleSteep[k - 1];
+            }
+            scale *= 2;
         }
     }
 

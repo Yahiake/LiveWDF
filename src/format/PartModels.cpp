@@ -1,6 +1,7 @@
 #include "format/PartModels.h"
 
 #include "devices/Diode.h"
+#include "format/DecimalPoint.h"
 #include "format/DeviceParts.h"
 #include "format/Document.h"
 #include "format/ValueFormat.h"
@@ -122,7 +123,7 @@ std::string choiceDisplayText(const std::string& key, const std::string& stored)
                 char volts[24];
                 std::snprintf(volts, sizeof volts, " (%g V)",
                               std::round((e.bv + e.ibv * e.rs) * 10.0) / 10.0);
-                return stored + volts;
+                return stored + wdf::fromLocalePoint(volts);
             }
     return stored;
 }

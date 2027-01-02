@@ -5,6 +5,7 @@
 #include <BinaryData.h>
 #include <catch2.hpp>
 
+#include "gui/DevicePicture.h"
 #include "FactorySchematics.h"
 #include "PresetLibraryPanel.h"
 #include "format/ControlGroups.h"
@@ -345,6 +346,46 @@ TEST_CASE("Every shipped synth preset sets only knobs its voice has") {
         ++presets;
     }
     CHECK(presets >= 6);
+}
+
+TEST_CASE("Every preset in a factory sheet sets only controls the sheet has", "[factory]") {
+    const TempFolder temp;
+    REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
+    int named = 0;
+    for (const auto& entry : juce::RangedDirectoryIterator(temp.root, true, "*.livewdf")) {
+        const auto json = juce::JSON::parse(entry.getFile());
+        if (json["presets"].size() == 0)
+            continue;
+        wdf::LiveWDFDocument sheet;
+        std::string error;
+        REQUIRE(sheet.loadFromFile(entry.getFile().getFullPathName().toStdString(), error));
+        for (const bool isSwitch : {false, true}) {
+            juce::StringArray controls;
+            for (const auto& group : isSwitch ? wdf::switchControlGroups(sheet) : wdf::potControlGroups(sheet))
+                controls.add(juce::String(group.name));
+            for (int i = 0; i < json["presets"].size(); ++i)
+                if (const auto* values = json["presets"][i][isSwitch ? "switches" : "knobs"].getDynamicObject())
+                    for (const auto& control : values->getProperties()) {
+                        INFO(entry.getFile().getFileName() << ": " << control.name.toString());
+                        CHECK(controls.contains(control.name.toString(), true));
+                        ++named;
+                    }
+        }
+    }
+    CHECK(named > 0);
+}
+
+TEST_CASE("A panel switch lies on the option its printed name says", "[factory]") {
+    const auto back = [](const char* device, const char* control, const juce::StringArray& options) {
+        const auto look = livewdf::editor::DevicePicture::playableLook(device);
+        for (const auto& item : *look["items"].getArray())
+            if (item["control"].toString() == control)
+                return livewdf::editor::DevicePicture::runsBack(look, item, options);
+        throw std::runtime_error(control);
+    };
+    CHECK(back("Roland Juno-60", "VCA mode", {"ENV", "GATE"}));
+    CHECK_FALSE(back("Roland Juno-60", "PWM mode", {"ENV", "MAN", "LFO"}));
+    CHECK_FALSE(back("Oberheim SEM", "VCA", {"Env", "On"}));
 }
 
 TEST_CASE("Every control a device picture names is a part of the device's circuit", "[factory]") {

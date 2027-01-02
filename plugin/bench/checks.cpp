@@ -1,5 +1,7 @@
 #include "Bench.h"
 
+#include "wdf/Eigenvalues.h"
+
 #include <array>
 #include <complex>
 #include <numeric>
@@ -1816,10 +1818,16 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
         processor.planAutoFull();
         return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
     };
-    std::vector<int> steps;
-    for (int t = 0, last = 0; t < 100; ++t)
-        if (const int now = tick(); now != std::exchange(last, now))
-            steps.push_back(now);
+    const auto climb = [&](float ampError, float driveError) {
+        processor.liteError_ = processor.preampLiteError_ = ampError, pedal.liteError_ = driveError;
+        processor.autoFull_ = 0, processor.sideState_ = 0, pedal.autoFull_ = 0, pedal.sideState_ = 0;
+        std::vector<int> steps;
+        for (int t = 0, last = 0; t < 100; ++t)
+            if (const int now = tick(); now != std::exchange(last, now))
+                steps.push_back(now);
+        return steps;
+    };
+    const auto byError = climb(1.f, 5.f), steps = climb(-1.f, -1.f);
     driveUs = 1'000'000;
     const int overloaded = tick();
     // The heaviest drive whose chain still fits with every block Full.
@@ -1856,9 +1864,11 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     const int late = tick();
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
+    for (const int step : byError)
+        std::printf("by stated error %d\n", step);
     std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d\n",
                 overloaded, changes, once, twice, takenTwice, late);
-    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
+    return byError == std::vector{4, 7} && steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && last == 7 && late == 7;
 }
 
 // In a host Auto takes Full only with stored core speeds and while no other instance lives; a block set to Full stays Full.
@@ -2175,8 +2185,7 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
     return audio == cpus[0] && Calibration::audioCpu() == cpus[0] ? 0 : 1;
 }
 
-// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone. A
-// gate, whose Lite cannot play beside Full, plays that until Full takes over, a knob turned meanwhile: never the dry input or silence.
+// A switch to Full never plays the dry input or silence, and a gate takes the Full kept ready, which `standby_full` frees and prepares again.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -2198,11 +2207,18 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
             return false;
     }
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    const bool stands = (trying.timerCallback(), trying.standby_ != nullptr);
+    setParameter(trying, "standby_full", 0.f), trying.timerCallback();
+    const bool freed = !trying.standby_ && !trying.buildStandby_;
+    setParameter(trying, "standby_full", 1.f);
+    while (trying.timerCallback(), stands && !(trying.standby_ && trying.standby_->done) && std::chrono::steady_clock::now() < limit) {}
+    const auto* ready = trying.standby_ && trying.standby_->done ? trying.standby_->left.get() : nullptr;
     choose(trying, 2.f); // only now, or a fast machine takes Full during the load
-    int warming = 0, lost = 0, full = 0;
+    int lost = 0, full = 0;
     double error = 0., signal = 0.;
     const auto began = std::chrono::steady_clock::now();
-    for (int b = 0; b < 2000 && (warming == 0 ? full < 375 : trying.sideState_.load() == 1); ++b) {
+    for (int b = 0; b < 2000 && (signal == 0. ? full < 375 : trying.sideState_.load() == 1); ++b) {
         std::this_thread::sleep_until(began + std::chrono::duration<double>(b * 128 / kSampleRate));
         for (auto* processor : {&trying, &lite})
             if (b == 130)
@@ -2213,7 +2229,6 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
         const bool side = trying.sideState_.load() == 1;
-        warming += side && !trying.previewPrepared_;
         trying.processBlock(block, midi);
         full += !trying.litePlaying() && trying.previewPrepared_;
         const float *dry = clip.getReadPointer(0, b * 128), *out = block.getReadPointer(0);
@@ -2224,8 +2239,8 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
             error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
     }
     const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
-    std::printf("%d blocks played the Lite while Full's Preview loaded; the try %.1f dB off the Lite alone; %d dry or silent, Full played %d\n", warming, db, lost, full);
-    return lost == 0 && (warming > 0 ? db < -60. : full == 375);
+    std::printf("the try %.1f dB off the Lite alone; %d dry or silent, Full played %d blocks\n", db, lost, full);
+    return freed && lost == 0 && (signal > 0. ? db < -60. : full == 375 && ready && trying.leftEngine_.get() == ready);
 }
 
 // A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
@@ -3083,7 +3098,7 @@ bool checkEqSweep(const juce::File& eq) {
     double worst = 0.;
     for (double hz = 20.; hz < 20000.; hz *= 1.05) {
         const auto z = std::polar(1., juce::MathConstants<double>::twoPi * hz / (4. * kSampleRate));
-        const auto x = resolvent(a, b, n, z), y = resolvent(reducedA, reducedB, n, z, 1);
+        const auto x = wdf::resolvent(a, b, n, z), y = wdf::resolvent(reducedA, reducedB, n, z, 1);
         const std::complex<double> direct = step->jacobian.back();
         const auto exact = std::inner_product(x.begin(), x.end(), c.begin(), direct), reduced = std::inner_product(y.begin(), y.end(), reducedC.begin(), direct);
         worst = std::max(worst, std::abs(reduced - exact) / std::abs(exact));
@@ -3887,6 +3902,14 @@ static bool checkStateSnapshot(const std::vector<juce::File>& devices, bool lite
     return kept && back && refused && db < -80. && without > -80.;
 }
 } // namespace livewdf
+
+// A profile's stated error is read back; anything else in its place is unknown.
+static bool checkStatedLiteError() {
+    bool ok = livewdf::statedLiteError(R"({"liteError": 2.5, "layers": []})") == 2.5f;
+    for (const char* json : {R"({"layers": []})", R"({"liteError": -3})", R"({"liteError": 1e30})", R"({"liteError": 1e999})", R"({"liteError": "2"})", "{"})
+        ok = ok && livewdf::statedLiteError(json) == -1.f;
+    return ok;
+}
 
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
@@ -4913,6 +4936,7 @@ const BenchCommand commands[] = {
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
     {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
+    {"--check-stated-lite-error", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkStatedLiteError()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},

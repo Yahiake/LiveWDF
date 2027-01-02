@@ -879,6 +879,31 @@ void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const ju
         sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : state == 7 ? 2 : 3, std::memory_order_release);
 }
 
+// What takes over fades in once both have been within a decibel for 50 ms, so a gate is as open and a compressor as far down.
+void LiveWDFPluginProcessor::fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept {
+    auto& t = takeOver_;
+    const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
+    const juce::AudioBuffer<float> next(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    const double settle = kSwitchWarm * sampleRate_, fade = .01 * sampleRate_;
+    for (const size_t i : {0u, 1u})
+        t.power[i] += (meanSquare(i ? next : buffer, t.filter[i]) - t.power[i]) * std::min(1., numSamples / settle);
+    const bool alike = std::max(t.power[0], t.power[1]) > 1e-10 && std::abs(10. * std::log10((t.power[1] + 1e-12) / (t.power[0] + 1e-12))) < 1.;
+    t.alike = alike ? t.alike + numSamples : 0;
+    t.played += numSamples;
+    if (t.mix == 0.f && t.alike < settle && t.played < kOverloadWindow * sampleRate_)
+        return;
+    const float from = t.mix;
+    for (int c = 0; t.fades && c < lanes; ++c) {
+        t.mix = from;
+        for (int i = 0; i < numSamples; ++i) {
+            t.mix = std::min(t.mix + static_cast<float>(1. / fade), 1.f);
+            float& out = buffer.getWritePointer(c)[i];
+            out += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * t.mix)) * (next.getSample(c, i) - out);
+        }
+    }
+    t.done = t.done || !t.fades || t.mix >= 1.f;
+}
+
 // A slot switching in a rig plays a copy of itself loaded the other way beside it: unheard on the same input for the
 // window, then heard while the slot reloads and warms up under it, then the slot fades back and the copy goes.
 void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
@@ -922,6 +947,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
     const int numSamples;
     double targetPad = 1., paddedInputScale = 0., makeup = 1.;
     bool padSettled = false;
+    // No control moves between here and the next that `advanceControls` takes: read before the two lanes run.
+    bool still = false;
     const StepSettings settings{setup.inIdx, p.outNodeIndex_, setup.solveTolerance};
     const int color = p.lfoColorGroup_ < 0 ? 0 : p.switchGroupStates_[static_cast<size_t>(p.lfoColorGroup_)];
     // Set by the one-core path when stereo plays the modulation Lite: the right channel's samples, played in place.
@@ -960,12 +987,19 @@ struct LiveWDFPluginProcessor::ChunkRun {
     bool eqAlone() const {
         return p.eqLight_ && !p.useHalfBand_ && oversampling == 1 && !setup.route.linked && !setup.route.modulationPlays;
     }
+    // The engine's output follows the main input alone, and nothing beside it is stepped or read by the sample.
+    bool spansFit() const {
+        return still && !p.eqLight_ && oversampling == 1 && setup.inIdx >= 0 && !setup.route.linked && !setup.route.modulationPlays && !setup.cabledCount
+            && !setup.playsCv && !p.voices_ && p.acSources_.empty() && p.dynamicsControl_ < 0 && p.sendNode_ < 0
+            && p.railFollow_.empty();
+    }
     // With no control moving either, one scale does for the block and stereo's lanes play together; returns where it stopped.
     int playStillEq(int from, int to, float& peak) {
-        const bool both = setup.route.processStereo, still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing() && eqAlone();
+        const bool both = setup.route.processStereo;
+        still = !p.potsMoving_ && !p.previewPadGain_.isSmoothing();
         const double scale = paddedInputScale, gainMakeup = makeup;
         const float outputScale = setup.outputScale;
-        for (int n = 0; still && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
+        for (int n = 0; still && eqAlone() && from < to && (n = p.eqLeft_.ready(to - from)) > 0 && (!both || (n = p.eqRight_.ready(n)) > 0); from += n) {
             std::array<std::array<double, EqLight::chunk>, 2> volts;
             for (size_t lane = 0; lane <= static_cast<size_t>(both); ++lane)
                 for (int i = 0; i < n; ++i)
@@ -1209,8 +1243,24 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (!right)
                 lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
         }
+        const bool spans = engine && spansFit();
         for (size_t s = static_cast<size_t>(from * oversampling); engine && s < static_cast<size_t>(to * oversampling); ++s) {
             const int at = static_cast<int>(s) / oversampling;
+            if (constexpr int span = wdf::detail::modeSpan; spans && at + span <= to && engine->stepsModes()) {
+                std::array<double, span> volts;
+                for (int i = 0; i < span; ++i)
+                    volts[static_cast<size_t>(i)] = data[at + i] * scale;
+                if (const int n = engine->stepStates(sources.data(), sources.size(), static_cast<size_t>(setup.inIdx), volts.data())) {
+                    for (int i = 0; i < n; ++i) {
+                        data[at + i] = static_cast<float>(compensate(volts[static_cast<size_t>(i)], gainMakeup)) * setup.outputScale;
+                        peak = std::max(peak, std::abs(data[at + i]));
+                    }
+                    if (!right)
+                        lastLeft = {volts[static_cast<size_t>(n - 1)], nullptr};
+                    s += static_cast<size_t>(n - 1);
+                    continue;
+                }
+            }
             if (s % static_cast<size_t>(oversampling) == 0)
                 controls(at);
             const auto result = solveAt(at, (s + 1.) / (numSamples * oversampling), linked ? rightData[s] * scale : 0., data[s]);
@@ -1415,6 +1465,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (const auto moves = (host_ ? host_ : this)->movement_.moves.load(std::memory_order_acquire); canRest && std::exchange(restMoves_, moves) != moves)
         sharedQuiet_ = 0;
     if (silent && sharedQuiet_ >= kSettleSeconds * sampleRate_) {
+        takeOver_.done = takeOver_.plays;
         easeReload(buffer);
         if (!(pipelineChunk_ && loopStaged_))
             playUnits(buffer, ampAt_ + 1, loopEndAt_);
@@ -1551,6 +1602,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (side)
         playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
+    if (takeOver_.plays)
+        fadeTakeOver(buffer);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
@@ -1810,8 +1863,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
-    if (const auto* shadow = canProcess ? shadow_.load(std::memory_order_acquire) : nullptr)
-        (*shadow)(buffer, inputScale * previewPadGain_.getCurrentValue(), wantStereo);
     meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     inputPower = meterGainReduction ? meanSquare(buffer, grInputFilter_) : 0.;
     if (!chain::rig)
@@ -1829,6 +1880,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     playedOutputScale_.store(outputScale, std::memory_order_relaxed);
+    const auto* shadow = canProcess && numSamples <= sideIn_.getNumSamples() ? shadow_.load(std::memory_order_acquire) : nullptr;
+    takeOver_.plays = shadow != nullptr;
+    if (shadow) {
+        const double pad = previewPadGain_.getCurrentValue();
+        (*shadow)(buffer, inputScale * pad, outputScale * (levelMakeup || (matchOutput && !afterAmp_) ? takeOverLevel_ : 1.) / pad, inputScale / presetInput, wantStereo);
+    }
     if (canProcess || previewLoading)
         playedAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     if (!canProcess) {
@@ -1927,8 +1984,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     using Mode = wdf::route::Mode;
     const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() && !apart ? Mode::preview : Mode::previewLive;
-    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0 && !route.linked;
-    const bool bipolarFits = stepsAlone && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
+    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0;
+    const bool bipolarFits = stepsAlone && !route.linked && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
     // Read nodes come with a junction state step alone, which plays a cabled source like any other.
     const bool statesFit = (bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty());
     for (const auto& [knob, position] : lightKnobs_)

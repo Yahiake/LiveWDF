@@ -68,6 +68,15 @@ struct ClipAmountError {
     double gain = 0, gainMean = 0, frames = 0, kurtosis = 0, kurtosisFrames = 0, share[bands] = {}, shareMean[bands] = {}, chunks = 0;
     void add(const float* input, const float* full, const float* lite, int length);
 };
+// How far a Lite plays from Full by what is heard, never sample by sample: a gate a few samples late or another noise is no miss.
+struct LiteError {
+    ClipAmountError clip;
+    double mel = 0;  // dB summed over the pieces: 40 bands, one 60 dB under the piece's loudest or under -100 dBFS counts at that floor
+    int pieces = 0;
+    bool add(const float* input, const float* full, const float* lite, int length);  // false: Full is silent, nothing added
+    // the mean mel error plus the squared clip-amount errors at the weight the fit gives them against it; 0 is Full, -1 nothing was heard
+    double combined() const;
+};
 // a pool from or into the file LIVEWDF_LITE_POOL names; its tones are kept beside it as <file>.tones, no pieces for a shape without a clip
 bool poolFile(const std::string& path, Pool& pool, bool write);
 

@@ -28,6 +28,24 @@ void subtractTransferPanels(const TransferPanel* panels, std::size_t count, cons
     }
 }
 
+// By hand: GCC's vectoriser takes the eight sums of `dense::readModes` apart, which costs about eight times as much.
+void readModes(const double* rows, const double* x, double* out, int count, int width) {
+    constexpr int chains = 8;
+    for (int r = 0; r < count; ++r, rows += width)
+        for (int t = 0; t < modeSpan; t += chains) {
+            __m256d sums[chains];
+            for (auto& sum : sums)
+                sum = _mm256_setzero_pd();
+            for (int c = 0; c < width; c += 4)
+                for (int k = 0; k < chains; ++k)
+                    sums[k] = _mm256_fmadd_pd(_mm256_loadu_pd(x + (t + k) * width + c), _mm256_loadu_pd(rows + c), sums[k]);
+            for (int k = 0; k < chains; k += 4, out += 4) {
+                const auto a = _mm256_hadd_pd(sums[k], sums[k + 1]), b = _mm256_hadd_pd(sums[k + 2], sums[k + 3]);
+                _mm256_storeu_pd(out, _mm256_add_pd(_mm256_permute2f128_pd(a, b, 0x20), _mm256_permute2f128_pd(a, b, 0x31)));
+            }
+        }
+}
+
 template <int Vectors>
 void firRun(const float* taps, int size, float gain, const float* x, float* y) {
     __m256 sums[Vectors];
@@ -57,7 +75,7 @@ void fir(const float* taps, int size, float gain, const float* x, float* y, int 
 }  // namespace
 
 constinit const RuntimeKernels avx2Kernels{
-    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, fir
+    dense::solveData, dense::factorLUData, dense::solveLUData, dense::factorPlainData<>, dense::solvePlainData<>, subtractTransferPanels, dense::stepModes, readModes, fir
 };
 
 }  // namespace wdf::detail

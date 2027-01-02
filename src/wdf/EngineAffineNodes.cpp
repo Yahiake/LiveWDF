@@ -109,13 +109,14 @@ std::vector<double> EngineStep::linearised(size_t input, int outputNode, std::sp
 
 bool EngineStep::buildAffineNodePreview(int outputNode) {
     affineNodes_ = {};
-    if (!nOpAmp_ || K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
+    if (K_ != 3 * nOpAmp_ || nIsrc_ || nOpAmp_ > 32 ||
         powerSagEnabled_ || hasAdjustedLiveTransfer() || staticMode_)
-        return decline("not op-amps alone");
+        return decline("more than op-amps");
+    if (!nOpAmp_ && outputNode < 0) return decline("no nonlinear part");  // the state step alone plays those
     // The clipped-root certificate excludes positive-feedback latches even if
     // their locally linear equations have a perfectly small residual.
     AffineRootPlan root;
-    if (!buildAffineRoot(root))
+    if (nOpAmp_ && !buildAffineRoot(root))
         return decline("op-amp rails soft, output class AB or clipped root not unique");
     const int m = nOpAmp_;
     if (int(root.rows.size()) != m)
@@ -211,6 +212,9 @@ bool EngineStep::buildAffineNodePreview(int outputNode) {
         }
         plan.states = {next, width};
         plan.output = outputNode;
+        std::vector<int> columns(passive + m);
+        for (int s = 0; s < passive + m; ++s) columns[s] = s < passive ? 1 + s : poleBase + s - passive;
+        plan.modes.build(next, width, columns, passive);
     }
     plan.revision = linearRebuilds();
     affineNodes_ = std::move(plan);
@@ -239,10 +243,22 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
         --plan.cooldown;
         return false;
     }
-    loadAffineInputs(plan.inputs, sources);
-    plan.states.apply(plan.inputs);
-    const double* next = plan.states.out.data();
-    const double* poles = next + nCaps_ + nInds_;
+    auto& modes = plan.modes;
+    const double *next = plan.states.out.data(), *poles = next + nCaps_ + nInds_;
+    if (modes.built()) {
+        if (plan.ahead) {
+            plan.inputs[0] = 1.0;
+            std::copy_n(sources, nsrc_, plan.inputs.begin() + 1 + nCaps_ + nInds_);
+        } else {
+            loadAffineInputs(plan.inputs, sources);
+            modes.enter(plan.inputs);
+        }
+        modes.step(plan.inputs);
+        poles = modes.read.out.data();
+    } else {
+        loadAffineInputs(plan.inputs, sources);
+        plan.states.apply(plan.inputs);
+    }
     for (int i = 0; i < nOpAmp_; ++i) {
         const auto& amp = opAmps_[i];
         if (amp.softRails || !(poles[i] >= amp.railLow() && poles[i] <= amp.railHigh()) ||
@@ -253,8 +269,12 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
         }
     }
     plan.retry = 1;
-    std::copy_n(next, nCaps_, capState_.begin());
-    std::copy_n(next + nCaps_, nInds_, indState_.begin());
+    if (modes.built()) {
+        modes.commit();
+    } else {
+        std::copy_n(next, nCaps_, capState_.begin());
+        std::copy_n(next + nCaps_, nInds_, indState_.begin());
+    }
     std::copy_n(poles, nOpAmp_, opAmpVp_.begin());
     node_[plan.output] = poles[nOpAmp_];
     plan.inputs.swap(plan.played);
@@ -264,6 +284,38 @@ bool EngineStep::tryStateStep(const double* sources, size_t count) noexcept {
     consecutiveStateRejects_ = 0;
     ++affineNodeHits_;
     return true;
+}
+
+int EngineStep::stepStates(const double* sources, size_t count, size_t input, double* volts) noexcept {
+    auto& plan = affineNodes_;
+    auto& modes = plan.modes;
+    if (!affineNodesReady(count)) return 0;
+    const size_t first = 1 + nCaps_ + nInds_;
+    plan.inputs[0] = 1.0;
+    std::copy_n(sources, nsrc_, plan.inputs.begin() + first);
+    modes.run(plan.inputs, int(first + input), volts);
+    int played = detail::modeSpan;
+    for (int i = 0; i < nOpAmp_; ++i) {
+        const auto& amp = opAmps_[i];
+        const double *pole = &modes.heard[size_t(i) * detail::modeSpan], low = amp.railLow(), high = amp.railHigh(), slew = opAmpMaxDv_[i];
+        const auto holds = [&](int t) {
+            return (pole[t] >= low) & (pole[t] <= high) & (std::abs(pole[t] - (t ? pole[t - 1] : opAmpVp_[i])) <= slew);
+        };
+        int held = !amp.softRails;
+        for (int t = 0; t < detail::modeSpan; ++t) held &= holds(t);
+        for (int t = 0; !held && t < played; ++t)
+            if (amp.softRails || !holds(t)) played = t;
+    }
+    if (!played) return 0;
+    modes.commit(played);
+    for (int i = 0; i < nOpAmp_; ++i) opAmpVp_[i] = modes.heard[size_t(i) * detail::modeSpan + played - 1];
+    plan.inputs[first + input] = volts[played - 1];
+    plan.inputs.swap(plan.played);
+    std::copy_n(&modes.heard[size_t(nOpAmp_) * detail::modeSpan], played, volts);
+    node_[plan.output] = volts[played - 1];
+    plan.retry = 1;
+    affineNodeHits_ += played;
+    return played;
 }
 
 /// Fold the linear network, and every op-amp and transistor the plan keeps linear, around its junction currents.
@@ -333,6 +385,12 @@ bool EngineStep::foldJunctionStates(LoadedJunctionPlan& plan, int outputNode, st
         return decline("map not finite");
     map.drives = {drives, linear};
     map.rest = {rest, width};
+    if (drives.empty()) {
+        std::vector<int> columns(passive);
+        std::iota(columns.begin(), columns.end(), 1);
+        for (const auto& pole : plan.linearPoles) columns.push_back(poleBase + pole.device);
+        map.modes.build(rest, width, columns, passive);
+    }
     map.inputs.resize(width);
     map.played.resize(width);
     map.controls = ctrlResValues_;
@@ -350,6 +408,7 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     const int m = int(p.laws.size());
     loadSources(sources, count);
     loadAffineInputs(map.inputs, sources);
+    if (map.modes.built() && !map.ahead) map.modes.enter(map.inputs);
     std::ranges::copy(isCur_, map.inputs.end() - m - nIsrc_);
     map.drives.apply(map.inputs);
     std::copy_n(map.drives.out.begin(), m, p.drive.begin());
@@ -358,8 +417,8 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     const auto play = [&] {
         if (!solveLoadedJunctions()) return false;
         std::ranges::copy(p.q, map.inputs.end() - m);
-        map.rest.apply(map.inputs);
-        const double* row = map.rest.out.data() + nCaps_ + nInds_;
+        map.modes.built() ? map.modes.step(map.inputs) : map.rest.apply(map.inputs);
+        const double* row = map.modes.built() ? map.modes.read.out.data() : map.rest.out.data() + nCaps_ + nInds_;
         for (const auto& pole : p.linearPoles) {
             const auto& amp = opAmps_[pole.device];
             const double slew = opAmpMaxDv_[pole.device];
@@ -386,9 +445,14 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
         return false;
     }
     const double* row = map.rest.out.data();
-    std::copy_n(row, nCaps_, capState_.begin());
-    std::copy_n(row += nCaps_, nInds_, indState_.begin());
-    row += nInds_;
+    if (map.modes.built()) {
+        map.modes.commit();
+        row = map.modes.read.out.data();
+    } else {
+        std::copy_n(row, nCaps_, capState_.begin());
+        std::copy_n(row += nCaps_, nInds_, indState_.begin());
+        row += nInds_;
+    }
     for (const auto& pole : p.linearPoles) opAmpVp_[pole.device] = *row++;
     for (int i = 0; i < m; ++i)
         if (p.laws[i].pole >= 0) opAmpVp_[p.laws[i].pole] = p.q[i];
@@ -408,10 +472,23 @@ bool EngineStep::tryJunctionStep(const double* sources, size_t count) noexcept {
     return true;
 }
 
+/// The reactive waves the modes stand for now, and in `played` those the last sample started with.
+void EngineStep::leaveModes(const detail::ModalMap& modes, std::vector<double>& played, std::vector<double>& inputs) noexcept {
+    modes.leave(modes.before, played);
+    readModes(modes, inputs);
+}
+
+void EngineStep::readModes(const detail::ModalMap& modes, std::vector<double>& inputs) noexcept {
+    modes.leave(modes.now, inputs);
+    std::copy_n(inputs.begin() + 1, nCaps_, capState_.begin());
+    std::copy_n(inputs.begin() + 1 + nCaps_, nInds_, indState_.begin());
+}
+
 void EngineStep::settleNodes() noexcept {
     if (std::exchange(loadedJunction_.states.ahead, false)) {
         // Play the last sample again over every node, from the states and controls it started with.
         auto& map = loadedJunction_.states;
+        if (map.modes.built()) leaveModes(map.modes, map.played, map.inputs);
         const size_t from = railedAt_;
         const auto exchange = [&] {
             // The replay may have swapped in railed plans: the first of them left this one in its slot.
@@ -432,7 +509,8 @@ void EngineStep::settleNodes() noexcept {
         exchange();
     }
     if (!std::exchange(affineNodes_.ahead, false)) return;
-    const auto& plan = affineNodes_;
+    auto& plan = affineNodes_;
+    if (plan.modes.built()) leaveModes(plan.modes, plan.played, plan.inputs);
     std::fill(node_.begin(), node_.end(), 0.0);
     std::fill(ii_.begin(), ii_.end(), 0.0);
     const double* row = plan.coefficients.data();
@@ -449,7 +527,7 @@ void EngineStep::settleNodes() noexcept {
 
 bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept {
     auto& plan = affineNodes_;
-    if (!affineNodesReady(count))
+    if (plan.amps.empty() || !affineNodesReady(count))
         return false;
     loadAffineInputs(plan.inputs, sources);
     const int nout = int(plan.outputs.size());
@@ -503,7 +581,7 @@ void EngineStep::swapAffineNodePreview(EngineStep& prepared) noexcept {
     settleNodes();
     std::swap(affineNodes_, prepared.affineNodes_);
     resetAffineMotion();
-    if (!affineNodes_.amps.empty())
+    if (!affineNodes_.coefficients.empty())
         affineNodes_.revision = linearRebuilds();
 }
 

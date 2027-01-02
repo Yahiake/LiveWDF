@@ -840,21 +840,120 @@ TEST_CASE("The output-only state step hands over to the generic solve and back w
     REQUIRE(preview.buildAffineNodePreview(output));
     auto sources = preview.dcValues();
     double difference = 0., peak = 0.;
-    int stepped = 0;
+    const auto drive = [](int i) { return (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i); };
+    std::array<double, wdf::detail::modeSpan> span;
+    int from = 0, to = 0, spanned = 0;  // the samples `span` holds the output of
     for (int i = 0; i < 6000; ++i) {
         // Generic samples in between by choice, and in the hot stretch because op-amps rail. Accurate's stops on both
         // sides: Preview's looser ones move a railed sample by more than the hand-over does.
         preview.useRoutes(wdf::route::Mode::accurate, reference.routes() | (i % 97 < 80 ? wdf::route::states : 0u));
-        sources[input] = (i < 2000 ? .5 : i < 3000 ? 40. : 0.) * std::sin(.13 * i);
-        const auto hits = preview.affineNodePreviewHits();
-        const double played = preview.step(sources)[output], expected = reference.step(sources)[output];
-        stepped += preview.affineNodePreviewHits() > hits;
+        sources[input] = drive(i);
+        if (i >= to && preview.stepsModes()) {
+            for (size_t k = 0; k < span.size(); ++k) span[k] = drive(i + int(k));
+            to = (from = i) + preview.stepStates(sources.data(), sources.size(), input, span.data());
+            spanned += to - from;
+        }
+        const double played = i < to ? span[size_t(i - from)] : preview.step(sources)[output], expected = reference.step(sources)[output];
         difference = std::max(difference, std::abs(played - expected));
         peak = std::max(peak, std::abs(expected));
     }
-    CHECK(stepped > 3000);
-    CHECK(stepped < 4900);
+    CHECK(spanned > 3000);
+    CHECK(preview.affineNodePreviewHits() < 5400);
     CHECK(difference < 1e-9 * peak);
+}
+
+TEST_CASE("A linear circuit stepped by its modes plays its whole map through a knob ramp", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::affineNodes_;
+        using EngineStep::buildAffineNodePreview;
+    };
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.);
+    c.addRes("in", "sum", 1000.);
+    c.addPot("sum", "out", "0", 10000.);
+    for (int band = 0; band < 6; ++band) {  // the last two alike
+        const std::string coil = "l" + std::to_string(band), tail = "c" + std::to_string(band);
+        const double scale = std::pow(2., std::min(band, 4));
+        c.addRes("sum", coil, 300.);
+        c.addInd(coil, tail, .5 / scale);
+        c.addCap(tail, "0", 1e-6 / scale);
+    }
+    Candidate modal(c, 48000.), whole(c, 48000.);
+    const int out = modal.nodeIndex("out");
+    const auto prepare = [&] {
+        REQUIRE(modal.buildAffineNodePreview(out));
+        REQUIRE(whole.buildAffineNodePreview(out));
+        REQUIRE(modal.affineNodes_.modes.built());
+        whole.affineNodes_.modes = {};
+    };
+    for (auto* engine : {&modal, &whole}) {
+        engine->prepareLiveControls();
+        engine->useRoutes(wdf::route::Mode::preview);
+    }
+    prepare();
+    double difference = 0., peak = 0.;
+    for (int i = 0; i < 6000; ++i) {
+        const std::vector<std::pair<int, double>> knob{{0, .5 + .4 * std::clamp((i - 2000) / 1000., 0., 1.)}};
+        if (i >= 2000 && i < 3000 && i % 8 == 0)
+            for (auto* engine : {&modal, &whole}) REQUIRE(engine->setLiveControls(knob, {}));
+        if (i == 3000) {
+            for (auto* engine : {&modal, &whole}) REQUIRE(engine->setParametersByIndex(knob, {}, {}));
+            prepare();
+        }
+        const double source = std::sin(.13 * i) + std::sin(.011 * i);
+        const double played = modal.step(&source, 1)[out], expected = whole.step(&source, 1)[out];
+        difference = std::max(difference, std::abs(played - expected));
+        peak = std::max(peak, std::abs(expected));
+    }
+    CHECK(modal.affineNodePreviewHits() > 4900);
+    CHECK(difference < 1e-11 * peak);
+}
+
+TEST_CASE("Bipolar Preview takes over the states a junction plan's modes stand for", "[engine][circuit-plan]") {
+    struct Candidate : wdf::Engine {
+        using Engine::Engine;
+        using EngineStep::loadedJunction_;
+    };
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/preamps/Neve BA283 Mix Amplifier.livewdf", error));
+    auto circuit = document.toCircuit();
+    circuit.useLinearOutputs();
+    const auto in = size_t(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
+    Candidate modal(circuit, 48000.), whole(circuit, 48000.);
+    const int out = modal.nodeIndex(document.outputNet());
+    wdf::fixedPlanScreen = 1;
+    for (auto* engine : {&modal, &whole}) {
+        engine->prepareLiveControls();
+        engine->prepareRoutes(in, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, document.previewPeakVolts());
+        engine->useRoutes(wdf::route::Mode::previewLive);
+        engine->capSolve(true);
+    }
+    wdf::fixedPlanScreen = 0;
+    REQUIRE(modal.loadedJunction_.states.modes.built());
+    whole.loadedJunction_.states.modes = {};
+    auto sources = modal.dcValues();
+    const double rest = sources[in];
+    double difference = 0., peak = 0., before = 0.;
+    int taken = 0;
+    for (int i = 0; i < 48000; ++i) {
+        sources[in] = rest + document.inputVoltsPerFullScale() * (i % 6000 < 3000 ? .5 : .01) * std::sin(.05 * i);
+        double played[2];
+        for (int e = 0; e < 2; ++e) {
+            auto& engine = e ? whole : modal;
+            const bool active = engine.bipolarPreviewActive();
+            if (!engine.stepOutputOnly(sources[in], played[e])) played[e] = engine.step(sources)[out];
+            taken += !e && i && !active && engine.bipolarPreviewActive();
+        }
+        if (i) peak = std::max(peak, std::abs(played[1] - before));
+        before = played[1];
+        difference = std::max(difference, std::abs(played[0] - played[1]));
+    }
+    CAPTURE(difference, peak, taken);
+    CHECK(taken > 1);
+    CHECK(modal.affineNodePreviewHits() > 1000);
+    CHECK(difference < 1e-5 * peak);
 }
 
 TEST_CASE("Bipolar Preview follows a qualified control and preserves state on fallback",

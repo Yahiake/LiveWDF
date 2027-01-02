@@ -108,6 +108,7 @@ struct CachedParameters {
     const std::atomic<float>* ampInputTrim = apvts.getRawParameterValue("amp_input_trim");
     const std::atomic<float>* liteBlock = apvts.getRawParameterValue("lite_block");
     const std::atomic<float>* liteBlockPreamp = apvts.getRawParameterValue("lite_block_preamp");
+    const std::atomic<float>* standbyFull = apvts.getRawParameterValue("standby_full");
     juce::RangedAudioParameter* fullReady = apvts.getParameter("full_ready");
     juce::RangedAudioParameter* canPlay = apvts.getParameter("can_play");
 };
@@ -115,7 +116,7 @@ struct CachedParameters {
 class LiveWDFPluginProcessor;
 std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
-class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
+class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer, private juce::AsyncUpdater {
 public:
     enum class AmpSection { preamp, powerAmp, both };
 
@@ -192,6 +193,12 @@ public:
     bool storeLiteFitted(const wdf::LiveWDFDocument& doc, std::vector<wdf::ProfileSection> sections);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
+    /// What the Lite's file states as its error against Full, -1 unknown; with `preamp` an amp's preamp Lite's.
+    float liteError(bool preamp) const noexcept {
+        return liteFitted() & (preamp ? 4 : 1) ? (preamp ? preampLiteError_ : liteError_).load(std::memory_order_relaxed) : -1.f;
+    }
+    /// The loaded device's row of the cost table, null when it has none.
+    const chain::Option* option() const noexcept { return option_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
@@ -585,7 +592,7 @@ private:
     const CachedParameters parameters_{apvts_};
     std::array<const std::atomic<float>*, std::size(liteSwitches)> liteSwitchValues_{};
     std::array<const std::atomic<float>*, kMaxPotKnobs> knobValues_{};
-    std::array<juce::RangedAudioParameter*, 14> chainSettings_{}; // every slot follows the chain's
+    std::array<juce::RangedAudioParameter*, 15> chainSettings_{}; // every slot follows the chain's
     float ampMakeUpGain_ = 1.f;
     void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
@@ -685,6 +692,8 @@ private:
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
+    std::atomic<float> liteError_{-1.f}, preampLiteError_{-1.f};
+    std::atomic<const chain::Option*> option_{nullptr};
     void storeLitePlaying();
     int heardPaths() const;
     void showPlayingLite();
@@ -949,8 +958,34 @@ private:
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     juce::AudioBuffer<float> sideIn_;
-    // Plays a block of volts per unit, mono or stereo, through the Full a switch built; called and cleared under engineMutex_.
-    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, bool)>*> shadow_{nullptr};
+    // Plays a block through the Full a switch built, at volts per unit and output per volt, or through its Lite at a gain, into sideIn_;
+    // called and cleared under engineMutex_.
+    std::atomic<const std::function<void(const juce::AudioBuffer<float>&, double, double, double, bool)>*> shadow_{nullptr};
+    // The loudness of what plays and of what takes over, how many samples they have been alike, and how far the new one has faded in.
+    struct TakeOver {
+        std::array<std::array<double, 2>, 2> filter{};
+        std::array<double, 2> power{};
+        int played = 0, alike = 0;
+        float mix = 0.f;
+        bool fades = false, plays = false;
+        std::atomic<bool> done{false};
+    } takeOver_;
+    double takeOverLevel_ = 1.; // that Full's output per volt over what plays now, where the level is matched
+    void fadeTakeOver(juce::AudioBuffer<float>& buffer) noexcept;
+    // Full built and planned while its Lite plays, for the sheet of `key` at these knobs.
+    struct Standby {
+        size_t key = 0;
+        std::vector<double> knobs;
+        std::unique_ptr<wdf::Engine> left, right;
+        double bias = 0.;
+        std::atomic<bool> done{false}, cancelled{false};
+    };
+    std::shared_ptr<Standby> standby_;
+    std::function<void(Standby&)> buildStandby_;
+    bool offeredStandby_ = false; // whether the load left `buildStandby_` where the sheet has a use for it
+    void dropStandby();
+    struct StandbyThread : CurveThread {}; // its own, as a plan would hold up the curves that follow a knob
+    std::optional<juce::SharedResourcePointer<StandbyThread>> standbyThread_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
@@ -1520,7 +1555,12 @@ private:
                             std::optional<bool>& previewPentodePairs,
                             std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
 
-    std::optional<KnobWatch> knobFollow_; // last, as its thread reads the rest
+    void handleAsyncUpdate() override {
+        if (!handoverCopy_ && (host_ ? host_ : this)->isTimerRunning())
+            timerCallback();
+    }
+    std::atomic<bool> liteChosen_{false}; // a tick is due for it now
+    std::optional<KnobWatch> knobFollow_, liteFollow_; // last, as its thread reads the rest
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };

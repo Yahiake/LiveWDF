@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "devices/Devices.h"
+#include "format/DecimalPoint.h"
 #include "format/ValueFormat.h"
 #include "spice/Circuit.h"
 
@@ -144,7 +145,7 @@ private:
                 i_ = save;
             }
         }
-        double v = std::stod(s_.substr(start, static_cast<size_t>(i_) - start));
+        double v = std::stod(toLocalePoint(s_.substr(start, static_cast<size_t>(i_) - start)));
         // suffix: letters after the number, first match wins (MEG before M)
         std::string suf;
         while (i_ < static_cast<int>(s_.size()) && std::isalpha(static_cast<unsigned char>(s_[i_])))
