@@ -1,0 +1,17 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(JACK IMPORTED_TARGET jack)
+
+add_library(livewdf_io STATIC AudioDevice.cpp NullDevice.cpp)
+target_include_directories(livewdf_io PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(livewdf_io PUBLIC cxx_std_20)
+target_compile_options(livewdf_io PRIVATE -Wall -Wextra -Wpedantic)
+find_package(Threads REQUIRED)
+target_link_libraries(livewdf_io PUBLIC Threads::Threads)
+
+if(JACK_FOUND)
+    target_sources(livewdf_io PRIVATE JackDevice.cpp)
+    target_compile_definitions(livewdf_io PRIVATE LIVEWDF_IO_JACK=1)
+    target_link_libraries(livewdf_io PRIVATE PkgConfig::JACK)
+else()
+    message(WARNING "JACK headers not found: building without the JACK backend")
+endif()

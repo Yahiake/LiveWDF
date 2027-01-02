@@ -238,3 +238,8 @@ endif()
 if(LIVEWDF_BUILD_GP50)
     add_subdirectory(firmware/gp50)
 endif()
+
+option(LIVEWDF_BUILD_QT_APPS "Build the Qt apps and their audio device layer (Linux)" OFF)
+if(LIVEWDF_BUILD_QT_APPS)
+    add_subdirectory(qt)
+endif()
