@@ -2063,7 +2063,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 140,
     "y": 28,
@@ -2244,6 +2246,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -2423,7 +2426,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 28,
     "y": 42,
@@ -2604,6 +2609,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -2783,7 +2789,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 126,
     "y": 42,
@@ -2964,6 +2972,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {
@@ -3143,7 +3152,9 @@
    "values": {
     "outputOhms": 1000000000.0
    },
-   "properties": {},
+   "properties": {
+    "material": "compensated"
+   },
    "visual": {
     "x": 14,
     "y": 56,
@@ -3324,6 +3335,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
+    "material": "compensated",
     "model": "2N3906"
    },
    "visual": {

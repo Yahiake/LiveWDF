@@ -2411,6 +2411,12 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin()
         : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    const auto modelJson = [celsius = playingUnits_[0].temperature](const wdf::ProfileSection* found) {
+        auto text = livewdf::modelJson(found);
+        if (!text.empty() && found->type == "voice" && celsius != wdf::kNominalCelsius)
+            text.insert(text.find('{') + 1, "\"temperature\": " + juce::String(celsius).toStdString() + ", ");
+        return text;
+    };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
     throwLites_.clear();
@@ -2437,6 +2443,12 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc, sections);
+    temperatureLaw_.store(std::ranges::any_of(doc.components, [](const auto& part) {
+        return part.type == "diode" || part.type == "bjt" || part.type == "ca3080" || part.properties.contains("tempco");
+    }));
+    // Of the Lites that take no unit, only the one with the Prophet-5's envelope chip knows a temperature.
+    temperatureOnFull_.store(lightSection != nullptr && (lightSection->type == "dynamics" || lightSection->type == "modulation"
+        || (lightSection->type == "voice" && lightJson.find("\"cem3310\"") == std::string::npos)));
     const bool lightLoaded = fitted && !device && attemptedPowerAmpProfile_ && lightSection->type != "eq" && lightSection->type != "modulation"
         && lightSection->type != "voice"
         && (lightSection->type != "power-amp" || (section != AmpSection::preamp && doc.sectionSwitchedAsFitted(*lightSection)))
@@ -3086,6 +3098,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         settings += "\npreview-pentode-pairs";
     if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
         settings += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
+    for (const auto& unit : playingUnits_)
+        if (unit.temperature != wdf::kNominalCelsius)
+            settings += "\ntemperature " + std::to_string(unit.temperature);
     cacheDocument_ = std::async(std::launch::deferred, [sheet = playbackDoc, fixtureNames, settings] {
         return wdf::playbackCacheKey(sheet, fixtureNames) + settings;
     }).share();

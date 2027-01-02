@@ -311,7 +311,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
             p.laws.back().resistor = ci;
-            p.laws.back().ota = comp_.otaCurrentLaw[ci];
+            p.laws.back().ota = comp_.otaPairVolts[ci] != 0.0;
             p.injection.push_back({r, j, .001}); // q in mA, i in A
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
@@ -812,7 +812,7 @@ bool EngineStep::solveJunctionBlock(std::span<const int> block) noexcept {
                 double dds, dgs = 0.0;
                 const double* gate = p.voltageMap.data();
                 if (law.ota) {
-                    y = 1000.0 * OtaControl::current(vds, 1.0 / ctrlResValues_[law.resistor], dds);
+                    y = 1000.0 * OtaControl::current(vds, 1.0 / ctrlResValues_[law.resistor], comp_.otaPairVolts[law.resistor], dds);
                     dds *= 1000.0;
                 } else {
                     const auto& f = p.fets[law.fet];

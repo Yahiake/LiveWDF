@@ -69,6 +69,25 @@ namespace wdf {
 /// by every Shockley-law device, which today is just the netlist diode.
 inline constexpr double kThermalVoltage = 1.38064852e-23 * 300.15 / 1.6021766208e-19;
 
+/// Every model's parameters are given at this temperature, SPICE's TNOM.
+inline constexpr double kNominalCelsius = 27.0;
+
+/// The absolute temperature over the nominal one.
+inline constexpr double warmth(double celsius) noexcept { return (celsius + 273.15) / (kNominalCelsius + 273.15); }
+
+/// SPICE's EG, in eV, and XTI of a junction.
+struct Material {
+    std::string_view name;
+    double gap, xti;
+
+    /// What the saturation current of a junction with an emission coefficient of 1 grows by.
+    double saturationGrowth(double warmth) const noexcept {
+        return std::exp(xti * std::log(warmth) + gap / kThermalVoltage * (1.0 - 1.0 / warmth));
+    }
+};
+inline constexpr Material kSilicon{"silicon", 1.11, 3.0}, kGermanium{"germanium", 0.67, 3.0},
+    kSchottky{"schottky", 0.69, 2.0}, kLed{"led", 1.9, 3.0};
+
 /// A stack of diodes and leak resistors folded into one two-terminal law
 /// (spice/DiodeStackFold.h): its exact current and slope on a uniform voltage grid,
 /// read back as a cubic Hermite and continued on the end tangents.
@@ -574,6 +593,18 @@ struct DiodeEntry {
 
     double perveance = 0.0;
     double nbv = 0.0;
+    Material material = kSilicon;
+
+    /// The card at another temperature. kT/q only ever meets an emission coefficient, so those carry it.
+    DiodeEntry warmed(double warmth) const noexcept {
+        DiodeEntry card = *this;
+        if (perveance > 0.0 || n < 0.5)  // a tube, or an ideal rectifier's stand-in
+            return card;
+        card.isat *= std::pow(material.saturationGrowth(warmth), 1.0 / n);
+        card.n *= warmth;
+        card.nbv *= warmth;
+        return card;
+    }
 
     DiodeModel model() const noexcept {
         return perveance > 0.0 ? DiodeModel::vacuumPlate(perveance, rs)
@@ -598,14 +629,14 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // 1N4004: the 1N4003 die in its 400 V grade.
     {"1N4004", 76.9e-12, 1.45, 0.042, 0.0, 400.0, 5.0e-6},
     // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
-    {"1N34A",  2.6e-6, 1.6, 4.0, 1e6},
-    {"1N5819", 1.0e-6, 1.0, 0.05, 1e6},
+    {"1N34A",  2.6e-6, 1.6, 4.0, 1e6, 0.0, 1e-3, 0.0, 0.0, kGermanium},
+    {"1N5819", 1.0e-6, 1.0, 0.05, 1e6, 0.0, 1e-3, 0.0, 0.0, kSchottky},
     // ROHM 1SS133 in LTspice standard.dio. Only the static junction law is
     // represented here (IS, N, RS); junction capacitance is not modelled.
     {"1SS133", 1.0e-10, 1.5, 0.4, 1e6},
     // Generic small red clipping LED; no specific Marshall production bin.
     // https://www.eevblog.com/forum/projects/led-spice-model-in-eagle/
-    {"Red-LED-1V8", 93.2e-12, 3.73, 0.042, 1e6, 4.0, 10e-6},
+    {"Red-LED-1V8", 93.2e-12, 3.73, 0.042, 1e6, 4.0, 10e-6, 0.0, 0.0, kLed},
     // From jopdorp/MiSTer-Discrete circuit-compiler@692e777, circuits/parts/.
     // The MA150 card there uses the Nexperia 1N4148 fit as a proxy. Name the
     // substitution explicitly in the picker too. The 1S2075 and 1N4002 source
@@ -744,6 +775,15 @@ struct DiodeDevice {
         return {nullptr, m.isat, m.n, m.rs, m.rp, m.bv, m.ibv, m.perveance, m.nbv};
     }
     static Model model(const Values& v, bool) noexcept { return v.model(); }
+    static Material material(std::string_view name) noexcept {
+        const DiodeEntry* e = findDiodeByName(name);
+        return e ? e->material : kSilicon;
+    }
+    static Model warmed(const Model& m, const Material& material, double warmth) noexcept {
+        auto card = values(m);
+        card.material = material;
+        return card.warmed(warmth).model();
+    }
     static bool pType(const Model&) noexcept { return false; }
     template <class Circuit, class Pins>
     static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {

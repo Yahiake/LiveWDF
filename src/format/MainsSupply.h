@@ -154,7 +154,7 @@ inline bool replaceMainsSupplies(Circuit& c, const LiveWDFDocument& doc, double 
     // Fitted once per supply drawing and rate, since the drive burst below costs a whole-amp run.
     static std::mutex cacheMutex;
     static std::map<std::string, std::vector<std::pair<double, double>>> cache;
-    std::string key = std::to_string(fs);
+    std::string key = std::to_string(fs) + " " + std::to_string(doc.temperature);
     for (size_t i : mains) key += "\n" + c.src[i].name + " " + std::to_string(c.src[i].dc) + " " + std::to_string(settings[i].ac);
     for (const auto& r : test.res) key += "\n" + r.name + " " + r.a + " " + r.b + " " + std::to_string(r.value);
     for (const auto& x : test.cap) key += "\n" + x.name + " " + x.a + " " + x.b + " " + std::to_string(x.value);

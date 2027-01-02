@@ -47,6 +47,27 @@ typename D::Model partModel(const SchematicComponent& part) {
     return D::model(overlay(D::values(*card)), D::pType(*card));
 }
 
+/// The part's model at `celsius`. Its `material` is its card's unless the sheet names one, and `junctions` counts those in
+/// series in one part. A `compensated` part stands in for a chip that holds itself still.
+template <DeviceDefinition D>
+typename D::Model modelAt(const SchematicComponent& part, double celsius) {
+    auto model = partModel<D>(part);
+    if constexpr (requires { &D::warmed; }) {
+        const auto named = componentProperty(part, "material", "");
+        if (celsius == kNominalCelsius || named == "compensated")
+            return model;
+        auto material = D::material(componentProperty(part, D::cardKey.data(), ""));
+        for (const auto& known : {kSilicon, kGermanium, kSchottky, kLed})
+            if (named == known.name)
+                material = known;
+        const double junctions = std::stod(componentProperty(part, "junctions", "1"));
+        material.gap *= junctions;
+        material.xti *= junctions;
+        return D::warmed(model, material, warmth(celsius));
+    }
+    return model;
+}
+
 /// Writes the named card's values and polarity onto the part, if its kind has
 /// such a card.
 inline void applyCard(SchematicComponent& part, const std::string& name) {
