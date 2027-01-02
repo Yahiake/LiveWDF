@@ -7,6 +7,7 @@
 #include "ChainView.h"
 #include "CircuitView.h"
 #include "CpuMeterView.h"
+#include "DeviceView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
 #include "gui/Tuner.h"
@@ -116,8 +117,12 @@ private:
     // renderer so a file looks identical in either window.
     editor::SchematicEditor schematicCanvas_;
     CircuitView circuitView_{schematicCanvas_};
-    juce::TextButton circuitBtn_{"Circuit"}; // the rig's device picture or its circuit
+    juce::TextButton circuitBtn_{chain::synth ? "Knobs" : "Circuit"}; // the rig's device picture or its circuit, the synth's panel or its knob cards
     inline static bool showCircuit_ = false;
+    DeviceView deviceView_;  // the synth's front panel, in place of its knob cards
+    juce::Component modStrip_; // under it, the cards of what the front does not have
+    juce::Viewport modViewport_;
+    juce::Label modsLabel_{{}, "Mods"};
     juce::String devicePicture_; // drawn in the canvas's place for a DSP device
 
     // Bottom Dual-Trace Oscilloscope
