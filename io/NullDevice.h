@@ -21,9 +21,10 @@ public:
     void start() override;
     void stop() override;
 
-    bool running() const override { return thread_.joinable(); }
+    DeviceState state() const override { return thread_.joinable() ? DeviceState::running : DeviceState::stopped; }
     StreamConfig stream() const override { return stream_; }
     std::uint64_t xruns() const override { return xruns_.load(std::memory_order_relaxed); }
+    std::uint64_t backendXruns() const override { return lateBlocks_.load(std::memory_order_relaxed); }
 
     std::vector<std::string> availablePorts(PortKind) const override { return {}; }
     bool connect(PortKind, std::uint32_t, const std::string&) override { return false; }
@@ -38,7 +39,7 @@ private:
     std::vector<const float*> inputs_;
     std::vector<float*> outputs_;
     std::vector<MidiEvent> blockMidi_;
-    std::atomic<std::uint64_t> xruns_{0};
+    std::atomic<std::uint64_t> xruns_{0}, lateBlocks_{0};
     std::jthread thread_;  // last, so it has stopped before the buffers go
 };
 

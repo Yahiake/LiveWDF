@@ -31,8 +31,9 @@ class AudioCallback {
 public:
     virtual ~AudioCallback() = default;
 
-    /// Never runs alongside process(). Called before the first block and again
-    /// when the sound server changes its rate or block size; may allocate.
+    /// Never runs alongside process(). Called before the first block and again,
+    /// possibly from a backend's own thread, when the sound server changes its
+    /// rate or block size; may allocate.
     virtual void prepare(const StreamConfig& stream) = 0;
 
     /// Outputs arrive uninitialised, so every sample has to be written.
@@ -42,6 +43,14 @@ public:
 
 enum class PortKind { audioInput, audioOutput, midiInput };
 
+enum class DeviceState {
+    stopped,
+    running,
+    stalled,  ///< no block for two seconds; running again once blocks return
+    lost,     ///< the sound server went away; only open() gets past this
+};
+
+/// Everything here belongs to one control thread, never to a callback.
 class AudioDevice {
 public:
     virtual ~AudioDevice() = default;
@@ -49,12 +58,17 @@ public:
     /// Throws std::runtime_error with a readable reason. Rate and block size are
     /// requests; stream() tells what the device really runs at.
     virtual void open(const StreamConfig& request, AudioCallback& callback) = 0;
+    /// Ports start unconnected, also after a stop().
     virtual void start() = 0;
     virtual void stop() = 0;
 
-    virtual bool running() const = 0;
+    virtual DeviceState state() const = 0;
     virtual StreamConfig stream() const = 0;
+
+    /// Blocks whose process() took longer than the block lasts, since start().
     virtual std::uint64_t xruns() const = 0;
+    /// What the backend itself reports, which also covers other clients and late wake-ups.
+    virtual std::uint64_t backendXruns() const = 0;
 
     /// Ports elsewhere that our input, output or MIDI port can be connected to.
     virtual std::vector<std::string> availablePorts(PortKind kind) const = 0;

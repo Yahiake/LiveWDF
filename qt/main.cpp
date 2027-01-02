@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -25,10 +26,11 @@ int selfCheck(const io::StreamConfig& request) {
     const double blocks = double(processor.blocks);
     const double periodNs = 1e9 * request.blockSize / request.sampleRate;
     const double slack = 1 + expected * 0.05;
-    const bool ok = std::abs(blocks - expected) <= slack && double(device.xruns()) <= slack &&
+    const bool ok = std::abs(blocks - expected) <= slack && double(device.xruns()) <= slack && double(device.backendXruns()) <= slack &&
                     processor.midiEvents == 1 && processor.averageNs > 0 && double(processor.averageNs) < periodNs;
-    std::printf("selfcheck %s: %.0f of %.0f blocks, %llu xruns, %llu MIDI events, callback %.2f us average, %.2f us worst\n",
+    std::printf("selfcheck %s: %.0f of %.0f blocks, %llu xruns, %llu late, %llu MIDI events, callback %.2f us average, %.2f us worst\n",
                 ok ? "ok" : "FAILED", blocks, expected, static_cast<unsigned long long>(device.xruns()),
+                static_cast<unsigned long long>(device.backendXruns()),
                 static_cast<unsigned long long>(processor.midiEvents.load()), double(processor.averageNs) / 1e3,
                 double(processor.worstNs) / 1e3);
     return ok ? 0 : 1;
@@ -38,6 +40,7 @@ int selfCheck(const io::StreamConfig& request) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    std::setlocale(LC_NUMERIC, "C");  // Qt took the user's, and our files write numbers with a point
     QStringList backends;
     for (const auto& name : io::backendNames())
         backends << QString::fromStdString(name);

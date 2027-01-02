@@ -26,7 +26,7 @@ void NullDevice::open(const StreamConfig& request, AudioCallback& callback) {
 
 void NullDevice::start() {
     stop();
-    xruns_ = 0;
+    xruns_ = lateBlocks_ = 0;
     callback_->prepare(stream_);
     thread_ = std::jthread([this](std::stop_token stopping) { run(stopping); });
 }
@@ -47,12 +47,17 @@ void NullDevice::run(std::stop_token stopping) {
         for (; nextMidi != midi_.cend() && nextMidi->frame < blockStart + stream_.blockSize; ++nextMidi)
             blockMidi_.push_back({std::uint32_t(nextMidi->frame - blockStart), nextMidi->bytes});
 
+        const auto began = Clock::now();
         callback_->process(inputs_.data(), outputs_.data(), stream_.blockSize, blockMidi_);
 
-        due += period;
-        if (const auto now = Clock::now(); now > due) {
+        const auto ended = Clock::now();
+        if (ended - began > period)
             xruns_.fetch_add(1, std::memory_order_relaxed);
-            due = now;
+
+        due += period;
+        if (ended > due) {
+            lateBlocks_.fetch_add(1, std::memory_order_relaxed);
+            due = ended;
         }
         std::this_thread::sleep_until(due);
     }

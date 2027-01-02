@@ -48,6 +48,7 @@ ShellWindow::ShellWindow(const std::string& backend, const io::StreamConfig& req
         form->addRow(label, value);
         return value;
     };
+    state_ = addReadout("State");
     rate_ = addReadout("Sample rate");
     block_ = addReadout("Block size");
     xruns_ = addReadout("Xruns");
@@ -96,15 +97,24 @@ void ShellWindow::listPorts() {
     }
 }
 
+static QString stateText(io::DeviceState state) {
+    switch (state) {
+    case io::DeviceState::stopped: return "Stopped";
+    case io::DeviceState::running: return "Running";
+    case io::DeviceState::stalled: return "No sound device is driving us";
+    case io::DeviceState::lost: return "The sound server went away";
+    }
+    return {};
+}
+
 void ShellWindow::showStatus() {
+    state_->setText(stateText(device_->state()));
     const auto stream = device_->stream();
     rate_->setText(QString("%1 Hz").arg(stream.sampleRate));
     block_->setText(QString("%1 samples").arg(stream.blockSize));
-    xruns_->setText(QString::number(device_->xruns()));
+    xruns_->setText(QString("%1 ours, %2 reported by the backend").arg(device_->xruns()).arg(device_->backendXruns()));
     midi_->setText(QString::number(processor_.midiEvents));
     time_->setText(QString("%1 µs average, %2 µs worst")
                        .arg(processor_.averageNs / 1e3, 0, 'f', 1)
                        .arg(processor_.worstNs / 1e3, 0, 'f', 1));
-    if (!device_->running())
-        message_->setText("The sound server stopped");
 }

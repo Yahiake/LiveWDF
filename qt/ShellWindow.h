@@ -28,5 +28,5 @@ private:
 
     QComboBox* backend_;
     std::vector<PortPicker> pickers_;
-    QLabel *rate_, *block_, *xruns_, *midi_, *time_, *message_;
+    QLabel *state_, *rate_, *block_, *xruns_, *midi_, *time_, *message_;
 };
