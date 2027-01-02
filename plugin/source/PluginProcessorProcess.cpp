@@ -1980,8 +1980,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     using Mode = wdf::route::Mode;
     const bool apart = apart_ || (host_ && slotIndex_ == chain::ampSlot && host_->apart_);
     const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() && !apart ? Mode::preview : Mode::previewLive;
-    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0 && !route.linked;
-    const bool bipolarFits = stepsAlone && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
+    const bool stepsAlone = previewPrepared_ && dynamicsControl_ < 0;
+    const bool bipolarFits = stepsAlone && !route.linked && outputOnlyPreviewAllowed_ && cabledCount == 0 && inIdx == inSourceIndex_;
     // Read nodes come with a junction state step alone, which plays a cabled source like any other.
     const bool statesFit = (bipolarFits && sendNode_ < 0) || (stepsAlone && !readNodes_.empty());
     for (const auto& [knob, position] : lightKnobs_)
