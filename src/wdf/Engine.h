@@ -160,7 +160,7 @@ public:
         /// Prepare the routes in `routes` from the DC point; a masked-off route is not prepared.
         void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
                            double requestedPeak = 1.2, bool allowPad = false, std::span<const int> readNodes = {},
-                           const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+                           const Engine* lampSource = nullptr, const Engine* twin = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad,
@@ -192,9 +192,10 @@ public:
     /// planOnly snapshots an unadjusted transfer and installs just its solver plan.
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
     /// `readNodes`: what the caller reads beside the output; a junction state step carries them, the other output-only routes do not.
+    /// `twin`: a prepared engine of the same circuit, rate and knobs, whose routes this one takes instead of deriving them again.
     void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
                        double requestedPeak = 1.2, bool allowPad = false, std::span<const int> readNodes = {}, bool quickLamp = false,
-                       const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+                       const Engine* lampSource = nullptr, const Engine* twin = nullptr);
     /// An instrument's junction route: its sources all drive it, so `note`, their volts sample after sample over
     /// `noteSamples`, stands in for the input's test signal. False, with nothing to play, where the circuit keeps the regular solve.
     bool prepareNoteRoutes(std::span<const double> note, int outputNode);

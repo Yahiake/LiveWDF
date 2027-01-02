@@ -74,7 +74,7 @@ void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
 
 void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
                                               double requestedPeak, bool allowPad, std::span<const int> readNodes,
-                                              const Engine* lampSource, const Engine* junctionSource) {
+                                              const Engine* lampSource, const Engine* twin) {
     if (!prepared_)
         return;
     routes_ = routes;
@@ -86,7 +86,7 @@ void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode
         prepared_->indState_ = indState_;
     }
     prepared_->prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, refreshLamp_,
-                             lampSource, junctionSource);
+                             lampSource, twin);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
@@ -107,10 +107,10 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.res, peer.circuit_.res, &Res::value) &&
         sameValues(circuit_.pots, peer.circuit_.pots, &Pot::position) &&
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
-    const Engine* junction = sameSnapshot && prepared_->loadedJunction_.built() ? prepared_.get() : nullptr;
+    const Engine* twin = sameSnapshot ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
         peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, prepared_.get(),
-                           junction);
+                           twin);
         return false;
     }
     if (sameSnapshot && prepared_->bipolarPreview_) {
@@ -124,7 +124,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         peer.routes_ = routes;
         return true;
     }
-    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, nullptr, junction);
+    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, readNodes, nullptr, twin);
     return false;
 }
 
@@ -176,35 +176,45 @@ bool Engine::prepareNoteRoutes(std::span<const double> note, int outputNode) {
 
 void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
                            double requestedPeak, bool allowPad, std::span<const int> readNodes, bool quickLamp,
-                           const Engine* lampSource, const Engine* junctionSource) {
+                           const Engine* lampSource, const Engine* twin) {
     if (routes & route::packed)
         preparePackedDrive();
     preparePlainBjts();
     const auto why = [&](const char* route, bool taken) { return wdf::why(route, taken, declineReason_); };
     const bool states = allowOutputOnly && routes & route::states;
-    if (routes & (route::affine | route::motion) &&
-        why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states))) {
-        if (states) why("modes", affineNodes_.modes.built() || decline("no cheaper, or too close to parallel"));
-        return;
-    }
-    const bool bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
-    if (routes & route::junction && junctionSource && junctionSource->loadedJunction_.built()) {
-        loadedJunction_ = junctionSource->loadedJunction_;
-        railedJunctions_ = junctionSource->railedJunctions_;
-        railedAt_ = junctionSource->railedAt_;
-    } else if (routes & route::junction) {
-        junctionReads_.assign(readNodes.begin(), readNodes.end());
-        junctionReads_.push_back(outputNode);
-        if (!allowOutputOnly && readNodes.empty()) {  // the caller does not say what else it reads
-            junctionReads_.resize(N_);
-            std::iota(junctionReads_.begin(), junctionReads_.end(), 0);
+    bool bipolar;
+    if (twin) {
+        affineNodes_ = twin->affineNodes_;
+        if (affineNodes_.revision >= 0)
+            return;
+        loadedJunction_ = twin->loadedJunction_;
+        railedJunctions_ = twin->railedJunctions_;
+        railedAt_ = twin->railedAt_;
+        if ((bipolar = loadedJunction_.behind))
+            copyBipolarPreviewFrom(*twin);
+        if (twin->lagRevision_ == twin->linearRebuilds())
+            copySlowLagFrom(*twin);
+    } else {
+        if (routes & (route::affine | route::motion) &&
+            why(states ? "state step" : "affine nodes", prepareAffineNodePreview(inputSource, outputNode, states))) {
+            if (states) why("modes", affineNodes_.modes.built() || decline("no cheaper, or too close to parallel"));
+            return;
         }
-        if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
-            why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
-            for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode, readNodes);
+        bipolar = routes & route::bipolar && allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad);
+        if (routes & route::junction) {
+            junctionReads_.assign(readNodes.begin(), readNodes.end());
+            junctionReads_.push_back(outputNode);
+            if (!allowOutputOnly && readNodes.empty()) {  // the caller does not say what else it reads
+                junctionReads_.resize(N_);
+                std::iota(junctionReads_.begin(), junctionReads_.end(), 0);
+            }
+            if (why("junction", prepareLoadedJunctionPreview(inputSource)) && routes & route::states && (allowOutputOnly || !readNodes.empty())) {
+                why("junction states", foldJunctionStates(loadedJunction_, outputNode, readNodes));
+                for (auto& plan : railedJunctions_) foldJunctionStates(plan, outputNode, readNodes);
+            }
         }
+        loadedJunction_.behind = bipolar;
     }
-    loadedJunction_.behind = bipolar;
     if (bipolar)
         return;
     if (routes & route::lag && lagRevision_ != linearRebuilds())
@@ -400,6 +410,12 @@ void EngineStep::stepLampReplay() {
     L.hi = std::max(L.hi, x);
     L.last = x;
     ++L.n;
+}
+
+void EngineStep::copySlowLagFrom(const EngineStep& twin) {
+    std::tie(lagBlocks_, lagOrder_, lagCount_, partBlocks_, partOrder_, partCount_, lagHeld_, lagAcrossThrows_) =
+        std::tie(twin.lagBlocks_, twin.lagOrder_, twin.lagCount_, twin.partBlocks_, twin.partOrder_, twin.partCount_, twin.lagHeld_, twin.lagAcrossThrows_);
+    lagRevision_ = linearRebuilds();
 }
 
 void EngineStep::prepareSlowLag() {

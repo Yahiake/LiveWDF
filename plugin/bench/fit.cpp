@@ -382,8 +382,8 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
 // --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
 // LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
 // of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest or under -100 dBFS counts at
-// that floor), the fit's clip-amount terms and the median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence
-// rule). Also a held 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than
+// that floor), the fit's clip-amount terms, the error a profile states (both combined) and the median of the waveform
+// error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule). Also a held 1 kHz of <pool>.tones, at every level and knob row: more than 10 dB more harmonics than Full, or than
 // -100 dBFS, exits 2.
 int liteScore(const juce::File&, int, char** argv) {
     livewdf::litefit::Pool pool, tones;
@@ -395,37 +395,18 @@ int liteScore(const juce::File&, int, char** argv) {
     const bool read = livewdf::litefit::poolFile(argv[3], pool, false);
     const size_t L = static_cast<size_t>(pool.length), P = static_cast<size_t>(pool.pieces());
     const auto& target = pool.target;
-    constexpr int order = 11, n = 1 << order, hop = 512, bands = 40, leadIn = 8192;
+    constexpr int leadIn = 8192;
     livewdf::SuperSimplePowerAmp lite;
-    if (!read || L < leadIn + n || !lite.load(juce::File(argv[2]).loadFileAsString().toStdString())) {
+    if (!read || L < leadIn + 2048 || !lite.load(juce::File(argv[2]).loadFileAsString().toStdString())) {
         std::fprintf(stderr, "cannot read %s or play %s\n", argv[3], argv[2]);
         return 1;
     }
     if (pool.fullScaleVolts > 0)
         lite.followFullScale(pool.fullScaleVolts);
-    juce::dsp::FFT fft(order);
-    const auto mel = [](double hz) { return 2595 * std::log10(1 + hz / 700); };
-    std::vector<int> band(n / 2, -1);
-    for (int k = 0; k < n / 2; k++)
-        if (const double hz = 48000.0 * k / n; hz >= 50 && hz < 16000)
-            band[static_cast<size_t>(k)] = static_cast<int>(bands * (mel(hz) - mel(50)) / (mel(16000) - mel(50)));
-    const auto spectrum = [&](const float* x, size_t frames) {
-        std::vector<double> power(frames * bands);
-        std::vector<float> buffer(2 * n);
-        for (size_t f = 0; f < frames; f++) {
-            for (int t = 0; t < n; t++)
-                buffer[static_cast<size_t>(t)] = x[f * hop + static_cast<size_t>(t)] * static_cast<float>(.5 - .5 * std::cos(2 * juce::MathConstants<double>::pi * t / n));
-            fft.performFrequencyOnlyForwardTransform(buffer.data());
-            for (int k = 0; k < n / 2; k++)
-                if (const int b = band[static_cast<size_t>(k)]; b >= 0)
-                    power[f * bands + static_cast<size_t>(b)] += static_cast<double>(buffer[static_cast<size_t>(k)]) * buffer[static_cast<size_t>(k)];
-        }
-        return power;
-    };
     // the ESR again after the one sign and integer lag (Full later by lag) that give the lowest median: an offset is not a miss
     constexpr int window = 128;
-    double bandError = 0;
-    livewdf::litefit::ClipAmountError clip;
+    livewdf::litefit::LiteError heardError;
+    const auto& clip = heardError.clip;
     std::vector<double> esr, playedEnergy, fullEnergy, cross;
     std::vector<float> out;
     const auto play = [&](const livewdf::litefit::Pool& from, size_t p) {
@@ -446,10 +427,9 @@ int liteScore(const juce::File&, int, char** argv) {
             error += (static_cast<double>(played[t]) - full[t]) * (static_cast<double>(played[t]) - full[t]);
             energy += static_cast<double>(full[t]) * full[t];
         }
-        if (energy < 1e-10 * static_cast<double>(L - leadIn))
+        if (!heardError.add(pool.input.data() + p * L + leadIn, full, played, static_cast<int>(L) - leadIn))
             continue;
         esr.push_back(error / std::max(energy, 1e-20));
-        clip.add(pool.input.data() + p * L + leadIn, full, played, static_cast<int>(L) - leadIn);
         double own = 0, edge = 0;
         for (size_t t = window; t < L - leadIn - window; t++) {
             own += static_cast<double>(played[t]) * played[t];
@@ -463,13 +443,6 @@ int liteScore(const juce::File&, int, char** argv) {
                 sum += static_cast<double>(full[t]) * played[static_cast<std::ptrdiff_t>(t) - lag];
             cross.push_back(sum);
         }
-        const size_t frames = (L - leadIn - n) / hop + 1;
-        const auto a = spectrum(full, frames), b = spectrum(played, frames);
-        const double floor = std::max(*std::max_element(a.begin(), a.end()) * 1e-6, 3. / 32 * n * n * 1e-10);  // a sine of -100 dBFS, Hann window
-        double sum = 0;
-        for (size_t i = 0; i < a.size(); i++)
-            sum += std::fabs(10 * std::log10((b[i] + floor) / (a[i] + floor)));
-        bandError += sum / static_cast<double>(a.size());
     }
     const size_t heard = esr.size(), lags = 2 * window + 1;
     double aligned = INFINITY, sign = 1;
@@ -485,7 +458,7 @@ int liteScore(const juce::File&, int, char** argv) {
         }
     std::nth_element(esr.begin(), esr.begin() + static_cast<std::ptrdiff_t>(heard / 2), esr.end());
     std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
-                bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
+                heardError.mel / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
                 sign < 0 ? '-' : '+', lag);
     const double frames = std::max(clip.frames, 1.), chunks = std::max(clip.chunks, 1.);
     std::printf("clip amount against Full: gain curve %.2f dB (mean %+.2f), kurtosis %.2f dB, distortion share %.2f dB (mean per band from 40 Hz to 10 kHz",
@@ -493,7 +466,7 @@ int liteScore(const juce::File&, int, char** argv) {
                 std::sqrt(std::accumulate(std::begin(clip.share), std::end(clip.share), 0.) / clip.bands / chunks));
     for (const double band : clip.shareMean)
         std::printf(" %+.2f", band / chunks);
-    std::printf(")\n");
+    std::printf(")\ncombined error %.3f\n", heardError.combined());
     bool dirty = false;
     for (size_t p = 0; p < static_cast<size_t>(tones.pieces()); p++) {
         std::string row;

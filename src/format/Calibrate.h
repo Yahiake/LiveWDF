@@ -6,6 +6,7 @@
 // or "TP-1 12..13 at R18.b". The solve runs with the mains supplies made stiff,
 // as a meter on a settled amp reads them.
 
+#include "format/DecimalPoint.h"
 #include "format/MainsSupply.h"
 #include "format/Unit.h"
 
@@ -49,13 +50,13 @@ struct TestPoint {
 inline TestPoint testPoint(const std::string& spec) {
     const auto space = spec.find(' '), at = spec.find(" at "), dots = spec.find(".."), plusMinus = spec.find("±");
     TestPoint tp{spec.substr(0, space), spec.substr(at + 4), spec.substr(space + 1, at - space - 1), 0., 0., 0.};
-    const double first = std::stod(spec.substr(space + 1));
+    const double first = std::stod(toLocalePoint(spec.substr(space + 1)));
     if (dots < at) {
-        const double second = std::stod(spec.substr(dots + 2));
+        const double second = std::stod(toLocalePoint(spec.substr(dots + 2)));
         tp.low = std::min(first, second), tp.high = std::max(first, second), tp.nominal = (first + second) / 2.;
         tp.target = spec.substr(space + 1, dots - space - 1) + " to " + spec.substr(dots + 2, at - dots - 2) + " V";
     } else {
-        const double tolerance = plusMinus < at ? std::stod(spec.substr(plusMinus + 2)) : 0.;
+        const double tolerance = plusMinus < at ? std::stod(toLocalePoint(spec.substr(plusMinus + 2))) : 0.;
         const double spread = plusMinus < at && spec[at - 1] == '%' ? std::abs(first) * tolerance / 100. : tolerance;
         tp.nominal = first, tp.low = first - spread, tp.high = first + spread;
         tp.target = spec.substr(space + 1, (plusMinus < at ? plusMinus : at) - space - 1);
