@@ -86,10 +86,12 @@ inline constexpr double margin = 8;
 
 enum class Crop { Whole, Panel };  // Panel: of an amplifier only the strip its controls are on
 
+/// What of the unit shows, mm.
+Rect extentOf(const Look& look, Crop crop);
 /// The size a view of the look wants to have.
 Size naturalSize(const Look& look, Crop crop);
-/// The smallest view, of the natural shape, from which on every name is readable: below it an app scrolls or zooms. 3000 pixels wide
-/// when some name finds no room even there.
+/// The smallest view, of the natural shape, from which on every name is readable: below it an app scrolls or zooms. Names that find no
+/// room even 3000 pixels wide don't count.
 Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop);
 Layout place(const Look& look, std::span<const ControlInfo> controls, Size view, const TextMeasure& measure, Crop crop);
 /// Moves everything to `state` and returns what to repaint, in view pixels. Needles only get their goal: tick() moves them.

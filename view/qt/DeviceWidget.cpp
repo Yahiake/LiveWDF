@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <stdexcept>
 
 namespace livewdf::view {
 namespace {
@@ -25,22 +27,46 @@ Event eventOf(Event::Type type, QPointF at, Qt::KeyboardModifiers keys) {
 }  // namespace
 
 DeviceWidget::DeviceWidget(Look look, std::vector<ControlInfo> controls, QWidget* parent)
-    : QWidget(parent), look_(std::move(look)), controls_(std::move(controls)), crop_(look_.amp() ? Crop::Panel : Crop::Whole) {
+    : QWidget(parent), drawn_(std::move(look)), controls_(std::move(controls)), crop_(drawn_.amp() ? Crop::Panel : Crop::Whole) {
     // A control without a law of its own reads what is printed round it.
-    for (const Item& item : look_.items)
+    for (const Item& item : drawn_.items)
         for (ControlInfo& control : controls_)
             if (control.law.empty() && item.scale.size() > 1 && std::ranges::find(item.controls, control.name) != item.controls.end())
                 control.law = item.scale, control.unit = item.unit;
-    const Size least = readableSize(look_, controls_, measureText, crop_);
-    least_ = {int(std::ceil(least.w)), int(std::ceil(least.h))};
     for (const ControlInfo& control : controls_)
         state_.position.push_back(control.rest);
     // The still layers of one big synth on a fine screen are more than Qt's whole default.
     QPixmapCache::setCacheLimit(std::max(QPixmapCache::cacheLimit(), 128 * 1024));
     setMouseTracking(true);
     connect(&timer_, &QTimer::timeout, this, [this] { advance(double(clock_.restart()) / 1000); });
+    adopt(drawn_);
     resize(sizeHint());
     fit();  // Qt tells a hidden widget of its size only once it shows
+}
+
+void DeviceWidget::adopt(const Look& look) {
+    look_ = look;
+    const Size least = readableSize(look_, controls_, measureText, crop_);
+    least_ = {int(std::ceil(least.w)), int(std::ceil(least.h))};
+    updateGeometry();
+}
+
+void DeviceWidget::setFront(Front front) {
+    feed({.type = Event::Type::Cancel});
+    std::optional<Look> fitted;
+    try {
+        if (front.record)
+            fitted = front.record->apply(drawn_);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "device view: %s is drawn, not photographed: %s\n", drawn_.id.c_str(), error.what());
+        front = {};
+    }
+    if (fitted || look_.photographed) {
+        adopt(fitted.value_or(drawn_));
+        fit();
+    }
+    front_ = std::move(front);
+    update();
 }
 
 QSize DeviceWidget::sizeHint() const {

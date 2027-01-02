@@ -107,7 +107,7 @@ struct Artist {
 
     void plateFront() const {
         p.save();
-        if (look.form == "boss") {
+        if (look.form == "boss" && !look.photographed) {
             // The picture is one flat face: beside the narrower top half the housing below it shows, in the shade.
             const double corner = look.size.w * 0.07, below = look.size.h + look.depth;
             p.clip(Path::roundedRect({0, look.depth, look.size.w, look.size.h}, corner));
@@ -418,9 +418,10 @@ struct Artist {
         using namespace meter;
         constexpr Colour ink = argb(0xFF26231E), red = argb(0xFFC8281E), lamp = argb(0xFFFFD27A);
         const Rect& box = placed.box;
-        const Rect glass = window(box);
-        const double h = glass.h;
-        const Point centre{glass.centre().x, glass.y + pivot * h};
+        const auto seen = item.photo ? item.photo->window : std::nullopt;
+        const Rect glass = seen.value_or(window(box));
+        const Point centre = seen ? item.photo->pivot : Point{glass.centre().x, glass.y + pivot * glass.h};
+        const double h = (centre.y - glass.y) / pivot;
         const auto angle = [](double at) { return radians(sweep * (2 * at - 1)); };
         const auto foot = [&](double at, double out) { return polar(centre, (toArc(angle(at)) + out) * h, angle(at)); };
         const auto arc = [&](double from, double to) {
@@ -480,6 +481,59 @@ struct Artist {
         p.restore();
     }
 
+    /// The control cut from the photograph; whether there are pictures of it.
+    bool photographed(const Placed& placed, const Item& item) const {
+        const Photo& photo = *item.photo;
+        const auto has = [&](const char* name) { return photo.layers.contains(name); };
+        const auto lay = [&](const char* name, Point by = {}) {
+            if (const auto layer = photo.layers.find(name); layer != photo.layers.end())
+                p.image(layer->second.picture, {layer->second.at.x + by.x, layer->second.at.y + by.y, layer->second.at.w, layer->second.at.h});
+        };
+        switch (placed.kind) {
+        case Kind::Knob:
+            if (!has("cap"))
+                return false;
+            if (on.parts)
+                lay("still"), lay("shadow");
+            if (!on.caps)
+                return true;
+            turned(photo.turns, placed.turn - photo.pointer, [&] { lay("cap", photo.turns * -1); });
+            lay("light");
+            return true;
+        case Kind::Slider: {
+            if (!has("cap"))
+                return false;
+            const Point by = sliderCap(item, placed.turn).centre() - photo.cap.centre();
+            if (on.caps)
+                lay("shadow", by), lay("cap", by), lay("light", by);
+            return true;
+        }
+        case Kind::Toggle: case Kind::Rocker: case Kind::Button: case Kind::Pad: {
+            if (!has("up"))
+                return false;
+            lay("shadow");
+            if (placed.kind == Kind::Toggle)
+                return lay(placed.turn > 0.5 ? "up" : "down"), lay("light"), true;
+            const bool rocker = placed.kind == Kind::Rocker, set = rocker ? (placed.control < 0 ? item.on.value_or(false) : placed.turn > 0.5) : placed.lit;
+            const bool cut = photo.faces.size() == std::size_t(item.count);
+            if (cut)
+                lay("up");  // with what is between them
+            for (int i = 0; i < item.count; ++i) {
+                const bool lit = set && (item.count == 1 || i == placed.step), in = (lit && !has("on")) || (placed.pressed && item.count == 1);
+                p.save();
+                if (cut)
+                    p.clip(Path::rect(photo.faces[std::size_t(i)]));
+                !in ? lay("up") : has("down") ? lay("down") : lay("up", photo.pushed);
+                lay(lit ? "on" : "off", in ? photo.pushed : Point{});
+                p.restore();
+            }
+            return lay("light"), true;
+        }
+        case Kind::Lamp: return lay(placed.lit ? "on" : "off"), has("on");
+        default: return false;
+        }
+    }
+
     void placeholder(const Placed& placed) const {
         const Rect& b = placed.box;
         p.fill(Path::rect(b), argb(0x60FF00FF));
@@ -493,6 +547,8 @@ struct Artist {
         // the hole it sits on would show.
         const bool solid = !front.plate.empty() && placed.kind != Kind::Legend;
         p.opacity(!placed.dim || solid ? 1 : placed.kind == Kind::Knob ? 0.2 : 0.35);
+        if (const bool turns = placed.kind == Kind::Knob || placed.kind == Kind::Slider; (on.parts || (on.caps && turns)) && it.photo && photographed(placed, it))
+            return;
         switch (placed.kind) {
         case Kind::Knob: return knob(placed, it);
         case Kind::Slider: return slider(placed, it);
@@ -534,10 +590,14 @@ struct Artist {
         }
         if (on.unit)
             enclosure();
-        if (!look.pedal() && !look.amp())
+        if (!look.pedal() && !look.amp() && !look.photographed)
             p.clip(outline());
-        for (const Placed& placed : layout.items)
-            item(placed);
+        // The glow of a lamp is in a picture with the panel round it, which the knobs cover.
+        const auto knob = [&](const Placed& placed) { return look.photographed && placed.kind == Kind::Knob; };
+        for (const bool knobs : {false, true})
+            for (const Placed& placed : layout.items)
+                if (knob(placed) == knobs)
+                    item(placed);
         p.restore();
     }
 };
@@ -560,8 +620,17 @@ const std::vector<Point>* waveform(const std::string& name) {
 }
 
 void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const Front& front) {
+    if (look.photographed && layers.unit && layers.print && layers.parts) {
+        // Pictures cut from a photograph have some of the panel round them, and would cover the lettering.
+        const Rect all = layout.toView.map(layout.extent).grown(8, 8);
+        painter.cached(layout.key + front.plate, all, [&](Painter& into) { Artist{into, look, layout, {true, false, false, false}, front}.paint(); });
+        Artist{painter, look, layout, {false, false, true, false}, front}.paint();
+        painter.cached(layout.key + front.plate + "lettering", all, [&](Painter& into) { Artist{into, look, layout, {false, true, false, false}, front}.paint(); });
+        Artist{painter, look, layout, {false, false, false, true}, front}.paint();
+        return;
+    }
     if (layers.unit && layers.print) {
-        painter.cached(layout.key + front.plate, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false}, front}.paint(); });
+        painter.cached(layout.key + front.plate, layout.toView.map(layout.extent).grown(8, 8), [&](Painter& into) { Artist{into, look, layout, {true, true, false, false}, front}.paint(); });
         layers = {false, false, layers.parts};
     }
     if (layers.unit || layers.print || layers.parts)

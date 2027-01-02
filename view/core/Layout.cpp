@@ -28,18 +28,6 @@ int indexOf(std::span<const ControlInfo> controls, const std::string& name) {
     return found == controls.end() ? -1 : int(found - controls.begin());
 }
 
-Rect extentOf(const Look& look, Crop crop) {
-    double top = look.size.h, bottom = 0;
-    for (const Item& item : look.items)
-        if (item.kind == Kind::Knob || item.kind == Kind::Slider)
-            top = std::min(top, item.at.y), bottom = std::max(bottom, item.at.y);
-    constexpr double cabinet = 85;  // a hand's width of it stays around the controls
-    const bool cut = crop == Crop::Panel && look.amp() && top <= bottom;
-    const double from = cut ? std::max(0., top - cabinet) : 0, to = cut ? std::min(look.size.h, bottom + cabinet) : look.size.h;
-    const double above = from > 0 ? 0 : look.above;
-    return {-look.left, from - above, look.left + look.size.w + look.right, to - from + above + look.below};
-}
-
 std::string newKey(const Look& look) {
     static int serial = 0;
     return look.id + '#' + std::to_string(++serial);
@@ -50,6 +38,8 @@ constexpr double enlarged = 1.2;
 constexpr double readableNumber = 8;  // pixels, as `readable`
 constexpr double narrowest = 0.8;     // lettering is squeezed to
 constexpr double fingertip = 24;      // pixels: the least a part is taken by
+
+constexpr double apart = 3;           // pixels between two texts side by side
 
 /// Lies under the lettering.
 bool isGround(Kind kind) { return kind == Kind::Grille || kind == Kind::Cone || kind == Kind::Lines || kind == Kind::Wedge || kind == Kind::Cable; }
@@ -142,8 +132,7 @@ struct Printer {
     Layout& layout;
     std::vector<Placed> taken{};  // in view pixels
     std::vector<Rect> plates{};
-    bool forced = false;                // a name that finds no room goes where it should be all the same
-    bool edges = false, edged = false;  // whether a name may lie across its plate's edge, and whether one was refused for it
+    bool edged = false;  // whether a name was refused for its panel's edge
 
     static constexpr double Before = -1, Middle = 0, After = 1;  // of the spot the text goes
 
@@ -157,14 +146,19 @@ struct Printer {
         return ground;
     }
 
+    /// What a control stands on, and not just its own bezel.
+    static bool panel(const Rect& plate, const Rect& control) { return plate.contains(control) && plate.w * plate.h > 4 * control.w * control.h; }
+
     bool place(const Rect& own, Point spot, double across, double down, const std::string& text, const Font& font, int control, double narrowed = 1) {
         Size size = sizeOf(text, font);
         size.w *= narrowed;
         const Rect at = Rect::around(spot + Point{across * size.w / 2, down * size.h / 2}, size.w, size.h);
-        if (!forced && (!layout.toView.map(Rect{0, 0, look.size.w, look.size.h}).contains(at)
-                        || std::ranges::any_of(taken, [&](const Placed& other) { return other.box != own && meets(at, other); })))
+        const auto runsInto = [&](const Placed& other) { return other.box != own && meets(other.kind == Kind::Legend ? at.grown(apart, 0) : at, other); };
+        if (!layout.toView.map(Rect{0, 0, look.size.w, look.size.h}).contains(at) || std::ranges::any_of(taken, runsInto))
             return false;
-        if (!edges && std::ranges::any_of(plates, [&](const Rect& plate) { return plate.contains(own) && !plate.contains(at); })) {
+        // A control across an edge has its name there too, but no figures.
+        const auto straddled = [&](const Rect& plate) { return plate.intersects(own) && !plate.contains(own) && font.role != FontRole::Number; };
+        if (std::ranges::any_of(plates, [&](const Rect& plate) { return panel(plate, own) ? !plate.contains(at) : plate.intersects(at) && !plate.contains(own) && !straddled(plate); })) {
             edged = true;
             return false;
         }
@@ -193,13 +187,20 @@ struct Printer {
         const auto right = [&] { return put({area.right() + 3, centre.y}, After, Middle); };
         const auto below = [&] { return put({centre.x, area.bottom() + 1}, Middle, After); };
         const auto above = [&] { return (numbered && (higher(room + 3) || (edged && below()))) || higher(1); };
-        edged = false;
-        for (const bool over : {false, true}) {
-            edges = over;
-            if (item.horizontal ? left() || above() || below() : above() || left() || right() || below())
-                return true;
+        if (item.photo && item.photo->name) {
+            const auto& [at, side] = *item.photo->name;
+            const Point spot = layout.toView.map(at);
+            // On a small view the lettering is larger than it was measured: it grows away from its control.
+            const double half = sizeOf(legend, font).h / 2;
+            switch (side) {
+            case Photo::Side::Left: return put(spot, Before, Middle);
+            case Photo::Side::Right: return put(spot, After, Middle);
+            case Photo::Side::Above: return put({spot.x, std::min(spot.y + half, area.y - 1)}, Middle, Before);
+            case Photo::Side::Below: return put({spot.x, std::max(spot.y - half, area.bottom() + 1)}, Middle, After);
+            }
         }
-        return false;
+        edged = false;
+        return item.horizontal ? left() || above() || below() : above() || left() || right() || below();
     }
 
     void number(const Placed& placed, const Item& item, const Font& font) {
@@ -217,13 +218,12 @@ struct Printer {
             const double turn = item.reversed ? 1 - at : at, angle = (1.5 * turn - 0.75) * pi, cap = item.height / layout.px / 2;
             const Size size = sizeOf(text, font);
             // Off the rim, or its ticks, by as much as the text reaches towards it.
-            const double off = area.w / 2 * (item.ticks ? 1.32 : 1) + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
+            const double rim = area.w / 2 * (item.ticks ? 1.32 : 1) + 3 + std::abs(std::sin(angle)) * size.w / 2 + std::abs(std::cos(angle)) * (size.h / 2 - 2);
+            const double off = item.photo ? std::max(rim, item.photo->numbers / layout.px) : rim;
             const Point spot = item.kind == Kind::Knob ? polar(area.centre(), off, angle)
                                : item.horizontal       ? Point{std::lerp(area.x + cap, area.right() - cap, turn), area.bottom() + size.h / 2}
                                                        : Point{area.x - 1 - size.w / 2, std::lerp(area.bottom() - cap, area.y + cap, turn)};
-            const Rect print = Rect::around(spot, size.w, size.h);
-            const bool put = !lettered(text) && std::ranges::none_of(plates, [&](const Rect& plate) { return plate.intersects(print) && !plate.contains(print); })
-                             && place(area, spot, Middle, Middle, text, font, placed.control);
+            const bool put = !lettered(text) && place(area, spot, Middle, Middle, text, font, placed.control);
             // Without its first end, which goes first, the rest of a slider's scale would be stray figures.
             if (!put && item.kind == Kind::Slider && at < 0.01)
                 return;
@@ -249,7 +249,6 @@ struct Printer {
         double size = std::floor(std::clamp(enlarged * std::max(real, share * layout.extent.h) / layout.px, readable, largest));
         if (std::ranges::none_of(layout.items, [](const Placed& placed) { return placed.kind == Kind::Legend; }))
             size = names(std::vector(layout.items), numbered, size);
-        edges = true;
         for (std::size_t i = 0; i < count && !look.unnumbered; ++i)
             if (const Placed placed = layout.items[i]; numbered(placed))
                 number(placed, look.items[std::size_t(placed.item)], {FontRole::Number, std::max(readableNumber, size - 2)});
@@ -276,11 +275,6 @@ struct Printer {
             if (fits(best) || fits(readable))
                 continue;
             layout.crowded.push_back(!item.label.empty() ? item.label : controls[std::size_t(placed->control)].name);
-            if (!fits(readable - 2)) {
-                forced = true;
-                fits(readable - 2);
-                forced = false;
-            }
         }
         return best;
     }
@@ -404,7 +398,7 @@ void placeKeys(Layout& layout, const Item& item, int index) {
 
 /// The smallest a control is drawn: a share of the unit's height, but not into its neighbours unless a fingertip needs the room.
 double leastSize(const Look& look, const Layout& layout) {
-    if (look.form == "synth")
+    if (look.form == "synth" || look.photographed)
         return 0;
     double least = (layout.extent.h + 2 * margin * layout.px) * 0.09;
     for (const Item& a : look.items)
@@ -415,6 +409,8 @@ double leastSize(const Look& look, const Layout& layout) {
 }
 
 Rect boxOf(const Item& item, double least) {
+    if (item.photo && item.kind != Kind::Knob && item.kind != Kind::Slider && item.kind != Kind::Lamp)
+        return item.box;
     const double d = std::max(item.d, least);
     switch (item.kind) {
     case Kind::Knob: return Rect::around(item.at, d, d);
@@ -554,6 +550,20 @@ Cord cordBetween(Point out, Point in, double socket) {
     return {out, from, c1, c2, to, in};
 }
 
+Rect extentOf(const Look& look, Crop crop) {
+    if (look.photographed)
+        return {0, 0, look.size.w, look.size.h};
+    double top = look.size.h, bottom = 0;
+    for (const Item& item : look.items)
+        if (item.kind == Kind::Knob || item.kind == Kind::Slider)
+            top = std::min(top, item.at.y), bottom = std::max(bottom, item.at.y);
+    constexpr double cabinet = 85;  // a hand's width of it stays around the controls
+    const bool cut = crop == Crop::Panel && look.amp() && top <= bottom;
+    const double from = cut ? std::max(0., top - cabinet) : 0, to = cut ? std::min(look.size.h, bottom + cabinet) : look.size.h;
+    const double above = from > 0 ? 0 : look.above;
+    return {-look.left, from - above, look.left + look.size.w + look.right, to - from + above + look.below};
+}
+
 Size naturalSize(const Look& look, Crop crop) {
     const Rect extent = extentOf(look, crop);
     const double w = extent.w, h = look.size.h, shown = extent.h - look.depth;
@@ -572,6 +582,8 @@ Layout place(const Look& look, std::span<const ControlInfo> controls, Size view,
     std::vector<Placed> cables;  // hang over everything
     for (std::size_t i = 0; i < look.items.size(); ++i) {
         const Item& item = look.items[i];
+        if (look.photographed && (item.kind == Kind::Plate || (isGround(item.kind) && item.kind != Kind::Cable)))
+            continue;
         (item.kind == Kind::Cable ? cables : layout.items).push_back(placedFrom(item, int(i), controls, least));
         if (item.kind == Kind::Keyboard)
             placeKeys(layout, item, int(i));
@@ -592,13 +604,16 @@ Layout place(const Look& look, std::span<const ControlInfo> controls, Size view,
 }
 
 Size readableSize(const Look& look, std::span<const ControlInfo> controls, const TextMeasure& measure, Crop crop) {
-    constexpr double narrowestView = 240, widestView = 3000;
+    constexpr double widestView = 3000;
+    const double narrowestView = std::max(160., look.leastWidth + 2 * margin);
     const Size natural = naturalSize(look, crop);
     const auto shaped = [&](double width) { return Size{std::round(width), std::round(width * natural.h / natural.w)}; };
+    const auto crowded = [&](double width) { return place(look, controls, shaped(width), measure, crop).crowded.size(); };
+    const std::size_t hopeless = crowded(widestView);
     double width = widestView;
-    while (width > narrowestView && place(look, controls, shaped(width / 1.04), measure, crop).crowded.empty())
+    while (width > narrowestView && crowded(width / 1.04) <= hopeless)
         width /= 1.04;
-    return shaped(width);
+    return shaped(std::max(width, narrowestView));
 }
 
 std::vector<Rect> pose(Layout& layout, const Look& look, const State& state) {
@@ -655,6 +670,9 @@ std::vector<Rect> pose(Layout& layout, const Look& look, const State& state) {
         default: break;
         }
         redim = redim || placed.dim != before.dim || placed.text != before.text;
+        if (placed != before && item.photo)
+            for (const auto& [name, layer] : item.photo->layers)
+                stale.push_back(layout.toView.map(layer.at).grown(2, 2));
         if (placed != before)  // with the ticks and the shadow round it
             stale.push_back(layout.toView.map(placed.box).grown(0.4 * placed.box.w / layout.px + 4, 0.4 * placed.box.w / layout.px + 4));
     }

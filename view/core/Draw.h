@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FitRecord.h"
 #include "Layout.h"
 
 namespace livewdf::view {
@@ -8,6 +9,7 @@ namespace livewdf::view {
 /// Painter::cached, so that a change of a value costs only the parts.
 struct Layers {
     bool unit = true, print = true, parts = true;
+    bool caps = true;  // of knobs and sliders in a photograph, which lie over the print; the others' are among the parts
 };
 
 /// Pictures instead of shapes. Whatever there is none of is drawn.
@@ -18,6 +20,8 @@ struct Front {
     std::function<ImageId(const std::string& name, const std::vector<Colour>& colours, const std::string& layer)> part{};
     /// The plate's mean colour in a part of it, as shares of its sides.
     std::function<Colour(const Rect& share)> ground{};
+    /// Of a plate that is a photograph: the look is to be drawn as this has it.
+    std::optional<FitRecord> record{};
 };
 
 void draw(Painter& painter, const Look& look, const Layout& layout, Layers layers, const Front& front = {});

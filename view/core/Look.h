@@ -16,6 +16,29 @@ enum class Kind {
     Knob, Slider, Toggle, Button, Rocker, Stomp, Pad, Jack, Cable, Lamp, Meter, Wheel, Keyboard, Legend, Plate, Grille, Cone, Lines, Wedge, Plug, Wave, Key, Unsupported
 };
 
+/// What of a control a photograph of the unit shows, and where: in millimetres of the unit, as all of the look.
+struct Photo {
+    struct Layer {
+        std::string picture;
+        Rect at;
+    };
+    enum class Side { Above, Below, Left, Right };
+    struct Name {
+        Point at;  // its middle; the end or the start of one to the left or right
+        Side side;
+    };
+    std::map<std::string, Layer> layers{};  // still, cap, light, shadow, up, down, on, off
+    std::optional<Name> name{};
+    Rect cap{};          // a slider's, without the shadow in its picture
+    Point turns{};       // what a knob's cap turns about
+    double numbers = 0;  // the radius they stand at round a knob
+    double pointer = 0;  // degrees from upright, in the picture of the cap
+    Point pushed{};      // how far a button goes in
+    std::vector<Rect> faces{};  // each of several buttons in one item
+    std::optional<Rect> window{};  // a meter's
+    Point pivot{};       // its needle's
+};
+
 struct Item {
     struct Threshold {
         std::string of;
@@ -46,7 +69,17 @@ struct Item {
     Point end;               // of a cable; for a plug the way it points, times its length
     double radius = 0, from = 0, to = 0;  // a wedge's rim, its angles in degrees from three o'clock
     bool socket() const { return !input.empty() || !output.empty(); }
+    std::optional<Photo> photo;
     Point notch;  // where along the top edge a half circle is bitten out, and its radius
+};
+
+/// Where a cable goes in or out: a side of the unit, and how far down it.
+struct Jack {
+    bool right = false;
+    double down = 0.5;
+};
+struct Jacks {
+    Jack in, out;
 };
 
 struct Look {
@@ -57,6 +90,8 @@ struct Look {
     double left = 0, right = 0, above = 0, below = 0;  // room round the face for what stands out of it
     Colour body{}, top{}, tolex{};
     bool unnumbered = false;
+    bool photographed = false;  // the items are where a photograph has them, and it shows the unit itself
+    double leastWidth = 0;      // pixels, from which on the controls in it are far enough apart
     std::vector<Item> items{};
 
     bool amp() const { return form.starts_with("combo") || form == "head"; }

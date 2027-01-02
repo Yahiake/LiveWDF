@@ -1,22 +1,13 @@
 #pragma once
 
 // A whole chain as it stands in a room: the pedals flat on a board in front, amplifiers and racks behind, and the cables from one to the
-// next. Each of the two lanes scrolls sideways on its own; nothing is made smaller than it can be read unless its lane is too low.
+// next. Each of the two lanes scrolls sideways on its own; nothing is made smaller than it can be read or cut off.
 
 #include "Look.h"
 
 namespace livewdf::view {
 
 enum class RigKind { Pedal, Head, Cab, Rack, Other };
-
-/// Where a cable goes in or out: a side of the unit, and how far down it.
-struct Jack {
-    bool right = false;
-    double down = 0.5;
-};
-struct Jacks {
-    Jack in, out;
-};
 
 struct RigUnit {
     RigKind kind = RigKind::Other;
@@ -40,8 +31,7 @@ struct RigScene {
         std::vector<Rect> stands{};  // racks, or the board
     };
     struct Unit {
-        Rect face;   // where it would be if its lane were high enough
-        Rect shown;  // less what the board in front hides of a cabinet
+        Rect face;
         bool onBoard;
     };
     struct Cable {
@@ -49,6 +39,7 @@ struct RigScene {
         bool from = true, to = true;  // whether there is a plug at either end
     };
     Lane back, board;
+    double height = 0;  // the view's, or more where that is too low for the units
     std::vector<Unit> units;   // as the chain
     std::vector<Cable> cables;  // the first comes from the guitar
 };
